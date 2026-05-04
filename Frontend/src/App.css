@@ -1,0 +1,27 @@
+.edit-table-icons {
+    @apply w-5 h-5 cursor-pointer text-blue-500 transition-colors duration-150 hover:text-gray-200;
+  }
+  
+.delete-table-icons {
+    @apply w-5 h-5 cursor-pointer text-red-500 transition-colors duration-150 hover:text-red-400;
+  }
+
+.playback-table-icons {
+    @apply w-5 h-5 cursor-pointer text-green-800 transition-colors duration-150 hover:text-green-400;
+  }
+
+.table-buttons {
+    @apply h-10 px-5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold rounded-lg shadow-md flex items-center justify-center; 
+  }
+
+.open-table-icons {
+    @apply w-5 h-5 cursor-pointer text-blue-800 transition-colors duration-150 hover:text-blue-400;
+  }
+
+.table-sub-headings {
+  @apply text-lg text-gray-500 dark:text-gray-400
+}
+
+.table-fields{
+  @apply inline-flex items-center px-3 py-1 rounded-full text-sm font-medium text-white shadow-sm;
+}

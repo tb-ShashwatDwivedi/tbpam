@@ -1,0 +1,143 @@
+import { useEffect, useState } from "react";
+import { Loader, Modal } from "@tb/cybersio-platform-shared";
+import { getApiData } from "../../utils/api_new";
+import { PAM_BACKEND_API } from "../../constants/pam_backend_api";
+import CreateSyslog from "./CreateSyslog";
+
+const SyslogConfiguration = () => {
+  const [configs, setConfigs] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+
+  const fetchSyslogConfigurations = async () => {
+    try {
+      setLoading(true);
+      setError("");
+      const response = await getApiData(PAM_BACKEND_API.SYSLOG_CONFIGURATION);
+      const data = response?.data;
+      const normalized =
+        Array.isArray(data) && data.length
+          ? data
+          : data
+            ? [data]
+            : [];
+      setConfigs(normalized);
+    } catch (err) {
+      console.error("Fetch syslog configuration failed:", err);
+      const message =
+        err?.response?.data?.message ||
+        "Failed to load syslog configuration. Please try again later.";
+      setError(message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchSyslogConfigurations();
+  }, []);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between mb-4">
+        <p className="text-lg font-semibold text-gray-700 dark:text-white">
+          Syslog Configuration
+        </p>
+        <button
+          type="button"
+          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
+          onClick={() => setIsCreateOpen(true)}
+        >
+          Create Syslog
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="flex justify-center py-8">
+          <Loader />
+        </div>
+      ) : error ? (
+        <div className="text-red-500 text-center py-4 text-sm">{error}</div>
+      ) : (
+        <div className="overflow-x-auto bg-white dark:bg-gray-900 rounded-lg shadow border border-gray-200 dark:border-gray-700">
+          {configs.length === 0 ? (
+            <div className="px-4 py-6 text-center text-sm text-gray-500 dark:text-gray-400">
+              No syslog configurations found.
+            </div>
+          ) : (
+            <table className="min-w-full text-sm">
+              <thead className="bg-gray-50 dark:bg-gray-800">
+                <tr>
+                  <th className="px-4 py-2 text-left font-medium text-gray-700 dark:text-gray-200">
+                    Name
+                  </th>
+                  <th className="px-4 py-2 text-left font-medium text-gray-700 dark:text-gray-200">
+                    Host
+                  </th>
+                  <th className="px-4 py-2 text-left font-medium text-gray-700 dark:text-gray-200">
+                    Port
+                  </th>
+                  <th className="px-4 py-2 text-left font-medium text-gray-700 dark:text-gray-200">
+                    Protocol
+                  </th>
+                  <th className="px-4 py-2 text-left font-medium text-gray-700 dark:text-gray-200">
+                    Format
+                  </th>
+                  <th className="px-4 py-2 text-left font-medium text-gray-700 dark:text-gray-200">
+                    Updated At
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {configs.map((item, index) => (
+                  <tr
+                    key={item.id || item.syslogName || index}
+                    className="border-t border-gray-100 dark:border-gray-800"
+                  >
+                    <td className="px-4 py-2 text-gray-800 dark:text-gray-100">
+                      {item.syslogName || item.name || "-"}
+                    </td>
+                    <td className="px-4 py-2 text-gray-800 dark:text-gray-100">
+                      {item.host || "-"}
+                    </td>
+                    <td className="px-4 py-2 text-gray-800 dark:text-gray-100">
+                      {item.port ?? "-"}
+                    </td>
+                    <td className="px-4 py-2 uppercase text-gray-800 dark:text-gray-100">
+                      {item.protocol || "-"}
+                    </td>
+                    <td className="px-4 py-2 uppercase text-gray-800 dark:text-gray-100">
+                      {item.format || "-"}
+                    </td>
+                    <td className="px-4 py-2 text-gray-600 dark:text-gray-300">
+                      {item.updatedAt
+                        ? new Date(item.updatedAt).toLocaleString()
+                        : "-"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+
+      <Modal
+        isOpen={isCreateOpen}
+        onClose={() => setIsCreateOpen(false)}
+        title="Create Syslog"
+        size="lg"
+      >
+        <CreateSyslog
+          onSuccess={() => {
+            fetchSyslogConfigurations();
+            setIsCreateOpen(false);
+          }}
+        />
+      </Modal>
+    </div>
+  );
+};
+
+export default SyslogConfiguration;

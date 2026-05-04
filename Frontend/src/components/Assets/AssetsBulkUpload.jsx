@@ -1,0 +1,321 @@
+import React, { useState, useRef } from "react";
+import {
+  Modal,
+  Loader,
+} from "@tb/cybersio-platform-shared";
+import { Upload, FileSpreadsheet, Download } from "lucide-react";
+import toast from "react-hot-toast";
+import { postApiData } from "../../utils/api_new";
+import { PAM_BACKEND_API } from "../../constants/pam_backend_api";
+import { validateAssetForm } from "../../validations/assetValidation";
+
+const PROTOCOLS = ["kubernetes", "vnc", "ssh", "telnet", "rdp"];
+
+const parseCSV = (text) => {
+  const lines = text.trim().split(/\r?\n/);
+  if (lines.length < 2) return { rows: [], headers: [] };
+
+  const parseRow = (line) => {
+    const result = [];
+    let current = "";
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (c === '"') {
+        inQuotes = !inQuotes;
+      } else if ((c === "," && !inQuotes) || (c === "\t" && !inQuotes)) {
+        result.push(current.trim());
+        current = "";
+      } else {
+        current += c;
+      }
+    }
+    result.push(current.trim());
+    return result;
+  };
+
+  const headers = parseRow(lines[0]).map((h) => h.toLowerCase().replace(/\s+/g, "_"));
+  const rows = [];
+  for (let i = 1; i < lines.length; i++) {
+    if (!lines[i].trim()) continue;
+    const values = parseRow(lines[i]);
+    const obj = {};
+    headers.forEach((h, idx) => {
+      obj[h] = values[idx] !== undefined ? String(values[idx]).trim() : "";
+    });
+    rows.push(obj);
+  }
+  return { headers, rows };
+};
+
+const buildSubmitPayload = (row) => {
+  const protocol = (row.protocol || "ssh").toLowerCase();
+  const ignoreCert = ["true", "1", "yes"].includes((row.ignore_cert || "").toLowerCase());
+  const enableSftp = ["true", "1", "yes"].includes((row.enable_sftp || "").toLowerCase());
+
+  return {
+    name: (row.name || "").trim(),
+    protocol,
+    parameters: {
+      hostname: row.hostname || "",
+      port: row.port || "",
+      username: row.username || "",
+      password: row.password || "",
+      "enable-sftp": enableSftp ? "true" : "false",
+      "recording-path": "/var/lib/guacamole/recordings",
+      "recording-name": "${HISTORY_UUID}",
+      ...(protocol === "rdp" && { "ignore-cert": ignoreCert ? "true" : "false" }),
+      ...(enableSftp && {
+        "sftp-hostname": row.sftp_hostname || "",
+        "sftp-port": row.sftp_port || "",
+        "sftp-username": row.sftp_username || "",
+        "sftp-password": row.sftp_password || "",
+      }),
+    },
+    attributes: {},
+  };
+};
+
+const SAMPLE_CSV = `name,protocol,hostname,port,username,password
+server-prod-1,ssh,192.168.1.10,22,admin,
+server-prod-2,ssh,192.168.1.11,22,root,
+rdp-workstation,rdp,192.168.1.50,3389,user,`;
+
+const AssetsBulkUpload = ({ isOpen, onClose, onSuccess }) => {
+  const [parsedData, setParsedData] = useState(null);
+  const [processing, setProcessing] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState({ current: 0, total: 0, success: 0, failed: 0, errors: [] });
+  const fileInputRef = useRef(null);
+
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.name.endsWith(".csv")) {
+      toast.error("Please upload a CSV file");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const { headers, rows } = parseCSV(ev.target.result);
+        if (rows.length === 0) {
+          toast.error("CSV contains no data rows");
+          return;
+        }
+        if (!headers.includes("name") || !headers.includes("protocol")) {
+          toast.error("CSV must have 'name' and 'protocol' columns");
+          return;
+        }
+        setParsedData({ headers, rows });
+        toast.success(`Parsed ${rows.length} row(s)`);
+      } catch (err) {
+        toast.error("Failed to parse CSV");
+        console.error(err);
+      }
+    };
+    reader.onerror = () => toast.error("Failed to read file");
+    reader.readAsText(file);
+    e.target.value = "";
+  };
+
+  const handleRemoveFile = () => {
+    setParsedData(null);
+    setUploadProgress({ current: 0, total: 0, success: 0, failed: 0, errors: [] });
+  };
+
+  const handleDownloadSample = () => {
+    const blob = new Blob([SAMPLE_CSV], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "assets_bulk_upload_sample.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleSubmit = async () => {
+    if (!parsedData?.rows?.length) return;
+
+    setProcessing(true);
+    setUploadProgress({ current: 0, total: parsedData.rows.length, success: 0, failed: 0, errors: [] });
+
+    let successCount = 0;
+    const errors = [];
+
+    for (let i = 0; i < parsedData.rows.length; i++) {
+      const row = parsedData.rows[i];
+      const payload = buildSubmitPayload(row);
+
+      const { isValid } = await validateAssetForm(payload);
+      if (!isValid) {
+        errors.push({ row: i + 2, name: row.name, message: "Validation failed" });
+        setUploadProgress((p) => ({ ...p, current: i + 1, failed: errors.length }));
+        continue;
+      }
+
+      try {
+        await postApiData(PAM_BACKEND_API.CREATE_CONNECTION, payload);
+        successCount++;
+        setUploadProgress((p) => ({ ...p, current: i + 1, success: successCount }));
+      } catch (err) {
+        const msg = err?.response?.data?.message?.message ?? err?.response?.data?.message ?? err?.message ?? "Unknown error";
+        errors.push({ row: i + 2, name: row.name, message: msg });
+        setUploadProgress((p) => ({ ...p, current: i + 1, failed: errors.length, errors }));
+      }
+    }
+
+    setProcessing(false);
+    if (successCount > 0) {
+      toast.success(`${successCount} asset(s) created successfully`);
+      onSuccess?.();
+      if (errors.length === 0) onClose?.();
+    }
+    if (errors.length > 0) {
+      toast.error(`${errors.length} row(s) failed`);
+    }
+  };
+
+  const handleClose = () => {
+    setParsedData(null);
+    setUploadProgress({ current: 0, total: 0, success: 0, failed: 0, errors: [] });
+    onClose?.();
+  };
+
+  const hasValidProtocol = (val) => PROTOCOLS.includes((val || "").toLowerCase());
+  const progress = uploadProgress.total > 0 ? Math.round((uploadProgress.current / uploadProgress.total) * 100) : 0;
+
+  return (
+    <Modal isOpen={isOpen} onClose={handleClose} title="Bulk Create Assets" size="lg">
+      {processing ? (
+        <div className="space-y-4 py-4">
+          <Loader />
+          <div className="flex items-center gap-2">
+            <div className="flex-1 h-2 bg-gray-200 dark:bg-slate-700 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-blue-500 transition-all duration-300"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+            <span className="text-sm text-gray-600 dark:text-slate-400">
+              {uploadProgress.current} / {uploadProgress.total}
+            </span>
+          </div>
+          <p className="text-sm text-gray-600 dark:text-slate-400">
+            Created: {uploadProgress.success} | Failed: {uploadProgress.failed}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-slate-400">
+            <span>Required columns: name, protocol. Supported protocols: {PROTOCOLS.join(", ")}</span>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3">
+            <button
+              type="button"
+              className="btn btn-secondary flex items-center justify-center gap-2"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Upload className="w-4 h-4" />
+              Choose CSV File
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".csv"
+              className="hidden"
+              onChange={handleFileChange}
+            />
+            <button
+              type="button"
+              className="btn btn-secondary flex items-center justify-center gap-2"
+              onClick={handleDownloadSample}
+            >
+              <Download className="w-4 h-4" />
+              Download Sample CSV
+            </button>
+          </div>
+
+          {parsedData && (
+            <>
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium text-gray-700 dark:text-slate-200 flex items-center gap-2">
+                  <FileSpreadsheet className="w-4 h-4" />
+                  {parsedData.rows.length} row(s) ready
+                </span>
+                <button
+                  type="button"
+                  className="text-sm text-red-500 hover:text-red-600"
+                  onClick={handleRemoveFile}
+                >
+                  Remove file
+                </button>
+              </div>
+
+              <div className="overflow-x-auto max-h-48 border border-gray-200 dark:border-slate-700 rounded-lg">
+                <table className="w-full text-sm">
+                  <thead className="bg-gray-50 dark:bg-slate-800 sticky top-0">
+                    <tr>
+                      <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-slate-400">#</th>
+                      <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-slate-400">name</th>
+                      <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-slate-400">protocol</th>
+                      <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-slate-400">hostname</th>
+                      <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-slate-400">port</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-200 dark:divide-slate-700">
+                    {parsedData.rows.slice(0, 10).map((row, idx) => (
+                      <tr key={idx} className={!hasValidProtocol(row.protocol) ? "bg-red-50 dark:bg-red-900/10" : ""}>
+                        <td className="px-3 py-2">{idx + 2}</td>
+                        <td className="px-3 py-2 font-medium">{row.name || "—"}</td>
+                        <td className="px-3 py-2">{row.protocol || "—"}</td>
+                        <td className="px-3 py-2">{row.hostname || "—"}</td>
+                        <td className="px-3 py-2">{row.port || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {parsedData.rows.length > 10 && (
+                <p className="text-xs text-gray-500 dark:text-slate-400">
+                  Showing first 10 of {parsedData.rows.length} rows
+                </p>
+              )}
+
+              {uploadProgress.errors?.length > 0 && (
+                <div className="border border-red-200 dark:border-red-800 rounded-lg p-3 bg-red-50 dark:bg-red-900/10">
+                  <p className="text-sm font-medium text-red-700 dark:text-red-400 mb-2">Errors:</p>
+                  <ul className="text-xs text-red-600 dark:text-red-300 space-y-1 max-h-24 overflow-y-auto">
+                    {uploadProgress.errors.map((e, i) => (
+                      <li key={i}>
+                        Row {e.row} ({e.name}): {e.message}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" className="btn btn-secondary" onClick={handleClose}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleSubmit}
+                  disabled={parsedData.rows.some((r) => !r.name?.trim() || !hasValidProtocol(r.protocol))}
+                >
+                  Create {parsedData.rows.length} Asset(s)
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </Modal>
+  );
+};
+
+export default AssetsBulkUpload;

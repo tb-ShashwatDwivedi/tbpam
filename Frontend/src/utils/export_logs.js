@@ -1,0 +1,154 @@
+import { getApiData } from "./api_new";
+import toast from "react-hot-toast";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
+
+const EXPORT_FORMATS = Object.freeze({ CSV: "csv", PDF: "pdf" });
+
+/** Humanize key for column header (e.g. asset_ip -> Asset / IP, created_at -> Created At). */
+function keyToHeader(key) {
+  if (!key || typeof key !== "string") return key;
+  return key
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/** Flatten row: use row.row if present so we have a single-level object. */
+function normalizeRow(row) {
+  const r = row?.row ?? row;
+  if (!r || typeof r !== "object") return {};
+  return { ...r };
+}
+
+/** Get ordered list of column keys from data (union of all keys, order from first row). */
+function getHeadersFromRows(rows) {
+  if (!rows?.length) return [];
+  const keySet = new Set();
+  rows.forEach((row) => Object.keys(normalizeRow(row)).forEach((k) => keySet.add(k)));
+  const firstKeys = Object.keys(normalizeRow(rows[0]));
+  const ordered = [...firstKeys];
+  keySet.forEach((k) => {
+    if (!ordered.includes(k)) ordered.push(k);
+  });
+  return ordered;
+}
+
+const COMPACT_DATE_OPTIONS = {
+  year: "2-digit",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+};
+
+/** Format a cell value for export: full data preserved, compact dates only. No truncation; wrapping is allowed. */
+function formatCellValue(value, key = "") {
+  if (value == null || value === "") return "-";
+  if (typeof value === "object") {
+    if (value?.label != null) return String(value.label);
+    if (Object.prototype.toString.call(value) === "[object Date]") {
+      return value.toLocaleString(undefined, COMPACT_DATE_OPTIONS);
+    }
+    return JSON.stringify(value);
+  }
+  const str = String(value);
+  const date = new Date(str);
+  if (!Number.isNaN(date.getTime()) && date.getTime() !== 0) {
+    return date.toLocaleString(undefined, COMPACT_DATE_OPTIONS);
+  }
+  return str;
+}
+
+/** Build header labels (humanized) and body rows from normalized data. */
+function buildExportData(rows) {
+  const normalized = rows.map(normalizeRow);
+  const keys = getHeadersFromRows(normalized);
+  const headers = keys.map(keyToHeader);
+  const body = normalized.map((row) =>
+    keys.map((key) => formatCellValue(row[key], key))
+  );
+  return { headers, body };
+}
+
+function getNextExportFilename(base, ext) {
+  const key = `export_counter_${base}_${ext}`;
+  const current = Number(localStorage.getItem(key) || "0") + 1;
+  localStorage.setItem(key, String(current));
+  return `${base}_${current}.${ext}`;
+}
+
+function convertToCSV(headers, bodyRows) {
+  const headerLine = headers.map((h) => `"${String(h).replace(/"/g, '""')}"`).join(",");
+  const dataLines = bodyRows.map((row) =>
+    row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")
+  );
+  return [headerLine, ...dataLines].join("\n");
+}
+
+function downloadCSV(csv, filename) {
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function downloadPDF(headers, bodyRows, filename) {
+  const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+  autoTable(doc, {
+    head: [headers],
+    body: bodyRows,
+    startY: 10,
+    styles: { fontSize: 8, overflow: "linebreak" },
+    headStyles: { fillColor: [71, 85, 105] },
+    alternateRowStyles: { fillColor: [248, 250, 252] },
+  });
+  doc.save(filename);
+}
+
+/**
+ * Generic export: fetches from apiUrl with params, derives columns from data,
+ * exports as CSV or PDF. Works for any log type (login, command, etc.).
+ * @param {string} apiUrl - Download API URL
+ * @param {object} params - Query params (interval, format, type, etc.)
+ * @param {string} [params.filenameBase='audit_logs'] - Base name for downloaded file
+ */
+export const exportLogs = async (apiUrl, params = {}) => {
+  const {
+    interval = "1d",
+    format = EXPORT_FORMATS.CSV,
+    filenameBase = "audit_logs",
+    ...restParams
+  } = params;
+
+  try {
+    const res = await getApiData(apiUrl, { interval, ...restParams });
+    const rows = res?.data ?? res?.logs ?? [];
+
+    if (!rows.length) {
+      toast.error("No data to export");
+      return;
+    }
+
+    const { headers, body } = buildExportData(rows);
+    const ext = format === EXPORT_FORMATS.PDF ? "pdf" : "csv";
+    const filename = getNextExportFilename(filenameBase, ext);
+
+    if (format === EXPORT_FORMATS.PDF) {
+      downloadPDF(headers, body, filename);
+      toast.success("PDF exported successfully");
+    } else {
+      const csv = convertToCSV(headers, body);
+      downloadCSV(csv, filename);
+      toast.success("CSV exported successfully");
+    }
+  } catch (error) {
+    console.error("Export error:", error);
+    toast.error("Export failed");
+  }
+};
+
+export { EXPORT_FORMATS };

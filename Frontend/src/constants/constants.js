@@ -1,0 +1,82 @@
+export const ROLE = {
+    SUPER_ADMIN: "tbpamadmin",
+    AUDITOR: "tbpamauditer",
+    USER: "tbpamuser",
+}
+
+export const ROLE_MAPPING = {
+    SystemAuditor: "tbpamauditer",
+    SystemAdmin: "tbpamadmin",
+    User: "tbpamuser",
+}
+
+export const ROLE_OPTIONS = Object.entries(ROLE_MAPPING).map(
+  ([label, value]) => ({
+    label,
+    value,
+  })
+);
+export const DEFAULT_REDIRECT = {
+    [ROLE.SUPER_ADMIN]: "/pam",
+    [ROLE.USER]: "/pam/workbench/assets",
+    [ROLE.AUDITOR]: "/pam/audit/active-connection",
+}
+
+
+export const ADMIN_ROLES = [ROLE.SUPER_ADMIN]
+export const AUDIT_ROLES = [ROLE.SUPER_ADMIN, ROLE.AUDITOR]
+export const USER_ROLES = [ROLE.SUPER_ADMIN, ROLE.USER]
+export const ALL_ROLES = [ROLE.SUPER_ADMIN, ROLE.USER, ROLE.AUDITOR]
+
+export const COLORS = [
+    '#3BA3C6', // Sky Blue
+    '#C68642', // Warm Brown
+    '#6EC1B2', // Teal Mint
+    '#F57F17', // Rich Orange
+    '#A25DDC', // Soft Purple
+    '#FFB74D', // Light Orange
+    '#81C784', // Light Green
+    '#FFD166', // Golden Yellow
+    '#C94C4C'  // Muted Red
+];
+
+export const TIME_OPTION = [
+    { label: '1 Hour', value: '1h' },
+    { label: '3 Hours', value: '3h' },
+    { label: '12 Hours', value: '12h' },
+    { label: '1 Day', value: '1D' },
+    { label: '2 Days', value: '2D' },
+    { label: '3 Days', value: '3D' },
+    { label: '5 Days', value: '5D' },
+  ]
+
+export const timeframeOptions = [
+    { label: '1 Hour', value: '1 hour' },
+    { label: '2 Hours', value: '2 hours' },
+    { label: '4 Hours', value: '4 hours' },
+    { label: '8 Hours', value: '8 hours' },
+    { label: '12 Hours', value: '12 hours' },
+    { label: '1 Day', value: '1 day' },
+    { label: '3 Days', value: '3 days' },
+    { label: '5 Days', value: '5 days' },
+    { label: '7 Days', value: '7 days' },
+  ];
+
+export const SYSTEM_PERMISSIONS = {
+  CREATE_USER: 'CREATE_USER',
+  CREATE_USER_GROUP: 'CREATE_USER_GROUP',
+  CREATE_CONNECTION: 'CREATE_CONNECTION',
+  CREATE_CONNECTION_GROUP: 'CREATE_CONNECTION_GROUP',
+  CREATE_SHARING_PROFILE: 'CREATE_SHARING_PROFILE',
+  AUDIT: 'AUDIT',
+  ADMINISTER: 'ADMINISTER',
+};
+
+export const PERMISSION_TYPES = {
+  /** Full app: requires ADMINISTER system permission */
+  ADMINISTER: 'administer',
+  /** Audit modules: requires AUDIT or ADMINISTER */
+  AUDIT: 'audit',
+  /** Asset Connections only: any authenticated user */
+  WORKBENCH: 'workbench',
+};

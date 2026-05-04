@@ -1,0 +1,197 @@
+import { useEffect, useState } from 'react';
+import { X, Play, Mail, Plus, Trash2, FileText, Loader2 } from 'lucide-react';
+
+const inputCls = 'w-full rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
+const labelCls = 'block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1.5 uppercase tracking-wide';
+
+const GenerateModal = ({ isOpen, onClose, reportType, onGenerate }) => {
+  const [format, setFormat] = useState('PDF');
+  const [dateRange, setDateRange] = useState('last_7_days');
+  const [table, setTable] = useState('');
+  const [emailEnabled, setEmailEnabled] = useState(true);
+  const [recipients, setRecipients] = useState(['']);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const [success, setSuccess] = useState(false);
+
+  if (!isOpen) return null;
+console.log(reportType)
+  const addRecipient = () => setRecipients(prev => [...prev, '']);
+  const removeRecipient = (i) => setRecipients(prev => prev.filter((_, idx) => idx !== i));
+  const updateRecipient = (i, val) => setRecipients(prev => prev.map((r, idx) => idx === i ? val : r));
+
+  useEffect(() => {
+    switch (reportType?.id) {
+      case "audit":
+        setTable("login_logs");
+        break;
+      case "password":
+        setTable("password_logs");
+        break;
+      case "session":
+        setTable("session_logs");
+        break;
+      default:
+        setTable("");
+    }
+  }, [reportType]);
+
+  console.log(table)
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    const payload = {
+      type: reportType?.id,
+      format,
+      dateRange,
+      table,
+      emailDistribution: emailEnabled ? recipients.filter(Boolean) : [],
+    };
+    try {
+      if (onGenerate) await onGenerate(payload);
+      setSuccess(true);
+      setTimeout(() => { setSuccess(false); onClose(); }, 1200);
+    } catch (err) {
+      console.error('Report generation failed:', err);
+      setError('Failed to generate report. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
+      <div className="relative w-full max-w-lg bg-white dark:bg-gray-900 rounded-xl shadow-2xl border border-gray-200 dark:border-gray-700 flex flex-col max-h-[90vh]">
+
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-gray-700 shrink-0">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-900/30 flex items-center justify-center">
+              <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            </div>
+            <div>
+              <h2 className="text-base font-semibold text-gray-800 dark:text-white">Run Report</h2>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{reportType?.title || 'Audit Report'} · On-demand</p>
+            </div>
+          </div>
+          <button onClick={onClose} className="p-1.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800">
+            <X className="w-5 h-5 text-gray-500" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="overflow-y-auto flex-1 px-6 py-5 space-y-5">
+
+          {/* Format + Date Range */}
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className={labelCls}>Format</label>
+              <select className={inputCls} value={format} onChange={e => setFormat(e.target.value)}>
+                <option value="PDF">PDF</option>
+                <option value="CSV">CSV</option>
+                <option value="XLSX">XLSX</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Date Range</label>
+              <select className={inputCls} value={dateRange} onChange={e => setDateRange(e.target.value)}>
+                <option value="last_7_days">Last 7 days</option>
+                <option value="last_30_days">Last 30 days</option>
+                <option value="last_90_days">Last 90 days</option>
+                <option value="last_year">Last year</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Data Source */}
+          {/* <div>
+            <label className={labelCls}>Data Source / Table</label>
+            <select className={inputCls} value={table} onChange={e => setTable(e.target.value)} required>
+              <option value="">Select data source...</option>
+              <option value="login_logs">Login Logs</option>
+              <option value="operation_logs">Operation Logs</option>
+              <option value="password_change_logs">Password Change Logs</option>
+              <option value="command_logs">Command Logs</option>
+              <option value="file_transfer_logs">File Transfer Logs</option>
+              <option value="session_logs">Session Logs</option>
+              <option value="online_sessions">Active Sessions</option>
+              <option value="historical_sessions">Historical Sessions</option>
+            </select>
+          </div> */}
+
+          {/* Email Distribution Toggle */}
+          <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Mail className="w-4 h-4 text-gray-500" />
+                <span className="text-sm font-medium text-gray-800 dark:text-white">Email Distribution</span>
+              </div>
+            
+            </div>
+
+            {emailEnabled && (
+              <div className="space-y-2 pt-1">
+                <p className="text-xs text-gray-500 dark:text-gray-400">Report will be automatically sent to these email addresses on completion.</p>
+                {recipients.map((r, i) => (
+                  <div key={i} className="flex gap-2">
+                    <input
+                      type="email"
+                      placeholder="recipient@company.com"
+                      value={r}
+                      onChange={e => updateRecipient(i, e.target.value)}
+                      className={`${inputCls} flex-1`}
+                    />
+                    {recipients.length > 1 && (
+                      <button type="button" onClick={() => removeRecipient(i)} className="p-2 rounded-md text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={addRecipient}
+                  className="flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 hover:underline font-medium mt-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Add recipient
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-700 shrink-0 space-y-3">
+          {error && (
+            <p className="text-xs text-red-500 dark:text-red-400">{error}</p>
+          )}
+          {success && (
+            <p className="text-xs text-green-600 dark:text-green-400 font-medium">Report generated successfully!</p>
+          )}
+          <div className="flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={loading}
+              className="px-4 py-2 text-sm rounded-md border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleSubmit}
+              disabled={loading || !table}
+              className="flex items-center gap-2 px-4 py-2 text-sm rounded-md bg-blue-600 hover:bg-blue-700 text-white font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+              {loading ? 'Generating...' : 'Generate Now'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default GenerateModal;
