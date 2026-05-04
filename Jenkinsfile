@@ -1,14 +1,6 @@
-def FRONTEND_SERVICES = [
-    "your-frontend-service-1",
-    "your-frontend-service-2"
-    // Add your frontend services here
-]
+def FRONTEND_SERVICES = ["tb-pam-ui"]
 
-def BACKEND_SERVICES = [
-    [name: "your-backend-service-1", needExtraPackages: false],
-    [name: "your-backend-service-2", needExtraPackages: true]
-    // Add your backend services here
-]
+def BACKEND_SERVICES = [name: "tbpam-backend"]
 
 /* =========================
    BUILD FUNCTIONS
@@ -38,22 +30,6 @@ def buildBackend(serviceName) {
             set -e
 
             npm ci --legacy-peer-deps --no-audit --no-fund
-            npm run build
-        '''
-    }
-}
-
-def buildBackendWithExtras(serviceName) {
-    dir("Backend/${serviceName}") {
-        sh '''
-            set -e
-
-            npm ci --legacy-peer-deps --no-audit --no-fund
-
-            npm install copy-webpack-plugin
-            npm install webpack-node-externals
-            npm install babel-loader @babel/core @babel/preset-env --save-dev
-
             npm run build
         '''
     }
@@ -94,9 +70,9 @@ pipeline {
     }
     
     environment {
-        FRONTEND_WORKSPACE = "/home/jenkins/workspace/your-product/Frontend"
-        BACKEND_WORKSPACE = "/home/jenkins/workspace/your-product/Backend"
-        DOCKER_COMPOSE_FILE = "/home/jenkins/workspace/your-product/docker-compose.yaml"
+        FRONTEND_WORKSPACE = "/home/jenkins/workspace/tb-PAM/Frontend"
+        BACKEND_WORKSPACE = "/home/jenkins/workspace/tb-PAM/Backend"
+        DOCKER_COMPOSE_FILE = "/home/jenkins/workspace/tb-PAM/docker-compose.yaml"
         
         VERSION = "${params.VERSION}"
         CYB_MF_HOST_IP = "${params.CYB_MF_HOST_IP}"
@@ -263,7 +239,7 @@ pipeline {
                     sh """
                         set -e
         
-                        CERT_DIR="/home/jenkins/workspace/your-product/certs"
+                        CERT_DIR="/home/jenkins/workspace/tb-PAM/certs"
         
                         mkdir -p \$CERT_DIR
                         cd \$CERT_DIR
