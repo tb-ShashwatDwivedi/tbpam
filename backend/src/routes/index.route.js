@@ -1,0 +1,212 @@
+import express from "express";
+const router = express.Router();
+import { controller } from "../controllers/controller.js";
+import { authenticate } from "../middlewares/authenticate.js";
+import { notificationController } from "../controllers/notificationController.js";
+import { itsmController } from "../controllers/itsmController.js";
+import { startItsmScheduler } from "../services/itsmService.js";
+import { startReportScheduler } from "../services/service.js";
+
+// Start ITSM permission scheduler on boot
+startItsmScheduler();
+startReportScheduler();
+
+// public routes
+router.get("/getAuthToken", controller.getAuthToken);
+router.get('/chart_data', controller.getChartData);
+router.get("/account-discovery/stream", controller.streamAccountDiscovery);
+
+//login logs routes
+router.get("/login-logs", controller.getLoginLogs);
+router.get("/login-logs-stats", controller.getLoginLogsStats);
+router.get("/login-logs-by-interval", controller.getLoginLogsByInterval);
+// router.delete("/login-logs/:id", controller.deleteLoginLog);
+
+// protected routes
+router.use(authenticate);
+
+router.delete("/logout", controller.logout)
+router.get("/activeConnections", controller.activeConnections);
+router.patch("/kill-connection", controller.killConnection)
+router.get("/historyConnections", controller.historyConnections);
+
+router.get("/login-logs-dashboard", controller.getLoginLogsDashboard)
+router.get("/dashboard-kpi", controller.dashboardKpi)
+router.get("/dashboard-cards", controller.dashboardCards)
+
+router.get("/tree", controller.tree);
+
+//users route
+router.get("/users", controller.users);
+router.post("/users", controller.createUser);
+router.get("/users/:id", controller.getUser);
+router.get("/users/:id/permissions", controller.getUserPermissions);
+router.get("/users/:id/effective-permissions", controller.getUserEffectivePermissions);
+router.put("/users/:id", controller.updateUser);
+router.delete("/users/:id", controller.deleteUser);
+
+router.get("/groups", controller.groups);
+router.post("/groups", controller.createGroup);
+router.put('/groups/:id', controller.updateGroup);
+router.patch('/groups/permissions/:id', controller.groupPermission);
+router.patch('/groups/userGroups/:id', controller.groupUserGroup)
+router.patch('/groups/memberUsers/:id', controller.memberUsers);
+router.patch('/groups/memberUserGroups/:id', controller.memberUserGroups);
+router.get("/groups/:id", controller.groupsDetail)
+router.delete("/groups/:id", controller.deleteGroup)
+
+router.get("/connections", controller.connections);
+router.post("/connections", controller.createConnection);
+router.put("/connections/:id", controller.updateConnection);
+router.get("/connections/:id", controller.getConnection);
+router.delete("/connections/:id", controller.deleteConnection);
+router.post("/connnectionGroups", controller.createConnectionGroup);
+
+router.get("/connection/vault/:id", controller.getConnectionVault);
+
+// Asset Permission
+router.patch("/users/permission/:id", controller.assignConnectionToUser);
+router.patch("/users/groups/:id", controller.assignConnectionToGroup);
+
+// Sharing Profiles routes
+router.post("/sharing-profiles", controller.createSharingProfile);
+router.get("/sharing-profiles", controller.getSharingProfiles);
+router.get("/sharing-profiles/:id", controller.getSharingProfile);
+router.put("/sharing-profiles/:id", controller.updateSharingProfile);
+router.delete("/sharing-profiles/:id", controller.deleteSharingProfile);
+
+// Live Monitoring Key routes
+router.get("/get-connection-info", controller.getConnectionInfo);
+router.post("/generate-monitoring-key", controller.generateAndStoreMonitoringKey);
+router.get("/monitoring-key/:sessionId", controller.getStoredMonitoringKey);
+router.post("/cleanup-monitoring-keys", controller.cleanupExpiredMonitoringKeys);
+router.get("/test-monit", controller.test);
+
+
+
+//vault routes 
+router.get("/vault/get-dashboard-data", controller.getDashboardData);
+router.get("/vault/ha-status", controller.getHaStatus);
+router.get("/vault/health-status", controller.getHealthStatus);
+router.get("/vault/secret-engine", controller.getSecretEngine);
+router.post("/vault/secret-engine/:path", controller.createSecretEngine);
+router.delete("/vault/secret-engine/:path", controller.deleteSecretEngine);
+router.get("/vault/authentication-method", controller.getAuthenticationMethod);
+router.get("/vault/acl-policies", controller.getAclPolicies);
+router.get("/vault/acl-policies/:policyName", controller.getAclPolicy);
+router.post("/vault/acl-policies/:policyName", controller.createAclPolicy);
+router.delete("/vault/acl-policies/:policyName", controller.deleteAclPolicy);
+router.post("/vault/authentication-method/:path", controller.enableAuthMethod);
+router.delete("/vault/authentication-method/:path", controller.disableAuthMethod);
+router.post("/vault/authentication-method/:path/tune", controller.tuneAuthMethod);
+// router.get("/vault/keys/:secret", controller.getSecretMetadataKeys);
+// router.get("/vault/keys/:secret/:path", controller.getSecretMetadataKeys);
+// router.get("/vault/keys/:secret/:path/:secretPath", controller.getSecretMetadataKeys);
+
+// Combined Vault APIs - Get both metadata and data
+router.get("/vault/combined/:secret/:path", controller.getCombinedSecretByPath);
+router.get("/vault/combined/:secret/:path/:secretPath", controller.getCombinedSecretBySecretPath);
+
+// Vault Secret Metadata routes
+router.get("/vault/:secret", controller.listSecretsRoot);
+router.get("/vault/:secret/:path", controller.listSecretsRoot);
+// router.get("/vault/:secret/:path", controller.listSecretsByPath);
+router.get("/vault/:secret/:path/:secretPath", controller.getSecretMetadata);
+router.post("/vault/:secret/:path", controller.createSecret);
+router.delete("/vault/:secret/:path", controller.deleteSecretMetadata);
+
+// Syslog routes
+router.post("/syslog/configure", controller.configureSyslog);
+router.get("/syslog/configuration", controller.getSyslogConfiguration);
+
+// Command Monitoring routes
+router.get("/command-monitoring/get-data", controller.getCommandMonitoringData);
+
+//get ACL dashbord data
+router.get("/command-acl-dashboard-data", controller.getCommandAclDashboardData);
+
+// Command Groups routes
+router.get("/command-groups", controller.getCommandGroups);
+router.get("/command-groups/:id", controller.getCommandGroup);
+router.post("/command-groups", controller.createCommandGroup);
+router.put("/command-groups/:id", controller.updateCommandGroup);
+router.delete("/command-groups/:id", controller.deleteCommandGroup);
+
+// ACL Policy routes (Database-based policies)
+router.get("/acl-policies", controller.getCommandAclPolicies);
+router.get("/acl-policies/:id", controller.getCommandAclPolicy);
+router.post("/acl-policies", controller.createCommandAclPolicy);
+router.put("/acl-policies/:id", controller.updateCommandAclPolicy);
+router.delete("/acl-policies/:id", controller.deleteCommandAclPolicy);
+
+// Command Logs routes
+router.post("/command-logs/sync", controller.syncCommandLogs);
+router.get("/command-logs", controller.getCommandLogs);
+router.get("/threat/logs",controller.getThreatLogs)
+router.get("/threat/logs/export",controller.exportThreatLogs)
+
+// SFTP File Transfer Logs routes
+router.get("/sftp-file-logs", controller.getSftpFileLogs)
+router.get("/sftp-file-logs/stats", controller.getSftpFileLogStats)
+
+//AUTH MODE SWITCHING 
+router.post("/auth-mode-switching", controller.authModeSwitching);
+router.get("/auth-mode-switching", controller.getAuthModeSwitching);
+
+// EXPORT API COLLECTION
+router.get("/command-monitoring-export", controller.getCommandMonitoringByInterval);
+router.get("/history-connections-export", controller.historyConnectionsExport);
+router.get("/sftp-export",controller.sftpExport)
+
+// Notification routes
+router.post("/notifications/email-setup", notificationController.setupEmailProvider);
+router.post("/notifications/sms-setup", notificationController.setupSmsProvider);
+router.get("/notifications/settings", notificationController.getSettings);
+router.get("/notifications/events/:event_type", notificationController.getEvents);
+router.post("/notifications/rules", notificationController.createRule);
+router.get("/notifications/rules", notificationController.getRules);
+router.put("/notifications/rules/:id", notificationController.updateRule);
+router.delete("/notifications/rules/:id", notificationController.deleteRule);
+router.post("/notifications/test", notificationController.testNotification);
+
+// IP Reputation routes
+router.get("/ip-reputation", controller.getIpReputations);
+router.post("/ip-reputation", controller.createIpReputation);
+router.get("/ip-reputation/:id", controller.getIpReputation);
+router.put("/ip-reputation/:id", controller.updateIpReputation);
+router.delete("/ip-reputation/:id", controller.deleteIpReputation);
+
+
+// Account Discovery: targets are resolved server-side (Guacamole connection_name → hostname param).
+// Query/body: request_type or type = account_discovery | all (all IPs), or asset_name for a single asset.
+router.post("/account-discovery/run", controller.runAccountDiscovery);
+router.get("/account-discovery/accounts", controller.getDiscoveredAccounts);
+
+// Reports routes
+router.post("/reports/generate", controller.generateReport);
+router.get("/reports/history", controller.getReportHistory);
+router.get("/reports/stats", controller.getReportStats);
+router.get("/reports/schedules", controller.getReportSchedules);
+router.post("/reports/schedules", controller.createReportSchedule);
+router.put("/reports/schedules/:id", controller.updateReportSchedule);
+router.delete("/reports/schedules/:id", controller.deleteReportSchedule);
+router.patch("/reports/schedules/:id/toggle", controller.toggleReportScheduleStatus);
+
+// Jira routes
+router.get("/jira/verify/:issueKey", controller.verifyJiraTicket);
+
+// ITSM Ticket Permission routes
+router.post("/itsm/tickets", itsmController.createTicket);
+router.get("/itsm/tickets", itsmController.getTickets);
+router.get("/itsm/tickets/:id", itsmController.getTicket);
+router.delete("/itsm/tickets/:id", itsmController.cancelTicket);
+
+// Script Manager
+router.post("/script/create",controller.createScript);
+router.put("/script/update/:scriptId",controller.updateScript);
+router.post("/script/run/:id",controller.scriptExecution);
+router.delete("/script/delete/:id",controller.scriptDelete)
+router.get("/script",controller.getScript);
+router.get("/script/dashboard",controller.scriptDashboard)
+
+export default router;

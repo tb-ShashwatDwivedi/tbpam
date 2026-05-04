@@ -1,0 +1,46 @@
+services:
+  cybersio-tbpam-dist:
+    build:
+      context: ./cybersio-microservice/cybersio-tbpam-dist
+    environment:
+      - HOST=192.168.0.126
+      - PGHOST=192.168.0.183
+      - PGPORT=5432
+      - PGUSER=tbpam
+      - PGPASSWORD=Admin@123
+      - PGDATABASE=tbpam
+      - SERVER_TYPE=https
+      - KEY_PATH=/opt/key.pem
+      - CERT_PATH=/opt/certificate.pem
+      - PORT=9006
+      - TBPAM_TOKEN_BASE_URL=https://
+      - TBPAM_BASE_URL=https://192.168.0.183:8443/tbPAM
+      - NET_BASE_URL=http://192.168.0.183:19999
+      - ALLOWED_END_POINTS=["https://localhost:9000","https://192.168.0.126:9000","http://localhost:9000"]
+      - ALLOWED_METHODS=["GET","POST","PUT","DELETE","PATCH"]
+      - VAULT_ENABLED=false
+      - TBPAM_VAULT_BASE_URL=http://192.168.0.183:8000
+      - X_API_KEY=Jigar@926
+      - X_VAULT_TOKEN=hvs.rvTVqPitg43MmSTSWB0TFJfq
+      - HASHICORP_VAULT_BASE_URL=http://192.168.0.183:8200/v1/
+      - GUACAMOLE_HOST=192.168.0.183
+      - GUACAMOLE_USERNAME=root
+      - GUACAMOLE_PASSWORD=1234
+      - GUACAMOLE_SSH_PORT=22
+      - GUACAMOLE_PROPERTIES_PATH=/etc/guacamole/guacamole.properties
+      - GUACAMOLE_COMMAND_MONITORING_PATH=/var/lib/guacamole/typescripts
+      - GUACAMOLE_COMMAND_LOGS_PATH=/var/log/guacamole/commands
+      - GUACAMOLE_SSH_COMMANDS_LOG=ssh_commands.log
+      - GUACAMOLE_RESTRICTED_COMMANDS_LOG=restricted_commands.log
+      - COMMAND_LOG_SYNC_INTERVAL=20000
+      - GUACAMOLE_COMMAND_ACL_PATH=/etc/guacamole/command-acl.conf
+      - LDAP_DOMAIN=tech-bridge.biz
+      - NOTIFICATION_ENGINE_URL=https://192.168.0.34:9443
+      - NODE_TLS_REJECT_UNAUTHORIZED=0
+      - JIRA_BASE_URL=https://techbridgesprints.atlassian.net
+      - JIRA_USERNAME=shashwat.dwivedi@tech-bridge.biz
+      - JIRA_AUTH_TOKEN=ATATT3xFfGF0gPBRAKHJsomSIMsZZiM6ou70VBaO9foklTiecyUOoG2iRgsyCU36yfmzIpeX3G_0WYT6Tk6aEloWWbs35NvdXdezZvax0LyfT7zbLVreGvCN3F6fGVjCcPbNWu0JwS3a9-rRaMqXh_qJrYnDq4XloEd8NermVePk52pH9ujbY5M=CDB26AF2
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - /opt/tbpam/pm2-logs:/root/.pm2/logs

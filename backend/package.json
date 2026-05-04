@@ -1,0 +1,45 @@
+{
+  "name": "tb-pam-backend",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "pam-microservice",
+  "main": "index.js",
+  "scripts": {
+    "start": "node --watch index.js",
+    "build": "webpack",
+    "test": "NODE_OPTIONS='--experimental-vm-modules' jest",
+    "test:watch": "NODE_OPTIONS='--experimental-vm-modules' jest --watch",
+    "test:coverage": "NODE_OPTIONS='--experimental-vm-modules' jest --coverage",
+    "dev": "nodemon src/index.js"
+  },
+  "author": "TB-ShashwatDwivedi",
+  "license": "ISC",
+  "dependencies": {
+    "277snippet-cli": "^1.0.9",
+    "axios": "^1.11.0",
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.3",
+    "express": "^5.1.0",
+    "fast-csv": "^5.0.5",
+    "geoip-lite": "^2.0.0",
+    "ip2region": "^2.3.0",
+    "node-ansible": "^0.5.5",
+    "nodemon": "^3.1.11",
+    "pdfkit": "^0.18.0",
+    "pg": "^8.16.3",
+    "ssh2": "^1.17.0",
+    "ssh2-promise": "^1.0.3",
+    "uuid": "^13.0.0",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@jest/globals": "^30.3.0",
+    "copy-webpack-plugin": "^13.0.1",
+    "jest": "^30.3.0",
+    "jest-environment-node": "^30.3.0",
+    "node-loader": "^2.1.0",
+    "supertest": "^7.2.2",
+    "webpack": "^5.104.1",
+    "webpack-cli": "^6.0.1"
+  }
+}

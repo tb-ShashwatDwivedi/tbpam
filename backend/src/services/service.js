@@ -1,0 +1,6631 @@
+import { getHelperFunction, pathcHelperFunction, vaultPostHelperFunction, vaultGetHelperFunction, vaultPutHelperFunction, vaultDeleteHelperFunction, vaultPostJsonHelperFunction, logLogout } from "../helpers/apiHelperFunction.js";
+import { BACKEND_API, JIRA_BASE_URL, JIRA_USERNAME, JIRA_AUTH_TOKEN, JIRA_API } from "../constants/backend_api.js";
+import {
+    postHelperFunction,
+    putHelperFunction,
+    deleteHelperFunction
+} from "../helpers/apiHelperFunction.js";
+import { getAuthToken } from "../helpers/apiHelperFunction.js";
+import { getNetDataHelperFunction } from "../helpers/netDataHelperFunction.js";
+import { query } from "../config/db.js";
+import { script } from "../constants/Scripts.js";
+import axios from "axios";
+import { paginationHelper } from "../helpers/serviceHelper.js";
+import { Client } from "ssh2";
+import { createSSHConnection, executeSSHCommand, addHostToInventory, addHostsToInventory, runDiscoverAccountPlaybook, parseDiscoverAccountOutput } from "../helpers/helpers.js";
+import geoip from "geoip-lite";
+import { isArray } from "util";
+import { notificationService } from "./notificationService.js";
+import PDFDocument from "pdfkit";
+import * as XLSX from "xlsx";
+import { log } from "console";
+import SSH from "ssh2-promise";
+import { v4 as uuidv4 } from "uuid";
+
+import { syncUserWithCybersio } from "./cybersioSyncService.js";
+
+// services
+export const service = {}
+
+// Convert epoch milliseconds (e.g. 1772098616758) to ISO string for DB
+const parseEpochMsToISO = (value) => {
+    if (value == null || value === '') return null;
+    const num = typeof value === 'string' ? parseInt(value, 10) : Number(value);
+    if (!Number.isFinite(num)) return value;
+    return new Date(num).toISOString();
+};
+
+const normalizeSourceIp = (rawIp) => {
+    if (!rawIp) return "unknown";
+    const primaryIp = String(rawIp).split(",")[0].trim();
+    if (!primaryIp) return "unknown";
+    if (primaryIp.startsWith("::ffff:")) {
+        const mappedIpv4 = primaryIp.slice(7);
+        return mappedIpv4 || "unknown";
+    }
+    return primaryIp;
+};
+
+
+// getAuthToken
+service.getAuthToken = async ({ url, form_data, source_ip }) => {
+    const normalizedSourceIp = normalizeSourceIp(source_ip);
+    console.log("-------------source_ip--------------", source_ip);
+
+    if (!normalizedSourceIp || normalizedSourceIp === "unknown") {
+        return {
+            status: 403,
+            message: 'Please allow all the permissions',
+            success: false,
+        };
+    }
+
+    if (normalizedSourceIp && normalizedSourceIp !== "unknown") {
+        const threatCheck = await query(
+            `SELECT id FROM ip_reputation WHERE ip = $1 AND reputation = 'malicious' LIMIT 1`,
+            [normalizedSourceIp]
+        ).catch(() => null);
+
+        if (threatCheck?.rows?.length > 0) {
+            await query(
+                `INSERT INTO login_logs (username, login_time, status, private_ip) VALUES ($1, $2, $3, $4)`,
+                [form_data?.username || 'unknown', new Date(), 'blocked', normalizedSourceIp]
+            ).catch(() => null);
+
+            return {
+                status: 404,
+                message: 'Access is denied by threat intel policy',
+                success: false,
+            };
+        }
+    }
+
+    const username = form_data?.username;
+    const password = form_data?.password;
+
+    // Cybersio user sync (non-fatal):
+    // - If user exists in cybersio: authenticates with cybersio first to get cybersio token
+    // - If user does not exist in cybersio: creates the user via cybersio API, then authenticates
+    // This runs before guacamole auth so the cybersio token is ready to return alongside the guacamole token
+    let cybersioSyncResult = { cybersioToken: null, cybersioUser: null, synced: false };
+    try {
+        cybersioSyncResult = await syncUserWithCybersio(username, password);
+    } catch (syncError) {
+        console.error('[CybersioSync] Unexpected error during cybersio sync:', syncError.message);
+    }
+
+    // Primary authentication: guacamole/tbpam
+    const result = await getAuthToken({ url, form_data, source_ip: normalizedSourceIp });
+
+    // Breach attempt: login failed
+    if (result?.status === 403 || result?.status === 401) {
+        notificationService.triggerNotification('breach_attempt', {
+            username: username || 'unknown',
+            source_ip: normalizedSourceIp,
+            status: 'Login failed',
+            detail: `Failed login attempt for user: ${username}`
+        }).catch(() => { });
+    }
+
+    // Attach cybersio token to successful guacamole auth response
+    if (result?.authToken && cybersioSyncResult?.cybersioToken) {
+        result.cybersioToken = cybersioSyncResult.cybersioToken;
+        result.cybersioUser = cybersioSyncResult.cybersioUser;
+    }
+
+    return result;
+}
+
+
+
+service.logout = async (token) => {
+
+    const response = await deleteHelperFunction({ url: BACKEND_API.LOG_OUT, token })
+
+    // Log the logout in database
+    if (response.status === 204 || response.status === 200) {
+        await logLogout(token, 'logged_out');
+    }
+
+    return response;
+}
+
+service.getDashboardKpi = async (token) => {
+    const usersData = await getHelperFunction({ url: BACKEND_API.GET_USERS, token });
+    const connectionsData = await getHelperFunction({ url: BACKEND_API.CONNECTIONS, token });
+    const active_connections = await getHelperFunction({ url: BACKEND_API.ACTIVE_CONNECTIONS, token });
+
+    let total_users_count = 0;
+    if (usersData.status === 200) {
+        total_users_count = Array.isArray(usersData?.data)
+            ? usersData.data.length
+            : Object.keys(usersData?.data || {}).length;
+    }
+    //   console.log(("-------user dtaa, connectionsData------", usersData, connectionsData));
+    let total_connections_count = 0;
+    if (connectionsData.status === 200) {
+        total_connections_count = Array.isArray(connectionsData?.data)
+            ? connectionsData.data.length
+            : Object.keys(connectionsData?.data || {}).length;
+    }
+
+    let total_active_connections = 0;
+    if (active_connections.status === 200) {
+        const count = Object.keys(active_connections?.data || {}).length || 0;
+        total_active_connections = count;
+    }
+
+    return {
+        status: 200,
+        data: {
+            total_users: total_users_count,
+            total_connections: total_connections_count,
+            total_active_connections: total_active_connections,
+        }
+    }
+}
+
+service.getLoginLogsDashboard = async (token) => {
+    const response = await getHelperFunction({
+        url: BACKEND_API.GET_LOGIN_LOGS,
+        token
+    });
+
+    const loginLogs = Array.isArray(response?.data) ? response.data : [];
+
+    const latest_logs = loginLogs.slice(0, 5);
+    return {
+        status: response?.status || 200,
+        data: {
+            latest_logs
+        }
+    };
+};
+
+// Combined dashboard cards API
+service.getDashboardCards = async (token) => {
+    try {
+        // Fetch Guacamole-based data in parallel
+        const [
+            usersData,
+            connectionsData,
+            activeConnectionsData,
+            historyConnectionsData
+        ] = await Promise.all([
+            getHelperFunction({ url: BACKEND_API.GET_USERS, token }),
+            getHelperFunction({ url: BACKEND_API.CONNECTIONS, token }),
+            getHelperFunction({ url: BACKEND_API.ACTIVE_CONNECTIONS, token }),
+            getHelperFunction({ url: BACKEND_API.GET_HISTORY_CONNECTIONS(''), token })
+        ]);
+
+        const normalizeToArray = (value) => {
+            if (Array.isArray(value)) return value;
+            if (value && typeof value === 'object') return Object.values(value);
+            return [];
+        };
+
+        // Total users and top 5 (latest) users
+        const usersList = usersData?.status === 200
+            ? normalizeToArray(usersData.data)
+            : [];
+        const total_users = usersList.length;
+        const parseDateSafe = (value) => {
+            if (!value) return null;
+            const d = value instanceof Date ? value : new Date(value);
+            return Number.isNaN(d.getTime()) ? null : d;
+        };
+        const userDateValue = (u) => {
+            return (
+                parseDateSafe(u?.created_at) ||
+                parseDateSafe(u?.createdAt) ||
+                parseDateSafe(u?.createDate) ||
+                parseDateSafe(u?.createdDate) ||
+                parseDateSafe(u?.updated_at) ||
+                parseDateSafe(u?.updatedAt) ||
+                parseDateSafe(u?.lastActive) ||
+                parseDateSafe(u?.last_active)
+            );
+        };
+        const top_users = [...usersList]
+            .sort((a, b) => {
+                const da = userDateValue(a);
+                const db = userDateValue(b);
+                if (!da && !db) return 0;
+                if (!da) return 1;
+                if (!db) return -1;
+                return db.getTime() - da.getTime();
+            })
+            .slice(0, 5);
+
+        // Total connections and protocol counts
+        const connectionsList = connectionsData?.status === 200
+            ? normalizeToArray(connectionsData.data)
+            : [];
+        const total_connections = connectionsList.length;
+        const protocol_counts = connectionsList.reduce((acc, conn) => {
+            const protocol = conn?.protocol;
+            if (!protocol) return acc;
+            acc[protocol] = (acc[protocol] || 0) + 1;
+            return acc;
+        }, {});
+        const top_protocols = Object.entries(protocol_counts)
+            .map(([protocol, count]) => ({ protocol, count }))
+            .sort((a, b) => b.count - a.count)
+            .slice(0, 5);
+
+        // Total active connections
+        let total_active_connections = 0;
+        if (activeConnectionsData?.status === 200) {
+            const activeList = normalizeToArray(activeConnectionsData.data);
+            total_active_connections = activeList.length;
+        }
+
+        // Top 5 history connections
+        const historyList = historyConnectionsData?.status === 200
+            ? normalizeToArray(historyConnectionsData.data)
+            : [];
+        const top_history_connections = historyList.slice(0, 5);
+
+        // Login logs statistics (total + failures, etc.)
+        const loginStatsRes = await service.getLoginLogsStats({ interval: '1d' });
+        const loginStats = loginStatsRes?.data || {};
+
+        // Threat intel: total malicious IPs
+        const maliciousIpQuery = `
+            SELECT COUNT(*) AS count
+            FROM ip_reputation
+            WHERE reputation = 'malicious'
+        `;
+        const maliciousIpRes = await query(maliciousIpQuery, []);
+        const malicious_ip_count = parseInt(maliciousIpRes.rows[0]?.count || '0', 10);
+
+        // Command logs: top 5 latest commands
+        const topCommandsQuery = `
+            SELECT
+                id,
+                asset_ip,
+                username,
+                command,
+                type,
+                command_status,
+                created_at
+            FROM command_logs
+            ORDER BY created_at DESC
+            LIMIT 5
+        `;
+        const topCommandsRes = await query(topCommandsQuery, []);
+        const top_commands = topCommandsRes.rows || [];
+
+        // Command logs: counts by type (normal / dangerous / restricted)
+        const commandTypeCountsQuery = `
+            SELECT type, COUNT(*) AS count
+            FROM command_logs
+            GROUP BY type
+        `;
+        const commandTypeCountsRes = await query(commandTypeCountsQuery, []);
+        const command_counts_by_type = commandTypeCountsRes.rows.reduce((acc, row) => {
+            acc[row.type] = parseInt(row.count || '0', 10);
+            return acc;
+        }, {});
+
+        // Command logs: counts by command_status (executed / blocked / etc.)
+        const commandStatusCountsQuery = `
+            SELECT command_status, COUNT(*) AS count
+            FROM command_logs
+            GROUP BY command_status
+        `;
+        const commandStatusCountsRes = await query(commandStatusCountsQuery, []);
+        const command_counts_by_status = commandStatusCountsRes.rows.reduce((acc, row) => {
+            const status = row.command_status || 'unknown';
+            acc[status] = parseInt(row.count || '0', 10);
+            return acc;
+        }, {});
+
+        // Session activity: last 24 hours, grouped by hour (guacamole_connection_history)
+        // Use epoch-hour buckets to avoid timezone/key mismatches.
+        const sessionActivityQuery = `
+            SELECT
+                EXTRACT(EPOCH FROM date_trunc('hour', COALESCE(start_date, end_date)))::bigint AS hour_epoch,
+                COUNT(*)::int AS count
+            FROM guacamole_connection_history
+            WHERE COALESCE(start_date, end_date) >= NOW() - INTERVAL '24 hours'
+            GROUP BY 1
+            ORDER BY 1 ASC
+        `;
+        const sessionActivityRes = await query(sessionActivityQuery, []);
+        const sessionActivityMap = (sessionActivityRes.rows || []).reduce((acc, row) => {
+            const epoch = typeof row.hour_epoch === 'number'
+                ? row.hour_epoch
+                : parseInt(row.hour_epoch || '0', 10);
+            acc[epoch] = typeof row.count === 'number' ? row.count : parseInt(row.count || '0', 10);
+            return acc;
+        }, {});
+        const session_activity_24h = (() => {
+            const buckets = [];
+            const nowMs = Date.now();
+            const endHourEpoch = Math.floor(nowMs / 3600000) * 3600; // seconds
+            const startHourEpoch = endHourEpoch - (24 * 3600);
+            for (let hourEpoch = startHourEpoch; hourEpoch <= endHourEpoch; hourEpoch += 3600) {
+                buckets.push({
+                    hour_epoch: hourEpoch,
+                    hour: new Date(hourEpoch * 1000).toISOString(),
+                    count: sessionActivityMap[hourEpoch] || 0
+                });
+            }
+            return buckets;
+        })();
+
+        return {
+            status: 200,
+            success: true,
+            message: "Dashboard cards data fetched successfully",
+            data: {
+                totals: {
+                    total_users,
+                    total_connections,
+                    total_active_connections,
+                    total_login_logs: loginStats.total_logs ?? 0,
+                    successful_logins: loginStats.successful_logins ?? 0,
+                    failed_logins: loginStats.rejected_logins ?? 0,
+                    blocked_logins: loginStats.blocked_logins ?? 0,
+                    malicious_ip_count,
+                    command_counts_by_type,
+                    command_counts_by_status,
+                },
+                top_users,
+                protocol_counts,
+                top_protocols,
+                top_commands,
+                top_history_connections,
+                session_activity_24h,
+            }
+        };
+    } catch (error) {
+        console.error('Error fetching dashboard cards data:', error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to fetch dashboard cards data: ${error.message}`
+        };
+    }
+};
+
+service.getChartData = async (chart, after, before, points) => {
+    const params = {
+        chart: chart,
+        after: after,
+        before: before,
+        points: points,
+        format: "json",
+    }
+    return await getNetDataHelperFunction(BACKEND_API.NET_DATA_URL, params, chart);
+}
+
+// tree
+
+service.tree = async ({ token, page = 0, limit = 1000, search = '' }) => {
+    const treeData = await getHelperFunction({ url: BACKEND_API.GET_TREE, token });
+
+    if (treeData.status !== 200) return treeData;
+
+    const childConnections = treeData?.data?.childConnections || [];
+
+
+    const paginatedResult = paginationHelper({
+        data: childConnections,
+        page: page,
+        limit: limit,
+        search: search,
+        searchable: ['name', 'identifier', 'protocol']
+    });
+
+
+    return {
+        status: 200,
+        data: {
+            name: treeData?.data?.name,
+            identifier: treeData?.data?.identifier,
+            type: treeData?.data?.type,
+            activeConnections: treeData?.data?.activeConnections,
+            childConnections: paginatedResult.data,
+            pagination: paginatedResult.pagination
+        }
+    };
+}
+
+
+// activeConnections
+
+
+service.activeConnections = async ({ token, page = 0, limit = 10, search = '' }) => {
+    const activeConnectionsData = await getHelperFunction({ url: BACKEND_API.ACTIVE_CONNECTIONS, token });
+
+    if (activeConnectionsData.status !== 200) return activeConnectionsData;
+
+    const connectionsArray = Array.isArray(activeConnectionsData?.data)
+        ? activeConnectionsData.data
+        : Object.values(activeConnectionsData?.data || {});
+
+    // Filter out entries with an empty username
+    const filtered = connectionsArray.filter(c => c.username && c.username.trim() !== '');
+
+    // Fetch connection names for all unique connectionIdentifiers
+    const uniqueIds = [...new Set(filtered.map(c => c.connectionIdentifier).filter(Boolean))];
+    let connectionNameMap = {};
+    if (uniqueIds.length > 0) {
+        const dbResult = await query(script.GET_CONNECTION_NAMES_BY_IDS(uniqueIds));
+        (dbResult?.rows || []).forEach(row => {
+            connectionNameMap[String(row.connection_id)] = row.connection_name;
+        });
+    }
+
+    const enriched = filtered.map(c => ({
+        ...c,
+        connection_name: connectionNameMap[String(c.connectionIdentifier)] || null,
+    }));
+
+    return {
+        status: 200,
+        ...paginationHelper({
+            data: enriched,
+            page: page,
+            limit: limit,
+            search: search,
+            searchable: ['username', 'identifier', 'connectionIdentifier', 'connectionName', 'startDate']
+        })
+    };
+}
+
+const normalizeToArray = (value) => {
+    if (Array.isArray(value)) return value;
+    if (value && typeof value === 'object') return Object.values(value);
+    return [];
+};
+
+// historyConnections
+service.historyConnections = async ({ search_query, token, page, limit, search, interval, startDate, endDate }) => {
+    const historyConnectionData = await getHelperFunction({ url: BACKEND_API.GET_HISTORY_CONNECTIONS(search_query), token });
+    // console.log("------------historyConnectionData--------------------", historyConnectionData.status);
+    if (historyConnectionData.status !== 200) return historyConnectionData;
+
+    let data = normalizeToArray(historyConnectionData?.data).filter(c => c.username && c.username.trim() !== '');
+
+    const hasExplicitDateRange = (startDate != null && Number.isFinite(startDate)) || (endDate != null && Number.isFinite(endDate));
+
+    if (!hasExplicitDateRange && interval) {
+        const cutoff = new Date();
+        const match = String(interval).match(/^(\d+)\s*(d|day|h|hour|m|minute)s?$/i);
+        if (match) {
+            const value = parseInt(match[1], 10);
+            const unit = (match[2] || 'd').toLowerCase();
+            if (unit === 'd' || unit === 'day') cutoff.setDate(cutoff.getDate() - value);
+            else if (unit === 'h' || unit === 'hour') cutoff.setHours(cutoff.getHours() - value);
+            else if (unit === 'm' || unit === 'minute') cutoff.setMinutes(cutoff.getMinutes() - value);
+        }
+        data = data.filter((item) => {
+            const dateStr = item.startDate ?? item.created_at;
+            if (!dateStr) return false;
+            return new Date(dateStr) >= cutoff;
+        });
+
+        // console.log("------------data--------------------", data);
+    }
+
+    const getItemTimestamp = (item) => {
+        const ts = item.startDate ?? item.created_at;
+        if (ts == null) return null;
+        if (typeof ts === 'number') return Number.isFinite(ts) ? ts : null;
+        const parsed = parseInt(ts, 10);
+        if (!isNaN(parsed)) return parsed;
+        const d = new Date(ts);
+        return isNaN(d.getTime()) ? null : d.getTime();
+    };
+
+    if (startDate != null && Number.isFinite(startDate)) {
+        data = data.filter((item) => {
+            const itemTime = getItemTimestamp(item);
+            return itemTime != null && itemTime >= startDate;
+        });
+    }
+
+    if (endDate != null && Number.isFinite(endDate)) {
+        data = data.filter((item) => {
+            const itemTime = getItemTimestamp(item);
+            return itemTime != null && itemTime <= endDate;
+        });
+    }
+
+    return paginationHelper({
+        data,
+        page,
+        limit,
+        search,
+        searchable: ['username', 'connectionName', 'identifier', 'connectionIdentifier']
+    });
+}
+
+// Same API as historyConnections list; after getting data, filter by interval
+service.historyConnectionsExport = async ({ token, search_query = '', interval = '1d', search = '' }) => {
+    try {
+        const historyConnectionData = await getHelperFunction({ url: BACKEND_API.GET_HISTORY_CONNECTIONS(search_query), token });
+        if (historyConnectionData.status !== 200) return historyConnectionData;
+
+        let data = historyConnectionData?.data || [];
+
+        if (search) {
+            data = data.filter((item) => {
+                return item.username.toLowerCase().includes(search.toLowerCase()) || item.connectionName.toLowerCase().includes(search.toLowerCase()) || item.identifier.toLowerCase().includes(search.toLowerCase()) || item.connectionIdentifier.toLowerCase().includes(search.toLowerCase());
+            });
+        }
+
+        if (interval) {
+            const cutoff = new Date();
+            const match = String(interval).match(/^(\d+)\s*(d|day|h|hour|m|minute)s?$/i);
+            if (match) {
+                const value = parseInt(match[1], 10);
+                const unit = (match[2] || 'd').toLowerCase();
+                if (unit === 'd' || unit === 'day') cutoff.setDate(cutoff.getDate() - value);
+                else if (unit === 'h' || unit === 'hour') cutoff.setHours(cutoff.getHours() - value);
+                else if (unit === 'm' || unit === 'minute') cutoff.setMinutes(cutoff.getMinutes() - value);
+            }
+            data = data.filter((item) => {
+                const dateStr = item.startDate ?? item.created_at;
+                if (!dateStr) return false;
+                return new Date(dateStr) >= cutoff;
+            });
+        }
+
+        data = data.map(({ logs, attributes, sharingProfileIdentifier, sharingProfileName, ...rest }) => rest);
+
+        return { status: 200, data };
+    } catch (error) {
+        console.error("Error fetching history connections export:", error);
+        return { status: 500, message: error?.message || "Failed to export history connections" };
+    }
+}
+
+
+service.users = async ({ token, page = 0, limit = 10, search = '' }) => {
+    const usersData = await getHelperFunction({ url: BACKEND_API.GET_USERS, token });
+
+    if (usersData.status !== 200) return usersData;
+
+    const postgresUsersArray = Array.isArray(usersData?.data)
+        ? usersData.data
+        : Object.values(usersData?.data || {});
+
+    const ldapUsersData = await getHelperFunction({ url: BACKEND_API.GET_LDAP_USERS, token });
+    const ldapUsersArray = ldapUsersData?.status === 200
+        ? (Array.isArray(ldapUsersData?.data)
+            ? ldapUsersData.data
+            : Object.values(ldapUsersData?.data || {}))
+        : [];
+
+    // LDAP API returns an error for non-LDAP tokens, so ignore non-200 responses.
+    const mergedUsersMap = new Map();
+
+    [...postgresUsersArray, ...ldapUsersArray].forEach((user) => {
+        if (!user || typeof user !== "object") return;
+        const username = user.username || user.name;
+        if (!username) return;
+
+        const existingUser = mergedUsersMap.get(username) || {};
+        mergedUsersMap.set(username, { ...existingUser, ...user });
+    });
+
+    const usersArray = Array.from(mergedUsersMap.values());
+
+    return {
+        status: 200,
+        ...paginationHelper({
+            data: usersArray,
+            page: page,
+            limit: limit,
+            search: search,
+            searchable: ['username', 'fullname', 'emailAddress', 'organization']
+        })
+    };
+}
+
+// Subtracts 5 hours 30 minutes (IST offset) from a HHMM time string, wrapping around midnight
+const addISTOffset = (hhmm) => {
+    const h = parseInt(hhmm.slice(0, 2), 10);
+    const m = parseInt(hhmm.slice(2, 4), 10);
+    const totalMinutes = h * 60 + m - 330; // 330 = 5h 30m
+
+    let dayOffset = 0;
+    if (totalMinutes < 0) {
+        dayOffset = -1;
+    } else if (totalMinutes >= 24 * 60) {
+        dayOffset = 1;
+    }
+
+    const adjustedMinutes = ((totalMinutes % (24 * 60)) + 24 * 60) % (24 * 60); // handle negative wrap
+    const newH = Math.floor(adjustedMinutes / 60);
+    const newM = adjustedMinutes % 60;
+    return {
+        time: `${String(newH).padStart(2, '0')}${String(newM).padStart(2, '0')}`,
+        dayOffset
+    };
+};
+
+// Transforms "dayOfWeek:HHMM-HHMM,..." by subtracting IST offset from each time part
+const addISTOffsetToTimeRestriction = (timeStr) => {
+    if (!timeStr || typeof timeStr !== 'string' || !timeStr.trim()) return timeStr;
+    return timeStr.split(',').map(range => {
+        const colonIdx = range.indexOf(':');
+        if (colonIdx === -1) return range;
+
+        let day = parseInt(range.slice(0, colonIdx), 10);
+        const times = range.slice(colonIdx + 1).split('-');
+        if (times.length !== 2) return range;
+
+        if (isNaN(day)) {
+            return `${range.slice(0, colonIdx)}:${addISTOffset(times[0]).time}-${addISTOffset(times[1]).time}`;
+        }
+
+        const startResult = addISTOffset(times[0]);
+        const endResult = addISTOffset(times[1]);
+
+        day = day + startResult.dayOffset;
+        if (day < 1) day += 7;
+        else if (day > 7) day -= 7;
+
+        return `${day}:${startResult.time}-${endResult.time}`;
+    }).join(',');
+};
+// Applies IST (-5:30) offset to guac-restrict-time fields in data.attributes
+const applyTimeOffsetToParams = (data) => {
+    if (!data?.attributes) return data;
+    const attrs = { ...data.attributes };
+    if (attrs['guac-restrict-time-allowed']) {
+        attrs['guac-restrict-time-allowed'] = addISTOffsetToTimeRestriction(attrs['guac-restrict-time-allowed']);
+    }
+    if (attrs['guac-restrict-time-denied']) {
+        attrs['guac-restrict-time-denied'] = addISTOffsetToTimeRestriction(attrs['guac-restrict-time-denied']);
+    }
+    return { ...data, attributes: attrs };
+};
+
+// createUser
+service.createUser = async (data, token, currentUser) => {
+    const transformedData = applyTimeOffsetToParams(data);
+    const result = await postHelperFunction({ url: BACKEND_API.GET_USERS, data: transformedData, token });
+    if (result?.status === 200 || result?.status === 201) {
+        notificationService.triggerNotification('admin_activity', {
+            action: 'CREATE_USER',
+            target: data?.username || 'unknown',
+            detail: `New user created: ${data?.username}`,
+            performed_by: currentUser?.username || 'unknown',
+            performed_at: new Date().toISOString(),
+            source_ip: normalizeSourceIp(currentUser?.source_ip)
+        }).catch(() => { });
+    }
+    return result;
+}
+
+// Adds 5 hours 30 minutes (IST offset) to a HHMM time string, wrapping around midnight
+const removeISTOffset = (hhmm) => {
+    const h = parseInt(hhmm.slice(0, 2), 10);
+    const m = parseInt(hhmm.slice(2, 4), 10);
+    const totalMinutes = h * 60 + m + 330; // 330 = 5h 30m
+
+    let dayOffset = 0;
+    if (totalMinutes < 0) {
+        dayOffset = -1;
+    } else if (totalMinutes >= 24 * 60) {
+        dayOffset = 1;
+    }
+
+    const adjustedMinutes = ((totalMinutes % (24 * 60)) + 24 * 60) % (24 * 60); // handle negative wrap
+    const newH = Math.floor(adjustedMinutes / 60);
+    const newM = adjustedMinutes % 60;
+    return {
+        time: `${String(newH).padStart(2, '0')}${String(newM).padStart(2, '0')}`,
+        dayOffset
+    };
+};
+
+// Transforms "dayOfWeek:HHMM-HHMM,..." by adding IST offset to each time part
+const removeISTOffsetFromTimeRestriction = (timeStr) => {
+    if (!timeStr || typeof timeStr !== 'string' || !timeStr.trim()) return timeStr;
+    return timeStr.split(',').map(range => {
+        const colonIdx = range.indexOf(':');
+        if (colonIdx === -1) return range;
+
+        let day = parseInt(range.slice(0, colonIdx), 10);
+        const times = range.slice(colonIdx + 1).split('-');
+        if (times.length !== 2) return range;
+
+        if (isNaN(day)) {
+            return `${range.slice(0, colonIdx)}:${removeISTOffset(times[0]).time}-${removeISTOffset(times[1]).time}`;
+        }
+
+        const startResult = removeISTOffset(times[0]);
+        const endResult = removeISTOffset(times[1]);
+
+        day = day + startResult.dayOffset;
+        if (day < 1) day += 7;
+        else if (day > 7) day -= 7;
+
+        return `${day}:${startResult.time}-${endResult.time}`;
+    }).join(',');
+};
+
+const applyReverseTimeOffsetToParams = (data) => {
+    if (!data?.attributes) return data;
+    const attrs = { ...data.attributes };
+    if (attrs['guac-restrict-time-allowed']) {
+        attrs['guac-restrict-time-allowed'] = removeISTOffsetFromTimeRestriction(attrs['guac-restrict-time-allowed']);
+    }
+    if (attrs['guac-restrict-time-denied']) {
+        attrs['guac-restrict-time-denied'] = removeISTOffsetFromTimeRestriction(attrs['guac-restrict-time-denied']);
+    }
+    return { ...data, attributes: attrs };
+};
+
+service.getUser = async (id, token) => {
+
+    const user_detail_res = await getHelperFunction({ url: BACKEND_API.USER_DETAIL(id), token });
+    const user_permissions = await getHelperFunction({ url: BACKEND_API.USER_PERMISSIONS(id), token });
+    const user_user_groups = await getHelperFunction({ url: BACKEND_API.USER_USER_GROUPS(id), token });
+    // const user_effective_permissions = await getHelperFunction({ url: BACKEND_API.USER_EFFECTIVE_PERMISSIONS(id), token });
+    const user_effective_connections_res = await query(
+        `SELECT
+            ge.name AS username,
+            gcp.connection_id,
+            gc.connection_name
+         FROM guacamole_entity ge
+         JOIN guacamole_connection_permission gcp
+            ON ge.entity_id = gcp.entity_id
+         JOIN guacamole_connection gc
+            ON gcp.connection_id = gc.connection_id
+         WHERE ge.name = $1`,
+        [id],
+    ).catch((error) => {
+        console.error("Error fetching user effective connections:", error?.message || error);
+        return null;
+    });
+
+    let user_detail_data = user_detail_res?.data;
+    if (user_detail_data) {
+        user_detail_data = applyReverseTimeOffsetToParams(user_detail_data);
+    }
+
+    const user_effective_connections = (user_effective_connections_res?.rows || []).map((row) => ({
+        connection_id: row.connection_id,
+        connection_name: row.connection_name,
+    }));
+
+
+    return {
+        status: 200,
+        message: "User details fetched successfully",
+        data: {
+            user_detail: user_detail_data,
+            user_permissions: user_permissions?.data,
+            user_user_groups: user_user_groups?.data,
+            user_effective_connections: user_effective_connections,
+
+        }
+    }
+}
+
+// updateUser
+service.updateUser = async (id, data, token, currentUser) => {
+    const transformedData = applyTimeOffsetToParams(data);
+    const result = await putHelperFunction({ url: BACKEND_API.UPDATE_USER(id), data: transformedData, token });
+    if (result?.status === 200 || result?.status === 204) {
+        notificationService.triggerNotification('admin_activity', {
+            action: 'UPDATE_USER',
+            target: `User ID: ${id}`,
+            detail: `User updated: ID ${id}`,
+            performed_by: currentUser?.username || 'unknown',
+            performed_at: new Date().toISOString(),
+            source_ip: normalizeSourceIp(currentUser?.source_ip)
+        }).catch(() => { });
+    }
+    return result;
+}
+
+// deleteUser
+service.deleteUser = async (id, token, currentUser) => {
+    const result = await deleteHelperFunction({ url: BACKEND_API.UPDATE_USER(id), token });
+    if (result?.status === 200 || result?.status === 204) {
+        notificationService.triggerNotification('admin_activity', {
+            action: 'DELETE_USER',
+            target: `User ID: ${id}`,
+            detail: `User deleted: ID ${id}`,
+            performed_by: currentUser?.username || 'unknown',
+            performed_at: new Date().toISOString(),
+            source_ip: normalizeSourceIp(currentUser?.source_ip)
+        }).catch(() => { });
+    }
+    return result;
+}
+
+// groups
+
+
+service.groups = async ({ token, page = 0, limit = 10, search = '' }) => {
+    const groupsData = await getHelperFunction({ url: BACKEND_API.GET_GROUPS, token });
+
+    if (groupsData.status !== 200) return groupsData;
+
+    // Convert object to array if needed
+    const groupsArray = Array.isArray(groupsData?.data)
+        ? groupsData.data
+        : Object.values(groupsData?.data || {});
+
+
+    return {
+        status: 200,
+        ...paginationHelper({
+            data: groupsArray,
+            page: page,
+            limit: limit,
+            search: search,
+            searchable: ['identifier', 'attributes']
+        })
+    };
+}
+
+// createGroup
+service.createGroup = async (data, token, currentUser) => {
+    const result = await postHelperFunction({ url: BACKEND_API.GET_GROUPS, data: data, token });
+    if (result?.status === 200 || result?.status === 201) {
+        notificationService.triggerNotification('admin_activity', {
+            action: 'CREATE_GROUP',
+            target: data?.identifier || 'unknown',
+            detail: `New group created: ${data?.identifier}`,
+            performed_by: currentUser?.username || 'unknown',
+            performed_at: new Date().toISOString(),
+            source_ip: normalizeSourceIp(currentUser?.source_ip)
+        }).catch(() => { });
+    }
+    return result;
+}
+
+service.updateGroup = async (id, data, token, currentUser) => {
+    const result = await putHelperFunction({ url: BACKEND_API.USER_GROUP_UPDATE(id), data, token });
+    if (result?.status === 200 || result?.status === 204) {
+        notificationService.triggerNotification('admin_activity', {
+            action: 'UPDATE_GROUP',
+            target: `Group ID: ${id}`,
+            detail: `Group updated: ID ${id}`,
+            performed_by: currentUser?.username || 'unknown',
+            performed_at: new Date().toISOString(),
+            source_ip: normalizeSourceIp(currentUser?.source_ip)
+        }).catch(() => { });
+    }
+    return result;
+}
+
+service.groupPermission = async (id, data, token) => {
+    console.log("id>>>>>>", id)
+    return await pathcHelperFunction({ url: BACKEND_API.USER_GROUP_PERMISSION(id), data, token })
+}
+
+service.groupUserGroup = async (id, data, token) => {
+    return await pathcHelperFunction({ url: BACKEND_API.USER_GROUPS_PATCH(id), data, token })
+}
+
+service.memberUsers = async (id, data, token) => {
+    return await pathcHelperFunction({ url: BACKEND_API.USER_GROUPS_MEMBERS(id), data, token });
+}
+
+service.memberUserGroups = async (id, data, token) => {
+    return await pathcHelperFunction({ url: BACKEND_API.USER_GROUP_MEMBER_GROUPS(id), data, token });
+}
+
+
+service.groupsDetail = async (id, token) => {
+    const group_detail = await getHelperFunction({ url: BACKEND_API.USER_GROUP_UPDATE(id), token })
+    const group_permission = await getHelperFunction({ url: BACKEND_API.USER_GROUP_PERMISSION(id), token })
+    const group_user_groups = await getHelperFunction({ url: BACKEND_API.USER_GROUPS_PATCH(id), token })
+    const group_members = await getHelperFunction({ url: BACKEND_API.USER_GROUPS_MEMBERS(id), token })
+    const group_member_groups = await getHelperFunction({ url: BACKEND_API.USER_GROUP_MEMBER_GROUPS(id), token });
+
+    return {
+        status: group_detail?.status || 200,
+        data: {
+            group_detail: group_detail?.data,
+            group_permission: group_permission?.data,
+            group_user_groups: group_user_groups?.data,
+            group_members: group_members?.data,
+            group_member_groups: group_member_groups?.data
+        }
+    }
+}
+
+service.deleteGroup = async (id, token, currentUser) => {
+    const result = await deleteHelperFunction({ url: BACKEND_API.USER_GROUP_UPDATE(id), token });
+    if (result?.status === 200 || result?.status === 204) {
+        notificationService.triggerNotification('admin_activity', {
+            action: 'DELETE_GROUP',
+            target: `Group ID: ${id}`,
+            detail: `Group deleted: ID ${id}`,
+            performed_by: currentUser?.username || 'unknown',
+            performed_at: new Date().toISOString(),
+            source_ip: normalizeSourceIp(currentUser?.source_ip)
+        }).catch(() => { });
+    }
+    return result;
+}
+
+// connections
+
+
+service.connections = async ({ token, page = 0, limit = 10, search = '' }) => {
+    const connectionsData = await getHelperFunction({ url: BACKEND_API.CONNECTIONS, token });
+
+    if (connectionsData.status !== 200) return connectionsData;
+
+    // Convert object to array if needed
+    const connectionsArray = Array.isArray(connectionsData?.data)
+        ? connectionsData.data
+        : Object.values(connectionsData?.data || {});
+
+
+    return {
+        status: 200,
+        ...paginationHelper({
+            data: connectionsArray,
+            page: page,
+            limit: limit,
+            search: search,
+            searchable: ['name', 'identifier', 'protocol']
+        })
+    };
+}
+// createConnection
+service.createConnection = async (data, token, currentUser) => {
+    const transformedData = applyTimeOffsetToParams(data);
+    console.log("------------transformedData:--------------------", transformedData);
+    const result = await postHelperFunction({ url: BACKEND_API.CONNECTIONS, data: transformedData, token });
+    if (result?.status === 200 || result?.status === 201) {
+        notificationService.triggerNotification('admin_activity', {
+            action: 'CREATE_CONNECTION',
+            target: data?.name || 'unknown',
+            protocol: data?.protocol || 'unknown',
+            detail: `New connection created: ${data?.name} (${data?.protocol})`,
+            performed_by: currentUser?.username || 'unknown',
+            performed_at: new Date().toISOString(),
+            source_ip: normalizeSourceIp(currentUser?.source_ip)
+        }).catch(() => { });
+    }
+    return result;
+}
+
+service.killConnection = async (data, token) => {
+    return await pathcHelperFunction({ url: BACKEND_API.ACTIVE_CONNECTIONS, data: data, token })
+}
+// createConnectionGroup
+service.createConnectionGroup = async (data, token) => {
+    return await postHelperFunction({ url: BACKEND_API.CONNECTION_GROUPS, data: data, token });
+}
+
+// updateConnection
+service.updateConnection = async (id, data, token, currentUser) => {
+    const transformedData = applyTimeOffsetToParams(data);
+    const result = await putHelperFunction({ url: BACKEND_API.CONNECTION_ID(id), data: transformedData, token });
+    if (result?.status === 200 || result?.status === 204) {
+        notificationService.triggerNotification('admin_activity', {
+            action: 'UPDATE_CONNECTION',
+            target: data?.name || `Connection ID: ${id}`,
+            detail: `Connection updated: ${data?.name || id}`,
+            performed_by: currentUser?.username || 'unknown',
+            performed_at: new Date().toISOString(),
+            source_ip: normalizeSourceIp(currentUser?.source_ip)
+        }).catch(() => { });
+    }
+    return result;
+}
+
+// asset account discovery
+
+const SERVICE_ACCOUNT_USER = process.env.SERVICE_ACCOUNT_USER || 'root';
+const SERVICE_ACCOUNT_PASSWORD = process.env.SERVICE_ACCOUNT_PASSWORD || '';
+
+service.assetAccountDiscovery = async (data, token) => {
+    if (data?.protocol === 'ssh') {
+        await addHostToInventory(SERVICE_ACCOUNT_USER, SERVICE_ACCOUNT_PASSWORD, data?.hostname);
+    } else if (data?.protocol === 'rdp') {
+        return {
+            status: 400,
+            message: "Asset account discovery is not supported for RDP protocol",
+            success: false
+        };
+    }
+};
+
+/**
+ * Resolve Guacamole connection names (asset names) to hostname parameter values (IPs).
+ * @param {string|string[]} names - guacamole_connection.connection_name values
+ * @returns {Promise<string[]>} - hostname values in the same order as names
+ */
+service.resolveAssetNamesToHostIps = async (names) => {
+    const list = Array.isArray(names) ? names : [names];
+    const trimmed = list.map((n) => String(n).trim()).filter(Boolean);
+    if (trimmed.length === 0) return [];
+    const res = await query(script.GET_HOSTNAMES_BY_CONNECTION_NAMES, [trimmed]);
+    const byName = new Map(res.rows.map((r) => [r.connection_name, r.hostname]));
+    const missingConn = trimmed.filter((n) => !byName.has(n));
+    if (missingConn.length > 0) {
+        const err = new Error(
+            `No Guacamole connection found for asset name(s): ${missingConn.join(', ')}`,
+        );
+        err.statusCode = 404;
+        throw err;
+    }
+    const missingHost = trimmed.filter((n) => {
+        const h = byName.get(n);
+        return !h || !String(h).trim();
+    });
+    if (missingHost.length > 0) {
+        const err = new Error(
+            `No hostname parameter configured for asset name(s): ${missingHost.join(', ')}`,
+        );
+        err.statusCode = 400;
+        throw err;
+    }
+    return trimmed.map((n) => String(byName.get(n)).trim());
+};
+
+/**
+ * Resolve account discovery targets from DB (no frontend-supplied IPs).
+ * @param {string} [requestType] - account_discovery | all → all Guacamole hostnames; else single-asset mode
+ * @param {string} [assetName] - guacamole_connection.connection_name (required unless bulk)
+ * @returns {Promise<string[]>} - IPs/hostnames for ansible inventory + limits
+ */
+service.resolveAccountDiscoveryIpTargets = async ({ requestType, assetName }) => {
+    const rt = String(requestType || '').trim().toLowerCase();
+    if (rt === 'account_discovery' || rt === 'all') {
+        const res = await query(script.GET_ALL_HOSTIPS_FROM_GUACAMOLE);
+        const ips = [
+            ...new Set(
+                res.rows
+                    .map((r) => (r.hostname ? String(r.hostname).trim() : ''))
+                    .filter(Boolean),
+            ),
+        ];
+        if (ips.length === 0) {
+            const err = new Error(
+                'No host IPs found in Guacamole (hostname parameters missing or empty)',
+            );
+            err.statusCode = 404;
+            throw err;
+        }
+        return ips;
+    }
+    const name = String(assetName || '').trim();
+    if (!name) {
+        const err = new Error(
+            'asset_name is required when request_type is not account_discovery or all',
+        );
+        err.statusCode = 400;
+        throw err;
+    }
+    const res = await query(script.GET_HOSTNAMES_BY_CONNECTION_NAMES, [[name]]);
+    const row = res.rows.find((r) => r.connection_name === name);
+    if (!row) {
+        const err = new Error(`No Guacamole connection found for asset name: ${name}`);
+        err.statusCode = 404;
+        throw err;
+    }
+    const ip = row.hostname && String(row.hostname).trim();
+    if (!ip) {
+        const err = new Error(`No hostname parameter configured for asset: ${name}`);
+        err.statusCode = 400;
+        throw err;
+    }
+    return [ip];
+};
+
+/**
+ * Ensure given IPs/hosts exist in ansible inventory before running discovery.
+ * Skips when ips is 'account_discovery' or 'all' (run against entire group).
+ */
+service.ensureHostsInInventory = async (ips) => {
+    if (ips === 'account_discovery' || ips === 'all') return;
+    const list = Array.isArray(ips) ? ips : (typeof ips === 'string' && ips.trim() ? [ips.trim()] : []);
+    if (list.length > 0) {
+        await addHostsToInventory(SERVICE_ACCOUNT_USER, SERVICE_ACCOUNT_PASSWORD, list);
+    }
+};
+
+/**
+ * Parse ansible output and store in account_discovery. Data stored by asset_ip (or hostname when not an IP).
+ */
+service.storeDiscoveredAccounts = async (output, discoveryRunId) => {
+    const parsed = parseDiscoverAccountOutput(output);
+    const runId = discoveryRunId || `run_${Date.now()}`;
+    let inserted = 0;
+    for (const { hostname, records } of parsed) {
+        const assetIp = hostname;
+
+        for (const rec of records) {
+            try {
+                await query(
+                    `INSERT INTO account_discovery (
+                        asset_hostname, asset_ip, username,
+                        last_login, last_login_ip, last_login_time, passwd_change_date, passwd_expiry,
+                        user_groups, sudoers, authorized_keys, discovery_run_id
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                    ON CONFLICT (asset_ip, username) DO UPDATE SET
+                        asset_hostname = EXCLUDED.asset_hostname,
+                        last_login = EXCLUDED.last_login,
+                        last_login_ip = EXCLUDED.last_login_ip,
+                        last_login_time = EXCLUDED.last_login_time,
+                        passwd_change_date = EXCLUDED.passwd_change_date,
+                        passwd_expiry = EXCLUDED.passwd_expiry,
+                        user_groups = EXCLUDED.user_groups,
+                        sudoers = EXCLUDED.sudoers,
+                        authorized_keys = EXCLUDED.authorized_keys,
+                        discovery_run_id = EXCLUDED.discovery_run_id,
+                        discovered_at = CURRENT_TIMESTAMP`,
+                    [
+                        hostname, assetIp, rec.username,
+                        rec.last_login, rec.last_login_ip, rec.last_login_time,
+                        rec.passwd_change_date, rec.passwd_expiry,
+                        rec.user_groups, rec.sudoers, rec.authorized_keys, runId
+                    ],
+                    { isWrite: true }
+                );
+                inserted++;
+            } catch (err) {
+                console.error(`[account_discovery] Failed to upsert ${hostname}/${rec.username}:`, err.message);
+            }
+        }
+    }
+    return { inserted, hosts: parsed.length };
+};
+
+/**
+ * Get discovered accounts (by asset_name → resolved IP, asset_hostname, discovery_run_id, and optional search text).
+ */
+service.getDiscoveredAccounts = async ({
+    asset_ip,
+    asset_hostname,
+    discovery_run_id,
+    asset_name,
+    search = '',
+    page = 0,
+    limit = 50,
+}) => {
+    let filterByIp = asset_ip;
+    if (asset_name !== undefined && asset_name !== null && String(asset_name).trim() !== '') {
+        const name = String(asset_name).trim();
+        const res = await query(script.GET_HOSTNAMES_BY_CONNECTION_NAMES, [[name]]);
+        const row = res.rows.find((r) => r.connection_name === name);
+        if (!row) {
+            return {
+                status: 404,
+                success: false,
+                message: `No Guacamole connection found for asset name: ${name}`,
+            };
+        }
+        const ip = row.hostname && String(row.hostname).trim();
+        if (!ip) {
+            return {
+                status: 400,
+                success: false,
+                message: `No hostname parameter configured for asset: ${name}`,
+            };
+        }
+        filterByIp = ip;
+    } else if (asset_name !== undefined && asset_name !== null && String(asset_name).trim() === '') {
+        return {
+            status: 400,
+            success: false,
+            message: 'asset_name cannot be empty',
+        };
+    }
+
+    const conditions = [];
+    const params = [];
+    let idx = 1;
+
+    if (filterByIp) {
+        conditions.push(`asset_ip = $${idx++}`);
+        params.push(filterByIp);
+    }
+    if (asset_hostname) {
+        conditions.push(`asset_hostname ILIKE $${idx++}`);
+        params.push(`%${asset_hostname}%`);
+    }
+    if (discovery_run_id) {
+        conditions.push(`discovery_run_id = $${idx++}`);
+        params.push(discovery_run_id);
+    }
+    const searchTerm = search !== undefined && search !== null ? String(search).trim() : '';
+    if (searchTerm !== '') {
+        conditions.push(
+            `(username ILIKE $${idx} OR asset_hostname ILIKE $${idx} OR asset_ip ILIKE $${idx} OR last_login_ip ILIKE $${idx} OR COALESCE(last_login, '') ILIKE $${idx})`
+        );
+        params.push(`%${searchTerm}%`);
+        idx++;
+    }
+
+    const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const offset = page * limit;
+    params.push(limit, offset);
+
+    const dataRes = await query(
+        `SELECT id, asset_hostname, asset_ip, username,
+                last_login, last_login_ip, last_login_time, passwd_change_date, passwd_expiry,
+                user_groups, sudoers, authorized_keys, discovered_at
+         FROM account_discovery ${whereClause}
+         ORDER BY asset_hostname, username
+         LIMIT $${idx} OFFSET $${idx + 1}`,
+        params
+    );
+    const countRes = await query(
+        `SELECT COUNT(*) FROM account_discovery ${whereClause}`,
+        params.slice(0, -2)
+    );
+    const totalRecords = parseInt(countRes?.rows?.[0]?.count || 0, 10);
+    const totalPages = Math.ceil(totalRecords / limit);
+    const currentPage = parseInt(page, 10);
+
+    return {
+        status: 200,
+        success: true,
+        data: dataRes.rows,
+        pagination: {
+            totalRecords,
+            totalPages,
+            currentPage,
+            limit: parseInt(limit),
+            hasNextPage: currentPage + 1 < totalPages,
+            hasPreviousPage: currentPage > 0
+        }
+    };
+};
+
+
+// getConnection
+service.getConnection = async (id, token) => {
+
+    const connection_res = await getHelperFunction({ url: BACKEND_API.CONNECTION_ID(id), token });
+    const parameters = await getHelperFunction({ url: BACKEND_API.CONNECTION_ID_PARAMETERS(id), token });
+    const history = await getHelperFunction({ url: BACKEND_API.CONNECTION_ID_HISTORY(id), token });
+
+    let connection_data = connection_res?.data;
+    if (connection_data) {
+        connection_data = applyReverseTimeOffsetToParams(connection_data);
+    }
+
+    return {
+        status: connection_res?.status || 200,
+        data: {
+            connection: connection_data,
+            parameters: parameters?.data,
+            history: history?.data,
+        }
+    }
+}
+
+// deleteConnection
+service.deleteConnection = async (id, token, currentUser) => {
+    const result = await deleteHelperFunction({ url: BACKEND_API.CONNECTION_ID(id), token });
+    if (result?.status === 200 || result?.status === 204) {
+        await query(script.REMOVE_CONNECTION_FROM_ACL_POLICIES(id), [], { isWrite: true }).catch(err => {
+            console.error(`Failed to remove connection ${id} from acl_policy:`, err);
+        });
+        notificationService.triggerNotification('admin_activity', {
+            action: 'DELETE_CONNECTION',
+            target: `Connection ID: ${id}`,
+            detail: `Connection deleted: ID ${id}`,
+            performed_by: currentUser?.username || 'unknown',
+            performed_at: new Date().toISOString(),
+            source_ip: normalizeSourceIp(currentUser?.source_ip)
+        }).catch(() => { });
+    }
+    return result;
+}
+
+// vault
+service.getConnectionVault = async (id, protocol, token) => {
+
+    const vault_enabled = process.env.VAULT_ENABLED;
+    if (!vault_enabled || vault_enabled === 'false') {
+        return {
+            status: 200,
+            message: "Vault integration is not enabled",
+            success: true,
+        }
+    }
+
+    if (!protocol || protocol === '') {
+        return {
+            status: 400,
+            message: "Protocol is required",
+            success: false
+        }
+    }
+
+    let connection_ip = await query(script.GET_CONNECTION_IP(id));
+    if (connection_ip?.rows?.length === 0) {
+        return {
+            status: 404,
+            message: "Connection ip not found",
+            data: null,
+            success: false
+        }
+    }
+
+    connection_ip = connection_ip.rows[0].parameter_value;
+
+    // Check if protocol is RDP and if domain field exists
+    let vault_data;
+    if (protocol.toLowerCase() === 'rdp') {
+        // Fetch connection parameters from Guacamole
+        const connectionParams = await getHelperFunction({
+            url: BACKEND_API.CONNECTION_ID_PARAMETERS(id),
+            token
+        });
+
+        // Check if domain field exists in the response
+        if (connectionParams?.status === 200 && connectionParams?.data?.domain) {
+            // Call RDP domain credentials API
+            vault_data = await vaultPostHelperFunction({
+                url: BACKEND_API.CONNECTION_VAULT_RDP_DOMAIN(connection_ip),
+                data: {},
+                url: BACKEND_API.CONNECTION_VAULT_RDP_DOMAIN(connection_ip),
+                data: {},
+                token: token
+            });
+        } else {
+            // Use normal vault flow for RDP without domain
+            vault_data = await vaultPostHelperFunction({
+                url: BACKEND_API.CONNECTION_VAULT_IP(connection_ip, protocol),
+                data: {},
+                url: BACKEND_API.CONNECTION_VAULT_IP(connection_ip, protocol),
+                data: {},
+                token: token
+            });
+        }
+    } else {
+        // Use normal vault flow for non-RDP protocols
+        vault_data = await vaultPostHelperFunction({
+            url: BACKEND_API.CONNECTION_VAULT_IP(connection_ip, 'linux'),
+            data: {},
+            url: BACKEND_API.CONNECTION_VAULT_IP(connection_ip, 'linux'),
+            data: {},
+            token: token
+        });
+    }
+
+    if (vault_data.status !== 200) {
+        notificationService.triggerNotification('vault_out_of_sync', {
+            action: 'VAULT_SYNC_FAILED',
+            asset_ip: connection_ip,
+            status: `HTTP ${vault_data.status}`,
+            detail: `Vault password sync failed for connection ID ${id} (${connection_ip})`
+        }).catch(() => { });
+        return vault_data;
+    }
+
+    await query(script.SET_CONNECTION_VAULT_PASSWORD, [id, vault_data?.data?.password || '']);
+    await query(script.SET_CONNECTION_VAULT_USERNAME, [id, vault_data?.data?.username || '']);
+
+    return {
+        status: 200,
+        message: "Vault generated successfully",
+        success: true,
+    }
+}
+
+service.getUserPermissions = async (id, token) => {
+    const response = await getHelperFunction({ url: BACKEND_API.USER_PERMISSIONS(id), token });
+    return {
+        status: response?.status || 200,
+        success: response?.status === 200,
+        data: response?.data,
+    };
+};
+
+service.getUserEffectivePermissions = async (id, token) => {
+    const response = await getHelperFunction({ url: BACKEND_API.USER_EFFECTIVE_PERMISSIONS(id), token });
+    return {
+        status: response?.status || 200,
+        success: response?.status === 200,
+        data: response?.data,
+    };
+};
+
+// assignConnectionToUser
+service.assignConnectionToUser = async (userId, connectionData, token) => {
+    return await pathcHelperFunction({ url: BACKEND_API.ASSIGN_CONNECTION_TO_USER(userId), data: connectionData, token });
+}
+
+service.assignGroupToUser = async (userId, groupData, token) => {
+    return await pathcHelperFunction({ url: BACKEND_API.ASSIGN_USER_GROUPS(userId), data: groupData, token });
+}
+
+// Sharing Profiles
+service.createSharingProfile = async (data, token) => {
+    return await postHelperFunction({ url: BACKEND_API.SHARING_PROFILES, data, token });
+}
+
+service.getSharingProfiles = async (token) => {
+    return await getHelperFunction({ url: BACKEND_API.SHARING_PROFILES, token });
+}
+
+service.getSharingProfile = async (id, token) => {
+    return await getHelperFunction({ url: BACKEND_API.SHARING_PROFILE_ID(id), token });
+}
+
+service.updateSharingProfile = async (id, data, token) => {
+    return await putHelperFunction({ url: BACKEND_API.SHARING_PROFILE_ID(id), data, token });
+}
+
+service.deleteSharingProfile = async (id, token) => {
+    return await deleteHelperFunction({ url: BACKEND_API.SHARING_PROFILE_ID(id), token });
+}
+
+// Get Live Monitoring Key (internal function - generates key from Guacamole)
+service.getLiveMonitoringKey = async (sessionId, token) => {
+    try {
+        // Step 1: Get sharing profiles for the active connection
+        const sharingProfilesUrl = BACKEND_API.ACTIVE_CONNECTION_SHARING_PROFILES(sessionId);
+        console.log("------------Sharing profiles url:--------------------", sharingProfilesUrl);
+        const sharingProfilesResponse = await getHelperFunction({
+            url: sharingProfilesUrl,
+            url: sharingProfilesUrl,
+            token
+        });
+        console.log("------------Sharing profiles response:--------------------", sharingProfilesResponse);
+        // Check if the request was successful
+        if (sharingProfilesResponse.status !== 200 || !sharingProfilesResponse.data) {
+            return {
+                status: sharingProfilesResponse.status || 404,
+                success: false,
+                message: sharingProfilesResponse.message || 'Failed to fetch sharing profiles for the active connection',
+                data: {
+                    errhor: sharingProfilesResponse.message,
+                    sessionId: sessionId,
+                    url: sharingProfilesUrl
+                }
+            };
+        }
+
+        // Step 2: Extract the first identifier from the response
+        const sharingProfiles = sharingProfilesResponse.data;
+        const profileKeys = Object.keys(sharingProfiles);
+
+        if (profileKeys.length === 0) {
+            return {
+                status: 404,
+                success: false,
+                message: 'No sharing profiles found for this active connection',
+                data: {
+                    sessionId: sessionId,
+                    hint: 'Make sure the connection has sharing profiles configured'
+                }
+            };
+        }
+
+        // Get the identifier of the first profile
+        const firstProfileKey = profileKeys[0];
+        const firstProfileIdentifier = sharingProfiles[firstProfileKey].identifier;
+
+        // Step 3: Get sharing credentials using the identifier
+        const sharingCredentialsUrl = BACKEND_API.ACTIVE_CONNECTION_SHARING_CREDENTIALS(sessionId, firstProfileIdentifier);
+        const sharingCredentialsResponse = await getHelperFunction({
+            url: sharingCredentialsUrl,
+            token
+        });
+
+        // Check if the credentials request was successful
+        if (sharingCredentialsResponse.status !== 200 || !sharingCredentialsResponse.data) {
+            return {
+                status: sharingCredentialsResponse.status || 404,
+                success: false,
+                message: sharingCredentialsResponse.message || 'Failed to fetch sharing credentials',
+                data: {
+                    error: sharingCredentialsResponse.message,
+                    sessionId: sessionId,
+                    sharingProfileIdentifier: firstProfileIdentifier,
+                    url: sharingCredentialsUrl
+                }
+            };
+        }
+
+        // Step 4: Extract and return the key
+        const key = sharingCredentialsResponse.data?.values?.key;
+
+        if (!key) {
+            return {
+                status: 404,
+                success: false,
+                message: 'Monitoring key not found in the response',
+                data: {
+                    sessionId: sessionId,
+                    sharingProfileIdentifier: firstProfileIdentifier,
+                    responseData: sharingCredentialsResponse.data
+                }
+            };
+        }
+
+        return {
+            status: 200,
+            success: true,
+            message: 'Live monitoring key retrieved successfully',
+            data: {
+                key: key,
+                sessionId: sessionId,
+                sharingProfileIdentifier: firstProfileIdentifier,
+                sharingProfileName: sharingProfiles[firstProfileKey].name
+            }
+        };
+
+    } catch (error) {
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to retrieve live monitoring key: ${error.message}`,
+            data: {
+                error: error.message,
+                stack: error.stack
+            }
+        };
+    }
+}
+
+service.getConnectionInfo = async (username, connectionId, token) => {
+    try {
+        // console.log(`------------Getting connection info for username: ${username}, connectionId: ${connectionId}--------------------`);
+        console.log("monitoring key api is called")
+
+        // Get active connections
+        const activeConnectionsResponse = await getHelperFunction({
+            url: BACKEND_API.ACTIVE_CONNECTIONS,
+            url: BACKEND_API.ACTIVE_CONNECTIONS,
+            token
+        });
+
+        if (activeConnectionsResponse.status !== 200 || !activeConnectionsResponse.data) {
+            return {
+                status: activeConnectionsResponse.status || 404,
+                success: false,
+                message: 'Failed to fetch active connections',
+                data: {
+                    error: activeConnectionsResponse.message
+                }
+            };
+        }
+
+        // console.log(`------------Active connections response:--------------------`, activeConnectionsResponse.data);
+
+        // Collect ALL sessions matching username + connectionId
+        const activeConnections = activeConnectionsResponse.data;
+        const matchedSessions = [];
+
+        console.log("active connection list", activeConnections);
+        for (const [sessionId, connection] of Object.entries(activeConnections)) {
+            if (
+                connection.username === username &&
+                connection.connectionIdentifier === connectionId
+            ) {
+                matchedSessions.push({ sessionId, connection });
+            }
+        }
+
+        if (matchedSessions.length === 0) {
+            return {
+                status: 404,
+                success: false,
+                message: 'No active connection found for the provided username and connection ID',
+                data: {
+                    username: username,
+                    connectionId: connectionId,
+                    hint: 'Make sure the connection is active and credentials are correct'
+                }
+            };
+        }
+
+        console.log(`------------Found matching session(s)--------------------`, matchedSessions);
+
+        // Generate and store a monitoring key for every matched session
+        const results = await Promise.all(
+            matchedSessions.map(async ({ sessionId, connection }) => {
+                const keyResult = await service.generateAndStoreMonitoringKey(sessionId, token);
+                // console.log(`------------Monitoring key result for session ${sessionId}:--------------------`, keyResult);
+                return {
+                    sessionId,
+                    connectionIdentifier: connection.connectionIdentifier,
+                    username: connection.username,
+                    remoteHost: connection.remoteHost,
+                    startDate: connection.startDate,
+                    success: keyResult.success,
+                    monitoringKey: keyResult.success ? keyResult.data.monitoringKey : null,
+                    sharingProfileId: keyResult.success ? keyResult.data.sharingProfileId : null,
+                    sharingProfileName: keyResult.success ? keyResult.data.sharingProfileName : null,
+                    expiresAt: keyResult.success ? keyResult.data.expiresAt : null,
+                    error: keyResult.success ? null : keyResult.message
+                };
+            })
+        );
+
+        return {
+            status: 200,
+            success: true,
+            message: `Monitoring keys generated for ${results.length} session(s)`,
+            data: results
+        };
+
+    } catch (error) {
+        console.error('------------Error getting connection info:--------------------', error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to get connection info: ${error.message}`,
+            data: {
+                error: error.message
+            }
+        };
+    }
+}
+
+// Generate and Store Live Monitoring Key
+service.generateAndStoreMonitoringKey = async (sessionId, token) => {
+    try {
+        console.log(`------------Generating monitoring key for session: ${sessionId}--------------------`);
+
+
+        // Generate the monitoring key using the provided token
+        const keyResult = await service.getLiveMonitoringKey(sessionId, token);
+
+
+        if (!keyResult.success || !keyResult.data || !keyResult.data.key) {
+            return keyResult; // Return the error from key generation
+        }
+
+
+        // Store the generated key in database — upsert so each session always has the latest key
+        const insertKeyQuery = `
+            INSERT INTO live_monitoring_keys 
+            (session_id, monitoring_key, sharing_profile_id, sharing_profile_name, created_at, expires_at, is_active)
+            VALUES ($1, $2, $3, $4, NOW(), NOW() + INTERVAL '24 hours', true)
+            ON CONFLICT (session_id) DO UPDATE SET
+                monitoring_key       = EXCLUDED.monitoring_key,
+                sharing_profile_id   = EXCLUDED.sharing_profile_id,
+                sharing_profile_name = EXCLUDED.sharing_profile_name,
+                created_at           = NOW(),
+                expires_at           = NOW() + INTERVAL '24 hours',
+                is_active            = true
+            RETURNING id, session_id, monitoring_key, sharing_profile_id, sharing_profile_name, created_at, expires_at
+        `;
+
+
+        const storeResult = await query(
+            insertKeyQuery,
+            [
+                sessionId,
+                keyResult.data.key,
+                keyResult.data.sharingProfileIdentifier,
+                keyResult.data.sharingProfileName
+            ],
+            { isWrite: true }
+        );
+
+
+        console.log(`------------Monitoring key stored successfully for session: ${sessionId}--------------------`);
+
+
+        return {
+            status: 200,
+            success: true,
+            message: 'Live monitoring key generated and stored successfully',
+            data: {
+                id: storeResult.rows[0].id,
+                sessionId: storeResult.rows[0].session_id,
+                monitoringKey: storeResult.rows[0].monitoring_key,
+                sharingProfileId: storeResult.rows[0].sharing_profile_id,
+                sharingProfileName: storeResult.rows[0].sharing_profile_name,
+                createdAt: storeResult.rows[0].created_at,
+                expiresAt: storeResult.rows[0].expires_at
+            }
+        };
+
+
+    } catch (error) {
+        console.error('------------Error generating monitoring key:--------------------', error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to generate live monitoring key: ${error.message}`,
+            data: {
+                error: error.message
+            }
+        };
+    }
+}
+
+// Get Stored Live Monitoring Key
+service.getStoredMonitoringKey = async (sessionId) => {
+    try {
+        const selectQuery = `
+            SELECT 
+                id,
+                session_id,
+                monitoring_key,
+                sharing_profile_id,
+                sharing_profile_name,
+                created_at,
+                expires_at,
+                is_active
+            FROM live_monitoring_keys
+            WHERE session_id = $1 
+              AND is_active = true 
+              AND expires_at > NOW()
+            ORDER BY created_at DESC
+            LIMIT 1
+        `;
+
+
+        const result = await query(selectQuery, [sessionId]);
+
+
+        if (result.rows.length === 0) {
+            return {
+                status: 404,
+                success: false,
+                message: 'No active monitoring key found for this session ID',
+                data: {
+                    sessionId: sessionId,
+                    hint: 'Generate a new key using POST /generate-monitoring-key'
+                }
+            };
+        }
+
+
+        return {
+            status: 200,
+            success: true,
+            message: 'Monitoring key retrieved successfully',
+            data: result.rows[0]
+        };
+    } catch (error) {
+        console.error('------------Error retrieving stored monitoring key:--------------------', error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to retrieve monitoring key: ${error.message}`,
+            data: null
+        };
+    }
+}
+
+// Clean up expired session keys
+service.cleanupExpiredMonitoringKeys = async () => {
+    try {
+        // Mark expired keys as inactive
+        const deactivateQuery = `
+            UPDATE live_monitoring_keys 
+            SET is_active = false 
+            WHERE expires_at < NOW() AND is_active = true
+            RETURNING session_id
+        `;
+
+
+        const result = await query(deactivateQuery, [], { isWrite: true });
+
+
+        // Delete keys older than 7 days
+        const deleteQuery = `
+            DELETE FROM live_monitoring_keys 
+            WHERE expires_at < NOW() - INTERVAL '7 days'
+            RETURNING session_id
+        `;
+
+
+        const deleteResult = await query(deleteQuery, [], { isWrite: true });
+
+
+        console.log(`------------Cleanup completed: ${result.rowCount} keys deactivated, ${deleteResult.rowCount} keys deleted--------------------`);
+
+
+        return {
+            status: 200,
+            success: true,
+            message: 'Cleanup completed successfully',
+            data: {
+                deactivatedKeys: result.rowCount,
+                deletedKeys: deleteResult.rowCount
+            }
+        };
+    } catch (error) {
+        console.error('------------Error during cleanup:--------------------', error);
+        return {
+            status: 500,
+            success: false,
+            message: `Cleanup failed: ${error.message}`
+        };
+    }
+}
+
+service.test = async () => {
+    try {
+        // const response = await getHelperFunction({ url: "https://192.168.0.183:8443/tbPAM/#/client/MTUAYwBwb3N0Z3Jlc3Fs?token=CC3A4A381C0263D9998E7369C8E149EE34B4B2156594A5CD04FE93FEF17A4C76"});
+        const res = await axios.get("https://192.168.0.183:8443/tbPAM/#/client/NzIAYwBwb3N0Z3Jlc3Fs?token=CC3A4A381C0263D9998E7369C8E149EE34B4B2156594A5CD04FE93FEF17A4C76")
+
+        console.log("------------Response headers:--------------------", res.status);
+        if (res.status === 200) console.log("--time--", Date.now())
+        return {
+            status: 200,
+            success: true,
+            message: 'Test completed successfully',
+            data: {
+                message: 'Test completed successfully'
+            }
+        }
+    } catch (error) {
+        console.error('------------Error during test:--------------------', error);
+        return {
+            status: error.status || 500,
+            success: false,
+            message: error.message || 'Failed to retrieve test data'
+        };
+    }
+
+}
+
+//vault services
+service.getHaStatus = async () => {
+
+
+    const response_ha = await vaultGetHelperFunction({ url: BACKEND_API.GET_HA_STATUS });
+
+    return response_ha?.data?.nodes?.length > 1 || false;
+
+}
+
+service.getDashboardData = async () => {
+
+
+
+    const response_sec_engines = await vaultGetHelperFunction({ url: BACKEND_API.GET_SECRET_ENGINE });
+    const response_auth_methods = await vaultGetHelperFunction({ url: BACKEND_API.GET_AUTHENTICATION_METHOD });
+    const response_acl_policies = await vaultGetHelperFunction({ url: BACKEND_API.GET_ACL_POLICIES });
+
+    // Count secret engines (excluding metadata fields)
+
+    const secEnginesCount = response_sec_engines?.data?.data
+        ? Object.keys(response_sec_engines.data.data).length
+        : 0;
+
+    // Count authentication methods
+
+    const authMethodsCount = response_auth_methods?.data?.data?.auth
+        ? Object.keys(response_auth_methods.data.data.auth).length
+        : 0;
+
+    // Count ACL policies
+
+    const aclPoliciesCount = response_acl_policies?.data?.data?.keys
+        ? response_acl_policies.data.data.keys.length
+        : 0;
+
+    return {
+        status: 200,
+        data: {
+            sec_engines_count: secEnginesCount,
+            auth_methods_count: authMethodsCount,
+            acl_policies_count: aclPoliciesCount,
+            // sec_engines: response_sec_engines?.data,
+            // auth_methods: response_auth_methods?.data,
+            // acl_policies: response_acl_policies?.data
+        }
+    }
+
+
+
+
+}
+
+service.getHealthStatus = async () => {
+    const response = await vaultGetHelperFunction({ url: BACKEND_API.GET_HEALTH_STATUS });
+    // Vault is sealed (503) or uninitialized (501)
+    if (response?.status === 503 || response?.status === 501) {
+        notificationService.triggerNotification('vault_failure', {
+            action: 'VAULT_UNHEALTHY',
+            status: `HTTP ${response.status}`,
+            detail: response?.status === 503
+                ? 'Vault is sealed — secrets are inaccessible'
+                : 'Vault is uninitialized'
+        }).catch(() => { });
+    }
+    return response;
+}
+
+
+service.getSecretEngine = async () => {
+
+
+    const response = await vaultGetHelperFunction({ url: BACKEND_API.GET_SECRET_ENGINE });
+
+    if (response?.data?.data) {
+        const filteredData = { ...response.data };
+        const filteredNestedData = {};
+
+
+        // Filter out sys/ and identity/ from nested data object
+        for (const key in response.data.data) {
+            if (key !== 'sys/' && key !== 'identity/') {
+                filteredNestedData[key] = response.data.data[key];
+            }
+        }
+
+
+        filteredData.data = filteredNestedData;
+
+
+        // Also filter from top level if exists
+        const topLevelFiltered = {};
+        for (const key in filteredData) {
+            if (key !== 'sys/' && key !== 'identity/') {
+                topLevelFiltered[key] = filteredData[key];
+            }
+        }
+
+
+        return {
+            ...response,
+            data: topLevelFiltered
+        };
+    }
+
+
+    return response;
+}
+
+service.createSecretEngine = async (path, secretEngineData) => {
+    return await vaultPostJsonHelperFunction({
+        url: BACKEND_API.CREATE_SECRET_ENGINE(path),
+        data: secretEngineData
+    });
+}
+
+service.deleteSecretEngine = async (path) => {
+    return await vaultDeleteHelperFunction({
+        url: BACKEND_API.DELETE_SECRET_ENGINE(path)
+    });
+}
+
+service.getAuthenticationMethod = async () => {
+    return await vaultGetHelperFunction({ url: BACKEND_API.GET_AUTHENTICATION_METHOD });
+}
+
+service.getAclPolicies = async (policyName) => {
+    return await vaultGetHelperFunction({ url: BACKEND_API.GET_ACL_POLICIES });
+}
+service.getAclPolicy = async (policyName) => {
+    return await vaultGetHelperFunction({ url: BACKEND_API.GET_ACL_POLICY(policyName) });
+}
+
+service.createAclPolicy = async (policyName, policyData) => {
+    return await vaultPutHelperFunction({
+        url: BACKEND_API.CREATE_ACL_POLICY(policyName),
+        data: policyData
+    });
+}
+
+service.deleteAclPolicy = async (policyName) => {
+    return await vaultDeleteHelperFunction({
+        url: BACKEND_API.DELETE_ACL_POLICY(policyName)
+    });
+}
+
+service.enableAuthMethod = async (path, authData) => {
+    const result = await vaultPostJsonHelperFunction({
+        url: BACKEND_API.ENABLE_AUTH_METHOD(path),
+        data: authData
+    });
+    if (result?.status === 200 || result?.status === 204) {
+        notificationService.triggerNotification('admin_activity', {
+            action: 'ENABLE_AUTH_METHOD',
+            target: path,
+            detail: `Authentication method enabled at path: ${path}`
+        }).catch(() => { });
+    }
+    return result;
+}
+
+service.disableAuthMethod = async (path) => {
+    const result = await vaultDeleteHelperFunction({
+        url: BACKEND_API.DISABLE_AUTH_METHOD(path)
+    });
+    if (result?.status === 200 || result?.status === 204) {
+        notificationService.triggerNotification('admin_activity', {
+            action: 'DISABLE_AUTH_METHOD',
+            target: path,
+            detail: `Authentication method disabled at path: ${path}`
+        }).catch(() => { });
+    }
+    return result;
+}
+
+service.tuneAuthMethod = async (path, tuneData) => {
+    return await vaultPostJsonHelperFunction({
+        url: BACKEND_API.TUNE_AUTH_METHOD(path),
+        data: tuneData
+    });
+}
+
+// Vault Secret Metadata Services
+service.listSecretsRoot = async (secret) => {
+    return await vaultGetHelperFunction({
+        url: BACKEND_API.LIST_SECRETS_ROOT(secret)
+    });
+}
+
+service.listSecretsByPath = async (secret, path) => {
+
+
+    const response = await vaultGetHelperFunction({
+        url: BACKEND_API.LIST_SECRETS_BY_PATH(secret, path)
+    });
+
+
+    return response;
+}
+
+service.getSecretMetadata = async (secret, path, secretPath) => {
+    return await vaultGetHelperFunction({
+        url: BACKEND_API.GET_SECRET_METADATA(secret, path, secretPath)
+    });
+}
+
+service.getSecretMetadataKeys = async (secret, path, secretPath) => {
+    if (secretPath) {
+        return await vaultGetHelperFunction({
+            url: BACKEND_API.GET_SECRET_METADATA_KEYS_BY_PATH(secret, path, secretPath)
+        });
+    } else {
+        return await vaultGetHelperFunction({
+            url: BACKEND_API.GET_SECRET_METADATA_KEYS(secret, path)
+        });
+    }
+}
+
+// Combined API: Get both metadata and data keys by path
+service.getCombinedSecretByPath = async (secret, path) => {
+    try {
+        const [metadataResponse, dataResponse] = await Promise.all([
+            vaultGetHelperFunction({
+                url: BACKEND_API.GET_COMBINED_SECRET_BY_PATH.METADATA(secret, path)
+            }),
+            vaultGetHelperFunction({
+                url: BACKEND_API.GET_COMBINED_SECRET_BY_PATH.DATA(secret, path)
+            })
+        ]);
+
+        return {
+            status: 200,
+            success: true,
+            data: {
+                metadata: metadataResponse?.data || null,
+                keys: dataResponse?.data || null
+            }
+        };
+    } catch (error) {
+        console.error('Error getting combined secret by path:', error);
+        return {
+            status: error.status || 500,
+            success: false,
+            message: error.message || 'Failed to retrieve combined secret data'
+        };
+    }
+}
+
+// Combined API: Get both metadata and data keys by secret path
+service.getCombinedSecretBySecretPath = async (secret, path, secretPath) => {
+    try {
+        const [metadataResponse, dataResponse] = await Promise.all([
+            vaultGetHelperFunction({
+                url: BACKEND_API.GET_COMBINED_SECRET_BY_SECRET_PATH.METADATA(secret, path, secretPath)
+            }),
+            vaultGetHelperFunction({
+                url: BACKEND_API.GET_COMBINED_SECRET_BY_SECRET_PATH.DATA(secret, path, secretPath)
+            })
+        ]);
+
+        return {
+            status: 200,
+            success: true,
+            data: {
+                metadata: metadataResponse?.data || null,
+                keys: dataResponse?.data || null
+            }
+        };
+    } catch (error) {
+        console.error('Error getting combined secret by secret path:', error);
+        return {
+            status: error.status || 500,
+            success: false,
+            message: error.message || 'Failed to retrieve combined secret data'
+        };
+    }
+}
+
+service.createSecret = async (secret, path, secretData) => {
+    const result = await vaultPostJsonHelperFunction({
+        url: BACKEND_API.CREATE_SECRET(secret, path),
+        data: secretData
+    });
+    if (result?.status === 200 || result?.status === 201 || result?.status === 204) {
+        notificationService.triggerNotification('admin_activity', {
+            action: 'CREATE_SECRET',
+            target: `${secret}/${path}`,
+            detail: `New secret created at: ${secret}/${path}`
+        }).catch(() => { });
+    }
+    return result;
+}
+
+service.deleteSecretMetadata = async (secret, path) => {
+    const result = await vaultDeleteHelperFunction({
+        url: BACKEND_API.DELETE_SECRET_METADATA(secret, path)
+    });
+    if (result?.status === 200 || result?.status === 204) {
+        notificationService.triggerNotification('admin_activity', {
+            action: 'DELETE_SECRET',
+            target: `${secret}/${path}`,
+            detail: `Secret deleted at: ${secret}/${path}`
+        }).catch(() => { });
+    }
+    return result;
+}
+
+// Syslog Configuration Service
+service.configureSyslog = async (syslogConfig) => {
+    const { syslogName, protocol, host, port, format, remoteServer } = syslogConfig;
+
+    console.log(syslogConfig);
+
+    // Validate required fields
+    if (!syslogName || !protocol || !host || !port || !format) {
+        return {
+            status: 400,
+            success: false,
+            message: "Missing required fields: syslogName, protocol, host, port, format"
+        };
+    }
+
+    // Validate remote server credentials
+    if (!remoteServer?.ip || !remoteServer?.username || !remoteServer?.password) {
+        return {
+            status: 400,
+            success: false,
+            message: "Missing remote server credentials: ip, username, password"
+        };
+    }
+
+    const GUACAMOLE_PROPERTIES_PATH = process.env.TBPAM_CORE_PROPERTIES_PATH || "/etc/guacamole/guacamole.properties";
+    // const GUACAMOLE_PROPERTIES_PATH = "/etc/guacamole/guacamole.properties";
+
+    return new Promise((resolve) => {
+        const conn = new Client();
+        let errorOccurred = false;
+
+        // SSH connection timeout handler
+        const timeoutHandler = setTimeout(() => {
+            if (!errorOccurred) {
+                errorOccurred = true;
+                conn.end();
+                resolve({
+                    status: 504,
+                    success: false,
+                    message: "SSH connection timeout"
+                });
+            }
+        }, 30000); // 30 seconds timeout
+
+        conn.on('ready', () => {
+            clearTimeout(timeoutHandler);
+
+            // Read existing file content or create new
+            conn.exec(`cat ${GUACAMOLE_PROPERTIES_PATH} 2>/dev/null || echo ""`, (err, stream) => {
+                if (err) {
+                    errorOccurred = true;
+                    conn.end();
+                    return resolve({
+                        status: 500,
+                        success: false,
+                        message: `Failed to read file: ${err.message}`
+                    });
+                }
+
+                let fileContent = '';
+                let stderrData = '';
+
+                stream.on('data', (data) => {
+                    fileContent += data.toString();
+                });
+
+                stream.stderr.on('data', (data) => {
+                    stderrData += data.toString();
+                });
+
+                stream.on('close', (code) => {
+                    if (errorOccurred) return;
+
+                    // Parse and update configuration
+                    const updatedContent = updateSyslogConfiguration(fileContent, {
+                        protocol: protocol.toLowerCase(),
+                        host,
+                        port,
+                        format: format.toLowerCase()
+                    });
+
+                    // Write to temp file first, then move to target location for atomicity
+                    const tempFile = '/tmp/guacamole_temp.properties';
+                    const base64Content = Buffer.from(updatedContent).toString('base64');
+                    const writeCommand = 'echo "' + base64Content + '" | base64 -d > ' + tempFile + ' && mv ' + tempFile + ' ' + GUACAMOLE_PROPERTIES_PATH + ' && echo "SUCCESS" || echo "FAILED"';
+
+                    conn.exec(writeCommand, (writeErr, writeStream) => {
+                        if (writeErr) {
+                            errorOccurred = true;
+                            conn.end();
+                            return resolve({
+                                status: 500,
+                                success: false,
+                                message: `Failed to write file: ${writeErr.message}`
+                            });
+                        }
+
+                        let writeStderr = '';
+                        let writeStdout = '';
+
+                        writeStream.on('data', (data) => {
+                            writeStdout += data.toString();
+                        });
+
+                        writeStream.stderr.on('data', (data) => {
+                            writeStderr += data.toString();
+                        });
+
+                        writeStream.on('close', (writeCode) => {
+                            if (writeCode !== 0 || !writeStdout.includes('SUCCESS')) {
+                                conn.end();
+                                return resolve({
+                                    status: 500,
+                                    success: false,
+                                    message: `Write failed with exit code ${writeCode}: ${writeStderr || 'Unknown error'}`
+                                });
+                            }
+
+                            // Restart guacd service after successful configuration update
+                            const restartCommand = 'systemctl restart guacd.service && echo "RESTART_SUCCESS" || echo "RESTART_FAILED"';
+
+
+                            conn.exec(restartCommand, (restartErr, restartStream) => {
+                                if (restartErr) {
+                                    conn.end();
+                                    return resolve({
+                                        status: 500,
+                                        success: false,
+                                        message: `Configuration updated but failed to restart guacd: ${restartErr.message}`
+                                    });
+                                }
+
+                                let restartStdout = '';
+                                let restartStderr = '';
+
+                                restartStream.on('data', (data) => {
+                                    restartStdout += data.toString();
+                                });
+
+                                restartStream.stderr.on('data', (data) => {
+                                    restartStderr += data.toString();
+                                });
+
+                                restartStream.on('close', (restartCode) => {
+                                    conn.end();
+
+                                    if (restartCode !== 0 || !restartStdout.includes('RESTART_SUCCESS')) {
+                                        return resolve({
+                                            status: 207,
+                                            success: true,
+                                            message: `Syslog configuration updated successfully but failed to restart guacd service: ${restartStderr || 'Unknown error'}`,
+                                            warning: 'Service restart failed. Please restart guacd manually.',
+                                            data: {
+                                                syslogName,
+                                                protocol,
+                                                host,
+                                                port,
+                                                format
+                                            }
+                                        });
+                                    }
+
+                                    // Store configuration in database
+                                    const configData = {
+                                        syslogName,
+                                        protocol,
+                                        host,
+                                        port,
+                                        format,
+                                        updatedAt: new Date().toISOString()
+                                    };
+
+                                    // Delete old configurations and insert new one
+                                    query(
+                                        'DELETE FROM syslog_configuration WHERE true',
+                                        [],
+                                        { isWrite: true }
+                                    ).then(() => {
+                                        return query(
+                                            'INSERT INTO syslog_configuration (config) VALUES ($1)',
+                                            [JSON.stringify(configData)],
+                                            { isWrite: true }
+                                        );
+                                    }).then(() => {
+                                        resolve({
+                                            status: 200,
+                                            success: true,
+                                            message: "Syslog configuration updated and guacd service restarted successfully",
+                                            data: configData
+                                        });
+                                    }).catch((dbError) => {
+                                        console.error('Error storing syslog configuration in database:', dbError);
+                                        resolve({
+                                            status: 200,
+                                            success: true,
+                                            message: "Syslog configuration updated successfully but failed to store in database",
+                                            warning: "Configuration not saved to database",
+                                            data: configData
+                                        });
+                                    });
+                                });
+                            });
+                        });
+                    });
+                });
+            });
+        });
+
+        conn.on('error', (err) => {
+            clearTimeout(timeoutHandler);
+            if (!errorOccurred) {
+                errorOccurred = true;
+
+
+                let message = "SSH connection failed";
+                let status = 500;
+
+                if (err.message.includes("ENOTFOUND") || err.message.includes("ECONNREFUSED")) {
+                    message = `Cannot reach remote server ${remoteServer.ip}`;
+                    status = 503;
+                } else if (err.message.includes("authentication")) {
+                    message = "Authentication failed: Invalid credentials";
+                    status = 401;
+                } else if (err.message.includes("ETIMEDOUT")) {
+                    message = "Connection timeout";
+                    status = 504;
+                }
+
+                resolve({
+                    status,
+                    success: false,
+                    message: `${message}: ${err.message}`
+                });
+            }
+        });
+
+        // Establish SSH connection
+        conn.connect({
+            host: remoteServer.ip,
+            port: remoteServer.port || 22,
+            username: remoteServer.username,
+            password: remoteServer.password,
+            readyTimeout: 20000
+        });
+    });
+}
+
+// Helper function to update syslog configuration in file content
+function updateSyslogConfiguration(fileContent, config) {
+    const lines = fileContent.split('\n');
+    const syslogSection = '#Syslog';
+    const syslogKeys = [
+        'audit.enable',
+        'audit.format',
+        'audit.syslog.transport',
+        'audit.syslog.host',
+        'audit.syslog.port'
+    ];
+
+    // Find if #Syslog section exists
+    let syslogStartIndex = -1;
+    let syslogEndIndex = -1;
+
+    for (let i = 0; i < lines.length; i++) {
+        if (lines[i].trim() === syslogSection) {
+            syslogStartIndex = i;
+
+
+            // Find end of syslog section (next comment section or end of file)
+            for (let j = i + 1; j < lines.length; j++) {
+                if (lines[j].trim().startsWith('#') && !syslogKeys.some(key => lines[j].includes(key))) {
+                    syslogEndIndex = j;
+                    break;
+                }
+            }
+
+
+            if (syslogEndIndex === -1) {
+                // Section extends to end of file
+                let lastLineIndex = lines.length - 1;
+                while (lastLineIndex > i && lines[lastLineIndex].trim() === '') {
+                    lastLineIndex--;
+                }
+                syslogEndIndex = lastLineIndex + 1;
+            }
+            break;
+        }
+    }
+
+    // Build new syslog configuration
+    const newSyslogConfig = [
+        syslogSection,
+        'audit.enable=true',
+        `audit.format=${config.format}`,
+        `audit.syslog.transport=${config.protocol}`,
+        `audit.syslog.host=${config.host}`,
+        `audit.syslog.port=${config.port}`
+    ];
+
+    if (syslogStartIndex !== -1) {
+        // Replace existing syslog section
+        const beforeSection = lines.slice(0, syslogStartIndex);
+        const afterSection = lines.slice(syslogEndIndex);
+
+
+        // Remove trailing empty lines from beforeSection
+        while (beforeSection.length > 0 && beforeSection[beforeSection.length - 1].trim() === '') {
+            beforeSection.pop();
+        }
+
+        return [...beforeSection, '', ...newSyslogConfig, '', ...afterSection].join('\n');
+    } else {
+        // Append new syslog section at end
+        const trimmedLines = [...lines];
+
+
+        // Remove trailing empty lines
+        while (trimmedLines.length > 0 && trimmedLines[trimmedLines.length - 1].trim() === '') {
+            trimmedLines.pop();
+        }
+
+        return [...trimmedLines, '', ...newSyslogConfig, ''].join('\n');
+    }
+}
+
+// command monitoring services 
+service.getCommandMonitoringData = async ({ connection_id, page = 0, limit = 10, search = '' }) => {
+    try {
+        // Validate connection_id
+        if (!connection_id) {
+            return {
+                status: 400,
+                success: false,
+                message: "Connection ID is required"
+            };
+        }
+
+        // Get SSH configuration from environment variables
+        const host = process.env.TBPAM_CORE_HOST;
+        const username = process.env.TBPAM_CORE_USERNAME;
+        const password = process.env.TBPAM_CORE_PASSWORD;
+        const port = parseInt(process.env.TBPAM_CORE_SSH_PORT) || 22;
+        const monitoringPath = process.env.TBPAM_CORE_COMMAND_MONITORING_PATH || "/var/lib/guacamole/typescripts";
+
+        // Validate required configuration
+        if (!host || !username || !password) {
+            return {
+                status: 500,
+                success: false,
+                message: "Missing required SSH configuration in environment variables"
+            };
+        }
+
+        // Create SSH connection
+        const conn = await createSSHConnection({
+            host,
+            port,
+            username,
+            password,
+            readyTimeout: 20000
+        });
+
+        try {
+            // Construct log file path
+            const logFilePath = `${monitoringPath}/${connection_id}.log`;
+
+            // Read log file content
+            const readCommand = `cat ${logFilePath} 2>/dev/null || echo "FILE_NOT_FOUND"`;
+            const result = await executeSSHCommand(conn, readCommand);
+
+            // Close SSH connection
+            conn.end();
+
+            // Check if file was found
+            if (result.stdout.includes("FILE_NOT_FOUND") || result.code !== 0) {
+                return {
+                    status: 404,
+                    success: false,
+                    message: `Log file not found for connection ID: ${connection_id}`
+                };
+            }
+
+            // Parse commands from log content
+            const commands = parseCommandsFromLog(result.stdout);
+
+            // Apply pagination and search
+            const paginatedResult = paginationHelper({
+                data: commands,
+                page: page,
+                limit: limit,
+                search: search,
+                searchable: ['command', 'user', 'host', 'path', 'prompt']
+            });
+
+            return {
+                status: 200,
+                success: true,
+                message: "Command monitoring data fetched successfully",
+                data: {
+                    connection_id,
+                    commands: paginatedResult.data,
+                    total_commands: paginatedResult.pagination.totalRecords
+                },
+                pagination: paginatedResult.pagination
+            };
+
+        } catch (error) {
+            // Close connection on error
+            conn.end();
+            throw error;
+        }
+
+    } catch (error) {
+        console.error("Error fetching command monitoring data:", error);
+
+
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to fetch command monitoring data: ${error.message}`
+        };
+    }
+}
+
+// Get Syslog Configuration Service
+service.getSyslogConfiguration = async () => {
+    try {
+        const result = await query(
+            'SELECT config FROM syslog_configuration ORDER BY id DESC LIMIT 1',
+            [],
+            { isWrite: false }
+        );
+
+        if (result.rows.length === 0) {
+            return {
+                status: 404,
+                success: false,
+                message: "No syslog configuration found"
+            };
+        }
+
+        return {
+            status: 200,
+            success: true,
+            message: "Syslog configuration retrieved successfully",
+            data: result.rows[0].config
+        };
+    } catch (error) {
+        console.error('Error retrieving syslog configuration:', error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to retrieve syslog configuration: ${error.message}`
+        };
+    }
+}
+
+/**
+ * Parses commands from Guacamole typescript log content
+ * @param {string} logContent - Raw log file content
+ * @returns {Array} - Array of command objects with timestamp and command
+ */
+// Helper function to clean ANSI escape codes and control characters
+function cleanTerminalString(str) {
+    if (!str) return '';
+
+
+    // Remove ANSI escape codes (CSI sequences like \x1b[?2004h, \x1b[K, etc.)
+    let cleaned = str.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '');
+
+
+    // Remove other ANSI escape sequences
+    cleaned = cleaned.replace(/\x1b[=>]/g, '');
+
+
+    // Remove bell character (\x07 or \u0007)
+    cleaned = cleaned.replace(/\x07/g, '');
+
+
+    // Process backspace characters (\x08 or \b) - remove the character before backspace and the backspace itself
+    // Use a safe loop with a maximum iteration limit to prevent infinite loops
+    let maxIterations = 100;
+    let iteration = 0;
+    while (cleaned.includes('\b') && iteration < maxIterations) {
+        const beforeLength = cleaned.length;
+        cleaned = cleaned.replace(/.\b/g, '');
+        // If length didn't change, break to avoid infinite loop (e.g., backspace at start)
+        if (cleaned.length === beforeLength) {
+            // Just remove remaining backspaces
+            cleaned = cleaned.replace(/\b/g, '');
+            break;
+        }
+        iteration++;
+    }
+
+
+    // Remove other control characters except space, tab, and newline
+    cleaned = cleaned.replace(/[\x00-\x08\x0B-\x0C\x0E-\x1F\x7F]/g, '');
+
+
+    return cleaned.trim();
+}
+
+function parseCommandsFromLog(logContent) {
+    const commands = [];
+
+
+    // Split content into lines
+    const lines = logContent.split('\n');
+
+
+    // Regular expression to match command prompts
+    // Matches patterns like: root@hostname:~#, user@host:/path$, etc.
+    const promptRegex = /^(.+?)[@](.+?)[:](.*?)[#$]\s*(.*)$/;
+
+
+    for (const line of lines) {
+        // Clean the line first to remove ANSI codes
+        const cleanedLine = cleanTerminalString(line);
+        const trimmedLine = cleanedLine.trim();
+
+
+        // Skip empty lines and typescript markers
+
+        if (!trimmedLine ||
+            trimmedLine === '[BEGIN TYPESCRIPT]' ||
+            trimmedLine === '[END TYPESCRIPT]') {
+            continue;
+        }
+
+
+        // Match command prompt pattern
+        const match = trimmedLine.match(promptRegex);
+
+
+        if (match) {
+            const command = cleanTerminalString(match[4]);
+            const user = cleanTerminalString(match[1]);
+            const host = cleanTerminalString(match[2]);
+            const path = cleanTerminalString(match[3]);
+
+
+            // Only add if there's an actual command (not just prompt)
+            if (command) {
+                commands.push({
+                    command: command,
+                    prompt: `${user}@${host}:${path}`,
+                    user: user,
+                    host: host,
+                    path: path
+                });
+            }
+        }
+    }
+
+
+    return commands;
+}
+
+// ACL Policy Services
+service.getCommonAclPolicies = async ({ page = 0, limit = 10, search = '' }) => {
+    const offset = page * limit;
+    let text = `SELECT * FROM acl_policy`;
+    const values = [];
+    const conditions = [];
+
+
+    // Add search condition
+    if (search) {
+        conditions.push(`(policy_name ILIKE $${values.length + 1} OR description ILIKE $${values.length + 1})`);
+        values.push(`%${search}%`);
+    }
+
+
+    // Combine conditions with WHERE
+    if (conditions.length > 0) {
+        text += ` WHERE ${conditions.join(' AND ')}`;
+    }
+
+
+    text += ` ORDER BY priority ASC, created_at DESC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`;
+    values.push(limit, offset);
+
+
+    const res = await query(text, values);
+
+    // Fetch connection_id and connection_name from guacamole_connection for all device IDs
+    const deviceIds = [...new Set((res.rows || []).flatMap(row => (row.devices || []).filter(Boolean)))];
+    let connectionMap = {};
+    if (deviceIds.length > 0) {
+        try {
+            const idsAsInts = deviceIds.map(id => parseInt(id, 10)).filter(n => !Number.isNaN(n));
+            if (idsAsInts.length > 0) {
+                const connRes = await query(
+                    'SELECT connection_id, connection_name FROM guacamole_connection WHERE connection_id = ANY($1)',
+                    [idsAsInts]
+                );
+                connRes.rows.forEach(row => {
+                    connectionMap[String(row.connection_id)] = {
+                        connection_id: row.connection_id,
+                        connection_name: row.connection_name ?? null
+                    };
+                });
+            }
+        } catch (err) {
+            console.error('Error fetching device names from guacamole_connection:', err.message);
+        }
+    }
+    const data = res.rows.map(row => {
+        const devices = (row.devices || []).map(deviceId => {
+            const key = String(deviceId);
+            return connectionMap[key] ?? { connection_id: deviceId, connection_name: null };
+        });
+        return { ...row, devices };
+    });
+
+    // Get total count for pagination with same conditions
+    let countText = `SELECT COUNT(*) FROM acl_policy`;
+    let countValues = [];
+    const countConditions = [];
+
+
+    if (search) {
+        countConditions.push(`(policy_name ILIKE $${countValues.length + 1} OR description ILIKE $${countValues.length + 1})`);
+        countValues.push(`%${search}%`);
+    }
+
+
+    if (countConditions.length > 0) {
+        countText += ` WHERE ${countConditions.join(' AND ')}`;
+    }
+
+
+    const countRes = await query(countText, countValues);
+    const totalRecords = parseInt(countRes.rows[0].count);
+    const totalPages = Math.ceil(totalRecords / limit);
+    const currentPage = parseInt(page);
+
+    return {
+        status: 200,
+        success: true,
+        message: "ACL policies fetched successfully",
+        data,
+        pagination: {
+            totalRecords,
+            totalPages,
+            currentPage,
+            limit: parseInt(limit),
+            hasNextPage: currentPage + 1 < totalPages,
+            hasPreviousPage: currentPage > 0
+        }
+    };
+}
+
+service.getCommandAclPolicy = async (id) => {
+    try {
+        const text = `SELECT * FROM acl_policy WHERE id = $1`;
+        const values = [id];
+        const res = await query(text, values);
+
+
+        if (res.rows.length === 0) {
+            return {
+                status: 404,
+                success: false,
+                message: "ACL policy not found"
+            };
+        }
+
+
+        return {
+            status: 200,
+            success: true,
+            message: "ACL policy fetched successfully",
+            data: res.rows[0]
+        };
+    } catch (error) {
+        console.error("Error fetching ACL policy:", error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to fetch ACL policy: ${error.message}`
+        };
+    }
+}
+
+service.createCommandAclPolicy = async (data) => {
+    try {
+        const {
+            policy_name,
+            description,
+            protocol,
+            priority,
+            default_action,
+            status,
+            stop_evaluation_on_match,
+            custom_deny_message,
+            blocked_message,
+            users,
+            devices,
+            command_groups
+        } = data;
+
+        // Validate required fields
+        if (!policy_name) {
+            return {
+                status: 400,
+                success: false,
+                message: "Policy name is required"
+            };
+        }
+
+        // Check if policy with same name already exists
+        const checkText = `SELECT id FROM acl_policy WHERE policy_name = $1`;
+        const checkRes = await query(checkText, [policy_name]);
+
+
+        if (checkRes.rows.length > 0) {
+            return {
+                status: 409,
+                success: false,
+                message: "ACL policy with this name already exists"
+            };
+        }
+
+        const deviceList = Array.isArray(devices) ? devices : [];
+        const connectionIps = deviceList.length > 0
+            ? await service.resolveDeviceIdsToConnectionIps(deviceList)
+            : [];
+
+        const text = `INSERT INTO acl_policy 
+            (policy_name, description, protocol, priority, default_action, status, 
+             stop_evaluation_on_match, custom_deny_message, blocked_message, users, devices, command_groups, connection_ips) 
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) 
+            RETURNING *`;
+
+        const msg = blocked_message != null ? blocked_message : custom_deny_message;
+        const values = [
+            policy_name,
+            description || null,
+            protocol || 'SSH',
+            priority || 1,
+            default_action || 'deny',
+            status !== undefined ? status : true,
+            stop_evaluation_on_match || false,
+            custom_deny_message || null,
+            msg || null,
+            JSON.stringify(users || []),
+            JSON.stringify(devices || []),
+            JSON.stringify(command_groups || []),
+            JSON.stringify(connectionIps)
+        ];
+
+
+        const res = await query(text, values, { isWrite: true });
+
+        // Always sync ACL file from DB after any policy creation
+        await service.updateAclConfigFile();
+
+        notificationService.triggerNotification('admin_activity', {
+            action: 'CREATE_ACL_POLICY',
+            target: policy_name,
+            protocol: protocol || 'SSH',
+            detail: `ACL policy created: ${policy_name} (protocol: ${protocol || 'SSH'})`
+        }).catch(() => { });
+
+        return {
+            status: 201,
+            success: true,
+            message: "ACL policy created successfully",
+            data: res.rows[0]
+        };
+    } catch (error) {
+        console.error("Error creating ACL policy:", error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to create ACL policy: ${error.message}`
+        };
+    }
+}
+
+service.updateCommandAclPolicy = async (id, data) => {
+    try {
+        // Check if policy exists
+        const checkText = `SELECT id FROM acl_policy WHERE id = $1`;
+        const checkRes = await query(checkText, [id]);
+
+
+        if (checkRes.rows.length === 0) {
+            return {
+                status: 404,
+                success: false,
+                message: "ACL policy not found"
+            };
+        }
+
+        const {
+            policy_name,
+            description,
+            protocol,
+            priority,
+            default_action,
+            status,
+            stop_evaluation_on_match,
+            custom_deny_message,
+            blocked_message,
+            users,
+            devices,
+            command_groups
+        } = data;
+
+        // Check if new policy_name conflicts with existing policy (excluding current policy)
+        if (policy_name) {
+            const nameCheckText = `SELECT id FROM acl_policy WHERE policy_name = $1 AND id != $2`;
+            const nameCheckRes = await query(nameCheckText, [policy_name, id]);
+
+
+            if (nameCheckRes.rows.length > 0) {
+                return {
+                    status: 409,
+                    success: false,
+                    message: "ACL policy with this name already exists"
+                };
+            }
+        }
+
+        // Build dynamic update query
+        const updates = [];
+        const values = [];
+        let paramIndex = 1;
+
+        if (policy_name !== undefined) {
+            updates.push(`policy_name = $${paramIndex++}`);
+            values.push(policy_name);
+        }
+        if (description !== undefined) {
+            updates.push(`description = $${paramIndex++}`);
+            values.push(description);
+        }
+        if (protocol !== undefined) {
+            updates.push(`protocol = $${paramIndex++}`);
+            values.push(protocol);
+        }
+        if (priority !== undefined) {
+            updates.push(`priority = $${paramIndex++}`);
+            values.push(priority);
+        }
+        if (default_action !== undefined) {
+            updates.push(`default_action = $${paramIndex++}`);
+            values.push(default_action);
+        }
+        if (status !== undefined) {
+            updates.push(`status = $${paramIndex++}`);
+            values.push(status);
+        }
+        if (stop_evaluation_on_match !== undefined) {
+            updates.push(`stop_evaluation_on_match = $${paramIndex++}`);
+            values.push(stop_evaluation_on_match);
+        }
+        if (custom_deny_message !== undefined) {
+            updates.push(`custom_deny_message = $${paramIndex++}`);
+            values.push(custom_deny_message);
+        }
+        if (blocked_message !== undefined) {
+            updates.push(`blocked_message = $${paramIndex++}`);
+            values.push(blocked_message);
+        }
+        if (users !== undefined) {
+            updates.push(`users = $${paramIndex++}`);
+            values.push(JSON.stringify(users));
+        }
+        if (devices !== undefined) {
+            updates.push(`devices = $${paramIndex++}`);
+            values.push(JSON.stringify(devices));
+            const deviceList = Array.isArray(devices) ? devices : [];
+            const connectionIps = deviceList.length > 0
+                ? await service.resolveDeviceIdsToConnectionIps(deviceList)
+                : [];
+            updates.push(`connection_ips = $${paramIndex++}`);
+            values.push(JSON.stringify(connectionIps));
+        }
+        if (command_groups !== undefined) {
+            updates.push(`command_groups = $${paramIndex++}`);
+            values.push(JSON.stringify(command_groups));
+        }
+
+        // Always update updated_at
+        updates.push(`updated_at = CURRENT_TIMESTAMP`);
+
+        if (updates.length === 1) { // Only updated_at, no actual changes
+            return {
+                status: 400,
+                success: false,
+                message: "No fields to update"
+            };
+        }
+
+        values.push(id);
+        const text = `UPDATE acl_policy SET ${updates.join(', ')} WHERE id = $${paramIndex} RETURNING *`;
+
+
+        const res = await query(text, values, { isWrite: true });
+
+        // Regenerate ACL configuration file
+
+        // Sync ACL file from DB
+        await service.updateAclConfigFile();
+
+        notificationService.triggerNotification('admin_activity', {
+            action: 'UPDATE_ACL_POLICY',
+            target: `Policy ID: ${id}`,
+            detail: `ACL policy updated: ID ${id}`
+        }).catch(() => { });
+
+        return {
+            status: 200,
+            success: true,
+            message: "ACL policy updated successfully",
+            data: res.rows[0]
+        };
+    } catch (error) {
+        console.error("Error updating ACL policy:", error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to update ACL policy: ${error.message}`
+        };
+    }
+}
+
+
+service.getCommandLogs = async ({
+    page = 0,
+    limit = 10,
+    type,
+    username,
+    asset_ip,
+    search,
+    start_date,
+    end_date,
+    interval
+}) => {
+    try {
+
+        const currentPage = parseInt(page);
+        const pageLimit = parseInt(limit);
+        const offset = currentPage * pageLimit;
+
+        let paramIndex = 1;
+        const conditions = [];
+        const params = [];
+
+        if (type) {
+            conditions.push(`type = $${paramIndex++}`);
+            params.push(type);
+        }
+
+        if (username) {
+            conditions.push(`username ILIKE $${paramIndex++}`);
+            params.push(`%${username}%`);
+        }
+
+        if (asset_ip) {
+            conditions.push(`asset_ip = $${paramIndex++}`);
+            params.push(asset_ip);
+        }
+
+        if (search) {
+            conditions.push(`(
+                username ILIKE $${paramIndex} OR
+                asset_ip ILIKE $${paramIndex} OR
+                command ILIKE $${paramIndex}
+            )`);
+            params.push(`%${search}%`);
+            paramIndex++;
+        }
+
+        if (start_date) {
+            conditions.push(`timestamp >= $${paramIndex++}`);
+            params.push(parseEpochMsToISO(start_date) ?? start_date);
+        }
+
+        if (end_date) {
+            conditions.push(`timestamp <= $${paramIndex++}`);
+            params.push(parseEpochMsToISO(end_date) ?? end_date);
+        }
+
+
+        const intervalMap = {
+            '1d': '1 day',
+            '7d': '7 days',
+            '30d': '30 days'
+        };
+
+        if (interval && intervalMap[interval]) {
+            conditions.push(`created_at >= NOW() - ($${paramIndex++})::interval`);
+            params.push(intervalMap[interval]);
+        }
+
+        const whereClause = conditions.length > 0
+            ? `WHERE ${conditions.join(' AND ')}`
+            : '';
+
+        const countQuery = `
+            SELECT COUNT(*) 
+            FROM command_logs
+            ${whereClause}
+        `;
+
+        const countResult = await query(countQuery, params);
+        const totalRecords = parseInt(countResult.rows[0].count);
+        const totalPages = Math.ceil(totalRecords / pageLimit);
+
+        const dataQuery = `
+            SELECT 
+                id,
+                timestamp,
+                asset_ip,
+                connection_session_id,
+                session_id,
+                username,
+                execution_path,
+                command,
+                type,
+                command_status,
+                exit_code,
+                created_at,
+                updated_at,
+                asset_username
+            FROM command_logs
+            ${whereClause}
+            ORDER BY timestamp DESC
+            LIMIT $${paramIndex++}
+            OFFSET $${paramIndex}
+        `;
+
+        const dataParams = [...params, pageLimit, offset];
+
+        const result = await query(dataQuery, dataParams);
+
+
+        return {
+            status: 200,
+            success: true,
+            data: {
+                logs: result.rows,
+                pagination: {
+                    totalRecords,
+                    totalPages,
+                    currentPage,
+                    limit: pageLimit,
+                    hasNextPage: currentPage + 1 < totalPages,
+                    hasPreviousPage: currentPage > 0
+                }
+            }
+        };
+
+    } catch (error) {
+        console.error("Error fetching command logs:", error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to fetch command logs: ${error.message}`
+        };
+    }
+};
+
+service.getCommandMonitoringByInterval = async ({ interval = '1d', type, search = '' }) => {
+    try {
+        const intervalMap = {
+            '1d': '1 day',
+            '7d': '7 days',
+            '30d': '30 days'
+        };
+
+        if (!intervalMap[interval]) {
+            throw new Error('Invalid interval');
+        }
+
+        const conditions = [`created_at >= NOW() - INTERVAL '${intervalMap[interval]}'`];
+        const values = [];
+        const normalizedSearch = search !== undefined && search !== null ? String(search).trim() : '';
+
+        if (type) {
+            values.push(type);
+            conditions.push(`type = $${values.length}`);
+        }
+
+        if (normalizedSearch) {
+            values.push(`%${normalizedSearch}%`);
+            conditions.push(
+                `(username ILIKE $${values.length} OR asset_ip ILIKE $${values.length} OR command ILIKE $${values.length})`
+            );
+        }
+
+        const text = `
+            SELECT 
+                asset_ip, connection_session_id, session_id, 
+                username, execution_path, command, type, command_status, created_at
+            FROM command_logs
+            WHERE ${conditions.join(' AND ')}
+            ORDER BY created_at DESC
+        `;
+
+        const res = await query(text, values);
+
+        return {
+            status: 200,
+            success: true,
+            message: "Command logs fetched successfully",
+            data: res.rows
+        };
+
+    } catch (error) {
+        console.error("Error fetching command logs by interval:", error.message);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to fetch command logs by interval: ${error.message}`
+        };
+    }
+};
+
+service.deleteCommandAclPolicy = async (id) => {
+    try {
+        // Check if policy exists
+        console.log("-------------------------id-------------------------", id);
+        console.log("-------------------------id-------------------------", id);
+        const checkText = `SELECT id FROM acl_policy WHERE id = $1`;
+        const checkRes = await query(checkText, [id]);
+
+
+        if (checkRes.rows.length === 0) {
+            return {
+                status: 404,
+                success: false,
+                message: "ACL policy not found"
+            };
+        }
+
+        const text = `DELETE FROM acl_policy WHERE id = $1 RETURNING *`;
+        const values = [id];
+        const res = await query(text, values, { isWrite: true });
+
+        // Regenerate ACL config so the deleted policy's rules are removed from the file
+        await service.updateAclConfigFile();
+
+        notificationService.triggerNotification('admin_activity', {
+            action: 'DELETE_ACL_POLICY',
+            target: `Policy ID: ${id}`,
+            detail: `ACL policy deleted: ID ${id}`
+        }).catch(() => { });
+
+        return {
+            status: 200,
+            success: true,
+            message: "ACL policy deleted successfully",
+            data: res.rows[0]
+        };
+    } catch (error) {
+        console.error("Error deleting ACL policy:", error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to delete ACL policy: ${error.message}`
+        };
+    }
+}
+
+//commadn acl dashboard data
+service.getCommandAclDashboardData = async () => {
+
+    try {
+        const commandaclquuery = 'select count (*) from acl_policy'
+        const commandgroupquery = 'select count (*) from command_groups'
+        const commandlogquery = `select count (*) from command_logs where type = 'restricted'`
+
+        const commandaclresult = await query(commandaclquuery)
+        const commandgroupresult = await query(commandgroupquery)
+        const commandlogresult = await query(commandlogquery)
+
+        return {
+            status: 200,
+            success: true,
+            message: "Command ACL dashboard data fetched successfully",
+            data: {
+                commandacl: commandaclresult.rows[0].count,
+                commandgroup: commandgroupresult.rows[0].count,
+                commandlog: commandlogresult.rows[0].count
+            }
+        }
+    } catch (error) {
+        console.error("Error fetching command ACL dashboard data:", error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to fetch command ACL dashboard data: ${error.message}`
+        };
+    }
+};
+
+// Command Groups Services
+service.getCommandGroups = async ({ page = 0, limit = 10, search = '' }) => {
+    const offset = page * limit;
+    let text = `SELECT * FROM command_groups`;
+    const values = [];
+    const conditions = [];
+
+
+    // Add search condition
+    if (search) {
+        conditions.push(`(group_name ILIKE $${values.length + 1} OR group_description ILIKE $${values.length + 1})`);
+        values.push(`%${search}%`);
+    }
+
+
+    // Combine conditions with WHERE
+    if (conditions.length > 0) {
+        text += ` WHERE ${conditions.join(' AND ')}`;
+    }
+
+
+    text += ` ORDER BY created_at DESC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`;
+    values.push(limit, offset);
+
+
+    const res = await query(text, values);
+
+
+    // Get total count for pagination with same conditions
+    let countText = `SELECT COUNT(*) FROM command_groups`;
+    let countValues = [];
+    const countConditions = [];
+
+
+    if (search) {
+        countConditions.push(`(group_name ILIKE $${countValues.length + 1} OR group_description ILIKE $${countValues.length + 1})`);
+        countValues.push(`%${search}%`);
+    }
+
+
+    if (countConditions.length > 0) {
+        countText += ` WHERE ${countConditions.join(' AND ')}`;
+    }
+
+
+    const countRes = await query(countText, countValues);
+    const totalRecords = parseInt(countRes.rows[0].count);
+    const totalPages = Math.ceil(totalRecords / limit);
+    const currentPage = parseInt(page);
+
+    return {
+        status: 200,
+        success: true,
+        message: "Command groups fetched successfully",
+        data: res.rows,
+        pagination: {
+            totalRecords,
+            totalPages,
+            currentPage,
+            limit: parseInt(limit),
+            hasNextPage: currentPage + 1 < totalPages,
+            hasPreviousPage: currentPage > 0
+        }
+    };
+}
+
+service.getCommandGroup = async (id) => {
+    try {
+        const text = `SELECT * FROM command_groups WHERE id = $1`;
+        const values = [id];
+        const res = await query(text, values);
+
+
+        if (res.rows.length === 0) {
+            return {
+                status: 404,
+                success: false,
+                message: "Command group not found"
+            };
+        }
+
+
+        return {
+            status: 200,
+            success: true,
+            message: "Command group fetched successfully",
+            data: res.rows[0]
+        };
+    } catch (error) {
+        console.error("Error fetching command group:", error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to fetch command group: ${error.message}`
+        };
+    }
+}
+
+service.createCommandGroup = async (data) => {
+    try {
+        const {
+            group_name,
+            group_description,
+            status,
+            command_list
+        } = data;
+
+        // Validate required fields
+        if (!group_name) {
+            return {
+                status: 400,
+                success: false,
+                message: "Group name is required"
+            };
+        }
+
+        // Validate command_list format
+        if (command_list && !Array.isArray(command_list)) {
+            return {
+                status: 400,
+                success: false,
+                message: "Command list must be an array"
+            };
+        }
+
+        // Check if group with same name already exists
+        const checkText = `SELECT id FROM command_groups WHERE group_name = $1`;
+        const checkRes = await query(checkText, [group_name]);
+
+
+        if (checkRes.rows.length > 0) {
+            return {
+                status: 409,
+                success: false,
+                message: "Command group with this name already exists"
+            };
+        }
+
+        const text = `INSERT INTO command_groups 
+            (group_name, group_description, status, command_list) 
+            VALUES ($1, $2, $3, $4) 
+            RETURNING *`;
+
+
+        const values = [
+            group_name,
+            group_description || null,
+            status !== undefined ? status : true,
+            JSON.stringify(command_list || [])
+        ];
+
+
+        const res = await query(text, values, { isWrite: true });
+
+        // Sync ACL file from DB so policies that reference command groups get updated
+        await service.updateAclConfigFile();
+
+        return {
+            status: 201,
+            success: true,
+            message: "Command group created successfully",
+            data: res.rows[0]
+        };
+    } catch (error) {
+        console.error("Error creating command group:", error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to create command group: ${error.message}`
+        };
+    }
+}
+
+service.updateCommandGroup = async (id, data) => {
+    try {
+        // Check if group exists
+        const checkText = `SELECT id FROM command_groups WHERE id = $1`;
+        const checkRes = await query(checkText, [id]);
+
+
+        if (checkRes.rows.length === 0) {
+            return {
+                status: 404,
+                success: false,
+                message: "Command group not found"
+            };
+        }
+
+        const {
+            group_name,
+            group_description,
+            status,
+            command_list
+        } = data;
+
+        // Check if new group_name conflicts with existing group (excluding current group)
+        if (group_name) {
+            const nameCheckText = `SELECT id FROM command_groups WHERE group_name = $1 AND id != $2`;
+            const nameCheckRes = await query(nameCheckText, [group_name, id]);
+
+
+            if (nameCheckRes.rows.length > 0) {
+                return {
+                    status: 409,
+                    success: false,
+                    message: "Command group with this name already exists"
+                };
+            }
+        }
+
+        // Validate command_list format if provided
+        if (command_list !== undefined && !Array.isArray(command_list)) {
+            return {
+                status: 400,
+                success: false,
+                message: "Command list must be an array"
+            };
+        }
+
+        // Build dynamic update query
+        const updates = [];
+        const values = [];
+        let paramIndex = 1;
+
+        if (group_name !== undefined) {
+            updates.push(`group_name = $${paramIndex++}`);
+            values.push(group_name);
+        }
+        if (group_description !== undefined) {
+            updates.push(`group_description = $${paramIndex++}`);
+            values.push(group_description);
+        }
+        if (status !== undefined) {
+            updates.push(`status = $${paramIndex++}`);
+            values.push(status);
+        }
+        if (command_list !== undefined) {
+            updates.push(`command_list = $${paramIndex++}`);
+            values.push(JSON.stringify(command_list));
+        }
+
+        // Always update updated_at
+        updates.push(`updated_at = CURRENT_TIMESTAMP`);
+
+        if (updates.length === 1) { // Only updated_at, no actual changes
+            return {
+                status: 400,
+                success: false,
+                message: "No fields to update"
+            };
+        }
+
+        values.push(id);
+        const text = `UPDATE command_groups SET ${updates.join(', ')} WHERE id = $${paramIndex} RETURNING *`;
+
+
+        const res = await query(text, values, { isWrite: true });
+
+        // Regenerate ACL config so policies referencing this group pick up the new command list
+        await service.updateAclConfigFile();
+
+        return {
+            status: 200,
+            success: true,
+            message: "Command group updated successfully",
+            data: res.rows[0]
+        };
+    } catch (error) {
+        console.error("Error updating command group:", error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to update command group: ${error.message}`
+        };
+    }
+}
+
+service.deleteCommandGroup = async (id) => {
+    try {
+        // Get group name before delete so we can cascade-remove from acl_policy.command_groups
+        const getText = `SELECT id, group_name FROM command_groups WHERE id = $1`;
+        const getRes = await query(getText, [id]);
+
+        if (getRes.rows.length === 0) {
+            return {
+                status: 404,
+                success: false,
+                message: "Command group not found"
+            };
+        }
+
+        const groupName = getRes.rows[0].group_name;
+
+        const text = `DELETE FROM command_groups WHERE id = $1 RETURNING *`;
+        const values = [id];
+        const res = await query(text, values, { isWrite: true });
+
+        // Cascade: remove this group name from every acl_policy.command_groups array
+        // Use $1 (text) for comparison and $2 (jsonb array as string) for containment so parameter types are clear
+        const cascadeText = `
+            UPDATE acl_policy
+            SET command_groups = (
+                SELECT coalesce(jsonb_agg(elem::jsonb), '[]'::jsonb)
+                FROM jsonb_array_elements_text(command_groups) AS elem
+                WHERE elem <> $1
+            )
+            WHERE command_groups @> $2::jsonb
+        `;
+        await query(cascadeText, [groupName, JSON.stringify([groupName])], { isWrite: true });
+
+        // Regenerate ACL config so policies referencing this group are updated
+        await service.updateAclConfigFile();
+
+        return {
+            status: 200,
+            success: true,
+            message: "Command group deleted successfully",
+            data: res.rows[0]
+        };
+    } catch (error) {
+        console.error("Error deleting command group:", error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to delete command group: ${error.message}`
+        };
+    }
+}
+
+// Login Logs Service
+service.createLoginLog = async (data) => {
+    const { session_id, username, login_time, logout_time, status } = data;
+    const text = `INSERT INTO login_logs (session_id, username, login_time, logout_time, status) VALUES ($1, $2, $3, $4, $5) RETURNING *`;
+    const values = [session_id, username, login_time || new Date(), logout_time, status];
+    const res = await query(text, values, { isWrite: true });
+    return {
+        status: 201,
+        success: true,
+        message: "Login log created successfully",
+        data: res.rows[0]
+    };
+}
+
+service.getLoginLogs = async ({ page, limit, search = '', interval }) => {
+    const offset = page * limit;
+    let text = `SELECT username, login_time, logout_time, status, private_ip FROM login_logs`;
+    const values = [];
+    const conditions = [];
+
+
+    // Add search condition
+    if (search) {
+        conditions.push(`(username ILIKE $${values.length + 1} OR status ILIKE $${values.length + 1} OR private_ip ILIKE $${values.length + 1})`);
+        values.push(`%${search}%`);
+    }
+
+    // Add interval condition
+    if (interval) {
+        conditions.push(`login_time >= NOW() - INTERVAL '${interval}'`);
+    }
+
+
+    // Combine conditions with WHERE
+    if (conditions.length > 0) {
+        text += ` WHERE ${conditions.join(' AND ')}`;
+    }
+
+
+    text += ` ORDER BY login_time DESC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`;
+    values.push(limit, offset);
+
+
+    const res = await query(text, values);
+
+
+    // Get total count for pagination with same conditions
+    let countText = `SELECT COUNT(*) FROM login_logs`;
+    let countValues = [];
+    const countConditions = [];
+
+
+    if (search) {
+        countConditions.push(`(username ILIKE $${countValues.length + 1} OR status ILIKE $${countValues.length + 1} OR private_ip ILIKE $${countValues.length + 1})`);
+        countValues.push(`%${search}%`);
+    }
+
+
+    if (interval) {
+        countConditions.push(`login_time >= NOW() - INTERVAL '${interval}'`);
+    }
+
+
+    if (countConditions.length > 0) {
+        countText += ` WHERE ${countConditions.join(' AND ')}`;
+    }
+
+
+    const countRes = await query(countText, countValues);
+    const totalRecords = parseInt(countRes.rows[0].count);
+    const totalPages = Math.ceil(totalRecords / limit);
+    const currentPage = parseInt(page);
+    // console.log("res", res.rows)
+    return {
+        status: 200,
+        data: res.rows,
+        pagination: {
+            totalRecords,
+            totalPages,
+            currentPage,
+            limit: parseInt(limit),
+            hasNextPage: currentPage + 1 < totalPages,
+            hasPreviousPage: currentPage > 0
+        }
+    };
+}
+
+service.getLoginLogsByInterval = async ({ interval = '1d', search = '' }) => {
+    try {
+        let text = `SELECT username, login_time, logout_time, status, private_ip FROM login_logs`;
+        const values = [];
+        const conditions = [];
+
+        if (search) {
+
+            conditions.push(`(username ILIKE $${conditions.length + 1} OR status ILIKE $${conditions.length + 1} OR private_ip ILIKE $${conditions.length + 1})`);
+            values.push(`%${search}%`);
+
+        }
+        // Add interval condition
+        if (interval) {
+            conditions.push(`login_time >= NOW() - INTERVAL '${interval}'`);
+        }
+
+
+        // Combine conditions with WHERE
+        if (conditions.length > 0) {
+            text += ` WHERE ${conditions.join(' AND ')}`;
+        }
+
+
+        text += ` ORDER BY login_time DESC`;
+
+
+        const res = await query(text, values);
+
+
+        return {
+            status: 200,
+            success: true,
+            message: "Login logs retrieved successfully",
+            data: res.rows,
+            total: res.rows.length,
+            interval
+        };
+    } catch (error) {
+        console.error('Error retrieving login logs by interval:', error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to retrieve login logs: ${error.message}`
+        };
+    }
+}
+
+service.getLoginLogById = async (id) => {
+    const text = `SELECT * FROM login_logs WHERE id = $1`;
+    const res = await query(text, [id]);
+
+
+    if (res.rows.length === 0) {
+        return {
+            status: 404,
+            success: false,
+            message: 'Login log not found'
+        };
+    }
+
+
+    return {
+        status: 200,
+        success: true,
+        data: res.rows[0]
+    };
+}
+
+service.getLoginLogsStats = async ({ interval }) => {
+    try {
+        // Build WHERE clause for interval
+        let whereClause = '';
+        if (interval) {
+            whereClause = `WHERE login_time >= NOW() - INTERVAL '${interval}'`;
+        }
+
+        // Get total logs count
+        const totalQuery = `SELECT COUNT(*) as total FROM login_logs ${whereClause}`;
+        const totalRes = await query(totalQuery, []);
+        const totalLogs = parseInt(totalRes.rows[0].total);
+
+        // Get successful logins (active and logged_out status)
+        const successQuery = `
+            SELECT COUNT(*) as count FROM login_logs 
+            ${whereClause}
+            ${whereClause ? 'AND' : 'WHERE'} status IN ('active', 'logged_out')
+        `;
+        const successRes = await query(successQuery, []);
+        const successfulLogins = parseInt(successRes.rows[0].count);
+
+        // Get rejected logins (failed, invalid_credentials, rate_limited)
+        const rejectedQuery = `
+            SELECT COUNT(*) as count FROM login_logs 
+            ${whereClause}
+            ${whereClause ? 'AND' : 'WHERE'} status IN ('failed', 'invalid_credentials', 'rate_limited')
+        `;
+        const rejectedRes = await query(rejectedQuery, []);
+        const rejectedLogins = parseInt(rejectedRes.rows[0].count);
+
+        // Get blocked logins
+        const blockedQuery = `
+            SELECT COUNT(*) as count FROM login_logs 
+            ${whereClause}
+            ${whereClause ? 'AND' : 'WHERE'} status = 'blocked'
+        `;
+        const blockedRes = await query(blockedQuery, []);
+        const blockedLogins = parseInt(blockedRes.rows[0].count);
+
+        return {
+            status: 200,
+            success: true,
+            message: "Login logs statistics retrieved successfully",
+            data: {
+                total_logs: totalLogs,
+                successful_logins: successfulLogins,
+                rejected_logins: rejectedLogins,
+                blocked_logins: blockedLogins,
+                interval: interval
+            }
+        };
+    } catch (error) {
+        console.error('Error retrieving login logs statistics:', error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to retrieve login logs statistics: ${error.message}`
+        };
+    }
+}
+
+
+
+service.updateLoginLog = async (sessionId, data) => {
+    try {
+        const { logout_time, status } = data;
+        const text = `
+            UPDATE login_logs 
+            SET logout_time = $1, status = $2
+            WHERE session_id = $3
+            RETURNING *
+        `;
+        const values = [logout_time || new Date(), status || 'logged_out', sessionId];
+        const res = await query(text, values, { isWrite: true });
+
+
+        if (res.rows.length === 0) {
+            return {
+                status: 404,
+                success: false,
+                message: 'Login log not found'
+            };
+        }
+
+
+        return {
+            status: 200,
+            success: true,
+            message: 'Login log updated successfully',
+            data: res.rows[0]
+        };
+    } catch (error) {
+        console.error('Error updating login log:', error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to update login log: ${error.message}`
+        };
+    }
+}
+
+service.deleteLoginLog = async (id) => {
+    try {
+        const text = `DELETE FROM login_logs WHERE id = $1 RETURNING *`;
+        const res = await query(text, [id], { isWrite: true });
+
+
+        if (res.rows.length === 0) {
+
+            return {
+                status: 404,
+                success: false,
+                message: 'Login log not found'
+            };
+        }
+
+
+        return {
+            status: 200,
+            success: true,
+            message: 'Login log deleted successfully'
+        };
+    } catch (error) {
+        console.error('Error deleting login log:', error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to delete login log: ${error.message}`
+        };
+    }
+}
+
+// AUTH MODE SWITCHING SERVICE
+service.getAuthModeSwitching = async ({ page = 0, limit = 10, search = '' }) => {
+    try {
+        const text = `SELECT
+    gcp.connection_id,
+    gc.connection_name,
+    CASE
+        WHEN BOOL_OR(gcp.parameter_value LIKE '$' || '{GUAC_USERNAME}%')
+            THEN 'domain'
+        WHEN BOOL_OR(gcp.parameter_value LIKE '$' || '{tbpam_username}%')
+            THEN 'vault'
+        ELSE 'static'
+    END AS connection_type
+FROM guacamole_connection_parameter gcp
+JOIN guacamole_connection gc
+    ON gcp.connection_id = gc.connection_id
+GROUP BY
+    gcp.connection_id,
+    gc.connection_name
+ORDER BY
+    gcp.connection_id;
+
+`;
+        const res = await query(text, []);
+
+
+        const paginatedResult = paginationHelper({
+            data: res.rows,
+            page: page,
+            limit: limit,
+            search: search,
+            searchable: ['connection_name', 'connection_type', 'connection_id']
+        });
+
+
+        return {
+            status: 200,
+            success: true,
+            message: "Auth mode switching retrieved successfully",
+            data: paginatedResult.data,
+            pagination: paginatedResult.pagination
+        };
+    } catch (error) {
+        console.error('Error retrieving auth mode switching:', error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to retrieve auth mode switching: ${error.message}`
+        };
+    }
+}
+
+service.authModeSwitching = async (data) => {
+    try {
+        const { auth_mode, connection_id } = data;
+        console.log("auth_mode", auth_mode)
+        if (!Array.isArray(connection_id)) {
+
+            return {
+                status: 400,
+                success: false,
+                message: 'Connection id must be an array'
+            };
+        }
+
+        const ensureUsernamePasswordParams = async () => {
+            const insertMissing = `
+                INSERT INTO guacamole_connection_parameter (connection_id, parameter_name, parameter_value)
+                SELECT c.id, p.param, ''
+                FROM unnest($1::int[]) AS c(id)
+                CROSS JOIN (VALUES ('username'), ('password')) AS p(param)
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM guacamole_connection_parameter gcp
+                    WHERE gcp.connection_id = c.id AND gcp.parameter_name = p.param
+                )
+            `;
+            await query(insertMissing, [connection_id], { isWrite: true });
+        };
+
+        if (auth_mode === 'vault') {
+            console.log("inside this")
+            await ensureUsernamePasswordParams();
+
+            const username = '${tbpam_username}';
+            const password = '${tbpam_password}';
+            console.log("connection_id", connection_id)
+            const text_username = `UPDATE guacamole_connection_parameter SET parameter_value = '${username}' where connection_id = ANY($1) AND parameter_name = 'username' RETURNING *`;
+            const values_username = [connection_id];
+            const res_username = await query(text_username, values_username, { isWrite: true });
+
+            const text_password = `UPDATE guacamole_connection_parameter SET parameter_value = '${password}' where connection_id = ANY($1) AND parameter_name = 'password' RETURNING *`;
+            const values_password = [connection_id];
+            const res_password = await query(text_password, values_password, { isWrite: true });
+
+            if (res_username.rows.length === 0 || res_password.rows.length === 0) {
+                return {
+                    status: 400,
+                    success: false,
+                    message: 'Failed to switch auth mode here'
+                };
+            }
+            return {
+                status: 200,
+                success: true,
+                message: 'Auth mode switched successfully'
+            };
+        } else if (auth_mode === 'domain') {
+            await ensureUsernamePasswordParams();
+
+            const ldap_domain = process.env.LDAP_DOMAIN;
+            const username = '${GUAC_USERNAME}@' + `${ldap_domain}`;
+            const password = '${GUAC_PASSWORD}';
+            const text_username = `UPDATE guacamole_connection_parameter SET parameter_value = '${username}' where connection_id = ANY($1) AND parameter_name = 'username' RETURNING *`;
+            const values_username = [connection_id];
+            const res_username = await query(text_username, values_username, { isWrite: true });
+
+            const text_password = `UPDATE guacamole_connection_parameter SET parameter_value = '${password}' where connection_id = ANY($1) AND parameter_name = 'password' RETURNING *`;
+            const values_password = [connection_id];
+            const res_password = await query(text_password, values_password, { isWrite: true });
+
+            if (res_username.rows.length === 0 || res_password.rows.length === 0) {
+                return {
+                    status: 400,
+                    success: false,
+                    message: 'Failed to switch auth mode'
+                };
+            }
+            return {
+                status: 200,
+                success: true,
+                message: 'Auth mode switched successfully'
+            };
+        } else {
+            const username = '';
+            const password = '';
+            const text_username = `UPDATE guacamole_connection_parameter SET parameter_value = '${username}' where connection_id = ANY($1) AND parameter_name = 'username' RETURNING *`;
+            const values_username = [connection_id];
+            const res_username = await query(text_username, values_username, { isWrite: true });
+
+            const text_password = `UPDATE guacamole_connection_parameter SET parameter_value = '${password}' where connection_id = ANY($1) AND parameter_name = 'password' RETURNING *`;
+            const values_password = [connection_id];
+            const res_password = await query(text_password, values_password, { isWrite: true });
+
+            if (res_username.rows.length === 0 || res_password.rows.length === 0) {
+                return {
+                    status: 400,
+                    success: false,
+                    message: 'Failed to switch auth mode'
+                };
+            }
+            return {
+                status: 200,
+                success: true,
+                message: 'Auth mode switched successfully'
+            };
+        }
+    } catch (error) {
+        console.error('Error switching auth mode:', error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to switch auth mode: ${error.message}`
+        };
+    }
+}
+
+// Resolve Guacamole connection IDs (device IDs) to hostname/IP from DB
+service.resolveDeviceIdsToConnectionIps = async (deviceIds) => {
+    if (!deviceIds || !Array.isArray(deviceIds) || deviceIds.length === 0) {
+        return [];
+    }
+    const text = `
+        SELECT connection_id, parameter_value as hostname
+        FROM guacamole_connection_parameter
+        WHERE parameter_name = 'hostname' AND connection_id = ANY($1)
+    `;
+    const res = await query(text, [deviceIds]);
+    return res.rows.map(row => row.hostname).filter(Boolean);
+};
+
+// Build full ACL config (blacklists + blocked message per section) from DB only.
+// Source of truth: users + devices (and resolved IPs). Entries are created/updated/removed based on
+// the current policy users and devices — remove a user or device and that (IP, user) or IP entry is gone from the file.
+service.getAclConfigFromDb = async () => {
+    const policiesQuery = `
+        SELECT id, policy_name, default_action, custom_deny_message, blocked_message, devices, users, command_groups, connection_ips
+        FROM acl_policy
+        WHERE protocol = 'SSH' AND status = true
+        ORDER BY priority ASC
+    `;
+    const policiesRes = await query(policiesQuery);
+    const policies = policiesRes.rows;
+
+    if (policies.length === 0) {
+        return { newSections: {}, managedKeys: new Set() };
+    }
+
+    // Resolve device IDs to IPs for policies that don't have connection_ips set (or need refresh)
+    const allDeviceIds = new Set();
+    policies.forEach(policy => {
+        let devices = [];
+        try {
+            devices = typeof policy.devices === 'string' ? JSON.parse(policy.devices) : (policy.devices || []);
+            if (!Array.isArray(devices)) devices = [];
+        } catch (_) { /* ignore */ }
+        devices.forEach(id => allDeviceIds.add(id));
+    });
+    let deviceIpMap = {};
+    if (allDeviceIds.size > 0) {
+        const deviceIpQuery = `
+            SELECT connection_id, parameter_value as hostname
+            FROM guacamole_connection_parameter
+            WHERE parameter_name = 'hostname'
+        `;
+        const deviceIpRes = await query(deviceIpQuery);
+        deviceIpRes.rows.forEach(row => {
+            deviceIpMap[row.connection_id] = row.hostname;
+        });
+    }
+
+    const commandGroupsQuery = `
+        SELECT group_name, command_list
+        FROM command_groups
+        WHERE status = true
+    `;
+    const commandGroupsRes = await query(commandGroupsQuery);
+    const commandGroupsMap = {};
+    commandGroupsRes.rows.forEach(row => {
+        try {
+            let cmdList = row.command_list;
+            if (typeof cmdList === 'string') cmdList = JSON.parse(cmdList);
+            else if (typeof cmdList !== 'object' || cmdList === null) cmdList = [];
+            commandGroupsMap[row.group_name] = Array.isArray(cmdList) ? cmdList : [];
+        } catch (e) {
+            console.error(`Error parsing command_list for group ${row.group_name}:`, e.message);
+            commandGroupsMap[row.group_name] = [];
+        }
+    });
+
+    const aclSections = {};
+    const globalBlacklists = [];
+    // All (IP or IP:user) keys targeted by any active policy — used to remove sections from file when last command group is deleted
+    const allManagedKeys = new Set();
+
+    for (const policy of policies) {
+        let devices = [];
+        let connectionIps = [];
+        let users = [];
+        let commandGroups = [];
+
+        try {
+            devices = typeof policy.devices === 'string' ? JSON.parse(policy.devices) : (policy.devices || []);
+            if (!Array.isArray(devices)) devices = [];
+        } catch (e) {
+            console.error(`Error parsing devices for policy ${policy.policy_name}:`, e.message);
+        }
+        try {
+            connectionIps = typeof policy.connection_ips === 'string' ? JSON.parse(policy.connection_ips) : (policy.connection_ips || []);
+            if (!Array.isArray(connectionIps)) connectionIps = [];
+        } catch (_) { connectionIps = []; }
+        try {
+            users = typeof policy.users === 'string' ? JSON.parse(policy.users) : (policy.users || []);
+            if (!Array.isArray(users)) users = [];
+        } catch (_) { users = []; }
+        try {
+            commandGroups = typeof policy.command_groups === 'string' ? JSON.parse(policy.command_groups) : (policy.command_groups || []);
+            if (!Array.isArray(commandGroups)) commandGroups = [];
+        } catch (e) {
+            console.error(`Error parsing command_groups for policy ${policy.policy_name}:`, e.message);
+        }
+
+        const commands = new Set();
+        for (const groupName of commandGroups) {
+            if (commandGroupsMap[groupName]) {
+                commandGroupsMap[groupName].forEach(cmd => {
+                    if (cmd && cmd.trim()) commands.add(cmd.trim());
+                });
+            }
+        }
+        const blacklist = Array.from(commands).join(',');
+        const blockedMessage = policy.blocked_message || policy.custom_deny_message || '\\r\\n*** Command blocked ***\\r\\n';
+
+        // Source of truth for targets: devices (→ IPs) and users. Empty devices → no IPs → no file entries for this policy.
+        const resolvedFromDevices = devices.map(id => deviceIpMap[id]).filter(Boolean);
+        const ips = devices.length === 0
+            ? []
+            : (resolvedFromDevices.length > 0 ? resolvedFromDevices : connectionIps);
+
+        // Register all keys this policy targets (so we remove their section from file when blacklist becomes empty)
+        if (ips.length === 0 && devices.length > 0) {
+            devices.forEach(deviceId => {
+                const ip = deviceIpMap[deviceId];
+                if (ip) {
+                    if (users.length > 0) {
+                        users.forEach(user => {
+                            const u = (user && String(user).trim()) || '';
+                            if (u) allManagedKeys.add(`${ip}:${u}`);
+                        });
+                    } else {
+                        allManagedKeys.add(ip);
+                    }
+                }
+            });
+        } else if (ips.length > 0) {
+            ips.forEach(ip => {
+                if (users.length > 0) {
+                    users.forEach(user => {
+                        const u = (user && String(user).trim()) || '';
+                        if (u) allManagedKeys.add(`${ip}:${u}`);
+                    });
+                } else {
+                    allManagedKeys.add(ip);
+                }
+            });
+        }
+
+        if (!blacklist) continue;
+
+        if (ips.length === 0 && devices.length === 0) {
+            globalBlacklists.push({ blacklist, blockedMessage });
+            continue;
+        }
+        if (ips.length === 0) {
+            devices.forEach(deviceId => {
+                const ip = deviceIpMap[deviceId];
+                if (ip) {
+                    if (users.length > 0) {
+                        users.forEach(user => {
+                            const u = (user && String(user).trim()) || '';
+                            if (!u) return;
+                            const sectionName = `connection:${ip}:${u}`;
+                            if (!aclSections[sectionName]) aclSections[sectionName] = { blacklist: [], blockedMessage };
+                            aclSections[sectionName].blacklist.push(...blacklist.split(','));
+                        });
+                    } else {
+                        const sectionName = `connection:${ip}`;
+                        if (!aclSections[sectionName]) aclSections[sectionName] = { blacklist: [], blockedMessage };
+                        aclSections[sectionName].blacklist.push(...blacklist.split(','));
+                    }
+                }
+            });
+            continue;
+        }
+        for (const ip of ips) {
+            if (users.length > 0) {
+                users.forEach(user => {
+                    const u = (user && String(user).trim()) || '';
+                    if (!u) return;
+                    const sectionName = `connection:${ip}:${u}`;
+                    if (!aclSections[sectionName]) aclSections[sectionName] = { blacklist: [], blockedMessage };
+                    aclSections[sectionName].blacklist.push(...blacklist.split(','));
+                });
+            } else {
+                const sectionName = `connection:${ip}`;
+                if (!aclSections[sectionName]) aclSections[sectionName] = { blacklist: [], blockedMessage };
+                aclSections[sectionName].blacklist.push(...blacklist.split(','));
+            }
+        }
+    }
+
+    const newSections = {};
+    // Only write sections that have at least one command; managedKeys = all policy-targeted keys (so we remove section from file when last group deleted)
+    if (globalBlacklists.length > 0) {
+        const allGlobalCommands = new Set();
+        globalBlacklists.forEach(g => {
+            g.blacklist.split(',').forEach(cmd => { if (cmd && cmd.trim()) allGlobalCommands.add(cmd.trim()); });
+        });
+        newSections['global'] = {
+            blacklist: Array.from(allGlobalCommands).join(','),
+            blockedMessage: globalBlacklists[0].blockedMessage
+        };
+    }
+    for (const [sectionName, sectionData] of Object.entries(aclSections)) {
+        const uniqueCommands = Array.from(new Set(sectionData.blacklist)).filter(cmd => cmd);
+        if (uniqueCommands.length > 0) {
+            newSections[sectionName] = {
+                blacklist: uniqueCommands.join(','),
+                blockedMessage: sectionData.blockedMessage
+            };
+        }
+    }
+    return { newSections, managedKeys: allManagedKeys };
+};
+
+// ACL Configuration File Management: file is always synced from DB (DB is source of truth)
+service.updateAclConfigFile = async () => {
+    let conn;
+    try {
+        const { newSections } = await service.getAclConfigFromDb();
+
+        const sshConfig = {
+            host: process.env.TBPAM_CORE_HOST,
+            port: parseInt(process.env.TBPAM_CORE_SSH_PORT) || 22,
+            username: process.env.TBPAM_CORE_USERNAME,
+            password: process.env.TBPAM_CORE_PASSWORD,
+            readyTimeout: 10000
+        };
+
+        conn = await createSSHConnection(sshConfig);
+
+        const aclFilePath = process.env.TBPAM_CORE_COMMAND_ACL_PATH || '/etc/guacamole/command-acl.conf';
+        let newContent;
+
+        if (Object.keys(newSections).length === 0) {
+            // No active: write minimal file so the last entry is removed from disk (DB is source of truth)
+            console.log('No active SSH policies found. Writing minimal ACL file to sync file with DB.');
+            newContent = service.generateAclFileContent({});
+        } else {
+            // Read existing ACL file and preserve unmanaged sections (file syncs from DB)
+            const readResult = await executeSSHCommand(conn, `cat ${aclFilePath} 2>/dev/null || echo ""`);
+            const existingContent = readResult.stdout;
+            const existingSections = service.parseAclFile(existingContent);
+            console.log('Existing sections:', Object.keys(existingSections));
+
+            // Connection sections come only from DB (newSections). Users + devices are the source of truth:
+            // do not preserve existing connection sections — removing a user or device drops that entry from the file.
+            const sectionsToWrite = { ...newSections };
+            for (const [sectionName, sectionData] of Object.entries(existingSections)) {
+                if (sectionName.startsWith('connection:')) {
+                    continue;
+                }
+                if (!(sectionName in sectionsToWrite)) {
+                    sectionsToWrite[sectionName] = sectionData;
+                    console.log(`Preserving existing non-connection section [${sectionName}]`);
+                }
+            }
+            newContent = service.generateAclFileContent(sectionsToWrite);
+        }
+
+        console.log('Generated ACL content:', newContent);
+
+        // Write via base64 to avoid heredoc/special-char issues (e.g. EOFACL in content, backticks)
+        const tempFile = `${aclFilePath}.tmp`;
+        const base64Content = Buffer.from(newContent, 'utf8').toString('base64');
+
+        const writeResult = await executeSSHCommand(conn, `echo '${base64Content}' | base64 -d > ${tempFile}`);
+        if (writeResult.code !== 0) {
+            throw new Error(`ACL file write failed: ${writeResult.stderr || writeResult.stdout || 'non-zero exit'}`);
+        }
+        if (writeResult.stderr && writeResult.stderr.trim()) {
+            console.warn('ACL file write stderr:', writeResult.stderr);
+        }
+        const mvResult = await executeSSHCommand(conn, `mv ${tempFile} ${aclFilePath}`);
+        if (mvResult.code !== 0) {
+            throw new Error(`ACL file mv failed: ${mvResult.stderr || mvResult.stdout || 'non-zero exit'}`);
+        }
+
+        conn.end();
+
+        console.log('------ACL CONFIGURATION FILE UPDATED SUCCESSFULLY-----------');
+        return { status: 200, message: 'ACL file updated successfully' };
+
+    } catch (error) {
+        if (conn) conn.end();
+        console.error('Error updating ACL config file:', error.message);
+        throw error;
+    }
+};
+
+service.parseAclFile = (content) => {
+    const sections = {};
+    const lines = content.split('\n');
+    let currentSection = null;
+
+    for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) continue;
+
+        const sectionMatch = trimmed.match(/^\[(.+)\]$/);
+        if (sectionMatch) {
+            currentSection = sectionMatch[1];
+            sections[currentSection] = { blacklist: '', blockedMessage: '' };
+        } else if (currentSection) {
+            if (trimmed.startsWith('blacklist=')) {
+                sections[currentSection].blacklist = trimmed.substring(10);
+            } else if (trimmed.startsWith('blocked_message=')) {
+                sections[currentSection].blockedMessage = trimmed.substring(16);
+            }
+        }
+    }
+
+    return sections;
+};
+
+service.generateAclFileContent = (sections) => {
+    let content = '# Guacamole Command ACL Configuration\n';
+    content += '# Auto-generated by TB-PAM Backend\n\n';
+
+    // Write global section first if exists
+    if (sections['global']) {
+        content += '[global]\n';
+        if (sections['global'].blacklist) {
+            content += `blacklist=${sections['global'].blacklist}\n`;
+        }
+        if (sections['global'].blockedMessage) {
+            content += `blocked_message=${sections['global'].blockedMessage}\n`;
+        }
+        content += '\n';
+        delete sections['global'];
+    }
+
+    // Write connection-specific sections
+    for (const [sectionName, sectionData] of Object.entries(sections)) {
+        content += `[${sectionName}]\n`;
+        if (sectionData.blacklist) {
+            content += `blacklist=${sectionData.blacklist}\n`;
+        }
+        if (sectionData.blockedMessage) {
+            content += `blocked_message=${sectionData.blockedMessage}\n`;
+        }
+        content += '\n';
+    }
+
+    return content;
+};
+
+// IP Reputation Services
+// ─── IP Geolocation Helpers ───────────────────────────────────────────────────
+
+const PRIVATE_IP_PATTERNS = [
+    /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/,
+    /^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/,
+    /^192\.168\.\d{1,3}\.\d{1,3}$/,
+    /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/,
+    /^169\.254\.\d{1,3}\.\d{1,3}$/,
+    /^(::1|fc[0-9a-f]{2}:|fd[0-9a-f]{2}:)/i,
+    /^0\.0\.0\.0$/,
+];
+
+const isPrivateIp = (ip) => {
+    if (!ip || typeof ip !== 'string') return true;
+    return PRIVATE_IP_PATTERNS.some((pattern) => pattern.test(ip.trim()));
+};
+
+const resolveIpLocation = (ip) => {
+    if (!ip) return null;
+
+    if (isPrivateIp(ip)) {
+        return { type: 'private', ip, city: null, region: null, country: null, latitude: null, longitude: null };
+    }
+
+    try {
+        const geo = geoip.lookup(ip.trim());
+        if (!geo) return { type: 'public', ip, city: null, region: null, country: null, latitude: null, longitude: null };
+
+        return {
+            type: 'public',
+            ip,
+            city: geo.city || null,
+            region: geo.region || null,
+            country: geo.country || null,
+            latitude: geo.ll ? geo.ll[0] : null,
+            longitude: geo.ll ? geo.ll[1] : null,
+        };
+    } catch (err) {
+        console.error('GeoIP lookup failed for IP:', ip, err.message);
+        return { type: 'public', ip, city: null, region: null, country: null, latitude: null, longitude: null };
+    }
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+
+service.getIpReputations = async ({ page = 0, limit = 10, search = '', reputation, source }) => {
+    try {
+        const offset = page * limit;
+        let text = `SELECT * FROM ip_reputation`;
+        const values = [];
+        const conditions = [];
+
+        // Add search condition (cast ip::text since inet type doesn't support ILIKE)
+        if (search) {
+            conditions.push(`(ip::text ILIKE $${values.length + 1} OR source ILIKE $${values.length + 1})`);
+            values.push(`%${search}%`);
+        }
+
+        // Add reputation filter
+        if (reputation) {
+            conditions.push(`reputation = $${values.length + 1}`);
+            values.push(reputation);
+        }
+
+        // Add source filter
+        if (source) {
+            conditions.push(`source = $${values.length + 1}`);
+            values.push(source);
+        }
+
+        // Combine conditions with WHERE
+        if (conditions.length > 0) {
+            text += ` WHERE ${conditions.join(' AND ')}`;
+        }
+
+        text += ` ORDER BY created_at DESC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`;
+        values.push(limit, offset);
+
+        const res = await query(text, values);
+
+        // Get total count for pagination with same conditions
+        let countText = `SELECT COUNT(*) FROM ip_reputation`;
+        let countValues = [];
+        const countConditions = [];
+
+        if (search) {
+            countConditions.push(`(ip::text ILIKE $${countValues.length + 1} OR source ILIKE $${countValues.length + 1})`);
+            countValues.push(`%${search}%`);
+        }
+
+        if (reputation) {
+            countConditions.push(`reputation = $${countValues.length + 1}`);
+            countValues.push(reputation);
+        }
+
+        if (source) {
+            countConditions.push(`source = $${countValues.length + 1}`);
+            countValues.push(source);
+        }
+
+        if (countConditions.length > 0) {
+            countText += ` WHERE ${countConditions.join(' AND ')}`;
+        }
+
+        const countRes = await query(countText, countValues);
+        const totalRecords = parseInt(countRes.rows[0].count);
+        const totalPages = Math.ceil(totalRecords / limit);
+        const currentPage = parseInt(page);
+
+        return {
+            status: 200,
+            success: true,
+            message: "IP reputations fetched successfully",
+            data: res.rows,
+            pagination: {
+                totalRecords,
+                totalPages,
+                currentPage,
+                limit: parseInt(limit),
+                hasNextPage: currentPage + 1 < totalPages,
+                hasPreviousPage: currentPage > 0
+            }
+        };
+    } catch (error) {
+        console.error("Error fetching IP reputations:", error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to fetch IP reputations: ${error.message}`
+        };
+    }
+}
+
+service.getIpReputation = async (id) => {
+    try {
+        const text = `SELECT * FROM ip_reputation WHERE id = $1`;
+        const values = [id];
+        const res = await query(text, values);
+
+        if (res.rows.length === 0) {
+            return {
+                status: 404,
+                success: false,
+                message: "IP reputation not found"
+            };
+        }
+
+        return {
+            status: 200,
+            success: true,
+            message: "IP reputation fetched successfully",
+            data: res.rows[0]
+        };
+    } catch (error) {
+        console.error("Error fetching IP reputation:", error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to fetch IP reputation: ${error.message}`
+        };
+    }
+}
+
+service.createIpReputation = async (data) => {
+    try {
+        const { ip, reputation, score, source, last_seen, location } = data;
+
+        if (!ip || !reputation || score === undefined || !source) {
+            return {
+                status: 400,
+                success: false,
+                message: "IP, reputation, score, and source are required"
+            };
+        }
+
+        const validReputations = ['clean', 'suspicious', 'malicious'];
+        if (!validReputations.includes(reputation)) {
+            return {
+                status: 400,
+                success: false,
+                message: "Reputation must be one of: clean, suspicious, malicious"
+            };
+        }
+
+        if (score < 0 || score > 100) {
+            return {
+                status: 400,
+                success: false,
+                message: "Score must be between 0 and 100"
+            };
+        }
+
+        const checkText = `SELECT id FROM ip_reputation WHERE ip = $1`;
+        const checkRes = await query(checkText, [ip]);
+
+        if (checkRes.rows.length > 0) {
+            return {
+                status: 409,
+                success: false,
+                message: "IP reputation already exists for this IP address"
+            };
+        }
+
+        // Use provided location; otherwise auto-resolve from IP
+        const resolvedLocation = location !== undefined ? location : resolveIpLocation(ip);
+
+        const text = `INSERT INTO ip_reputation 
+            (ip, reputation, score, source, location, last_seen) 
+            VALUES ($1, $2, $3, $4, $5, $6) 
+            RETURNING *`;
+
+        const values = [
+            ip,
+            reputation,
+            score,
+            source,
+            resolvedLocation ? JSON.stringify(resolvedLocation) : null,
+            last_seen || new Date()
+        ];
+
+        const res = await query(text, values, { isWrite: true });
+
+        return {
+            status: 201,
+            success: true,
+            message: "IP reputation created successfully",
+            data: res.rows[0]
+        };
+    } catch (error) {
+        console.error("Error creating IP reputation:", error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to create IP reputation: ${error.message}`
+        };
+    }
+}
+
+service.updateIpReputation = async (id, data) => {
+    try {
+        const checkText = `SELECT id, ip FROM ip_reputation WHERE id = $1`;
+        const checkRes = await query(checkText, [id]);
+
+        if (checkRes.rows.length === 0) {
+            return {
+                status: 404,
+                success: false,
+                message: "IP reputation not found"
+            };
+        }
+
+        const existingIp = checkRes.rows[0].ip;
+        const { ip, reputation, score, source, last_seen, location } = data;
+
+        if (reputation) {
+            const validReputations = ['clean', 'suspicious', 'malicious'];
+            if (!validReputations.includes(reputation)) {
+                return {
+                    status: 400,
+                    success: false,
+                    message: "Reputation must be one of: clean, suspicious, malicious"
+                };
+            }
+        }
+
+        if (score !== undefined && (score < 0 || score > 100)) {
+            return {
+                status: 400,
+                success: false,
+                message: "Score must be between 0 and 100"
+            };
+        }
+
+        if (ip) {
+            const ipCheckText = `SELECT id FROM ip_reputation WHERE ip = $1 AND id != $2`;
+            const ipCheckRes = await query(ipCheckText, [ip, id]);
+
+            if (ipCheckRes.rows.length > 0) {
+                return {
+                    status: 409,
+                    success: false,
+                    message: "IP reputation already exists for this IP address"
+                };
+            }
+        }
+
+        // Resolve location: use payload value if present, auto-resolve if IP changed, else skip
+        let resolvedLocation;
+        if (location !== undefined) {
+            resolvedLocation = location;
+        } else if (ip !== undefined && ip !== existingIp) {
+            resolvedLocation = resolveIpLocation(ip);
+        }
+
+        const updates = [];
+        const values = [];
+        let paramIndex = 1;
+
+        if (ip !== undefined) {
+            updates.push(`ip = $${paramIndex++}`);
+            values.push(ip);
+        }
+        if (reputation !== undefined) {
+            updates.push(`reputation = $${paramIndex++}`);
+            values.push(reputation);
+        }
+        if (score !== undefined) {
+            updates.push(`score = $${paramIndex++}`);
+            values.push(score);
+        }
+        if (source !== undefined) {
+            updates.push(`source = $${paramIndex++}`);
+            values.push(source);
+        }
+        if (last_seen !== undefined) {
+            updates.push(`last_seen = $${paramIndex++}`);
+            values.push(last_seen);
+        }
+        if (resolvedLocation !== undefined) {
+            updates.push(`location = $${paramIndex++}`);
+            values.push(resolvedLocation ? JSON.stringify(resolvedLocation) : null);
+        }
+
+        updates.push(`updated_at = CURRENT_TIMESTAMP`);
+
+        if (updates.length === 1) {
+            return {
+                status: 400,
+                success: false,
+                message: "No fields to update"
+            };
+        }
+
+        values.push(id);
+        const text = `UPDATE ip_reputation SET ${updates.join(', ')} WHERE id = $${paramIndex} RETURNING *`;
+
+        const res = await query(text, values, { isWrite: true });
+
+        return {
+            status: 200,
+            success: true,
+            message: "IP reputation updated successfully",
+            data: res.rows[0]
+        };
+    } catch (error) {
+        console.error("Error updating IP reputation:", error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to update IP reputation: ${error.message}`
+        };
+    }
+}
+
+service.deleteIpReputation = async (id) => {
+    try {
+        // Check if IP reputation exists
+        const checkText = `SELECT id FROM ip_reputation WHERE id = $1`;
+        const checkRes = await query(checkText, [id]);
+
+        if (checkRes.rows.length === 0) {
+            return {
+                status: 404,
+                success: false,
+                message: "IP reputation not found"
+            };
+        }
+
+        const text = `DELETE FROM ip_reputation WHERE id = $1 RETURNING *`;
+        const values = [id];
+        const res = await query(text, values, { isWrite: true });
+
+        return {
+            status: 200,
+            success: true,
+            message: "IP reputation deleted successfully",
+            data: res.rows[0]
+        };
+    } catch (error) {
+        console.error("Error deleting IP reputation:", error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to delete IP reputation: ${error.message}`
+        };
+    }
+}
+
+service.verifyJiraTicket = async (issueKey) => {
+    try {
+        const url = `${JIRA_BASE_URL}${JIRA_API.GET_ISSUE(issueKey)}`;
+        const username = process.env.JIRA_USERNAME || JIRA_USERNAME;
+        const password = process.env.JIRA_AUTH_TOKEN || JIRA_AUTH_TOKEN;
+        const basicAuth = Buffer.from(`${username}:${password}`).toString('base64');
+
+        const response = await axios.get(url, {
+            headers: {
+                'Accept': 'application/json',
+                'Authorization': `Basic ${basicAuth}`,
+            },
+        });
+
+        const issue = response.data;
+        console.log('Jira issue:', issue);
+        return {
+            status: 200,
+            success: true,
+            data: {
+                id: issue.id,
+                key: issue.key,
+                summary: issue.fields?.summary,
+                status: issue.fields?.status?.name,
+                assignee: issue.fields?.assignee?.displayName || null,
+                reporter: issue.fields?.reporter?.displayName || null,
+                priority: issue.fields?.priority?.name || null,
+                issuetype: issue.fields?.issuetype?.name || null,
+                created: issue.fields?.created,
+                updated: issue.fields?.updated,
+                due_date: issue.fields?.duedate || null,
+            },
+        };
+    } catch (error) {
+        const statusCode = error?.response?.status || 500;
+        const message =
+            statusCode === 404
+                ? `Jira ticket '${issueKey}' not found`
+                : statusCode === 401
+                    ? 'Jira authentication failed. Check JIRA_AUTH_TOKEN.'
+                    : error?.response?.data?.errorMessages?.[0] || error.message;
+
+        console.error(`Error verifying Jira ticket '${issueKey}':`, message);
+        return {
+            status: statusCode,
+            success: false,
+            message,
+        };
+    }
+}
+
+service.getThreatLogs = async ({ page = 0, limit = 10, search = '', interval = '1d' }) => {
+    try {
+        const allowedIntervals = ['1d', '7d', '30d'];
+        const intervalFilter = allowedIntervals.includes(interval) ? interval : '1d';
+
+        const offset = page * limit;
+        const values = [];
+        const conditions = [
+            "status IN ('blocked', 'active')",
+            `login_time >= NOW() - INTERVAL '${intervalFilter}'`
+        ];
+
+        if (search) {
+            conditions.push(`(username ILIKE $${values.length + 1} OR status ILIKE $${values.length + 1} OR private_ip ILIKE $${values.length + 1})`);
+            values.push(`%${search}%`);
+        }
+
+        const text = `SELECT username, login_time, status, private_ip FROM login_logs WHERE ${conditions.join(' AND ')} ORDER BY login_time DESC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`;
+        values.push(limit, offset);
+
+        const res = await query(text, values);
+
+        const countText = `SELECT COUNT(*) FROM login_logs WHERE ${conditions.join(' AND ')}`;
+        const countValues = search ? [values[0]] : [];
+        const countRes = await query(countText, countValues);
+        const totalRecords = parseInt(countRes.rows[0].count);
+        const totalPages = Math.ceil(totalRecords / limit);
+        const currentPage = parseInt(page);
+
+        return {
+            status: 200,
+            success: true,
+            message: "Threat logs fetched successfully",
+            data: res.rows,
+            pagination: {
+                totalRecords,
+                totalPages,
+                currentPage,
+                limit: parseInt(limit),
+                hasNextPage: currentPage + 1 < totalPages,
+                hasPreviousPage: currentPage > 0
+            }
+        };
+    } catch (error) {
+        console.error("Error fetching threat logs:", error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to fetch threat logs: ${error.message}`
+        };
+    }
+};
+service.exportThreatLogs = async ({ interval = '1d' }) => {
+    try {
+        const allowedIntervals = ['1d', '7d', '30d'];
+        const intervalFilter = allowedIntervals.includes(interval) ? interval : '1d';
+        const response = await query(`SELECT login_time, username, status, private_ip FROM login_logs WHERE login_time >= NOW() - INTERVAL '${intervalFilter}' AND status IN ('blocked', 'active') ORDER BY login_time DESC`);
+        return {
+            status: 200,
+            success: true,
+            data: response.rows,
+            message: "Threat logs exported successfully"
+        };
+    } catch (error) {
+        console.error("Error exporting threat logs:", error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to export threat logs: ${error.message}`
+        };
+    }
+};
+
+// SFTP File Logs Controllers
+
+service.getSftpFileLogs = async ({ page, limit, search = '', interval, transfer_type, status }) => {
+    try {
+        const offset = page * limit;
+        const values = [];
+        const conditions = [];
+
+        if (transfer_type) {
+            values.push(transfer_type.toUpperCase());
+            conditions.push(`UPPER(transfer_type) = $${values.length}`);
+        }
+
+        if (search) {
+            const idx = values.length + 1;
+            conditions.push(
+                `(username ILIKE $${idx} OR remote_host ILIKE $${idx} OR connection_name ILIKE $${idx} OR filename ILIKE $${idx})`
+            );
+            values.push(`%${search}%`);
+        }
+
+        if (interval) {
+            conditions.push(`created_at >= NOW() - INTERVAL '${interval}'`);
+        }
+
+        if (status) {
+            values.push(status.toUpperCase());
+            conditions.push(`UPPER(status) = $${values.length}`);
+        }
+
+        conditions.push(`status != 'STARTED'`);
+        const whereClause = ` WHERE ${conditions.join(' AND ')}`;
+
+        const dataText = `
+            SELECT log_id, username, remote_host, connection_name,
+                   transfer_type, filename, status, file_size_bytes,
+                   created_at, logged_at
+            FROM guacamole_sftp_file_log
+            ${whereClause}
+            ORDER BY created_at DESC
+            LIMIT $${values.length + 1} OFFSET $${values.length + 2}
+        `;
+        const dataValues = [...values, limit, offset];
+
+        const countText = `SELECT COUNT(*) FROM guacamole_sftp_file_log${whereClause}`;
+
+        const [dataRes, countRes] = await Promise.all([
+            query(dataText, dataValues),
+            query(countText, values)
+        ]);
+
+        const totalRecords = parseInt(countRes.rows[0].count);
+        const totalPages = Math.ceil(totalRecords / limit);
+        const currentPage = parseInt(page);
+
+        return {
+            status: 200,
+            success: true,
+            data: dataRes.rows,
+            pagination: {
+                totalRecords,
+                totalPages,
+                currentPage,
+                limit: parseInt(limit),
+                hasNextPage: currentPage + 1 < totalPages,
+                hasPreviousPage: currentPage > 0
+            }
+        };
+    } catch (error) {
+        console.error("Error fetching SFTP file logs:", error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to fetch SFTP file logs: ${error.message}`
+        };
+    }
+};
+
+service.sftpExportLogs = async ({
+    search = '',
+    interval,
+    status
+}) => {
+    try {
+        const values = [];
+        const conditions = [];
+        if (search) {
+            const idx = values.length + 1;
+            conditions.push(
+                `(username ILIKE $${idx} OR remote_host ILIKE $${idx} OR connection_name ILIKE $${idx} OR filename ILIKE $${idx})`
+            );
+            values.push(`%${search}%`);
+        }
+
+        if (interval) {
+            conditions.push(`created_at >= NOW() - INTERVAL '${interval}'`);
+        }
+
+        // 🔹 Status Filter
+        if (status) {
+            values.push(status.toUpperCase());
+            conditions.push(`UPPER(transfer_type) = $${values.length}`);
+        }
+        conditions.push(`status != 'STARTED'`);
+        // 🔹 WHERE Clause
+        const whereClause =
+            conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : '';
+
+        // NO LIMIT / OFFSET (Full Export)
+        const queryText = `
+        SELECT 
+          username,
+          remote_host,
+          connection_name,
+          filename,
+          status,
+          file_size_bytes,
+          created_at,
+          logged_at
+        FROM guacamole_sftp_file_log
+        ${whereClause}
+        ORDER BY created_at DESC
+      `;
+
+        const result = await query(queryText, values);
+
+        return {
+            status: 200,
+            success: true,
+            data: result.rows,
+            totalRecords: result.rows.length
+        };
+
+    } catch (error) {
+        console.error("Error exporting SFTP logs:", error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to export logs: ${error.message}`
+        };
+    }
+};
+
+
+const REPORT_TYPE_LABELS = {
+    audit: 'Audit Report',
+    compliance: 'Compliance Report',
+    session: 'Session Activity',
+    password: 'Password Rotation',
+    user_access: 'User Access Report',
+    email_dist: 'Email Distribution Log',
+};
+
+const DATA_SOURCE_TABLE_MAP = {
+    login_logs: 'login_logs',
+    operation_logs: 'notification_events',
+    password_change_logs: 'notification_events',
+    password_logs: 'notification_events',
+    command_logs: 'command_logs',
+    file_transfer_logs: 'guacamole_sftp_file_log',
+    session_logs: 'guacamole_connection_history',
+    online_sessions: 'guacamole_connection_history',
+    historical_sessions: 'guacamole_connection_history',
+};
+
+const ALLOWED_DATA_TABLES = new Set(Object.values(DATA_SOURCE_TABLE_MAP));
+
+const DATE_RANGE_INTERVAL = {
+    last_1_day: '1 day',
+    last_7_days: '7 days',
+    last_30_days: '30 days',
+    last_90_days: '90 days',
+    last_year: '1 year',
+};
+
+const DATE_RANGE_ALIAS_MAP = {
+    '1d': 'last_1_day',
+    '7d': 'last_7_days',
+    '30d': 'last_30_days',
+    '90d': 'last_90_days',
+    '365d': 'last_year',
+    '24h': 'last_1_day',
+    'last_24_hours': 'last_1_day',
+    'last_7_day': 'last_7_days',
+    'last_30_day': 'last_30_days',
+    'last_90_day': 'last_90_days',
+    'last-1-day': 'last_1_day',
+    'last-7-days': 'last_7_days',
+    'last-30-days': 'last_30_days',
+    'last-90-days': 'last_90_days',
+};
+
+const REPORT_TYPE_DEFAULT_SOURCE = {
+    audit: 'login_logs',
+    compliance: 'command_logs',
+    session: 'session_logs',
+    password: 'password_logs',
+    user_access: 'login_logs',
+    email_dist: 'file_transfer_logs',
+};
+
+const REPORT_SCHEDULER_POLL_MS = parseInt(process.env.REPORT_SCHEDULER_POLL_MS || '60000', 10);
+let reportSchedulerIntervalHandle = null;
+const REPORT_FREQUENCY_MAP = {
+    daily: 'Daily',
+    weekly: 'Weekly',
+    monthly: 'Monthly',
+};
+const REPORT_RUN_TIME_24H_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+const normalizeReportFrequency = (frequency = 'Daily') => {
+    const normalized = String(frequency || '').trim().toLowerCase();
+    return REPORT_FREQUENCY_MAP[normalized] || null;
+};
+
+const normalizeRunTime = (runTime = '08:00') => {
+    const normalized = String(runTime || '').trim();
+    if (!REPORT_RUN_TIME_24H_REGEX.test(normalized)) return null;
+    return normalized;
+};
+
+const computeNextRun = (frequency, runTime = '08:00', dayOfWeek, dayOfMonth) => {
+    const now = new Date();
+    const [hours, minutes] = (runTime || '08:00').split(':').map(Number);
+    if (frequency === 'Daily') {
+        const next = new Date(now);
+        next.setHours(hours, minutes, 0, 0);
+        if (next <= now) next.setDate(next.getDate() + 1);
+        return next;
+    }
+    if (frequency === 'Weekly') {
+        const dayMap = { Sunday: 0, Monday: 1, Tuesday: 2, Wednesday: 3, Thursday: 4, Friday: 5, Saturday: 6 };
+        const targetDay = dayMap[dayOfWeek] ?? 1;
+        const next = new Date(now);
+        next.setHours(hours, minutes, 0, 0);
+        const diff = (targetDay - now.getDay() + 7) % 7 || 7;
+        next.setDate(next.getDate() + diff);
+        return next;
+    }
+    if (frequency === 'Monthly') {
+        const day = parseInt(dayOfMonth, 10) || 1;
+        let next = new Date(now.getFullYear(), now.getMonth(), day, hours, minutes);
+        if (next <= now) next = new Date(now.getFullYear(), now.getMonth() + 1, day, hours, minutes);
+        return next;
+    }
+    return new Date(now.getTime() + 24 * 60 * 60 * 1000);
+};
+
+const buildReportEmailBody = (typeLabel, format, dateRange, rowCount, generatedBy, monthLabel) => {
+    const ts = new Date().toISOString();
+    const dateRangeLabel = (dateRange || '').replace(/_/g, ' ');
+    return `
+    <div style="font-family:Arial,sans-serif;background:#f4f6f9;padding:20px;">
+        <div style="max-width:600px;margin:auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,0.08);">
+            <div style="background:#1f2937;color:#fff;padding:16px 20px;">
+                <h2 style="margin:0;">tbPAM Report Ready</h2>
+                <p style="margin:4px 0 0;font-size:13px;opacity:0.85;">${typeLabel} — ${monthLabel}</p>
+            </div>
+            <div style="padding:20px;">
+                <table style="width:100%;border-collapse:collapse;font-size:14px;">
+                    <tr><td style="padding:8px 12px;font-weight:600;border-bottom:1px solid #eee;">Report Type</td><td style="padding:8px 12px;border-bottom:1px solid #eee;">${typeLabel}</td></tr>
+                    <tr><td style="padding:8px 12px;font-weight:600;border-bottom:1px solid #eee;">Format</td><td style="padding:8px 12px;border-bottom:1px solid #eee;">${format}</td></tr>
+                    <tr><td style="padding:8px 12px;font-weight:600;border-bottom:1px solid #eee;">Date Range</td><td style="padding:8px 12px;border-bottom:1px solid #eee;">${dateRangeLabel}</td></tr>
+                    <tr><td style="padding:8px 12px;font-weight:600;border-bottom:1px solid #eee;">Records</td><td style="padding:8px 12px;border-bottom:1px solid #eee;">${rowCount}</td></tr>
+                    <tr><td style="padding:8px 12px;font-weight:600;border-bottom:1px solid #eee;">Generated By</td><td style="padding:8px 12px;border-bottom:1px solid #eee;">${generatedBy}</td></tr>
+                    <tr><td style="padding:8px 12px;font-weight:600;">Timestamp</td><td style="padding:8px 12px;">${ts}</td></tr>
+                </table>
+            </div>
+            <div style="background:#f9fafb;padding:14px 20px;font-size:12px;color:#666;">
+                This is an automated notification generated by tbPAM. Do not reply to this email.
+            </div>
+        </div>
+    </div>`;
+};
+
+const sanitizeReportFileNamePart = (value = "") => {
+    return String(value)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 60) || "report";
+};
+
+const fetchReportRows = async ({ table, dateRange, maxRows = 5000 }) => {
+    const sourceConfig = await resolveReportSourceConfig({ table, dateRange });
+    if (sourceConfig.error) return { rows: [], error: sourceConfig.error };
+    const { actualTable, interval, timeFilterExpression, staticFilterExpression } = sourceConfig;
+    const whereClause = staticFilterExpression
+        ? `${staticFilterExpression} AND ${timeFilterExpression} >= NOW() - INTERVAL '${interval}'`
+        : `${timeFilterExpression} >= NOW() - INTERVAL '${interval}'`;
+    console.log(`query executed for reporting >>> SELECT * FROM ${actualTable}
+        WHERE ${whereClause}
+        ORDER BY ${timeFilterExpression} DESC
+        LIMIT $1`)
+    const dataRes = await query(
+        `SELECT * FROM ${actualTable}
+         WHERE ${whereClause}
+         ORDER BY ${timeFilterExpression} DESC
+         LIMIT $1`,
+        [maxRows],
+    ).catch(() => null);
+
+    return { rows: dataRes?.rows || [], error: null };
+};
+
+const buildCsvAttachmentBuffer = (rows = []) => {
+    if (!rows.length) return Buffer.from("No records found for selected criteria.\n", "utf8");
+    const header = Object.keys(rows[0]);
+    const escapeCsvCell = (value) => {
+        if (value === null || value === undefined) return "";
+        const text = typeof value === "object" ? JSON.stringify(value) : String(value);
+        if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+        return text;
+    };
+    const lines = [header.join(",")];
+    for (const row of rows) {
+        lines.push(header.map((key) => escapeCsvCell(row[key])).join(","));
+    }
+    return Buffer.from(`${lines.join("\n")}\n`, "utf8");
+};
+
+const buildExcelAttachmentBuffer = (rows = []) => {
+    const workbook = XLSX.utils.book_new();
+    const worksheetRows = rows.length > 0 ? rows : [{ message: "No records found for selected criteria." }];
+    const worksheet = XLSX.utils.json_to_sheet(worksheetRows);
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Report");
+    return XLSX.write(workbook, { type: "buffer", bookType: "xlsx" });
+};
+
+const buildPdfAttachmentBuffer = async ({ rows = [], reportName, typeLabel, dateRange, generatedBy }) => {
+    const document = new PDFDocument({ margin: 40, size: "A4" });
+    const chunks = [];
+    return new Promise((resolve, reject) => {
+        document.on("data", (chunk) => chunks.push(chunk));
+        document.on("end", () => resolve(Buffer.concat(chunks)));
+        document.on("error", reject);
+
+        const pageWidth = document.page.width - document.page.margins.left - document.page.margins.right;
+        const pageBottom = document.page.height - document.page.margins.bottom;
+        const primaryColor = "#0f172a";
+        const mutedColor = "#475569";
+        const borderColor = "#cbd5e1";
+        const headerBg = "#e2e8f0";
+
+        const formatCellValue = (value) => {
+            if (value === null || value === undefined) return "-";
+            if (typeof value === "object") return JSON.stringify(value);
+            return String(value);
+        };
+
+        const toHeaderLabel = (key) => String(key || "")
+            .replace(/_/g, " ")
+            .replace(/\b\w/g, (ch) => ch.toUpperCase());
+
+        const ensureSpace = (requiredHeight = 40) => {
+            if (document.y + requiredHeight > pageBottom) {
+                document.addPage();
+            }
+        };
+
+        const drawTableHeader = (columns, columnWidths, xStart, rowHeight) => {
+            ensureSpace(rowHeight + 10);
+            const rowTop = document.y;
+            document.save();
+            document.rect(xStart, rowTop, pageWidth, rowHeight).fill(headerBg);
+            document.restore();
+            document.strokeColor(borderColor).lineWidth(0.6);
+            document.rect(xStart, rowTop, pageWidth, rowHeight).stroke();
+
+            let xPointer = xStart;
+            document.font("Helvetica-Bold").fontSize(9).fillColor(primaryColor);
+            for (let i = 0; i < columns.length; i++) {
+                const width = columnWidths[i];
+                document.text(toHeaderLabel(columns[i]), xPointer + 6, rowTop + 7, {
+                    width: width - 12,
+                    align: "left",
+                    lineBreak: false,
+                    ellipsis: true,
+                });
+                if (i < columns.length - 1) {
+                    document.moveTo(xPointer + width, rowTop)
+                        .lineTo(xPointer + width, rowTop + rowHeight)
+                        .stroke(borderColor);
+                }
+                xPointer += width;
+            }
+            document.y = rowTop + rowHeight;
+        };
+
+        const generatedAt = new Date().toLocaleString("en-US", { hour12: false });
+        const displayDateRange = String(dateRange || "").replace(/_/g, " ");
+
+        document.font("Helvetica-Bold").fontSize(18).fillColor(primaryColor)
+            .text(reportName || "tbPAM Report", { align: "left" });
+        document.moveDown(0.2);
+        document.font("Helvetica").fontSize(10).fillColor(mutedColor)
+            .text("Automated security report", { align: "left" });
+        document.moveDown(0.8);
+
+        const infoBoxY = document.y;
+        const infoBoxHeight = 72;
+        document.save();
+        document.roundedRect(document.page.margins.left, infoBoxY, pageWidth, infoBoxHeight, 4)
+            .fill("#f8fafc");
+        document.restore();
+        document.roundedRect(document.page.margins.left, infoBoxY, pageWidth, infoBoxHeight, 4)
+            .stroke(borderColor);
+        document.y = infoBoxY + 10;
+        document.font("Helvetica").fontSize(10).fillColor(primaryColor)
+            .text(`Report Type: ${typeLabel || "Report"}`)
+            .text(`Date Range: ${displayDateRange || "-"}`)
+            .text(`Generated By: ${generatedBy || "system"}`)
+            .text(`Generated At: ${generatedAt}`);
+        document.y = infoBoxY + infoBoxHeight + 14;
+
+        if (!rows.length) {
+            document.font("Helvetica").fontSize(11).fillColor(primaryColor)
+                .text("No records found for selected criteria.");
+            document.end();
+            return;
+        }
+
+        const preferredColumns = ["username", "user_name", "event_type", "status", "ip_address", "created_at"];
+        const allKeys = Object.keys(rows[0] || {});
+        const selectedKeys = preferredColumns.filter((key) => allKeys.includes(key));
+        const fallbackKeys = allKeys.filter((key) => !selectedKeys.includes(key)).slice(0, 6 - selectedKeys.length);
+        const columns = [...selectedKeys, ...fallbackKeys].slice(0, 6);
+        const visibleRows = rows;
+
+        document.font("Helvetica-Bold").fontSize(11).fillColor(primaryColor)
+            .text("Summary", { align: "left" });
+        document.moveDown(0.3);
+        document.font("Helvetica").fontSize(10).fillColor(mutedColor)
+            .text(`Total Rows: ${rows.length}`)
+            .text(`Fields Shown: ${columns.map((col) => toHeaderLabel(col)).join(", ")}`);
+        document.moveDown(0.8);
+
+        const xStart = document.page.margins.left;
+        const baseWidth = pageWidth / columns.length;
+        const columnWidths = columns.map(() => baseWidth);
+        const tableHeaderHeight = 24;
+        const minRowHeight = 22;
+        const cellPadding = 6;
+
+        drawTableHeader(columns, columnWidths, xStart, tableHeaderHeight);
+
+        for (const row of visibleRows) {
+            const rowValues = columns.map((key) => formatCellValue(row[key]));
+            const rowHeight = Math.max(
+                minRowHeight,
+                ...rowValues.map((value, idx) => {
+                    const width = columnWidths[idx] - (cellPadding * 2);
+                    return document.heightOfString(value, { width, align: "left" }) + (cellPadding * 2);
+                }),
+            );
+
+            if (document.y + rowHeight > pageBottom) {
+                document.addPage();
+                drawTableHeader(columns, columnWidths, xStart, tableHeaderHeight);
+            }
+
+            const yTop = document.y;
+            document.rect(xStart, yTop, pageWidth, rowHeight).stroke(borderColor);
+            let xPointer = xStart;
+            for (let i = 0; i < columns.length; i++) {
+                const width = columnWidths[i];
+                const value = rowValues[i];
+                document.font("Helvetica").fontSize(8.5).fillColor(primaryColor)
+                    .text(value, xPointer + cellPadding, yTop + cellPadding, {
+                        width: width - (cellPadding * 2),
+                        align: "left",
+                    });
+                if (i < columns.length - 1) {
+                    document.moveTo(xPointer + width, yTop)
+                        .lineTo(xPointer + width, yTop + rowHeight)
+                        .stroke(borderColor);
+                }
+                xPointer += width;
+            }
+            document.y = yTop + rowHeight;
+        }
+
+        document.end();
+    });
+};
+
+const buildReportAttachment = async ({ format, rows, reportName, typeLabel, dateRange, generatedBy }) => {
+    const normalizedFormat = String(format || "PDF").toUpperCase();
+    const baseName = sanitizeReportFileNamePart(reportName || typeLabel || "report");
+
+    if (normalizedFormat === "CSV") {
+        return {
+            filename: `${baseName}.csv`,
+            contentType: "text/csv",
+            buffer: buildCsvAttachmentBuffer(rows),
+        };
+    }
+
+    if (normalizedFormat === "EXCEL" || normalizedFormat === "XLSX") {
+        return {
+            filename: `${baseName}.xlsx`,
+            contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            buffer: buildExcelAttachmentBuffer(rows),
+        };
+    }
+
+    return {
+        filename: `${baseName}.pdf`,
+        contentType: "application/pdf",
+        buffer: await buildPdfAttachmentBuffer({ rows, reportName, typeLabel, dateRange, generatedBy }),
+    };
+};
+
+const normalizeRecipients = (recipients) => {
+    if (Array.isArray(recipients)) return recipients.filter(Boolean);
+    if (typeof recipients === 'string') {
+        try {
+            const parsed = JSON.parse(recipients);
+            if (Array.isArray(parsed)) return parsed.filter(Boolean);
+        } catch (_) { }
+        return recipients.split(',').map((item) => item.trim()).filter(Boolean);
+    }
+    return [];
+};
+
+const REPORT_SOURCE_TIME_COLUMN_CANDIDATES = {
+    login_logs: ['login_time', 'created_at'],
+    command_logs: ['timestamp', 'created_at'],
+    guacamole_sftp_file_log: ['created_at', 'logged_at'],
+    operation_logs: ['created_at', 'operation_time', 'timestamp'],
+    password_change_logs: ['created_at', 'changed_at', 'change_time', 'timestamp'],
+    notification_events: ['created_at'],
+    guacamole_connection_history: ['start_date', 'end_date'],
+};
+
+const normalizeReportTypeKey = (rawType = '') => {
+    const clean = String(rawType || '').trim().toLowerCase().replace(/\s+/g, '_');
+    if (REPORT_TYPE_DEFAULT_SOURCE[clean]) return clean;
+
+    const mappedEntry = Object.entries(REPORT_TYPE_LABELS)
+        .find(([, label]) => String(label).toLowerCase() === String(rawType || '').trim().toLowerCase());
+    if (mappedEntry) return mappedEntry[0];
+
+    return clean;
+};
+
+const normalizeReportDateRangeKey = (rawDateRange) => {
+    if (rawDateRange === null || rawDateRange === undefined) return '';
+    const normalized = String(rawDateRange)
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, '_');
+    if (!normalized) return '';
+    if (DATE_RANGE_INTERVAL[normalized]) return normalized;
+    if (DATE_RANGE_ALIAS_MAP[normalized]) return DATE_RANGE_ALIAS_MAP[normalized];
+    return normalized;
+};
+
+const resolveReportRequestParams = ({ type, table, dateRange, requireDateRange = false }) => {
+    const typeKey = normalizeReportTypeKey(type);
+    const resolvedTable = table || REPORT_TYPE_DEFAULT_SOURCE[typeKey] || 'login_logs';
+    const normalizedDateRange = normalizeReportDateRangeKey(dateRange);
+
+    if (requireDateRange && !normalizedDateRange) {
+        return { resolvedTable, error: 'dateRange is required (allowed: last_1_day, last_7_days, last_30_days, last_90_days)' };
+    }
+
+    if (normalizedDateRange && !DATE_RANGE_INTERVAL[normalizedDateRange]) {
+        return { resolvedTable, error: `Invalid dateRange provided: ${dateRange}` };
+    }
+
+    const resolvedDateRange = normalizedDateRange || 'last_30_days';
+    return { resolvedTable, resolvedDateRange, error: null };
+};
+
+const resolveReportTimeFilterExpression = async (actualTable) => {
+    if (!actualTable || !ALLOWED_DATA_TABLES.has(actualTable)) return null;
+
+    // guacamole_connection_history requires fallback between start/end times.
+    if (actualTable === 'guacamole_connection_history') {
+        return 'COALESCE(start_date, end_date)';
+    }
+
+    const columnsRes = await query(
+        `SELECT column_name
+         FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = $1`,
+        [actualTable],
+    ).catch(() => null);
+
+    const columnSet = new Set((columnsRes?.rows || []).map((row) => row.column_name));
+    const candidates = REPORT_SOURCE_TIME_COLUMN_CANDIDATES[actualTable] || ['created_at', 'timestamp'];
+    const selected = candidates.find((col) => columnSet.has(col));
+    if (!selected) return null;
+    return selected;
+};
+
+const resolveReportTableExists = async (actualTable) => {
+    if (!actualTable) return false;
+    const existsRes = await query(
+        `SELECT EXISTS (
+            SELECT 1
+            FROM information_schema.tables
+            WHERE table_schema = 'public' AND table_name = $1
+        ) AS exists`,
+        [actualTable],
+    ).catch(() => null);
+    return Boolean(existsRes?.rows?.[0]?.exists);
+};
+
+const resolveReportSourceConfig = async ({ table, dateRange }) => {
+    const actualTable = DATA_SOURCE_TABLE_MAP[table] || table;
+    const normalizedTable = String(table || '').trim().toLowerCase();
+    const interval = DATE_RANGE_INTERVAL[dateRange];
+    if (!actualTable || !ALLOWED_DATA_TABLES.has(actualTable)) {
+        return { error: `Invalid report data source: ${table}` };
+    }
+    if (!interval) {
+        return { error: `Invalid report date range: ${dateRange}` };
+    }
+    const tableExists = await resolveReportTableExists(actualTable);
+    if (!tableExists) {
+        return { error: `Report data source table does not exist in schema: ${actualTable}` };
+    }
+    const timeFilterExpression = await resolveReportTimeFilterExpression(actualTable);
+    if (!timeFilterExpression) {
+        return { error: `No time filter column found for data source: ${actualTable}` };
+    }
+    let staticFilterExpression = null;
+    if (actualTable === 'notification_events' && (normalizedTable === 'password_logs' || normalizedTable === 'password_change_logs')) {
+        staticFilterExpression = `event_type = 'hsm_events' AND message ILIKE 'Password rotation%'`;
+    }
+    return { actualTable, interval, timeFilterExpression, staticFilterExpression };
+};
+
+const computeReportRowCount = async ({ table, dateRange }) => {
+    const sourceConfig = await resolveReportSourceConfig({ table, dateRange });
+    if (sourceConfig.error) {
+        console.warn(`[Reports] ${sourceConfig.error}`);
+        return 0;
+    }
+    const { actualTable, interval, timeFilterExpression, staticFilterExpression } = sourceConfig;
+    const whereClause = staticFilterExpression
+        ? `${staticFilterExpression} AND ${timeFilterExpression} >= NOW() - INTERVAL '${interval}'`
+        : `${timeFilterExpression} >= NOW() - INTERVAL '${interval}'`;
+    const countRes = await query(
+        `SELECT COUNT(*) FROM ${actualTable} WHERE ${whereClause}`,
+    ).catch(() => null);
+    return parseInt(countRes?.rows?.[0]?.count || '0', 10);
+};
+
+const runReportGeneration = async ({
+    type,
+    format,
+    dateRange,
+    table,
+    emailDistribution = [],
+    generatedBy = 'system',
+    trigger = 'On-demand',
+    scheduleId = null,
+    requireDateRange = false,
+}) => {
+    try {
+        const { resolvedTable, resolvedDateRange, error: requestParamError } = resolveReportRequestParams({
+            type,
+            table,
+            dateRange,
+            requireDateRange,
+        });
+        if (requestParamError) {
+            return { status: 400, success: false, message: requestParamError };
+        }
+        const sourceConfig = await resolveReportSourceConfig({ table: resolvedTable, dateRange: resolvedDateRange });
+        if (sourceConfig.error) {
+            return { status: 400, success: false, message: sourceConfig.error };
+        }
+        const typeLabel = REPORT_TYPE_LABELS[type] || type || 'Report';
+        const monthLabel = new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+        const reportName = `${typeLabel} — ${monthLabel}`;
+        const recipients = normalizeRecipients(emailDistribution);
+        const rowCount = await computeReportRowCount({ table: resolvedTable, dateRange: resolvedDateRange });
+        const reportData = await fetchReportRows({ table: resolvedTable, dateRange: resolvedDateRange });
+        const reportRows = reportData.rows;
+        const sentTo = recipients.length > 0 ? recipients.join(', ') : null;
+        let status = 'completed';
+        let emailError = null;
+
+        if (recipients.length > 0) {
+            const subject = `[tbPAM] ${typeLabel} — ${monthLabel}`;
+            const body = buildReportEmailBody(typeLabel, format, resolvedDateRange, rowCount, generatedBy, monthLabel);
+            const attachment = await buildReportAttachment({
+                format,
+                rows: reportRows,
+                reportName,
+                typeLabel,
+                dateRange: resolvedDateRange,
+                generatedBy,
+            });
+            const emailResult = await notificationService.sendEmail(recipients, subject, body, [attachment]);
+            if (!emailResult?.success) {
+                status = 'failed';
+                emailError = emailResult?.message || 'Failed to send report email';
+            }
+        }
+
+        const result = await query(
+            `INSERT INTO report_history (name, type, format, trigger, status, sent_to, data_source, date_range, row_count, generated_by, schedule_id)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+            [reportName, typeLabel, format || 'PDF', trigger, status, sentTo, resolvedTable, resolvedDateRange, rowCount, generatedBy, scheduleId],
+            { isWrite: true }
+        );
+        const historyRecord = result.rows[0];
+
+        notificationService.triggerNotification('report_generation', {
+            action: status === 'completed' ? 'Report Generated' : 'Report Failed',
+            target: reportName,
+            username: generatedBy,
+            detail: `${typeLabel} (${format}) generated via ${trigger.toLowerCase()}, ${rowCount} records, range: ${resolvedDateRange}${emailError ? `, error: ${emailError}` : ''}`,
+            status,
+        }).catch(() => { });
+
+        return {
+            status: status === 'completed' ? 201 : 500,
+            success: status === 'completed',
+            data: historyRecord,
+            message: emailError || undefined,
+        };
+    } catch (error) {
+        console.error('[Reports] generateReport error:', error);
+        return { status: 500, success: false, message: error.message };
+    }
+};
+
+const runReportSchedulerTick = async () => {
+    try {
+        const dueSchedules = await query(
+            `WITH due AS (
+                SELECT id, type, format, frequency, run_time, day_of_week, day_of_month, recipients, created_by, data_source, date_range
+                FROM report_schedules
+                WHERE status = 'active' AND next_run IS NOT NULL AND next_run <= NOW()
+                ORDER BY next_run ASC
+                FOR UPDATE SKIP LOCKED
+                LIMIT 20
+            )
+            UPDATE report_schedules rs
+            SET updated_at = NOW(),
+                next_run = NOW() + INTERVAL '2 minutes'
+            FROM due
+            WHERE rs.id = due.id
+            RETURNING due.*`,
+            [],
+            { isWrite: true }
+        );
+
+        for (const schedule of dueSchedules.rows) {
+            const recipients = normalizeRecipients(schedule.recipients);
+            const reportResult = await runReportGeneration({
+                type: schedule.type,
+                format: schedule.format || 'PDF',
+                dateRange: schedule.date_range || 'last_30_days',
+                table: schedule.data_source || 'login_logs',
+                emailDistribution: recipients,
+                generatedBy: schedule.created_by || 'system',
+                trigger: 'Scheduled',
+                scheduleId: schedule.id,
+            });
+
+            const nextRun = computeNextRun(schedule.frequency, schedule.run_time, schedule.day_of_week, schedule.day_of_month);
+            const updates = [nextRun, schedule.id];
+            let updateSql = `UPDATE report_schedules SET next_run = $1, updated_at = NOW()`;
+
+            if (!reportResult?.success) {
+                updateSql += `, status = 'paused'`;
+            }
+
+            updateSql += ` WHERE id = $2`;
+            await query(updateSql, updates, { isWrite: true });
+        }
+    } catch (error) {
+        console.error('[Reports] Scheduler tick error:', error?.message || error);
+    }
+};
+
+export const startReportScheduler = () => {
+    if (reportSchedulerIntervalHandle) return;
+    console.log(`[Reports] Scheduler started — polling every ${REPORT_SCHEDULER_POLL_MS} ms`);
+    runReportSchedulerTick().catch(() => { });
+    reportSchedulerIntervalHandle = setInterval(runReportSchedulerTick, REPORT_SCHEDULER_POLL_MS);
+};
+
+service.generateReport = async ({ type, format, dateRange, table, emailDistribution = [], generatedBy = 'system' }) => {
+    return runReportGeneration({
+        type,
+        format,
+        dateRange,
+        table,
+        emailDistribution,
+        generatedBy,
+        trigger: 'On-demand',
+        scheduleId: null,
+        requireDateRange: true,
+    });
+};
+
+service.getReportHistory = async ({ page = 0, limit = 20, search, trigger } = {}) => {
+    try {
+        const currentPage = parseInt(page, 10) || 0;
+        const pageLimit = Math.min(parseInt(limit, 10) || 20, 100);
+        const offset = currentPage * pageLimit;
+
+        const conditions = [];
+        const params = [];
+        let idx = 1;
+
+        if (search) {
+            conditions.push(`(name ILIKE $${idx} OR type ILIKE $${idx})`);
+            params.push(`%${search}%`);
+            idx++;
+        }
+        if (trigger && trigger !== 'All') {
+            conditions.push(`trigger = $${idx++}`);
+            params.push(trigger);
+        }
+
+        const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+
+        const countRes = await query(`SELECT COUNT(*) FROM report_history ${where}`, params);
+        const totalRecords = parseInt(countRes.rows[0].count, 10);
+        const totalPages = Math.ceil(totalRecords / pageLimit) || 0;
+
+        const dataRes = await query(
+            `SELECT * FROM report_history ${where} ORDER BY created_at DESC LIMIT $${idx} OFFSET $${idx + 1}`,
+            [...params, pageLimit, offset]
+        );
+
+        return {
+            status: 200,
+            success: true,
+            data: dataRes.rows,
+            pagination: { totalRecords, totalPages, currentPage, limit: pageLimit },
+        };
+    } catch (error) {
+        return { status: 500, success: false, message: error.message };
+    }
+};
+
+service.getReportStats = async () => {
+    try {
+        const [scheduleRes, historyRes] = await Promise.all([
+            query(`SELECT status, COUNT(*) FROM report_schedules GROUP BY status`),
+            query(`SELECT status, sent_to, COUNT(*) FROM report_history WHERE created_at >= date_trunc('month', NOW()) GROUP BY status, sent_to`),
+        ]);
+
+        let activeScheduled = 0;
+        for (const row of scheduleRes.rows) {
+            if (row.status === 'active') activeScheduled = parseInt(row.count, 10);
+        }
+
+        let reportsThisMonth = 0, emailDistributions = 0, failedReports = 0;
+        for (const row of historyRes.rows) {
+            const count = parseInt(row.count, 10);
+            reportsThisMonth += count;
+            if (row.status === 'failed') failedReports += count;
+            if (row.sent_to) emailDistributions += count;
+        }
+
+        return {
+            status: 200,
+            success: true,
+            data: { activeScheduled, reportsThisMonth, emailDistributions, failedReports },
+        };
+    } catch (error) {
+        return { status: 500, success: false, message: error.message };
+    }
+};
+
+service.getReportSchedules = async ({ page = 0, limit = 50 } = {}) => {
+    try {
+        const result = await query(`SELECT * FROM report_schedules ORDER BY created_at DESC`);
+        const { data, pagination } = paginationHelper({ data: result.rows, page: parseInt(page, 10), limit: parseInt(limit, 10) });
+        return { status: 200, success: true, data, pagination };
+    } catch (error) {
+        return { status: 500, success: false, message: error.message };
+    }
+};
+
+service.createReportSchedule = async (scheduleData) => {
+    try {
+        const {
+            name,
+            type,
+            format,
+            frequency,
+            run_time,
+            day_of_week,
+            day_of_month,
+            recipients,
+            emailDistribution,
+            email_distribution,
+            created_by,
+            table,
+            dateRange,
+        } = scheduleData;
+        if (!name || !type || !frequency) {
+            return { status: 400, success: false, message: 'name, type, and frequency are required' };
+        }
+        const normalizedFrequency = normalizeReportFrequency(frequency);
+        if (!normalizedFrequency) {
+            return { status: 400, success: false, message: 'Invalid frequency. Allowed values: Daily, Weekly, Monthly' };
+        }
+        const normalizedRunTime = normalizeRunTime(run_time || '08:00');
+        if (!normalizedRunTime) {
+            return { status: 400, success: false, message: 'Invalid run_time. Expected HH:mm in 24-hour format' };
+        }
+        const scheduleRecipients = normalizeRecipients(recipients ?? emailDistribution ?? email_distribution);
+        if (!scheduleRecipients.length) {
+            return { status: 400, success: false, message: 'At least one recipient email is required for scheduled reports' };
+        }
+        const { resolvedTable, resolvedDateRange } = resolveReportRequestParams({ type, table, dateRange });
+        const actualTable = DATA_SOURCE_TABLE_MAP[resolvedTable] || resolvedTable;
+        if (!ALLOWED_DATA_TABLES.has(actualTable)) {
+            return { status: 400, success: false, message: 'Invalid table provided for report schedule' };
+        }
+        if (!DATE_RANGE_INTERVAL[resolvedDateRange]) {
+            return { status: 400, success: false, message: 'Invalid dateRange provided for report schedule' };
+        }
+        const sourceConfig = await resolveReportSourceConfig({ table: resolvedTable, dateRange: resolvedDateRange });
+        if (sourceConfig.error) {
+            return { status: 400, success: false, message: sourceConfig.error };
+        }
+        const nextRun = computeNextRun(normalizedFrequency, normalizedRunTime, day_of_week, day_of_month);
+        const result = await query(
+            `INSERT INTO report_schedules (name, type, format, frequency, run_time, day_of_week, day_of_month, recipients, data_source, date_range, next_run, created_by)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+            [name, type, format || 'PDF', normalizedFrequency, normalizedRunTime, day_of_week || null, day_of_month || null, JSON.stringify(scheduleRecipients), resolvedTable, resolvedDateRange, nextRun, created_by || 'system'],
+            { isWrite: true }
+        );
+        return { status: 201, success: true, data: result.rows[0] };
+    } catch (error) {
+        return { status: 500, success: false, message: error.message };
+    }
+};
+
+service.updateReportSchedule = async (id, updates) => {
+    try {
+        const existingRes = await query(`SELECT * FROM report_schedules WHERE id=$1`, [id]);
+        if (!existingRes.rows.length) return { status: 404, success: false, message: 'Schedule not found' };
+        const existingSchedule = existingRes.rows[0];
+
+        const {
+            name,
+            type,
+            format,
+            frequency,
+            run_time,
+            day_of_week,
+            day_of_month,
+            recipients,
+            emailDistribution,
+            email_distribution,
+            table,
+            dateRange,
+        } = updates;
+
+        const effectiveFrequency = normalizeReportFrequency(frequency ?? existingSchedule.frequency);
+        if (!effectiveFrequency) {
+            return { status: 400, success: false, message: 'Invalid frequency. Allowed values: Daily, Weekly, Monthly' };
+        }
+        const effectiveRunTime = normalizeRunTime(run_time ?? existingSchedule.run_time ?? '08:00');
+        if (!effectiveRunTime) {
+            return { status: 400, success: false, message: 'Invalid run_time. Expected HH:mm in 24-hour format' };
+        }
+        const effectiveDayOfWeek = day_of_week === undefined ? existingSchedule.day_of_week : (day_of_week || null);
+        const effectiveDayOfMonth = day_of_month === undefined ? existingSchedule.day_of_month : (day_of_month || null);
+
+        const hasRecipientUpdate = recipients !== undefined || emailDistribution !== undefined || email_distribution !== undefined;
+        let recipientsJson = null;
+        if (hasRecipientUpdate) {
+            const scheduleRecipients = normalizeRecipients(recipients ?? emailDistribution ?? email_distribution);
+            if (!scheduleRecipients.length) {
+                return { status: 400, success: false, message: 'At least one recipient email is required for scheduled reports' };
+            }
+            recipientsJson = JSON.stringify(scheduleRecipients);
+        }
+
+        const nextRun = computeNextRun(effectiveFrequency, effectiveRunTime, effectiveDayOfWeek, effectiveDayOfMonth);
+        const effectiveTable = table || existingSchedule.data_source;
+        const actualTable = effectiveTable ? (DATA_SOURCE_TABLE_MAP[effectiveTable] || effectiveTable) : null;
+        if (actualTable && !ALLOWED_DATA_TABLES.has(actualTable)) {
+            return { status: 400, success: false, message: 'Invalid table provided for report schedule' };
+        }
+        const effectiveDateRange = dateRange || existingSchedule.date_range;
+        if (effectiveDateRange && !DATE_RANGE_INTERVAL[effectiveDateRange]) {
+            return { status: 400, success: false, message: 'Invalid dateRange provided for report schedule' };
+        }
+        if (effectiveTable && effectiveDateRange) {
+            const sourceConfig = await resolveReportSourceConfig({ table: effectiveTable, dateRange: effectiveDateRange });
+            if (sourceConfig.error) {
+                return { status: 400, success: false, message: sourceConfig.error };
+            }
+        }
+        const result = await query(
+            `UPDATE report_schedules
+             SET name=COALESCE($1, name),
+                type=COALESCE($2, type),
+                format=COALESCE($3, format),
+                frequency=$4,
+                run_time=$5,
+                day_of_week=$6,
+                day_of_month=$7,
+                recipients=COALESCE($8, recipients),
+                data_source=COALESCE($9, data_source),
+                date_range=COALESCE($10, date_range),
+                next_run=$11,
+                status='active',
+                updated_at=NOW()
+             WHERE id=$12 RETURNING *`,
+            [name || null, type || null, format || null, effectiveFrequency, effectiveRunTime, effectiveDayOfWeek, effectiveDayOfMonth, recipientsJson, table || null, dateRange || null, nextRun, id],
+            { isWrite: true }
+        );
+        return { status: 200, success: true, data: result.rows[0] };
+    } catch (error) {
+        return { status: 500, success: false, message: error.message };
+    }
+};
+
+service.deleteReportSchedule = async (id) => {
+    try {
+        const result = await query(`DELETE FROM report_schedules WHERE id=$1 RETURNING id`, [id], { isWrite: true });
+        if (!result.rows.length) return { status: 404, success: false, message: 'Schedule not found' };
+        return { status: 200, success: true, message: 'Schedule deleted successfully' };
+    } catch (error) {
+        return { status: 500, success: false, message: error.message };
+    }
+};
+
+service.toggleReportScheduleStatus = async (id) => {
+    try {
+        const result = await query(
+            `UPDATE report_schedules
+             SET status = CASE WHEN status='active' THEN 'paused' ELSE 'active' END, updated_at=NOW()
+             WHERE id=$1 RETURNING *`,
+            [id],
+            { isWrite: true }
+        );
+        if (!result.rows.length) return { status: 404, success: false, message: 'Schedule not found' };
+        return { status: 200, success: true, data: result.rows[0] };
+    } catch (error) {
+        return { status: 500, success: false, message: error.message };
+    }
+};
+
+service.getSftpFileLogStats = async ({ interval } = {}) => {
+    try {
+        const conditions = [];
+        const values = [];
+
+        if (interval) {
+            conditions.push(`created_at >= NOW() - INTERVAL '${interval}'`);
+        }
+
+        const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+        const startedExclusion = conditions.length > 0
+            ? `AND status != 'STARTED'`
+            : `WHERE status != 'STARTED'`;
+
+        const text = `
+            SELECT
+                COUNT(*)                                                              AS total_transfers,
+                COUNT(*) FILTER (WHERE transfer_type = 'UPLOAD')                     AS uploads,
+                COUNT(*) FILTER (WHERE transfer_type = 'DOWNLOAD')                   AS downloads,
+                COUNT(*) FILTER (WHERE status = 'COMPLETED')                         AS successful,
+                COUNT(*) FILTER (WHERE status = 'FAILED')                            AS failed,
+                COALESCE(SUM(file_size_bytes) FILTER (WHERE status = 'COMPLETED'), 0) AS total_bytes_transferred
+            FROM guacamole_sftp_file_log
+            ${whereClause}
+            ${startedExclusion}
+        `;
+
+        const res = await query(text, values);
+        const row = res.rows[0];
+
+        return {
+            status: 200,
+            success: true,
+            data: {
+                total_transfers: parseInt(row.total_transfers),
+                uploads: parseInt(row.uploads),
+                downloads: parseInt(row.downloads),
+                successful: parseInt(row.successful),
+                failed: parseInt(row.failed),
+                total_bytes_transferred: parseInt(row.total_bytes_transferred)
+            }
+        };
+    } catch (error) {
+        console.error("Error fetching SFTP file log stats:", error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to fetch SFTP file log stats: ${error.message}`
+        };
+    }
+};
+
+service.createScript = async ({
+    username,
+    script_name,
+    type,
+    tags,
+    description,
+    script_content,
+    asset_ids = []
+}) => {
+    try {
+        if (!script_name) {
+            return { status: 400, success: false, message: "Script name is required" };
+        }
+
+        const tagsArray = typeof tags === "string"
+            ? tags.split(',').map(t => t.trim())
+            : tags;
+
+        // ✅ Validate asset_ids
+        if (asset_ids.length > 0) {
+            const validAssetCheck = await query(
+                `SELECT connection_id 
+                 FROM guacamole_connection 
+                 WHERE connection_id = ANY($1)`,
+                [asset_ids]
+            );
+
+            const validIds = validAssetCheck.rows.map(r => r.connection_id);
+            const invalid = asset_ids.filter(id => !validIds.includes(id));
+
+            if (invalid.length > 0) {
+                return {
+                    status: 400,
+                    success: false,
+                    message: `Invalid asset IDs: ${invalid.join(",")}`
+                };
+            }
+        }
+
+        // ✅ Insert script
+        const scriptRes = await query(
+            `INSERT INTO script_manager 
+            (username, script_name, type, tags, description, script_content)
+            VALUES ($1,$2,$3,$4,$5,$6)
+            RETURNING id`,
+            [username, script_name, type, tagsArray, description, script_content],
+            { isWrite: true }
+        );
+
+        const scriptId = scriptRes.rows[0].id;
+
+        // ✅ Insert asset mapping
+        if (asset_ids.length > 0) {
+            const values = [];
+            const placeholders = [];
+
+            asset_ids.forEach((assetId, i) => {
+                const idx = i * 2;
+                placeholders.push(`($${idx + 1}, $${idx + 2})`);
+                values.push(scriptId, assetId);
+            });
+
+            await query(
+                `INSERT INTO script_access_assets (script_id, asset_id)
+                 VALUES ${placeholders.join(",")}`,
+                values,
+                { isWrite: true }
+            );
+        }
+
+        return {
+            status: 201,
+            success: true,
+            message: "Script created successfully"
+        };
+
+    } catch (error) {
+        console.error("Create Script Error:", error);
+        return { status: 500, success: false, message: "Failed to create script" };
+    }
+};
+service.updateScript = async ({
+    scriptId,
+    username,
+    script_name,
+    type,
+    tags,
+    description,
+    script_content,
+    asset_ids = []
+}) => {
+    try {
+        if (!scriptId) {
+            return { status: 400, success: false, message: "Script Id is required" };
+        }
+
+        const tagsArray = typeof tags === "string"
+            ? tags.split(',').map(t => t.trim())
+            : tags;
+
+        // ✅ Validate asset_ids
+        if (asset_ids.length > 0) {
+            const validAssetCheck = await query(
+                `SELECT connection_id 
+                 FROM guacamole_connection 
+                 WHERE connection_id = ANY($1)`,
+                [asset_ids]
+            );
+
+            const validIds = validAssetCheck.rows.map(r => r.connection_id);
+            const invalid = asset_ids.filter(id => !validIds.includes(id));
+
+            if (invalid.length > 0) {
+                return {
+                    status: 400,
+                    success: false,
+                    message: `Invalid asset IDs: ${invalid.join(",")}`
+                };
+            }
+        }
+
+        // ✅ Update script
+        await query(
+            `UPDATE script_manager 
+             SET username=$1, script_name=$2, type=$3, tags=$4, description=$5, script_content=$6
+             WHERE id=$7`,
+            [username, script_name, type, tagsArray, description, script_content, scriptId],
+            { isWrite: true }
+        );
+
+        // ✅ Get existing
+        const existingRes = await query(
+            `SELECT asset_id FROM script_access_assets WHERE script_id = $1`,
+            [scriptId]
+        );
+
+        const existing = existingRes.rows.map(r => r.asset_id);
+
+        const toDelete = existing.filter(id => !asset_ids.includes(id));
+        const toInsert = asset_ids.filter(id => !existing.includes(id));
+
+        // ✅ Delete
+        if (toDelete.length > 0) {
+            await query(
+                `DELETE FROM script_access_assets 
+                 WHERE script_id=$1 AND asset_id=ANY($2)`,
+                [scriptId, toDelete],
+                { isWrite: true }
+            );
+        }
+
+        // ✅ Insert
+        if (toInsert.length > 0) {
+            const values = [];
+            const placeholders = [];
+
+            toInsert.forEach((id, i) => {
+                const idx = i * 2;
+                placeholders.push(`($${idx + 1}, $${idx + 2})`);
+                values.push(scriptId, id);
+            });
+
+            await query(
+                `INSERT INTO script_access_assets (script_id, asset_id)
+                 VALUES ${placeholders.join(",")}`,
+                values,
+                { isWrite: true }
+            );
+        }
+
+        return {
+            status: 200,
+            success: true,
+            message: "Script updated successfully"
+        };
+
+    } catch (error) {
+        console.error("Update Script Error:", error);
+        return { status: 500, success: false, message: "Failed to update script" };
+    }
+};
+
+service.scriptExecution = async ({
+    scriptId,
+    asset_ids = [],
+    username,
+    path = ""
+}) => {
+    try {
+        if (!scriptId) {
+            return { status: 400, success: false, message: "Script Id is required" };
+        }
+
+        if (path && (!path.startsWith("/") || path.includes(".."))) {
+            return {
+                status: 400,
+                success: false,
+                message: "Invalid path"
+            };
+        }
+
+        // ✅ Get script
+        const scriptRes = await query(
+            `SELECT script_content FROM script_manager WHERE id=$1`,
+            [scriptId]
+        );
+
+        if (scriptRes.rowCount === 0) {
+            return { status: 404, success: false, message: "Script not found" };
+        }
+
+        const scriptContent = scriptRes.rows[0].script_content;
+
+        // ✅ Validate allowed assets
+        const validRes = await query(
+            `SELECT asset_id FROM script_access_assets 
+             WHERE script_id=$1 AND asset_id=ANY($2)`,
+            [scriptId, asset_ids]
+        );
+
+        const validAssets = validRes.rows.map(r => r.asset_id);
+
+        if (validAssets.length === 0) {
+            return { status: 403, success: false, message: "No valid assets selected" };
+        }
+
+        const executionGroupId = uuidv4();
+
+        // ✅ Fetch hosts (optimized)
+        const hostRes = await query(
+            `SELECT saa.asset_id, gcp.parameter_value AS host
+             FROM script_access_assets saa
+             JOIN guacamole_connection_parameter gcp
+               ON saa.asset_id = gcp.connection_id
+             WHERE saa.script_id=$1
+               AND saa.asset_id=ANY($2)
+               AND gcp.parameter_name='hostname'`,
+            [scriptId, validAssets]
+        );
+
+        const hostMap = {};
+        hostRes.rows.forEach(r => {
+            hostMap[r.asset_id] = r.host;
+        });
+
+        // ✅ Execute
+        await Promise.all(validAssets.map(async (assetId) => {
+            const start = Date.now();
+
+            try {
+                const host = hostMap[assetId];
+                if (!host) throw new Error("Host not found");
+
+                const ssh = new SSH({
+                    host,
+                    port: 22,
+                    username: process.env.SERVICE_ACCOUNT_USER,
+                    password: process.env.SERVICE_ACCOUNT_PASSWORD
+                });
+
+                await ssh.connect();
+
+                const command = path
+                    ? `cd ${path} && ${scriptContent}`
+                    : scriptContent;
+
+                const output = await ssh.exec(command);
+
+                await ssh.close();
+
+                await query(
+                    `INSERT INTO script_execution 
+                    (execution_group_id, script_id, initiated_by, asset_id, status, output, duration)
+                    VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+                    [executionGroupId, scriptId, username, assetId, "success", output, Date.now() - start],
+                    { isWrite: true }
+                );
+
+            } catch (err) {
+                await query(
+                    `INSERT INTO script_execution 
+                    (execution_group_id, script_id, initiated_by, asset_id, status, output, duration)
+                    VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+                    [executionGroupId, scriptId, username, assetId, "failed", err.message, Date.now() - start],
+                    { isWrite: true }
+                );
+            }
+        }));
+
+        return {
+            status: 200,
+            success: true,
+            execution_group_id: executionGroupId,
+            message: "Script executed successfully"
+        };
+
+    } catch (error) {
+        console.error("Execution Error:", error);
+        return { status: 500, success: false, message: "Execution failed" };
+    }
+};
+
+service.scriptDelete = async (id) => {
+    try {
+        if (!id) {
+            return {
+                status: 400,
+                success: false,
+                message: "Script ID is required"
+            }
+        }
+
+        const res = await query(
+            `DELETE FROM script_manager WHERE id = $1`,
+            [id],
+            { isWrite: true }
+        );
+
+        if (res.rowCount === 0) {
+            return {
+                status: 404,
+                success: false,
+                message: "Script not found"
+            };
+        }
+
+        return {
+            status: 200,
+            success: true,
+            message: "Script deleted successfully"
+        };
+
+
+    } catch (error) {
+        console.log(
+            "Deletion Error:-", error)
+        return { status: 500, success: false, message: "Failed to delete Scrip ID." }
+
+    }
+}
+
+service.getScript = async ({
+    page = 0,
+    limit = 10,
+    search,
+    status,
+    user
+} = {}) => {
+    try {
+        const currentPage = parseInt(page, 10) || 0;
+        const pageLimit = Math.min(parseInt(limit, 10) || 20, 100);
+        const offset = currentPage * pageLimit;
+
+        const conditions = [];
+        const params = [];
+        let idx = 1;
+
+        // 🔍 Search (script name, type, host, user)
+        if (search) {
+            conditions.push(`(
+                sm.script_name ILIKE $${idx} OR 
+                sm.type ILIKE $${idx} OR
+                gcp.parameter_value ILIKE $${idx} OR
+                s.initiated_by ILIKE $${idx}
+            )`);
+            params.push(`%${search}%`);
+            idx++;
+        }
+
+        // ✅ Status filter
+        if (status && status !== 'All') {
+            conditions.push(`s.status = $${idx}`);
+            params.push(status);
+            idx++;
+        }
+
+        // ✅ User filter
+        if (user) {
+            conditions.push(`s.initiated_by = $${idx}`);
+            params.push(user);
+            idx++;
+        }
+
+        const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+
+        // ✅ COUNT QUERY
+        const countRes = await query(
+            `SELECT COUNT(*) 
+             FROM script_execution s
+             LEFT JOIN script_manager sm ON sm.id = s.script_id
+             LEFT JOIN guacamole_connection_parameter gcp
+               ON gcp.connection_id = s.asset_id
+               AND gcp.parameter_name = 'hostname'
+             ${where}`,
+            params
+        );
+
+        const totalRecords = parseInt(countRes.rows[0].count, 10);
+        const totalPages = Math.ceil(totalRecords / pageLimit) || 0;
+
+        // ✅ DATA QUERY
+        const dataRes = await query(
+            `SELECT 
+                s.execution_group_id,
+                s.id AS execution_id,
+
+                s.script_id,
+                sm.script_name,
+                sm.type,
+                sm.tags,
+                sm.description,
+                sm.script_content,
+
+                s.initiated_by,
+
+                s.asset_id,
+                gcp.parameter_value AS host,
+
+                s.status,
+                s.output,
+                s.duration,
+                s.executed_at
+
+            FROM script_execution s
+
+            LEFT JOIN script_manager sm 
+                ON sm.id = s.script_id
+
+            LEFT JOIN guacamole_connection_parameter gcp
+                ON gcp.connection_id = s.asset_id
+                AND gcp.parameter_name = 'hostname'
+
+            ${where}
+
+            ORDER BY s.executed_at DESC
+            LIMIT $${idx} OFFSET $${idx + 1}`,
+            [...params, pageLimit, offset]
+        );
+
+        return {
+            status: 200,
+            success: true,
+            data: dataRes.rows,
+            pagination: {
+                totalRecords,
+                totalPages,
+                currentPage,
+                limit: pageLimit
+            }
+        };
+
+    } catch (error) {
+        console.error("Fetch Script Error:", error);
+        return {
+            status: 500,
+            success: false,
+            message: "Failed to fetch script data"
+        };
+    }
+};
+
+service.getDashboardStats = async () => {
+    try {
+
+        const response = await query(
+            `SELECT
+                (SELECT COUNT(*) FROM script_manager) AS total_scripts,
+
+                (SELECT COUNT(*) FROM script_execution) AS total_runs,
+
+                (SELECT COUNT(*) FROM script_execution 
+                    WHERE status = 'success') AS success_runs,
+
+                (SELECT COUNT(*) FROM script_execution 
+                    WHERE status = 'failed') AS failed_runs,
+
+                (SELECT COUNT(DISTINCT asset_id) 
+                    FROM script_execution) AS total_assets`
+        );
+
+        return {
+            status: 200,
+            success: true,
+            data: response.rows[0]
+        };
+
+    } catch (error) {
+        console.error("Stats Error:", error);
+        return {
+            status: 500,
+            success: false,
+            message: "Failed to fetch dashboard stats"
+        };
+    }
+};

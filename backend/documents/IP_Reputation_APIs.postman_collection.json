@@ -1,0 +1,725 @@
+{
+	"info": {
+		"_postman_id": "ip-reputation-apis-collection",
+		"name": "IP Reputation APIs",
+		"description": "Complete CRUD operations for IP Reputation management in TB-PAM Backend.\n\n**Location field behaviour:**\n- If `location` is included in the request body it is saved as-is.\n- If `location` is omitted and the IP is **public**, geolocation is resolved offline via geoip-lite and stored automatically.\n- If `location` is omitted and the IP is **private** (RFC-1918 / loopback / link-local), no GeoIP lookup is attempted; the location is stored with `\"type\": \"private\"` and all geo fields set to `null`.",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "Get All IP Reputations",
+			"request": {
+				"method": "GET",
+				"header": [
+					{
+						"key": "access_token",
+						"value": "{{auth_token}}",
+						"type": "text"
+					},
+					{
+						"key": "Content-Type",
+						"value": "application/json",
+						"type": "text"
+					}
+				],
+				"url": {
+					"raw": "{{base_url}}/ip-reputation?page=0&limit=10&search=&reputation=&source=",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"ip-reputation"
+					],
+					"query": [
+						{
+							"key": "page",
+							"value": "0",
+							"description": "Page number (0-based)"
+						},
+						{
+							"key": "limit",
+							"value": "10",
+							"description": "Number of records per page"
+						},
+						{
+							"key": "search",
+							"value": "",
+							"description": "Search by IP address or source"
+						},
+						{
+							"key": "reputation",
+							"value": "",
+							"description": "Filter by reputation: clean | suspicious | malicious"
+						},
+						{
+							"key": "source",
+							"value": "",
+							"description": "Filter by source"
+						}
+					]
+				},
+				"description": "Retrieve all IP reputations with pagination, search, and filtering. The `location` field is included in every record."
+			},
+			"response": [
+				{
+					"name": "Success Response",
+					"originalRequest": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/ip-reputation?page=0&limit=10",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"ip-reputation"
+							],
+							"query": [
+								{
+									"key": "page",
+									"value": "0"
+								},
+								{
+									"key": "limit",
+									"value": "10"
+								}
+							]
+						}
+					},
+					"status": "OK",
+					"code": 200,
+					"_postman_previewlanguage": "json",
+					"header": [],
+					"cookie": [],
+					"body": "{\n    \"status\": 200,\n    \"success\": true,\n    \"message\": \"IP reputations fetched successfully\",\n    \"data\": [\n        {\n            \"id\": 1,\n            \"ip\": \"203.0.113.45\",\n            \"reputation\": \"suspicious\",\n            \"score\": 70,\n            \"source\": \"dummy-feed\",\n            \"location\": {\n                \"type\": \"public\",\n                \"ip\": \"203.0.113.45\",\n                \"city\": \"San Jose\",\n                \"region\": \"CA\",\n                \"country\": \"US\",\n                \"latitude\": 37.3394,\n                \"longitude\": -121.895\n            },\n            \"last_seen\": \"2026-02-09T07:12:58.000Z\",\n            \"created_at\": \"2026-02-27T06:10:25.719Z\",\n            \"updated_at\": \"2026-02-27T06:10:25.719Z\"\n        },\n        {\n            \"id\": 2,\n            \"ip\": \"192.168.10.5\",\n            \"reputation\": \"clean\",\n            \"score\": 5,\n            \"source\": \"internal-scan\",\n            \"location\": {\n                \"type\": \"private\",\n                \"ip\": \"192.168.10.5\",\n                \"city\": null,\n                \"region\": null,\n                \"country\": null,\n                \"latitude\": null,\n                \"longitude\": null\n            },\n            \"last_seen\": \"2026-02-27T06:00:00.000Z\",\n            \"created_at\": \"2026-02-27T06:15:10.000Z\",\n            \"updated_at\": \"2026-02-27T06:15:10.000Z\"\n        }\n    ],\n    \"pagination\": {\n        \"totalRecords\": 2,\n        \"totalPages\": 1,\n        \"currentPage\": 0,\n        \"limit\": 10,\n        \"hasNextPage\": false,\n        \"hasPreviousPage\": false\n    }\n}"
+				}
+			]
+		},
+		{
+			"name": "Get IP Reputation by ID",
+			"request": {
+				"method": "GET",
+				"header": [
+					{
+						"key": "access_token",
+						"value": "{{auth_token}}",
+						"type": "text"
+					},
+					{
+						"key": "Content-Type",
+						"value": "application/json",
+						"type": "text"
+					}
+				],
+				"url": {
+					"raw": "{{base_url}}/ip-reputation/1",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"ip-reputation",
+						"1"
+					]
+				},
+				"description": "Retrieve a specific IP reputation by its ID"
+			},
+			"response": [
+				{
+					"name": "Success Response",
+					"originalRequest": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/ip-reputation/1",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"ip-reputation",
+								"1"
+							]
+						}
+					},
+					"status": "OK",
+					"code": 200,
+					"_postman_previewlanguage": "json",
+					"header": [],
+					"cookie": [],
+					"body": "{\n    \"status\": 200,\n    \"success\": true,\n    \"message\": \"IP reputation fetched successfully\",\n    \"data\": {\n        \"id\": 1,\n        \"ip\": \"203.0.113.45\",\n        \"reputation\": \"suspicious\",\n        \"score\": 70,\n        \"source\": \"dummy-feed\",\n        \"location\": {\n            \"type\": \"public\",\n            \"ip\": \"203.0.113.45\",\n            \"city\": \"San Jose\",\n            \"region\": \"CA\",\n            \"country\": \"US\",\n            \"latitude\": 37.3394,\n            \"longitude\": -121.895\n        },\n        \"last_seen\": \"2026-02-09T07:12:58.000Z\",\n        \"created_at\": \"2026-02-27T06:10:25.719Z\",\n        \"updated_at\": \"2026-02-27T06:10:25.719Z\"\n    }\n}"
+				},
+				{
+					"name": "Not Found Response",
+					"originalRequest": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/ip-reputation/999",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"ip-reputation",
+								"999"
+							]
+						}
+					},
+					"status": "Not Found",
+					"code": 404,
+					"_postman_previewlanguage": "json",
+					"header": [],
+					"cookie": [],
+					"body": "{\n    \"status\": 404,\n    \"success\": false,\n    \"message\": \"IP reputation not found\"\n}"
+				}
+			]
+		},
+		{
+			"name": "Create IP Reputation (auto-resolve location – public IP)",
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "access_token",
+						"value": "{{auth_token}}",
+						"type": "text"
+					},
+					{
+						"key": "Content-Type",
+						"value": "application/json",
+						"type": "text"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"ip\": \"203.0.113.45\",\n    \"reputation\": \"malicious\",\n    \"score\": 95,\n    \"source\": \"threat-intelligence\",\n    \"last_seen\": \"2026-02-27T12:00:00.000Z\"\n}",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "{{base_url}}/ip-reputation",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"ip-reputation"
+					]
+				},
+				"description": "Create a new IP reputation entry **without** a `location` field. Because the IP is public, the backend resolves city / region / country / lat / lon automatically using the offline geoip-lite database."
+			},
+			"response": [
+				{
+					"name": "201 Created – location auto-resolved",
+					"originalRequest": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"ip\": \"203.0.113.45\",\n    \"reputation\": \"malicious\",\n    \"score\": 95,\n    \"source\": \"threat-intelligence\",\n    \"last_seen\": \"2026-02-27T12:00:00.000Z\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{base_url}}/ip-reputation",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"ip-reputation"
+							]
+						}
+					},
+					"status": "Created",
+					"code": 201,
+					"_postman_previewlanguage": "json",
+					"header": [],
+					"cookie": [],
+					"body": "{\n    \"status\": 201,\n    \"success\": true,\n    \"message\": \"IP reputation created successfully\",\n    \"data\": {\n        \"id\": 4,\n        \"ip\": \"203.0.113.45\",\n        \"reputation\": \"malicious\",\n        \"score\": 95,\n        \"source\": \"threat-intelligence\",\n        \"location\": {\n            \"type\": \"public\",\n            \"ip\": \"203.0.113.45\",\n            \"city\": \"San Jose\",\n            \"region\": \"CA\",\n            \"country\": \"US\",\n            \"latitude\": 37.3394,\n            \"longitude\": -121.895\n        },\n        \"last_seen\": \"2026-02-27T12:00:00.000Z\",\n        \"created_at\": \"2026-02-27T12:30:25.719Z\",\n        \"updated_at\": \"2026-02-27T12:30:25.719Z\"\n    }\n}"
+				},
+				{
+					"name": "400 Bad Request – validation error",
+					"originalRequest": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"ip\": \"203.0.113.45\",\n    \"reputation\": \"invalid_value\",\n    \"score\": 150\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{base_url}}/ip-reputation",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"ip-reputation"
+							]
+						}
+					},
+					"status": "Bad Request",
+					"code": 400,
+					"_postman_previewlanguage": "json",
+					"header": [],
+					"cookie": [],
+					"body": "{\n    \"status\": 400,\n    \"success\": false,\n    \"message\": \"Reputation must be one of: clean, suspicious, malicious\"\n}"
+				},
+				{
+					"name": "409 Conflict – duplicate IP",
+					"originalRequest": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"ip\": \"203.0.113.45\",\n    \"reputation\": \"malicious\",\n    \"score\": 95,\n    \"source\": \"threat-intelligence\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{base_url}}/ip-reputation",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"ip-reputation"
+							]
+						}
+					},
+					"status": "Conflict",
+					"code": 409,
+					"_postman_previewlanguage": "json",
+					"header": [],
+					"cookie": [],
+					"body": "{\n    \"status\": 409,\n    \"success\": false,\n    \"message\": \"IP reputation already exists for this IP address\"\n}"
+				}
+			]
+		},
+		{
+			"name": "Create IP Reputation (explicit location override)",
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "access_token",
+						"value": "{{auth_token}}",
+						"type": "text"
+					},
+					{
+						"key": "Content-Type",
+						"value": "application/json",
+						"type": "text"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"ip\": \"8.8.8.8\",\n    \"reputation\": \"clean\",\n    \"score\": 5,\n    \"source\": \"manual-entry\",\n    \"location\": {\n        \"city\": \"Mountain View\",\n        \"region\": \"CA\",\n        \"country\": \"US\",\n        \"latitude\": 37.386,\n        \"longitude\": -122.0838\n    }\n}",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "{{base_url}}/ip-reputation",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"ip-reputation"
+					]
+				},
+				"description": "Create a new IP reputation entry **with** an explicit `location` payload. The provided value is saved directly; no offline GeoIP lookup is performed."
+			},
+			"response": [
+				{
+					"name": "201 Created – explicit location stored",
+					"originalRequest": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"ip\": \"8.8.8.8\",\n    \"reputation\": \"clean\",\n    \"score\": 5,\n    \"source\": \"manual-entry\",\n    \"location\": {\n        \"city\": \"Mountain View\",\n        \"region\": \"CA\",\n        \"country\": \"US\",\n        \"latitude\": 37.386,\n        \"longitude\": -122.0838\n    }\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{base_url}}/ip-reputation",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"ip-reputation"
+							]
+						}
+					},
+					"status": "Created",
+					"code": 201,
+					"_postman_previewlanguage": "json",
+					"header": [],
+					"cookie": [],
+					"body": "{\n    \"status\": 201,\n    \"success\": true,\n    \"message\": \"IP reputation created successfully\",\n    \"data\": {\n        \"id\": 5,\n        \"ip\": \"8.8.8.8\",\n        \"reputation\": \"clean\",\n        \"score\": 5,\n        \"source\": \"manual-entry\",\n        \"location\": {\n            \"city\": \"Mountain View\",\n            \"region\": \"CA\",\n            \"country\": \"US\",\n            \"latitude\": 37.386,\n            \"longitude\": -122.0838\n        },\n        \"last_seen\": \"2026-02-27T12:30:25.719Z\",\n        \"created_at\": \"2026-02-27T12:30:25.719Z\",\n        \"updated_at\": \"2026-02-27T12:30:25.719Z\"\n    }\n}"
+				}
+			]
+		},
+		{
+			"name": "Create IP Reputation (auto-resolve location – private IP)",
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "access_token",
+						"value": "{{auth_token}}",
+						"type": "text"
+					},
+					{
+						"key": "Content-Type",
+						"value": "application/json",
+						"type": "text"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"ip\": \"192.168.10.5\",\n    \"reputation\": \"suspicious\",\n    \"score\": 60,\n    \"source\": \"internal-scan\"\n}",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "{{base_url}}/ip-reputation",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"ip-reputation"
+					]
+				},
+				"description": "Create a new IP reputation entry for a **private / RFC-1918** IP without providing `location`. The backend detects the IP as private, skips the GeoIP lookup, and stores `{ \"type\": \"private\", ... }` with all geo fields set to `null`."
+			},
+			"response": [
+				{
+					"name": "201 Created – private IP, location skipped",
+					"originalRequest": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"ip\": \"192.168.10.5\",\n    \"reputation\": \"suspicious\",\n    \"score\": 60,\n    \"source\": \"internal-scan\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{base_url}}/ip-reputation",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"ip-reputation"
+							]
+						}
+					},
+					"status": "Created",
+					"code": 201,
+					"_postman_previewlanguage": "json",
+					"header": [],
+					"cookie": [],
+					"body": "{\n    \"status\": 201,\n    \"success\": true,\n    \"message\": \"IP reputation created successfully\",\n    \"data\": {\n        \"id\": 6,\n        \"ip\": \"192.168.10.5\",\n        \"reputation\": \"suspicious\",\n        \"score\": 60,\n        \"source\": \"internal-scan\",\n        \"location\": {\n            \"type\": \"private\",\n            \"ip\": \"192.168.10.5\",\n            \"city\": null,\n            \"region\": null,\n            \"country\": null,\n            \"latitude\": null,\n            \"longitude\": null\n        },\n        \"last_seen\": \"2026-02-27T12:30:25.719Z\",\n        \"created_at\": \"2026-02-27T12:30:25.719Z\",\n        \"updated_at\": \"2026-02-27T12:30:25.719Z\"\n    }\n}"
+				}
+			]
+		},
+		{
+			"name": "Update IP Reputation",
+			"request": {
+				"method": "PUT",
+				"header": [
+					{
+						"key": "access_token",
+						"value": "{{auth_token}}",
+						"type": "text"
+					},
+					{
+						"key": "Content-Type",
+						"value": "application/json",
+						"type": "text"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"reputation\": \"clean\",\n    \"score\": 10,\n    \"source\": \"updated-feed\",\n    \"last_seen\": \"2026-02-27T15:00:00.000Z\"\n}",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "{{base_url}}/ip-reputation/1",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"ip-reputation",
+						"1"
+					]
+				},
+				"description": "Update an existing IP reputation entry. All fields are optional.\n\n**Location update behaviour:**\n- If `location` is provided → stored as-is.\n- If `ip` is changed and `location` is omitted → location is re-resolved from the new IP.\n- If only non-IP fields change and `location` is omitted → existing location is left unchanged."
+			},
+			"response": [
+				{
+					"name": "200 OK – fields updated, location unchanged",
+					"originalRequest": {
+						"method": "PUT",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"reputation\": \"clean\",\n    \"score\": 10,\n    \"source\": \"updated-feed\",\n    \"last_seen\": \"2026-02-27T15:00:00.000Z\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{base_url}}/ip-reputation/1",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"ip-reputation",
+								"1"
+							]
+						}
+					},
+					"status": "OK",
+					"code": 200,
+					"_postman_previewlanguage": "json",
+					"header": [],
+					"cookie": [],
+					"body": "{\n    \"status\": 200,\n    \"success\": true,\n    \"message\": \"IP reputation updated successfully\",\n    \"data\": {\n        \"id\": 1,\n        \"ip\": \"203.0.113.45\",\n        \"reputation\": \"clean\",\n        \"score\": 10,\n        \"source\": \"updated-feed\",\n        \"location\": {\n            \"type\": \"public\",\n            \"ip\": \"203.0.113.45\",\n            \"city\": \"San Jose\",\n            \"region\": \"CA\",\n            \"country\": \"US\",\n            \"latitude\": 37.3394,\n            \"longitude\": -121.895\n        },\n        \"last_seen\": \"2026-02-27T15:00:00.000Z\",\n        \"created_at\": \"2026-02-27T06:10:25.719Z\",\n        \"updated_at\": \"2026-02-27T15:30:25.719Z\"\n    }\n}"
+				},
+				{
+					"name": "200 OK – IP changed, location re-resolved automatically",
+					"originalRequest": {
+						"method": "PUT",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"ip\": \"1.1.1.1\",\n    \"source\": \"updated-feed\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{base_url}}/ip-reputation/1",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"ip-reputation",
+								"1"
+							]
+						}
+					},
+					"status": "OK",
+					"code": 200,
+					"_postman_previewlanguage": "json",
+					"header": [],
+					"cookie": [],
+					"body": "{\n    \"status\": 200,\n    \"success\": true,\n    \"message\": \"IP reputation updated successfully\",\n    \"data\": {\n        \"id\": 1,\n        \"ip\": \"1.1.1.1\",\n        \"reputation\": \"clean\",\n        \"score\": 10,\n        \"source\": \"updated-feed\",\n        \"location\": {\n            \"type\": \"public\",\n            \"ip\": \"1.1.1.1\",\n            \"city\": \"Sydney\",\n            \"region\": \"NSW\",\n            \"country\": \"AU\",\n            \"latitude\": -33.494,\n            \"longitude\": 143.2104\n        },\n        \"last_seen\": \"2026-02-27T15:00:00.000Z\",\n        \"created_at\": \"2026-02-27T06:10:25.719Z\",\n        \"updated_at\": \"2026-02-27T15:30:25.719Z\"\n    }\n}"
+				},
+				{
+					"name": "200 OK – explicit location override on update",
+					"originalRequest": {
+						"method": "PUT",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"reputation\": \"malicious\",\n    \"location\": {\n        \"city\": \"Frankfurt\",\n        \"region\": \"HE\",\n        \"country\": \"DE\",\n        \"latitude\": 50.1109,\n        \"longitude\": 8.6821\n    }\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{base_url}}/ip-reputation/1",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"ip-reputation",
+								"1"
+							]
+						}
+					},
+					"status": "OK",
+					"code": 200,
+					"_postman_previewlanguage": "json",
+					"header": [],
+					"cookie": [],
+					"body": "{\n    \"status\": 200,\n    \"success\": true,\n    \"message\": \"IP reputation updated successfully\",\n    \"data\": {\n        \"id\": 1,\n        \"ip\": \"203.0.113.45\",\n        \"reputation\": \"malicious\",\n        \"score\": 70,\n        \"source\": \"dummy-feed\",\n        \"location\": {\n            \"city\": \"Frankfurt\",\n            \"region\": \"HE\",\n            \"country\": \"DE\",\n            \"latitude\": 50.1109,\n            \"longitude\": 8.6821\n        },\n        \"last_seen\": \"2026-02-09T07:12:58.000Z\",\n        \"created_at\": \"2026-02-27T06:10:25.719Z\",\n        \"updated_at\": \"2026-02-27T15:30:25.719Z\"\n    }\n}"
+				},
+				{
+					"name": "404 Not Found",
+					"originalRequest": {
+						"method": "PUT",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"reputation\": \"clean\",\n    \"score\": 10\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{base_url}}/ip-reputation/999",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"ip-reputation",
+								"999"
+							]
+						}
+					},
+					"status": "Not Found",
+					"code": 404,
+					"_postman_previewlanguage": "json",
+					"header": [],
+					"cookie": [],
+					"body": "{\n    \"status\": 404,\n    \"success\": false,\n    \"message\": \"IP reputation not found\"\n}"
+				}
+			]
+		},
+		{
+			"name": "Delete IP Reputation",
+			"request": {
+				"method": "DELETE",
+				"header": [
+					{
+						"key": "access_token",
+						"value": "{{auth_token}}",
+						"type": "text"
+					},
+					{
+						"key": "Content-Type",
+						"value": "application/json",
+						"type": "text"
+					}
+				],
+				"url": {
+					"raw": "{{base_url}}/ip-reputation/1",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"ip-reputation",
+						"1"
+					]
+				},
+				"description": "Delete an IP reputation entry by ID"
+			},
+			"response": [
+				{
+					"name": "200 OK – deleted successfully",
+					"originalRequest": {
+						"method": "DELETE",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/ip-reputation/1",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"ip-reputation",
+								"1"
+							]
+						}
+					},
+					"status": "OK",
+					"code": 200,
+					"_postman_previewlanguage": "json",
+					"header": [],
+					"cookie": [],
+					"body": "{\n    \"status\": 200,\n    \"success\": true,\n    \"message\": \"IP reputation deleted successfully\",\n    \"data\": {\n        \"id\": 1,\n        \"ip\": \"203.0.113.45\",\n        \"reputation\": \"suspicious\",\n        \"score\": 70,\n        \"source\": \"dummy-feed\",\n        \"location\": {\n            \"type\": \"public\",\n            \"ip\": \"203.0.113.45\",\n            \"city\": \"San Jose\",\n            \"region\": \"CA\",\n            \"country\": \"US\",\n            \"latitude\": 37.3394,\n            \"longitude\": -121.895\n        },\n        \"last_seen\": \"2026-02-09T07:12:58.000Z\",\n        \"created_at\": \"2026-02-27T06:10:25.719Z\",\n        \"updated_at\": \"2026-02-27T06:10:25.719Z\"\n    }\n}"
+				},
+				{
+					"name": "404 Not Found",
+					"originalRequest": {
+						"method": "DELETE",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/ip-reputation/999",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"ip-reputation",
+								"999"
+							]
+						}
+					},
+					"status": "Not Found",
+					"code": 404,
+					"_postman_previewlanguage": "json",
+					"header": [],
+					"cookie": [],
+					"body": "{\n    \"status\": 404,\n    \"success\": false,\n    \"message\": \"IP reputation not found\"\n}"
+				}
+			]
+		}
+	],
+	"event": [
+		{
+			"listen": "prerequest",
+			"script": {
+				"type": "text/javascript",
+				"exec": [
+					""
+				]
+			}
+		},
+		{
+			"listen": "test",
+			"script": {
+				"type": "text/javascript",
+				"exec": [
+					""
+				]
+			}
+		}
+	],
+	"variable": [
+		{
+			"key": "base_url",
+			"value": "https://192.168.0.220:9003/v1/tbpam",
+			"type": "string"
+		},
+		{
+			"key": "auth_token",
+			"value": "29472194y2ur923409234902384092",
+			"type": "string"
+		}
+	]
+}

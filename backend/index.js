@@ -1,0 +1,54 @@
+import express from "express";
+import "dotenv/config";
+import cors from "cors"
+import https from "https";
+import fs from "fs";
+import "./src/helpers/apiHelperFunction.js";
+
+
+const app = express();
+const PORT = process.env.PORT || 8000;
+const ALLOWED_ORIGIN = JSON.parse(process.env.ALLOWED_END_POINTS);
+const ALLOWED_METHODS = JSON.parse(process.env.ALLOWED_METHODS);
+const SERVER_TYPE = process.env.SERVER_TYPE || "http";
+const KEY_PATH = process.env.KEY_PATH;
+const CERT_PATH = process.env.CERT_PATH;
+
+app.use(cors({
+  origin: '*',
+  methods: ALLOWED_METHODS,
+  credentials: true
+}));
+// Do not parse JSON bodies for GET/HEAD — clients often send Content-Type: application/json
+// with an empty or invalid body on GET (e.g. curl --data), which breaks body-parser.
+const jsonBodyParser = express.json();
+app.use((req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    return next();
+  }
+  jsonBodyParser(req, res, next);
+});
+
+import pam_routes from "./src/routes/index.route.js"
+
+app.get("/v1/tbpam/health", (req, res) => {
+  res.status(200).send("OK");
+});
+
+
+app.use("/v1/tbpam", pam_routes);
+
+if (SERVER_TYPE === "https") {
+  https.createServer({
+    key: fs.readFileSync(KEY_PATH),
+    cert: fs.readFileSync(CERT_PATH)
+  }, app).listen(PORT, () => {
+    console.log(`Server is running on https://192.168.0.54:${PORT}`);
+   
+  });
+} else {
+  app.listen(PORT, () => {
+    console.log(`Server is running on http://192.168.0.54:${PORT}`);
+    
+  });
+}
