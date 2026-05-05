@@ -61,12 +61,6 @@ pipeline {
             defaultValue: '2.0.0',
             description: 'Release version'
         )
-        
-        string(
-            name: 'CYB_MF_HOST_IP',
-            defaultValue: '192.168.0.127',
-            description: 'Frontend host IP'
-        )
     }
     
     environment {
