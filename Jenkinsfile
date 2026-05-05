@@ -1,5 +1,4 @@
 def FRONTEND_SERVICES = ["tb-pam-ui"]
-
 def BACKEND_SERVICES = ["tbpam-backend"]
 
 /* =========================
@@ -236,7 +235,8 @@ pipeline {
         stage('Docker Build') {
             steps {
                 script {
-                    def backendNames = BACKEND_SERVICES.collect { it.name }.join(" ")
+                    // FIXED: BACKEND_SERVICES is already a list of strings, no .name needed
+                    def backendNames = BACKEND_SERVICES.join(" ")
                     def frontendNames = FRONTEND_SERVICES.join(" ")
         
                     sh """
@@ -275,7 +275,8 @@ pipeline {
         stage('Docker Run & Validate') {
             steps {
                 script {
-                    def backendNames = BACKEND_SERVICES.collect { it.name }.join(" ")
+                    // FIXED: BACKEND_SERVICES is already a list of strings, no .name needed
+                    def backendNames = BACKEND_SERVICES.join(" ")
                     def frontendNames = FRONTEND_SERVICES.join(" ")
         
                     sh """
@@ -291,13 +292,13 @@ pipeline {
                             SERVICES=""
                         fi
                         
-                        if [ -z "$SERVICES" ]; then
+                        if [ -z "\$SERVICES" ]; then
                             echo "⚠️ Cleaning ALL services"
                             docker compose -f ${env.DOCKER_COMPOSE_FILE} down --remove-orphans --volumes
                         else
-                            echo "⚠️ Cleaning only selected services: $SERVICES"
-                            docker compose -f ${env.DOCKER_COMPOSE_FILE} stop $SERVICES || true
-                            docker compose -f ${env.DOCKER_COMPOSE_FILE} rm -f $SERVICES || true
+                            echo "⚠️ Cleaning only selected services: \$SERVICES"
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} stop \$SERVICES || true
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} rm -f \$SERVICES || true
                         fi
         
                         echo "🚀 Starting containers..."
