@@ -69,7 +69,6 @@ pipeline {
         DOCKER_COMPOSE_FILE = "/home/jenkins/workspace/tb-PAM/docker-compose.yaml"
         
         VERSION = "${params.VERSION}"
-        CYB_MF_HOST_IP = "${params.CYB_MF_HOST_IP}"
         BUILD_TYPE = "${params.BUILD_TYPE}"
     }
     
