@@ -10,8 +10,8 @@ WORKDIR /app
 COPY dist/ ./dist/
 COPY tb-pam-ui.sh ./tb-pam-ui.sh
 RUN chmod +x ./tb-pam-ui.sh
-COPY certificate.pem /opt/certificate.pem
-COPY key.pem /opt/key.pem
+# COPY certificate.pem /opt/certificate.pem
+# COPY key.pem /opt/key.pem
 # Expose port
 EXPOSE 8084
 
