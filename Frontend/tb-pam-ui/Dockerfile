@@ -1,4 +1,4 @@
-FROM my-node-base:24.5.0
+FROM tb-pam-base:latest
 
 WORKDIR /app
 
