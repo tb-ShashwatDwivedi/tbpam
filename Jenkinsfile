@@ -157,7 +157,7 @@ pipeline {
             steps {
                 script {
                     // Frontend artifacts
-                    if ((env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Frontend' || env.BUILD_TYPE == 'Full') && FRONTEND_SERVICES.size() > 0) {
+                    if ((env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Frontend') && FRONTEND_SERVICES.size() > 0) {
                         sh """
                             set -e
                             echo "📁 Preparing frontend artifacts..."
@@ -182,9 +182,9 @@ pipeline {
                     }
                     
                     // Backend artifacts
-                    if ((env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend' || env.BUILD_TYPE == 'Full') && BACKEND_SERVICES.size() > 0) {
+                    if ((env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend') && BACKEND_SERVICES.size() > 0) {
                         for (backend in BACKEND_SERVICES) {
-                            def service = backend.name
+                            def service = backend
                             sh """
                                 set -e
                                 echo "📁 Preparing backend artifacts for ${service}..."
