@@ -6,7 +6,8 @@ import AssetsForm from '../AssetsForm';
 import ConfirmDialog, { handleDeleteRow } from '../../../utils/delete_table_item';
 import EditDb from './EditDb'
 import { PAM_BACKEND_API } from '../../../constants/pam_backend_api';
-import Card from '../../../../../shared-lib/src/components/Common/Card';
+import Card from '@tb/cybersio-platform-shared';
+
 
 const Database = () => {
   const [searchQuery, setSearchQuery] = useState('')

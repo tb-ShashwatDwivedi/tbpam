@@ -1,5 +1,5 @@
 import { ArrowUpRight } from "lucide-react";
-import { fetchConfig } from "../../../../../shared-lib/src/config";
+import { fetchConfig } from "@tb/cybersio-platform-shared";
 // Function to encode Guacamole identifier
 const encodeGuacamoleIdentifierCompatible = (connectionId, type, authProvider) => {
   // Build identifier with null bytes

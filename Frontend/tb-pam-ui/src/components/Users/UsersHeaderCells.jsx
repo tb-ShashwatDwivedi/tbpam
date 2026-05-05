@@ -25,12 +25,18 @@ import { Trash2, Edit } from "lucide-react"
       flex: 1,
       renderCell: (row) => <span className="whitespace-normal">{row?.row?.attributes?.['guac-full-name'] || "-"}</span>
     },
-    {
-      key: 'guac-organizational-role',
-      header: 'Role',
-      flex: 1,
-      renderCell: (row) => <span className="whitespace-normal">{row?.row?.attributes?.['guac-organizational-role'] || "-"}</span>
-    },
+    // {
+    //   key: 'guac-organization-role',
+    //   header: 'Role',
+    //   flex: 1,
+    //   renderCell: (row) =>
+    //   {
+    //     console.log(row?.row?.attributes)
+    //     return (
+    //     <span className="whitespace-normal">{row?.row?.attributes?.['guac-organization-role'] || "-"}</span>
+    //     )
+    //   }
+    // },
     {
       key: 'actions',
       header: 'Actions',

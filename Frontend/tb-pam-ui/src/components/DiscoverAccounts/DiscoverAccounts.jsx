@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from "react";
 import { Table, DebouncedSearchBox } from "@tb/cybersio-platform-shared";
 import { DiscoverAccountHeaderCells } from "./DiscoverAccountHeaderCells";
 import { PAM_BACKEND_API, BACKEND_BASE_URL} from "../../constants/pam_backend_api";
-import { fetchConfig } from "../../../../shared-lib/src/config";
+import { fetchConfig } from "@tb/cybersio-platform-shared";
 
 
 import { X } from "lucide-react";

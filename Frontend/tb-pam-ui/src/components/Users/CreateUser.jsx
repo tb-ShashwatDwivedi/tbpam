@@ -3,6 +3,7 @@ import toast from "react-hot-toast";
 import {
   Modal,
   FormInput,
+  FormSelect,
   FormDateTime,
   Loader,
 } from "@tb/cybersio-platform-shared";
@@ -114,9 +115,16 @@ const CreateUser = ({
     organization: "",
     date_expired: "",
     enable_totp: false,
+    // role: "user",
     // secret_key_generated: false,
     // authentication_device_confirmed: false,
   });
+
+  const roleOptions = [
+    { label: "User", value: "user" },
+    { label: "Admin", value: "admin" },
+    { label: "Auditor", value: "auditor" },
+  ];
 
   const [loginRestrictions, setLoginRestrictions] = useState({
     allowedTimes: [{ day: "", start: "", end: "" }],
@@ -142,6 +150,7 @@ const CreateUser = ({
         password: "",
         organization: attrs["guac-organization"] || "",
         date_expired: formatDateForInput(attrs["valid-until"]),
+        // role: attrs["guac-organization-role"] || "user",
 
         // ✅ FIXED mapping
         enable_totp: attrs["guac-totp-disabled"] === "true" ? true : false,
@@ -169,10 +178,11 @@ const CreateUser = ({
         username: "",
         email: "",
         password: "",
-        organization:"",
+        organization: "",
         system_roles: "",
         date_expired: "",
-        enable_totp: ""
+        enable_totp: "",
+        // role: "user",
       });
       setLoginRestrictions({
         allowedTimes: [{ day: "", start: "", end: "" }],
@@ -192,8 +202,9 @@ const CreateUser = ({
       "guac-email-address": formValues.email,
       timezone: "Indian/Antananarivo",
       "valid-from": "",
-      "guac-organization":formValues.organization,
+      "guac-organization": formValues.organization,
       "guac-totp-disabled": formValues.enable_totp,
+      // "guac-organization-role": formValues.role,
     };
 
     /* -------- LOGIN RESTRICTIONS PAYLOAD -------- */
@@ -366,6 +377,13 @@ const CreateUser = ({
               })
             }
           />
+          {/* <FormSelect
+            label="Role"
+            options={roleOptions}
+            value={formValues.role}
+            placeholder="Select Role"
+            onChange={(e) => setFormValues({ ...formValues, role: e.target.value })}
+          /> */}
           <FormInput
             label="Organization"
             value={formValues.organization}

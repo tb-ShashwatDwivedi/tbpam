@@ -2,7 +2,7 @@ import { Trash2, ArrowUpRight } from "lucide-react";
 import toast from "react-hot-toast";
 import { getApiData } from "../../../utils/api_new";
 import { PAM_BACKEND_API } from "../../../constants/pam_backend_api";
-import { fetchConfig } from "../../../../../shared-lib/src/config";
+import { fetchConfig } from '@tb/cybersio-platform-shared';
 
 const encodeGuacamoleIdentifierCompatible = (connectionId, type, authProvider) => {
   const parts = [connectionId, type, authProvider];
