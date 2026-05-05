@@ -36,7 +36,7 @@ def buildBackend(serviceName) {
 }
 
 pipeline {
-    agent { label 'agent-127' }
+    agent { label 'agent-126' }
     
     tools {
         nodejs 'NodeJS_24.5.0'
