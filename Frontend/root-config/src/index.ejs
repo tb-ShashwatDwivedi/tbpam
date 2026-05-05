@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="ie=edge">
+  <title>CyberSIO</title>
+  <link rel="icon" href="/favicon.ico" type="image/x-icon">
+  <link rel="shortcut icon" href="/favicon.ico" type="image/x-icon">
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src * 'unsafe-inline' 'unsafe-eval' data: blob:; script-src * 'unsafe-inline' 'unsafe-eval' data: blob:; connect-src * 'unsafe-inline' data: blob:; style-src * 'unsafe-inline' data: blob:; object-src 'none';">
+  <meta name="importmap-type" use-injector />
+  <!-- Shared dependencies and base import map only for local development -->
+    <!-- Production: load microfrontends.json at runtime and inject import map -->
+    <script>
+      (function() {
+        function injectImportMap(imports) {
+          var script = document.createElement('script');
+          script.type = 'importmap';
+          script.textContent = JSON.stringify({ imports: imports });
+          document.head.appendChild(script);
+        }
+
+        function loadJson(url) {
+          return fetch(url, { cache: 'no-store' }).then(function(r) {
+            if (!r.ok) throw new Error('Failed to load ' + url);
+            return r.json();
+          });
+        }
+
+        loadJson('/microfrontends.json').then(function(mfe) {
+          var imports = {};
+
+          // Microfrontends from runtime JSON
+          imports["single-spa"] = "/vendor/single-spa.js";
+          imports["single-spa-layout"] = "/vendor/single-spa-layout.js";
+          // Point to mirrored esm.sh nested ESM paths to avoid duplicate React instances
+          imports["react"] = "/react@18.3.1/es2022/react.mjs";
+          imports["react/jsx-runtime"] = "/react@18.3.1/es2022/jsx-runtime.mjs";
+          imports["react-dom"] = "/react-dom@18.3.1/es2022/react-dom.mjs";
+          imports["react-dom/client"] = "/react-dom@18.3.1/es2022/client.mjs";
+          // Map scheduler absolute specifiers emitted by esm.sh to our local vendor file
+          imports["scheduler"] = "/vendor/scheduler.js";
+          imports["/scheduler@^0.23.2?target=es2022"] = "/vendor/scheduler.js";
+          imports["/scheduler@%5E0.23.2?target=es2022"] = "/vendor/scheduler.js";
+          imports["@tb/cybersio-platform-shared"] = mfe.TB_CYBERSIO_PLATFORM_SHARED_URL;
+          imports["@tb/siem-ui"] = mfe.TB_SIEM_UI_URL;
+          imports["@tb/soar-ui"] = mfe.TB_SOAR_UI_URL;
+          imports["@tb/thirdParty-ui"] = mfe.TB_THIRD_PARTY_UI_URL;
+          imports["@tb/ueba-ui"] = mfe.TB_UEBA_UI_URL;
+          imports["@tb/pam-ui"] = mfe.TB_PAM_UI_URL;
+          imports["@tb/rbac"] = mfe.TB_RBAC_URL;
+          imports["@tb/va-ui"] = mfe.TB_VA_UI_URL;
+          imports["@tb/root-container-cybersio"] = mfe.TB_ROOT_CONTAINER_CYBERSIO_URL;
+          imports["@tb/root-config"] = mfe.TB_ROOT_CONFIG_URL;
+          imports["@tb/syslog-ui"] = mfe.TB_SYSLOG_UI_URL;
+          imports["@tb/iam-ui"] = mfe.TB_IAM_UI_URL;
+          imports["@tb/nac-ui"] = mfe.TB_NAC_UI_URL;
+          imports["@tb/patch-ui"] = mfe.TB_PATCH_UI_URL;
+          injectImportMap(imports);
+
+          // After import map injection, import the root-config
+          import('@tb/root-config');
+        }).catch(function(err) {
+          console.error('Failed to initialize import map from microfrontends.json', err);
+          var el = document.createElement('div');
+          el.style.cssText = 'color:#ef4444;text-align:center;padding:16px;';
+          el.textContent = 'Failed to load configuration. Please try again later.';
+          document.body.appendChild(el);
+        });
+      })();
+    </script>
+
+</head>
+
+<body>
+  <noscript>
+    You need to enable JavaScript to run this app.
+  </noscript>
+  <main></main>
+  <import-map-overrides-full show-when-local-storage="devtools" dev-libs></import-map-overrides-full>
+</body>
+
+</html>

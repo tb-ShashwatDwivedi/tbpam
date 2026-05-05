@@ -1,0 +1,64 @@
+/* Search Bar Styles - Tailwind Compatible */
+.search-container {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background-color: transparent;
+    border-radius: 4px;
+    height: 40px;
+    border: 1px solid #ccc;
+    width: 100%;
+}
+
+.search-icon-container {
+    padding: 0 8px;
+    display: flex;
+    align-items: center;
+}
+
+.search-content {
+    flex: 1;
+    padding: 0 8px;
+}
+
+.search-mode-select {
+    min-width: 120px;
+}
+
+.search-mode-input {
+    font-size: 14px;
+}
+
+/* Dark mode support */
+[data-theme="dark"] .search-container {
+    border-color: #555;
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+[data-theme="dark"] .search-mode-input {
+    color: #fff;
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+    .search-container {
+        flex-direction: column;
+        height: auto;
+        gap: 4px;
+        padding: 8px;
+    }
+    
+    .search-content {
+        width: 100%;
+    }
+}
+
+/* Custom scrollbar for popovers */
+.custom-scrollbar::-webkit-scrollbar {
+    display: none;
+}
+
+.custom-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+} 
