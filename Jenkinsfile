@@ -1,6 +1,6 @@
 def FRONTEND_SERVICES = ["tb-pam-ui"]
 
-def BACKEND_SERVICES = [name: "tbpam-backend"]
+def BACKEND_SERVICES = ["tbpam-backend"]
 
 /* =========================
    BUILD FUNCTIONS
@@ -95,87 +95,63 @@ pipeline {
         }
         
         stage('Build') {
-            parallel {
-                stage('Frontend') {
-                    when {
-                        expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Frontend' || env.BUILD_TYPE == 'Full' }
-                    }
-                    steps {
-                        script {
-                            if (FRONTEND_SERVICES.size() > 0) {
-                                // Check if first service is a dependency (like shared-lib pattern)
-                                def dependencyService = FRONTEND_SERVICES[0]
-                                def isDependencyPattern = (dependencyService == 'shared-lib' || dependencyService == 'common-lib')
-                                
-                                if (isDependencyPattern && FRONTEND_SERVICES.size() > 1) {
-                                    stage("${dependencyService} (Dependency)") {
-                                        buildFrontend(dependencyService)
-                                    }
-                                    
-                                    stage('Frontstack') {
-                                        def frontendBuilds = [:]
-                                        def otherServices = FRONTEND_SERVICES.findAll { it != dependencyService }
-                                        for (svc in otherServices) {
-                                            def serviceName = svc
-                                            frontendBuilds[serviceName] = {
-                                                buildFrontend(serviceName)
-                                            }
-                                        }
-                                        
-                                        if (frontendBuilds.size() > 0) {
-                                            parallel frontendBuilds
-                                        }
-                                    }
-                                } else {
-                                    // Build all in parallel if no dependency pattern
-                                    def frontendBuilds = [:]
-                                    for (svc in FRONTEND_SERVICES) {
-                                        def serviceName = svc
-                                        frontendBuilds[serviceName] = {
-                                            buildFrontend(serviceName)
-                                        }
-                                    }
-                                    parallel frontendBuilds
-                                }
-                            } else {
-                                echo "⚠️ No frontend services configured"
-                            }
-                        }
-                    }
-                }
-                
-                stage('Backend') {
-                    when {
-                        expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend' || env.BUILD_TYPE == 'Full' }
-                    }
-                    steps {
-                        script {
-                            if (BACKEND_SERVICES.size() > 0) {
-                                def backendBuilds = [:]
-                                
-                                for (backend in BACKEND_SERVICES) {
-                                    def svc = backend.name
-                                    def needExtras = backend.needExtraPackages
-                                
-                                    backendBuilds[svc] = {
-                                        if (needExtras) {
-                                            buildBackendWithExtras(svc)
-                                        } else {
-                                            buildBackend(svc)
-                                        }
-                                    }
-                                }
-                                
-                                parallel backendBuilds
-                            } else {
-                                echo "⚠️ No backend services configured"
-                            }
-                        }
-                    }
-                }
-                
-            }
-        }
+          parallel {
+      
+              stage('Frontend') {
+                  when {
+                      expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Frontend' }
+                  }
+                  steps {
+                      script {
+                          if (FRONTEND_SERVICES && FRONTEND_SERVICES.size() > 0) {
+      
+                              def frontendBuilds = [:]
+      
+                              FRONTEND_SERVICES.each { svc ->
+                                  def serviceName = svc
+                                  frontendBuilds[serviceName] = {
+                                      echo "🚀 Building Frontend: ${serviceName}"
+                                      buildFrontend(serviceName)
+                                  }
+                              }
+      
+                              parallel frontendBuilds
+      
+                          } else {
+                              echo "⚠️ No frontend services configured"
+                          }
+                      }
+                  }
+              }
+      
+              stage('Backend') {
+                  when {
+                      expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend' }
+                  }
+                  steps {
+                      script {
+                          if (BACKEND_SERVICES && BACKEND_SERVICES.size() > 0) {
+      
+                              def backendBuilds = [:]
+      
+                              BACKEND_SERVICES.each { svc ->
+                                  def serviceName = svc
+                                  backendBuilds[serviceName] = {
+                                      echo "🚀 Building Backend: ${serviceName}"
+                                      buildBackend(serviceName)
+                                  }
+                              }
+      
+                              parallel backendBuilds
+      
+                          } else {
+                              echo "⚠️ No backend services configured"
+                          }
+                      }
+                  }
+              }
+          }
+      }
         
         stage('Artifacts Generation') {
             steps {
