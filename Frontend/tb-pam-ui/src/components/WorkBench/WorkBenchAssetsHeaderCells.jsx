@@ -1,5 +1,5 @@
 import { ArrowUpRight } from "lucide-react";
-import { fetchConfig } from "../../../../shared-lib/src/config";
+import {fetchConfig} from '@tb/cybersio-platform-shared';
 import { getApiData } from "../../utils/api_new";
 import { PAM_BACKEND_API } from "../../constants/pam_backend_api";
 import toast from "react-hot-toast";
