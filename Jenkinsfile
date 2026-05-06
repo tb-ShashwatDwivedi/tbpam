@@ -208,7 +208,7 @@ pipeline {
                         """
                     }
 
-                    // Backend artifacts
+                    // Backend artifacts - FIXED
                     if ((env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend') && BACKEND_SERVICES.size() > 0) {
                         for (svc in BACKEND_SERVICES) {
                             sh """
