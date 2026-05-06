@@ -219,7 +219,7 @@ pipeline {
                                 mkdir -p ${env.BACKEND_WORKSPACE}/${svc}
                                 
                                 cp -r Backend/${svc}/dist ${env.BACKEND_WORKSPACE}/${svc}/
-                                cp -r Backend/${service}/dist/data ${env.BACKEND_WORKSPACE}/${service}/
+                                cp -r Backend/${svc}/dist/data ${env.BACKEND_WORKSPACE}/${svc}/
                                 cp Backend/${svc}/Dockerfile ${env.BACKEND_WORKSPACE}/${svc}/ 2>/dev/null || true
                                 echo "✅ Copied ${svc}"
                             """
