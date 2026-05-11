@@ -10,33 +10,38 @@ const baseOptions = {
     headers: { 'Content-Type': 'application/json' }
 };
 
+const buildFallbackEmail = (username) => `${username}@tbpam.local`;
+
 /**
  * Attempt to authenticate a user against the Cybersio API.
  * Returns the cybersio token on success.
  */
 const cybersioLoginApi = async (username, password) => {
     const url = `${CYBERSIO_BASE_URL}/api/auth/login`;
-    const response = await axios.post(url, { username, password }, { ...baseOptions, timeout: 15000 });
+    const payload = {
+        email: buildFallbackEmail(username),
+        username,
+        password,
+        useLdap: false
+    };
+    const response = await axios.post(url, payload, { ...baseOptions, timeout: 15000 });
     return response.data;
 };
 
 /**
  * Create a new user in Cybersio via the register API.
  * Uses username@tbpam.local as a placeholder email for users sourced from tbpam.
- * NOTE: bcrypt hashing at BCRYPT_ROUNDS=12 takes ~11s — use a generous timeout.
- * The register response already includes a JWT token, so no separate login call is needed.
+ * NOTE: bcrypt hashing at BCRYPT_ROUNDS=12 takes ~11s - use a generous timeout.
  */
 const cybersioRegisterApi = async (username, password) => {
     const url = `${CYBERSIO_BASE_URL}/api/auth/register`;
     const payload = {
         username,
-        email: `${username}@tbpam.local`,
+        email: buildFallbackEmail(username),
         password,
         first_name: username,
         last_name: '',
-        user_active_status: true,
-        roles: ['user'],
-        groups: []
+        roles: ['user']
     };
     const response = await axios.post(url, payload, { ...baseOptions, timeout: 30000 });
     return response.data;
@@ -49,12 +54,12 @@ const extractErrorMessage = (error) =>
     'Unknown error';
 
 /**
- * Syncs a tbpam user with Cybersio on login.
+ * Syncs a TBPAM-authenticated user with Cybersio.
  *
  * Flow:
  *   1. Try cybersio login → if success, return cybersio token
- *   2. If login fails with "Invalid username or password":
- *      a. Try register → if success, the user was new → login again
+ *   2. If login fails with auth-style errors:
+ *      a. Try register -> if success, the user was new -> login again
  *      b. If register fails with "Username/Email already exists" → user has different
  *         credentials in cybersio, log warning, continue without cybersio token
  *   3. All failures are non-fatal; tbpam/guacamole auth is the primary authority
@@ -91,15 +96,16 @@ export const syncUserWithCybersio = async (username, password) => {
         }
     }
 
-    // Step 2: login failed — try to register (handles user-not-found case)
+    // Step 2: login failed - try to register (handles user-not-found case)
     try {
-        const registerResult = await cybersioRegisterApi(username, password);
+        await cybersioRegisterApi(username, password);
         console.log(`[CybersioSync] User "${username}" created in Cybersio`);
 
-        // The register response already contains a token — use it directly
+        // Step 3: newly created user should authenticate via login as requested flow
+        const loginResultAfterRegister = await cybersioLoginApi(username, password);
         return {
-            cybersioToken: registerResult?.token || null,
-            cybersioUser: registerResult?.user || null,
+            cybersioToken: loginResultAfterRegister?.token || null,
+            cybersioUser: loginResultAfterRegister?.user || null,
             synced: true
         };
 

@@ -83,17 +83,6 @@ service.getAuthToken = async ({ url, form_data, source_ip }) => {
     const username = form_data?.username;
     const password = form_data?.password;
 
-    // Cybersio user sync (non-fatal):
-    // - If user exists in cybersio: authenticates with cybersio first to get cybersio token
-    // - If user does not exist in cybersio: creates the user via cybersio API, then authenticates
-    // This runs before guacamole auth so the cybersio token is ready to return alongside the guacamole token
-    let cybersioSyncResult = { cybersioToken: null, cybersioUser: null, synced: false };
-    try {
-        cybersioSyncResult = await syncUserWithCybersio(username, password);
-    } catch (syncError) {
-        console.error('[CybersioSync] Unexpected error during cybersio sync:', syncError.message);
-    }
-
     // Primary authentication: guacamole/tbpam
     const result = await getAuthToken({ url, form_data, source_ip: normalizedSourceIp });
 
@@ -107,10 +96,22 @@ service.getAuthToken = async ({ url, form_data, source_ip }) => {
         }).catch(() => { });
     }
 
-    // Attach cybersio token to successful guacamole auth response
-    if (result?.authToken && cybersioSyncResult?.cybersioToken) {
-        result.cybersioToken = cybersioSyncResult.cybersioToken;
-        result.cybersioUser = cybersioSyncResult.cybersioUser;
+    // Secondary authentication/sync with Cybersio (non-fatal):
+    // - Run only after TBPAM auth succeeds
+    // - If user exists in Cybersio, login and return Cybersio token
+    // - If user does not exist, register first and then login
+    if (result?.authToken) {
+        let cybersioSyncResult = { cybersioToken: null, cybersioUser: null, synced: false };
+        try {
+            cybersioSyncResult = await syncUserWithCybersio(username, password);
+        } catch (syncError) {
+            console.error('[CybersioSync] Unexpected error during cybersio sync:', syncError.message);
+        }
+
+        if (cybersioSyncResult?.cybersioToken) {
+            result.cybersioToken = cybersioSyncResult.cybersioToken;
+            result.cybersioUser = cybersioSyncResult.cybersioUser;
+        }
     }
 
     return result;
@@ -765,7 +766,7 @@ const applyReverseTimeOffsetToParams = (data) => {
 };
 
 service.getUser = async (id, token) => {
-
+    // id means user's name
     const user_detail_res = await getHelperFunction({ url: BACKEND_API.USER_DETAIL(id), token });
     const user_permissions = await getHelperFunction({ url: BACKEND_API.USER_PERMISSIONS(id), token });
     const user_user_groups = await getHelperFunction({ url: BACKEND_API.USER_USER_GROUPS(id), token });
