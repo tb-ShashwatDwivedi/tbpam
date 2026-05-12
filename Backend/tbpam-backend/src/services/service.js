@@ -772,16 +772,19 @@ service.getUser = async (id, token) => {
     const user_user_groups = await getHelperFunction({ url: BACKEND_API.USER_USER_GROUPS(id), token });
     // const user_effective_permissions = await getHelperFunction({ url: BACKEND_API.USER_EFFECTIVE_PERMISSIONS(id), token });
     const user_effective_connections_res = await query(
-        `SELECT
-            ge.name AS username,
-            gcp.connection_id,
-            gc.connection_name
-         FROM guacamole_entity ge
-         JOIN guacamole_connection_permission gcp
-            ON ge.entity_id = gcp.entity_id
-         JOIN guacamole_connection gc
-            ON gcp.connection_id = gc.connection_id
-         WHERE ge.name = $1`,
+        `SELECT DISTINCT ON (gcp.connection_id)
+       gug.user_group_id,
+       gug.entity_id,
+       ge.name,
+       gcp.connection_id
+FROM guacamole_user_group_member gugm
+JOIN guacamole_entity ge
+    ON ge.entity_id = gugm.member_entity_id
+JOIN guacamole_user_group gug
+    ON gug.user_group_id = gugm.user_group_id
+JOIN guacamole_connection_permission gcp 
+    ON gug.entity_id = gcp.entity_id
+WHERE ge.name = $1;`,
         [id],
     ).catch((error) => {
         console.error("Error fetching user effective connections:", error?.message || error);
