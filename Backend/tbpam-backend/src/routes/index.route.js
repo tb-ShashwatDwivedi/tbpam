@@ -15,6 +15,7 @@ startReportScheduler();
 router.get("/getAuthToken", controller.getAuthToken);
 router.get('/chart_data', controller.getChartData);
 router.get("/account-discovery/stream", controller.streamAccountDiscovery);
+router.get("/health", controller.health);
 
 //login logs routes
 router.get("/login-logs", controller.getLoginLogs);
@@ -32,6 +33,7 @@ router.get("/historyConnections", controller.historyConnections);
 
 router.get("/login-logs-dashboard", controller.getLoginLogsDashboard)
 router.get("/dashboard-kpi", controller.dashboardKpi)
+router.get("/pam-kpis", controller.pamKpis)
 router.get("/dashboard-cards", controller.dashboardCards)
 
 router.get("/tree", controller.tree);

@@ -19,12 +19,13 @@ export const
     controller = {}
 
 controller.getAuthToken = async (req, res) => {
+
     try {
-        // console.log("-------------request object of getAuthToken-------", req.headers['x-forwarded-for']);
+        console.log("-------------request object of getAuthToken-------", req.headers['x-forwarded-for']);
         const username = req.query.username || '';
         const password = req.query.password || '';
         const guac_totp = req?.query?.['guac-totp'] || '';
-        console.log("-------------guac_totp-------", guac_totp);
+        // console.log("-------------guac_totp-------", guac_totp);
         let form_data = {};
         if (guac_totp !== undefined && guac_totp !== null && guac_totp !== '') {
             form_data = { username: username, password: password, 'guac-totp': guac_totp };
@@ -52,6 +53,17 @@ controller.logout = async (req, res) => {
 controller.dashboardKpi = async (req, res) => {
     try {
         const response = await service.getDashboardKpi(req.pam_auth_token);
+        res.status(response.status || 200).json(response);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+}
+
+controller.pamKpis = async (req, res) => {
+    try {
+        const response = await service.getPamKpis({
+            thresholdDays: req.query.threshold_days,
+        });
         res.status(response.status || 200).json(response);
     } catch (error) {
         res.status(500).json({ message: error.message });
@@ -1561,6 +1573,18 @@ controller.streamAccountDiscovery = async (req, res) => {
         res.end();
     }
 };
+
+
+controller.health = async (req, res) => {
+    try {
+        res.status(200).json({
+            success: true,
+            message: 'Health check successful'
+        });
+    } catch (error) {
+        res.status(500).json({ message: error.message || 'Internal Server Error' });
+    }
+}
 
 controller.runAccountDiscovery = async (req, res) => {
     try {

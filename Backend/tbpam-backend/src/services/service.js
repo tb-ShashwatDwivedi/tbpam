@@ -50,7 +50,7 @@ const normalizeSourceIp = (rawIp) => {
 // getAuthToken
 service.getAuthToken = async ({ url, form_data, source_ip }) => {
     const normalizedSourceIp = normalizeSourceIp(source_ip);
-    console.log("-------------source_ip--------------", source_ip);
+    console.log("-------------source_ip in service.getAuthToken--------------", source_ip);
 
     if (!normalizedSourceIp || normalizedSourceIp === "unknown") {
         return {
@@ -86,6 +86,8 @@ service.getAuthToken = async ({ url, form_data, source_ip }) => {
     // Primary authentication: guacamole/tbpam
     const result = await getAuthToken({ url, form_data, source_ip: normalizedSourceIp });
 
+    console.log("-------------result in service.getAuthToken--------------", result);
+                                                                                                                                                                                                                                                                           
     // Breach attempt: login failed
     if (result?.status === 403 || result?.status === 401) {
         notificationService.triggerNotification('breach_attempt', {
@@ -110,8 +112,10 @@ service.getAuthToken = async ({ url, form_data, source_ip }) => {
 
         if (cybersioSyncResult?.cybersioToken) {
             result.cybersioToken = cybersioSyncResult.cybersioToken;
-            result.cybersioUser = cybersioSyncResult.cybersioUser;
         }
+        // if (cybersioSyncResult?.cybersioUser) {
+        //     result.cybersioUser = cybersioSyncResult.cybersioUser;
+        // }
     }
 
     return result;
@@ -165,6 +169,93 @@ service.getDashboardKpi = async (token) => {
         }
     }
 }
+
+const DEFAULT_DORMANT_THRESHOLD_DAYS = 90;
+
+service.getPamKpis = async ({ thresholdDays = DEFAULT_DORMANT_THRESHOLD_DAYS } = {}) => {
+    const parsedThreshold = Number.parseInt(thresholdDays, 10);
+    const dormantThresholdDays = Number.isFinite(parsedThreshold) && parsedThreshold > 0
+        ? parsedThreshold
+        : DEFAULT_DORMANT_THRESHOLD_DAYS;
+
+    try {
+        const [
+            privilegedRes,
+            approvedRes,
+            deniedRes,
+            recordingRes,
+            dormantRes,
+        ] = await Promise.all([
+            query(script.PAM_KPI_TOTAL_PRIVILEGED_ACCOUNTS),
+            query(script.PAM_KPI_APPROVED_REQUESTS),
+            query(script.PAM_KPI_DENIED_REQUESTS),
+            query(script.PAM_KPI_SESSION_RECORDING_COVERAGE),
+            query(script.PAM_KPI_DORMANT_PRIVILEGED_ACCOUNTS, [dormantThresholdDays]),
+        ]);
+
+        const totalSessions = Number(recordingRes.rows[0]?.total_sessions || 0);
+        const recordedSessions = Number(recordingRes.rows[0]?.recorded_sessions || 0);
+        const sessionRecordingCoverage = totalSessions > 0
+            ? Number(((recordedSessions / totalSessions) * 100).toFixed(2))
+            : 0;
+
+        const kpis = [
+            {
+                name: 'Total Privileged Accounts',
+                description: 'tbPAM / Guacamole admin accounts (ADMINISTER permission)',
+                data_type: 'Integer',
+                formula: "COUNT(user_id WHERE system_permission='ADMINISTER')",
+                value: Number(privilegedRes.rows[0]?.count || 0),
+            },
+            {
+                name: 'Approved Requests',
+                description: 'Approved privileged requests',
+                data_type: 'Integer',
+                formula: "COUNT(request_id WHERE status='Approved')",
+                value: Number(approvedRes.rows[0]?.count || 0),
+            },
+            {
+                name: 'Denied Requests',
+                description: 'Denied privileged requests',
+                data_type: 'Integer',
+                formula: "COUNT(request_id WHERE status='Denied')",
+                value: Number(deniedRes.rows[0]?.count || 0),
+            },
+            {
+                name: 'Session Recording Coverage',
+                description: 'Recorded sessions percentage',
+                data_type: 'Decimal(5,2)',
+                formula: '(Recorded Sessions / Total Sessions) × 100',
+                value: sessionRecordingCoverage,
+                meta: {
+                    total_sessions: totalSessions,
+                    recorded_sessions: recordedSessions,
+                },
+            },
+            {
+                name: 'Dormant Privileged Accounts',
+                description: 'Inactive tbPAM / Guacamole admin accounts',
+                data_type: 'Integer',
+                formula: 'COUNT(user_id WHERE last_login > threshold_days)',
+                value: Number(dormantRes.rows[0]?.count || 0),
+                meta: {
+                    threshold_days: dormantThresholdDays,
+                },
+            },
+        ];
+
+        return {
+            status: 200,
+            data: { kpis, threshold_days: dormantThresholdDays },
+        };
+    } catch (error) {
+        console.error('Error fetching PAM KPIs:', error);
+        return {
+            status: 500,
+            message: `Failed to fetch PAM KPIs: ${error.message}`,
+        };
+    }
+};
 
 service.getLoginLogsDashboard = async (token) => {
     const response = await getHelperFunction({

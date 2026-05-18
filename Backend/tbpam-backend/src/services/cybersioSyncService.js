@@ -3,28 +3,23 @@ import https from 'https';
 
 const CYBERSIO_BASE_URL = process.env.CYBERSIO_API_URL || 'https://localhost:5002';
 
-const httpsAgent = new https.Agent({ rejectUnauthorized: false });
-
-const baseOptions = {
-    httpsAgent,
+const cybersioClient = axios.create({
+    httpsAgent: new https.Agent({
+        rejectUnauthorized: false,
+        requestCert: false
+    }),
     headers: { 'Content-Type': 'application/json' }
-};
+});
 
 const buildFallbackEmail = (username) => `${username}@tbpam.local`;
 
 /**
- * Attempt to authenticate a user against the Cybersio API.
- * Returns the cybersio token on success.
+ * Fetch basic Cybersio user info by TBPAM username.
+ * GET /api/auth/users/by-username/:username
  */
-const cybersioLoginApi = async (username, password) => {
-    const url = `${CYBERSIO_BASE_URL}/api/auth/login`;
-    const payload = {
-        email: buildFallbackEmail(username),
-        username,
-        password,
-        useLdap: false
-    };
-    const response = await axios.post(url, payload, { ...baseOptions, timeout: 15000 });
+const cybersioGetUserByUsername = async (username) => {
+    const url = `${CYBERSIO_BASE_URL}/api/auth/users/by-username/${encodeURIComponent(username)}`;
+    const response = await cybersioClient.get(url, { timeout: 15000 });
     return response.data;
 };
 
@@ -41,9 +36,11 @@ const cybersioRegisterApi = async (username, password) => {
         password,
         first_name: username,
         last_name: '',
-        roles: ['user']
+        roles: ["cyb.user"],
+        user_active_status : true
     };
-    const response = await axios.post(url, payload, { ...baseOptions, timeout: 30000 });
+    const response = await cybersioClient.post(url, payload, { timeout: 30000 });
+    console.log("-------------response--------------", response.data);
     return response.data;
 };
 
@@ -53,16 +50,24 @@ const extractErrorMessage = (error) =>
     error?.message ||
     'Unknown error';
 
+const toSyncResult = (lookupResult) => ({
+    cybersioToken: null,
+    cybersioUser: lookupResult?.user || null,
+    synced: Boolean(lookupResult?.user)
+});
+
+const isUserNotFoundError = (error) =>
+    error?.response?.status === 404 ||
+    extractErrorMessage(error).toLowerCase().includes('not found');
+
 /**
  * Syncs a TBPAM-authenticated user with Cybersio.
  *
  * Flow:
- *   1. Try cybersio login → if success, return cybersio token
- *   2. If login fails with auth-style errors:
- *      a. Try register -> if success, the user was new -> login again
- *      b. If register fails with "Username/Email already exists" → user has different
- *         credentials in cybersio, log warning, continue without cybersio token
- *   3. All failures are non-fatal; tbpam/guacamole auth is the primary authority
+ *   1. GET user by username → if found, return basic Cybersio user info
+ *   2. If user not found → register, then GET by username again
+ *   3. If register reports duplicate → GET by username (user already exists)
+ *   4. All failures are non-fatal; tbpam/guacamole auth is the primary authority
  *
  * @returns {{ cybersioToken: string|null, cybersioUser: object|null, synced: boolean }}
  */
@@ -71,53 +76,42 @@ export const syncUserWithCybersio = async (username, password) => {
         return { cybersioToken: null, cybersioUser: null, synced: false };
     }
 
-    // Step 1: attempt cybersio login
+    // Step 1: look up existing Cybersio user by username
     try {
-        const loginResult = await cybersioLoginApi(username, password);
-        console.log(`[CybersioSync] User "${username}" authenticated with Cybersio`);
-        return {
-            cybersioToken: loginResult?.token || null,
-            cybersioUser: loginResult?.user || null,
-            synced: true
-        };
-    } catch (loginError) {
-        const loginErrMsg = extractErrorMessage(loginError);
-        console.warn(`[CybersioSync] Cybersio login attempt for "${username}" failed: ${loginErrMsg}`);
-
-        // Cybersio reports "Invalid username or password" for both user-not-found and wrong-password
-        const isAuthError = loginErrMsg.toLowerCase().includes('invalid username or password') ||
-            loginErrMsg.toLowerCase().includes('invalid') ||
-            loginErrMsg.toLowerCase().includes('not found') ||
-            loginError?.response?.status >= 400;
-
-        if (!isAuthError) {
-            // Network error or unexpected failure — skip sync
+        const lookupResult = await cybersioGetUserByUsername(username);
+        console.log(`[CybersioSync] User "${username}" found in Cybersio`);
+        return toSyncResult(lookupResult);
+    } catch (lookupError) {
+        if (!isUserNotFoundError(lookupError)) {
+            const lookupErrMsg = extractErrorMessage(lookupError);
+            console.warn(`[CybersioSync] Cybersio lookup for "${username}" failed: ${lookupErrMsg}`);
             return { cybersioToken: null, cybersioUser: null, synced: false };
         }
+        console.log(`[CybersioSync] User "${username}" not found in Cybersio, attempting register`);
     }
 
-    // Step 2: login failed - try to register (handles user-not-found case)
+    // Step 2: user not found — register, then look up again
     try {
         await cybersioRegisterApi(username, password);
         console.log(`[CybersioSync] User "${username}" created in Cybersio`);
 
-        // Step 3: newly created user should authenticate via login as requested flow
-        const loginResultAfterRegister = await cybersioLoginApi(username, password);
-        return {
-            cybersioToken: loginResultAfterRegister?.token || null,
-            cybersioUser: loginResultAfterRegister?.user || null,
-            synced: true
-        };
-
+        const lookupAfterRegister = await cybersioGetUserByUsername(username);
+        return toSyncResult(lookupAfterRegister);
     } catch (registerError) {
+        console.log("-------------registerError--------------", registerError);
         const registerErrMsg = extractErrorMessage(registerError);
 
         const isAlreadyExists = registerErrMsg.toLowerCase().includes('already exists') ||
             registerErrMsg.toLowerCase().includes('duplicate');
 
         if (isAlreadyExists) {
-            // User exists in cybersio but with different credentials (password mismatch)
-            console.warn(`[CybersioSync] User "${username}" already exists in Cybersio with different credentials. Skipping cybersio token.`);
+            try {
+                const lookupResult = await cybersioGetUserByUsername(username);
+                console.log(`[CybersioSync] User "${username}" already exists in Cybersio; linked by username`);
+                return toSyncResult(lookupResult);
+            } catch (lookupError) {
+                console.warn(`[CybersioSync] User "${username}" exists in Cybersio but lookup failed: ${extractErrorMessage(lookupError)}`);
+            }
         } else {
             console.error(`[CybersioSync] Failed to create user "${username}" in Cybersio: ${registerErrMsg}`);
         }

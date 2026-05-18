@@ -64,6 +64,102 @@ export const script = {
             VALUES ($1 , 'username', $2)
         ON CONFLICT (connection_id, parameter_name)
             DO UPDATE SET parameter_value = EXCLUDED.parameter_value;
-        `
+        `,
+
+    /** Guacamole/tbPAM users with ADMINISTER (direct or via admin user group) */
+    PAM_KPI_TOTAL_PRIVILEGED_ACCOUNTS: `
+        SELECT COUNT(DISTINCT gu.user_id)::int AS count
+        FROM guacamole_user gu
+        INNER JOIN guacamole_entity ue
+            ON ue.entity_id = gu.entity_id
+           AND ue.type = 'USER'
+        WHERE gu.disabled = false
+          AND gu.expired = false
+          AND (
+              EXISTS (
+                  SELECT 1
+                  FROM guacamole_system_permission gsp
+                  WHERE gsp.entity_id = ue.entity_id
+                    AND gsp.permission = 'ADMINISTER'
+              )
+              OR EXISTS (
+                  SELECT 1
+                  FROM guacamole_user_group_member ugm
+                  INNER JOIN guacamole_user_group ug
+                      ON ug.user_group_id = ugm.user_group_id
+                  INNER JOIN guacamole_system_permission gsp
+                      ON gsp.entity_id = ug.entity_id
+                     AND gsp.permission = 'ADMINISTER'
+                  WHERE ugm.member_entity_id = ue.entity_id
+              )
+          )
+    `,
+
+    PAM_KPI_APPROVED_REQUESTS: `
+        SELECT COUNT(*)::int AS count
+        FROM asset_requests
+        WHERE LOWER(status) = 'approved'
+    `,
+
+    PAM_KPI_DENIED_REQUESTS: `
+        SELECT COUNT(*)::int AS count
+        FROM asset_requests
+        WHERE LOWER(status) IN ('rejected', 'denied')
+    `,
+
+    PAM_KPI_SESSION_RECORDING_COVERAGE: `
+        SELECT
+            COUNT(*)::int AS total_sessions,
+            COUNT(*) FILTER (
+                WHERE EXISTS (
+                    SELECT 1
+                    FROM guacamole_connection_parameter p
+                    WHERE p.connection_id = h.connection_id
+                      AND p.parameter_name = 'recording-path'
+                      AND TRIM(COALESCE(p.parameter_value, '')) <> ''
+                )
+            )::int AS recorded_sessions
+        FROM guacamole_connection_history h
+    `,
+
+    PAM_KPI_DORMANT_PRIVILEGED_ACCOUNTS: `
+        SELECT COUNT(DISTINCT gu.user_id)::int AS count
+        FROM guacamole_user gu
+        INNER JOIN guacamole_entity ue
+            ON ue.entity_id = gu.entity_id
+           AND ue.type = 'USER'
+        WHERE gu.disabled = false
+          AND gu.expired = false
+          AND (
+              EXISTS (
+                  SELECT 1
+                  FROM guacamole_system_permission gsp
+                  WHERE gsp.entity_id = ue.entity_id
+                    AND gsp.permission = 'ADMINISTER'
+              )
+              OR EXISTS (
+                  SELECT 1
+                  FROM guacamole_user_group_member ugm
+                  INNER JOIN guacamole_user_group ug
+                      ON ug.user_group_id = ugm.user_group_id
+                  INNER JOIN guacamole_system_permission gsp
+                      ON gsp.entity_id = ug.entity_id
+                     AND gsp.permission = 'ADMINISTER'
+                  WHERE ugm.member_entity_id = ue.entity_id
+              )
+          )
+          AND (
+              NOT EXISTS (
+                  SELECT 1
+                  FROM guacamole_user_history uh
+                  WHERE uh.user_id = gu.user_id
+              )
+              OR (
+                  SELECT MAX(uh.start_date)
+                  FROM guacamole_user_history uh
+                  WHERE uh.user_id = gu.user_id
+              ) < (CURRENT_TIMESTAMP - ($1::int * INTERVAL '1 day'))
+          )
+    `,
 
 }
