@@ -44,6 +44,47 @@ const cybersioRegisterApi = async (username, password) => {
     return response.data;
 };
 
+/**
+ * Fetch the default TBPAM catalog role id from Cybersio RBAC.
+ * GET /api/v1/rbac/roles/tbpam-default
+ */
+const cybersioGetDefaultRoleId = async () => {
+    const url = `${CYBERSIO_BASE_URL}/api/v1/rbac/roles/tbpam-default`;
+    const response = await cybersioClient.get(url, { timeout: 15000 });
+    const roleId = response.data?.data?.role?.id;
+    if (roleId == null) {
+        throw new Error('Default role id missing from Cybersio response');
+    }
+    return roleId;
+};
+
+/**
+ * Map an external TBPAM user to a Cybersio catalog role.
+ * POST /api/v1/rbac/catalog/external-user-role-mappings
+ */
+const cybersioMapExternalUserRole = async (username, roleId) => {
+    const url = `${CYBERSIO_BASE_URL}/api/v1/rbac/catalog/external-user-role-mappings`;
+    const payload = { user_id: username, role_id: roleId };
+    const response = await cybersioClient.post(url, payload, { timeout: 15000 });
+    return response.data;
+};
+
+/**
+ * Assign the tbpam-default catalog role to a newly created external user.
+ * Non-fatal: logs warnings on failure without blocking TBPAM auth.
+ */
+const assignDefaultRoleToUser = async (username) => {
+    try {
+        const roleId = await cybersioGetDefaultRoleId();
+        await cybersioMapExternalUserRole(username, roleId);
+        console.log(`[CybersioSync] Assigned tbpam-default role (${roleId}) to user "${username}"`);
+    } catch (error) {
+        console.warn(
+            `[CybersioSync] Failed to assign default role to "${username}": ${extractErrorMessage(error)}`
+        );
+    }
+};
+
 const extractErrorMessage = (error) =>
     error?.response?.data?.error?.message ||
     error?.response?.data?.message ||
@@ -94,6 +135,8 @@ export const syncUserWithCybersio = async (username, password) => {
     try {
         await cybersioRegisterApi(username, password);
         console.log(`[CybersioSync] User "${username}" created in Cybersio`);
+
+        await assignDefaultRoleToUser(username);
 
         const lookupAfterRegister = await cybersioGetUserByUsername(username);
         return toSyncResult(lookupAfterRegister);

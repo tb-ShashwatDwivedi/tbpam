@@ -1,0 +1,1583 @@
+API Name,Method,URL,Request Body (raw),Sample Response Status,Sample Response Code,Sample Response Body
+"getAuthToken",GET, https://192.168.0.84:9999/v1/tbpam/getAuthToken?username=guacadmin&password=guacadmin,,ok,200,"{
+    ""authToken"": ""CC3A4A381C0263D9998E7369C8E149EE34B4B2156594A5CD04FE93FEF17A4C76"",
+    ""username"": ""guacadmin"",
+    ""dataSource"": ""postgresql"",
+    ""availableDataSources"": [
+        ""postgresql""
+    ]
+}"
+"health",GET, https://192.168.0.84:9999/v1/tbpam/health,,ok,200,"{
+    ""success"": true,
+    ""message"": ""Health check successful""
+}"
+"chart_data (SSE)",GET, https://192.168.0.84:9999/v1/tbpam/chart_data?after=-50&before=0&points=300,,ok,200,"{
+    ""note"": ""Server-Sent Events stream: events disk_space, ram_usage, cpu_usage, system_io_usage""
+}"
+"account-discovery stream (SSE)",GET, https://192.168.0.84:9999/v1/tbpam/account-discovery/stream,,ok,200,"{
+    ""note"": ""Server-Sent Events stream for account discovery progress""
+}"
+"getLoginLogs",GET, https://192.168.0.84:9999/v1/tbpam/login-logs?page=0&limit=10&search=&interval=,,ok,200,"{
+    ""status"": 200,
+    ""data"": [
+        {
+            ""id"": 1,
+            ""session_id"": ""token-uuid"",
+            ""username"": ""guacadmin"",
+            ""login_time"": ""2026-05-18T10:00:00.000Z"",
+            ""logout_time"": null,
+            ""status"": ""active"",
+            ""private_ip"": ""192.168.0.1""
+        }
+    ],
+    ""pagination"": {
+        ""totalRecords"": 1,
+        ""totalPages"": 1,
+        ""currentPage"": 0,
+        ""limit"": 10,
+        ""hasNextPage"": false,
+        ""hasPreviousPage"": false
+    }
+}"
+"getLoginLogsStats",GET, https://192.168.0.84:9999/v1/tbpam/login-logs-stats?interval=1d,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""total"": 10,
+        ""active"": 2,
+        ""failed"": 1,
+        ""blocked"": 0
+    }
+}"
+"getLoginLogsByInterval",GET, https://192.168.0.84:9999/v1/tbpam/login-logs-by-interval?interval=1d&search=,,ok,200,"{
+    ""status"": 200,
+    ""data"": []
+}"
+"logout (Header: access_token)",DELETE, https://192.168.0.84:9999/v1/tbpam/logout,,ok,204,"{
+    ""status"": 200,
+    ""data"": null
+}"
+"dashboard-kpi (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/dashboard-kpi,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""total_users"": 5,
+        ""total_connections"": 12,
+        ""total_active_connections"": 2
+    }
+}"
+"pam-kpis (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/pam-kpis?threshold_days=90,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""threshold_days"": 90,
+        ""kpis"": [
+            {
+                ""name"": ""Total Privileged Accounts"",
+                ""description"": ""tbPAM / Guacamole admin accounts (ADMINISTER permission)"",
+                ""data_type"": ""Integer"",
+                ""formula"": ""COUNT(user_id WHERE system_permission='ADMINISTER')"",
+                ""value"": 15
+            },
+            {
+                ""name"": ""Approved Requests"",
+                ""description"": ""Approved privileged requests"",
+                ""data_type"": ""Integer"",
+                ""formula"": ""COUNT(request_id WHERE status='Approved')"",
+                ""value"": 0
+            },
+            {
+                ""name"": ""Denied Requests"",
+                ""description"": ""Denied privileged requests"",
+                ""data_type"": ""Integer"",
+                ""formula"": ""COUNT(request_id WHERE status='Denied')"",
+                ""value"": 0
+            },
+            {
+                ""name"": ""Session Recording Coverage"",
+                ""description"": ""Recorded sessions percentage"",
+                ""data_type"": ""Decimal(5,2)"",
+                ""formula"": ""(Recorded Sessions / Total Sessions) × 100"",
+                ""value"": 51.31,
+                ""meta"": {
+                    ""total_sessions"": 2177,
+                    ""recorded_sessions"": 1117
+                }
+            },
+            {
+                ""name"": ""Dormant Privileged Accounts"",
+                ""description"": ""Inactive tbPAM / Guacamole admin accounts"",
+                ""data_type"": ""Integer"",
+                ""formula"": ""COUNT(user_id WHERE last_login > threshold_days)"",
+                ""value"": 4,
+                ""meta"": {
+                    ""threshold_days"": 90
+                }
+            }
+        ]
+    }
+}"
+"dashboard-cards (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/dashboard-cards,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""total_users"": 5,
+        ""top_users"": [
+            {
+                ""username"": ""guacadmin"",
+                ""password"": ""guacadmin"",
+                ""attributes"": {
+                    ""guac-full-name"": ""Administrator""
+                },
+                ""lastActive"": 1716000000000
+            }
+        ],
+        ""total_connections"": 12,
+        ""protocol_counts"": {
+            ""ssh"": 8,
+            ""rdp"": 4
+        },
+        ""total_active_sessions"": 2,
+        ""top_active_sessions"": [
+            {
+                ""username"": ""guacadmin"",
+                ""identifier"": ""5c3a8b2e-uuid"",
+                ""connectionIdentifier"": ""1"",
+                ""connectionName"": ""server-01"",
+                ""startDate"": 1716000000000,
+                ""remoteHost"": ""10.0.0.10""
+            }
+        ],
+        ""total_history_sessions"": 100,
+        ""recent_history_sessions"": [
+            {
+                ""username"": ""guacadmin"",
+                ""identifier"": ""hist-uuid"",
+                ""connectionIdentifier"": ""1"",
+                ""connectionName"": ""server-01"",
+                ""startDate"": 1716000000000,
+                ""endDate"": 1716003600000,
+                ""remoteHost"": ""10.0.0.10""
+            }
+        ],
+        ""session_activity"": []
+    }
+}"
+"login-logs-dashboard (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/login-logs-dashboard,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""latest_logs"": []
+    }
+}"
+"activeConnections (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/activeConnections?page=0&limit=10&search=,,ok,200,"{
+    ""status"": 200,
+    ""data"": [
+        {
+            ""username"": ""guacadmin"",
+            ""identifier"": ""5c3a8b2e-uuid"",
+            ""connectionIdentifier"": ""1"",
+            ""connectionName"": ""server-01"",
+            ""startDate"": 1716000000000,
+            ""remoteHost"": ""10.0.0.10"",
+            ""connection_name"": ""server-01""
+        }
+    ],
+    ""pagination"": {
+        ""totalRecords"": 1,
+        ""totalPages"": 1,
+        ""currentPage"": 0,
+        ""limit"": 10,
+        ""hasNextPage"": false,
+        ""hasPreviousPage"": false
+    }
+}"
+"kill-connection (Header: access_token)",PATCH, https://192.168.0.84:9999/v1/tbpam/kill-connection,"{
+  ""identifier"": ""5c3a8b2e-uuid""
+}",ok,200,"{
+    ""status"": 200,
+    ""data"": null
+}"
+"historyConnections (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/historyConnections?page=0&limit=10&search=&interval=100d,,ok,200,"{
+    ""status"": 200,
+    ""data"": [
+        {
+            ""username"": ""guacadmin"",
+            ""identifier"": ""hist-uuid"",
+            ""connectionIdentifier"": ""1"",
+            ""connectionName"": ""server-01"",
+            ""startDate"": 1716000000000,
+            ""endDate"": 1716003600000,
+            ""remoteHost"": ""10.0.0.10""
+        }
+    ],
+    ""pagination"": {
+        ""totalRecords"": 1,
+        ""totalPages"": 1,
+        ""currentPage"": 0,
+        ""limit"": 10,
+        ""hasNextPage"": false,
+        ""hasPreviousPage"": false
+    }
+}"
+"history-connections-export (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/history-connections-export?interval=1d&search=,,ok,200,"{
+    ""status"": 200,
+    ""data"": [
+        {
+            ""username"": ""guacadmin"",
+            ""identifier"": ""hist-uuid"",
+            ""connectionIdentifier"": ""1"",
+            ""connectionName"": ""server-01"",
+            ""startDate"": 1716000000000,
+            ""endDate"": 1716003600000,
+            ""remoteHost"": ""10.0.0.10""
+        }
+    ]
+}"
+"tree (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/tree?page=0&limit=1000&search=,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""name"": ""ROOT"",
+        ""identifier"": ""ROOT"",
+        ""type"": ""ORGANIZATIONAL"",
+        ""activeConnections"": 0,
+        ""childConnections"": [
+            {
+                ""name"": ""server-01"",
+                ""identifier"": ""1"",
+                ""parentIdentifier"": ""ROOT"",
+                ""protocol"": ""ssh"",
+                ""attributes"": {},
+                ""activeConnections"": 0
+            }
+        ],
+        ""pagination"": {
+            ""totalRecords"": 1,
+            ""totalPages"": 1,
+            ""currentPage"": 0,
+            ""limit"": 10,
+            ""hasNextPage"": false,
+            ""hasPreviousPage"": false
+        }
+    }
+}"
+"users (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/users?page=0&limit=10&search=,,ok,200,"{
+    ""status"": 200,
+    ""data"": [
+        {
+            ""username"": ""guacadmin"",
+            ""password"": ""guacadmin"",
+            ""attributes"": {
+                ""guac-full-name"": ""Administrator""
+            },
+            ""lastActive"": 1716000000000
+        }
+    ],
+    ""pagination"": {
+        ""totalRecords"": 1,
+        ""totalPages"": 1,
+        ""currentPage"": 0,
+        ""limit"": 10,
+        ""hasNextPage"": false,
+        ""hasPreviousPage"": false
+    }
+}"
+"createUser (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/users,"{
+  ""username"": ""guacadmin"",
+  ""password"": ""guacadmin"",
+  ""attributes"": {
+    ""guac-full-name"": ""Administrator""
+  },
+  ""lastActive"": 1716000000000
+}",ok,201,"{
+    ""status"": 200,
+    ""data"": {
+        ""username"": ""guacadmin"",
+        ""password"": ""guacadmin"",
+        ""attributes"": {
+            ""guac-full-name"": ""Administrator""
+        },
+        ""lastActive"": 1716000000000
+    }
+}"
+"getUser (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/users/:id,,ok,200,"{
+    ""status"": 200,
+    ""message"": ""User details fetched successfully"",
+    ""data"": {
+        ""user_detail"": {
+            ""username"": ""guacadmin"",
+            ""password"": ""guacadmin"",
+            ""attributes"": {
+                ""guac-full-name"": ""Administrator""
+            },
+            ""lastActive"": 1716000000000
+        },
+        ""user_permissions"": {
+            ""connectionPermissions"": {
+                ""1"": ""READ""
+            },
+            ""connectionGroupPermissions"": {},
+            ""userGroupPermissions"": {}
+        },
+        ""user_user_groups"": {},
+        ""user_effective_connections"": [
+            {
+                ""connection_id"": ""1"",
+                ""connection_name"": ""server-01""
+            }
+        ]
+    }
+}"
+"getUserPermissions (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/users/:id/permissions,,ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""data"": {
+        ""connectionPermissions"": {
+            ""1"": ""READ""
+        },
+        ""connectionGroupPermissions"": {},
+        ""userGroupPermissions"": {}
+    }
+}"
+"getUserEffectivePermissions (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/users/:id/effective-permissions,,ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""data"": {
+        ""connectionPermissions"": {
+            ""1"": ""READ""
+        },
+        ""connectionGroupPermissions"": {},
+        ""userGroupPermissions"": {}
+    }
+}"
+"updateUser (Header: access_token)",PUT, https://192.168.0.84:9999/v1/tbpam/users/:id,"{
+  ""username"": ""guacadmin"",
+  ""password"": ""guacadmin"",
+  ""attributes"": {
+    ""guac-full-name"": ""Administrator""
+  },
+  ""lastActive"": 1716000000000
+}",ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""username"": ""guacadmin"",
+        ""password"": ""guacadmin"",
+        ""attributes"": {
+            ""guac-full-name"": ""Administrator""
+        },
+        ""lastActive"": 1716000000000
+    }
+}"
+"deleteUser (Header: access_token)",DELETE, https://192.168.0.84:9999/v1/tbpam/users/:id,,ok,204,"{
+    ""status"": 200,
+    ""data"": null
+}"
+"groups (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/groups?page=0&limit=10&search=,,ok,200,"{
+    ""status"": 200,
+    ""data"": [
+        {
+            ""identifier"": ""finance"",
+            ""attributes"": {}
+        }
+    ],
+    ""pagination"": {
+        ""totalRecords"": 1,
+        ""totalPages"": 1,
+        ""currentPage"": 0,
+        ""limit"": 10,
+        ""hasNextPage"": false,
+        ""hasPreviousPage"": false
+    }
+}"
+"createGroup (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/groups,"{
+  ""identifier"": ""finance"",
+  ""attributes"": {}
+}",ok,201,"{
+    ""status"": 200,
+    ""data"": {
+        ""identifier"": ""finance"",
+        ""attributes"": {}
+    }
+}"
+"updateGroup (Header: access_token)",PUT, https://192.168.0.84:9999/v1/tbpam/groups/:id,"{
+  ""identifier"": ""finance"",
+  ""attributes"": {}
+}",ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""identifier"": ""finance"",
+        ""attributes"": {}
+    }
+}"
+"groupPermission (Header: access_token)",PATCH, https://192.168.0.84:9999/v1/tbpam/groups/permissions/:id,"[
+  {
+    ""op"": ""add"",
+    ""path"": ""/connectionPermissions/1"",
+    ""value"": ""READ""
+  }
+]",ok,200,"{
+    ""status"": 200,
+    ""data"": null
+}"
+"groupUserGroup (Header: access_token)",PATCH, https://192.168.0.84:9999/v1/tbpam/groups/userGroups/:id,"[
+  {
+    ""op"": ""add"",
+    ""path"": ""/connectionPermissions/1"",
+    ""value"": ""READ""
+  }
+]",ok,200,"{
+    ""status"": 200,
+    ""data"": null
+}"
+"memberUsers (Header: access_token)",PATCH, https://192.168.0.84:9999/v1/tbpam/groups/memberUsers/:id,"[
+  {
+    ""op"": ""add"",
+    ""path"": ""/connectionPermissions/1"",
+    ""value"": ""READ""
+  }
+]",ok,200,"{
+    ""status"": 200,
+    ""data"": null
+}"
+"memberUserGroups (Header: access_token)",PATCH, https://192.168.0.84:9999/v1/tbpam/groups/memberUserGroups/:id,"[
+  {
+    ""op"": ""add"",
+    ""path"": ""/connectionPermissions/1"",
+    ""value"": ""READ""
+  }
+]",ok,200,"{
+    ""status"": 200,
+    ""data"": null
+}"
+"groupsDetail (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/groups/:id,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""group_detail"": {
+            ""identifier"": ""finance"",
+            ""attributes"": {}
+        },
+        ""group_permission"": {
+            ""connectionPermissions"": {
+                ""1"": ""READ""
+            },
+            ""connectionGroupPermissions"": {},
+            ""userGroupPermissions"": {}
+        },
+        ""group_user_groups"": {},
+        ""group_members"": {},
+        ""group_member_groups"": {}
+    }
+}"
+"deleteGroup (Header: access_token)",DELETE, https://192.168.0.84:9999/v1/tbpam/groups/:id,,ok,204,"{
+    ""status"": 200,
+    ""data"": null
+}"
+"connections (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/connections?page=0&limit=10&search=,,ok,200,"{
+    ""status"": 200,
+    ""data"": [
+        {
+            ""name"": ""server-01"",
+            ""identifier"": ""1"",
+            ""parentIdentifier"": ""ROOT"",
+            ""protocol"": ""ssh"",
+            ""attributes"": {},
+            ""activeConnections"": 0
+        }
+    ],
+    ""pagination"": {
+        ""totalRecords"": 1,
+        ""totalPages"": 1,
+        ""currentPage"": 0,
+        ""limit"": 10,
+        ""hasNextPage"": false,
+        ""hasPreviousPage"": false
+    }
+}"
+"createConnection (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/connections,"{
+  ""name"": ""server-01"",
+  ""identifier"": ""1"",
+  ""parentIdentifier"": ""ROOT"",
+  ""protocol"": ""ssh"",
+  ""attributes"": {},
+  ""activeConnections"": 0
+}",ok,201,"{
+    ""status"": 201,
+    ""data"": {
+        ""name"": ""server-01"",
+        ""identifier"": ""1"",
+        ""parentIdentifier"": ""ROOT"",
+        ""protocol"": ""ssh"",
+        ""attributes"": {},
+        ""activeConnections"": 0
+    },
+    ""sharingProfile"": {
+        ""identifier"": ""1"",
+        ""name"": ""monitor_server-01_1"",
+        ""primaryConnectionIdentifier"": ""1"",
+        ""parameters"": {
+            ""read-only"": ""true""
+        },
+        ""attributes"": {}
+    }
+}"
+"updateConnection (Header: access_token)",PUT, https://192.168.0.84:9999/v1/tbpam/connections/:id,"{
+  ""name"": ""server-01"",
+  ""identifier"": ""1"",
+  ""parentIdentifier"": ""ROOT"",
+  ""protocol"": ""ssh"",
+  ""attributes"": {},
+  ""activeConnections"": 0
+}",ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""name"": ""server-01"",
+        ""identifier"": ""1"",
+        ""parentIdentifier"": ""ROOT"",
+        ""protocol"": ""ssh"",
+        ""attributes"": {},
+        ""activeConnections"": 0
+    }
+}"
+"getConnection (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/connections/:id,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""connection"": {
+            ""name"": ""server-01"",
+            ""identifier"": ""1"",
+            ""parentIdentifier"": ""ROOT"",
+            ""protocol"": ""ssh"",
+            ""attributes"": {},
+            ""activeConnections"": 0
+        },
+        ""parameters"": {
+            ""hostname"": ""10.0.0.10"",
+            ""port"": ""22""
+        },
+        ""history"": []
+    }
+}"
+"deleteConnection (Header: access_token)",DELETE, https://192.168.0.84:9999/v1/tbpam/connections/:id,,ok,204,"{
+    ""status"": 200,
+    ""data"": null
+}"
+"createConnectionGroup (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/connnectionGroups,"{
+  ""name"": ""DC-1"",
+  ""identifier"": ""dc-1"",
+  ""parentIdentifier"": ""ROOT"",
+  ""type"": ""ORGANIZATIONAL""
+}",ok,201,"{
+    ""status"": 200,
+    ""data"": {
+        ""identifier"": ""dc-1"",
+        ""name"": ""DC-1""
+    }
+}"
+"getConnectionVault (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/connection/vault/:id?protocol=ssh,,ok,200,"{
+    ""status"": 200,
+    ""message"": ""Vault generated successfully"",
+    ""success"": true
+}"
+"assignConnectionToUser (Header: access_token)",PATCH, https://192.168.0.84:9999/v1/tbpam/users/permission/:id,"[
+  {
+    ""op"": ""add"",
+    ""path"": ""/connectionPermissions/1"",
+    ""value"": ""READ""
+  }
+]",ok,200,"{
+    ""status"": 200,
+    ""data"": null
+}"
+"assignConnectionToGroup (Header: access_token)",PATCH, https://192.168.0.84:9999/v1/tbpam/users/groups/:id,"[
+  {
+    ""op"": ""add"",
+    ""path"": ""/connectionPermissions/1"",
+    ""value"": ""READ""
+  }
+]",ok,200,"{
+    ""status"": 200,
+    ""data"": null
+}"
+"createSharingProfile (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/sharing-profiles,"{
+  ""identifier"": ""1"",
+  ""name"": ""monitor_server-01_1"",
+  ""primaryConnectionIdentifier"": ""1"",
+  ""parameters"": {
+    ""read-only"": ""true""
+  },
+  ""attributes"": {}
+}",ok,201,"{
+    ""status"": 200,
+    ""data"": {
+        ""identifier"": ""1"",
+        ""name"": ""monitor_server-01_1"",
+        ""primaryConnectionIdentifier"": ""1"",
+        ""parameters"": {
+            ""read-only"": ""true""
+        },
+        ""attributes"": {}
+    }
+}"
+"getSharingProfiles (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/sharing-profiles,,ok,200,"{
+    ""status"": 200,
+    ""data"": [
+        {
+            ""identifier"": ""1"",
+            ""name"": ""monitor_server-01_1"",
+            ""primaryConnectionIdentifier"": ""1"",
+            ""parameters"": {
+                ""read-only"": ""true""
+            },
+            ""attributes"": {}
+        }
+    ]
+}"
+"getSharingProfile (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/sharing-profiles/:id,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""identifier"": ""1"",
+        ""name"": ""monitor_server-01_1"",
+        ""primaryConnectionIdentifier"": ""1"",
+        ""parameters"": {
+            ""read-only"": ""true""
+        },
+        ""attributes"": {}
+    }
+}"
+"updateSharingProfile (Header: access_token)",PUT, https://192.168.0.84:9999/v1/tbpam/sharing-profiles/:id,"{
+  ""identifier"": ""1"",
+  ""name"": ""monitor_server-01_1"",
+  ""primaryConnectionIdentifier"": ""1"",
+  ""parameters"": {
+    ""read-only"": ""true""
+  },
+  ""attributes"": {}
+}",ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""identifier"": ""1"",
+        ""name"": ""monitor_server-01_1"",
+        ""primaryConnectionIdentifier"": ""1"",
+        ""parameters"": {
+            ""read-only"": ""true""
+        },
+        ""attributes"": {}
+    }
+}"
+"deleteSharingProfile (Header: access_token)",DELETE, https://192.168.0.84:9999/v1/tbpam/sharing-profiles/:id,,ok,204,"{
+    ""status"": 200,
+    ""data"": null
+}"
+"get-connection-info (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/get-connection-info?username=guacadmin&connectionId=1,,ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""data"": {
+        ""sessionId"": ""uuid"",
+        ""connectionIdentifier"": ""1""
+    }
+}"
+"generate-monitoring-key (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/generate-monitoring-key,"{
+  ""sessionId"": ""5c3a8b2e-uuid""
+}",ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""data"": {
+        ""monitoringKey"": ""key-value"",
+        ""expiresAt"": ""2026-05-18T11:00:00.000Z""
+    }
+}"
+"getStoredMonitoringKey (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/monitoring-key/:sessionId,,ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""data"": {
+        ""monitoringKey"": ""key-value""
+    }
+}"
+"cleanup-monitoring-keys (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/cleanup-monitoring-keys,"{}",ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""message"": ""Expired keys cleaned up"",
+    ""deletedCount"": 0
+}"
+"vault get-dashboard-data (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/vault/get-dashboard-data,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""ha_status"": {},
+        ""secret_engines"": {},
+        ""auth_methods"": {},
+        ""acl_policies"": {}
+    }
+}"
+"vault ha-status (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/vault/ha-status,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""ha_enabled"": false
+    }
+}"
+"vault health-status (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/vault/health-status,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""initialized"": true,
+        ""sealed"": false,
+        ""version"": ""1.15.0""
+    }
+}"
+"vault secret-engine list (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/vault/secret-engine,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""secret/"": {
+            ""type"": ""kv"",
+            ""description"": """"
+        }
+    }
+}"
+"vault secret-engine create (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/vault/secret-engine/:path,"{
+  ""type"": ""kv"",
+  ""options"": {
+    ""version"": ""2""
+  }
+}",ok,204,"{
+    ""status"": 204,
+    ""data"": null
+}"
+"vault secret-engine delete (Header: access_token)",DELETE, https://192.168.0.84:9999/v1/tbpam/vault/secret-engine/:path,,ok,204,"{
+    ""status"": 204,
+    ""data"": null
+}"
+"vault authentication-method (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/vault/authentication-method,,ok,200,"{
+    ""status"": 200,
+    ""data"": {}
+}"
+"vault acl-policies list (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/vault/acl-policies,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""keys"": [
+            ""default"",
+            ""root""
+        ]
+    }
+}"
+"vault acl-policy get (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/vault/acl-policies/:policyName,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""policy"": ""path \""*\"" { capabilities = [\""read\""] }""
+    }
+}"
+"vault acl-policy create (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/vault/acl-policies/:policyName,"{
+  ""policy"": ""path \""*\"" { capabilities = [\""read\""] }""
+}",ok,204,"{
+    ""status"": 204,
+    ""data"": null
+}"
+"vault acl-policy delete (Header: access_token)",DELETE, https://192.168.0.84:9999/v1/tbpam/vault/acl-policies/:policyName,,ok,204,"{
+    ""status"": 204,
+    ""data"": null
+}"
+"vault enable auth method (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/vault/authentication-method/:path,"{
+  ""type"": ""userpass""
+}",ok,204,"{
+    ""status"": 204,
+    ""data"": null
+}"
+"vault disable auth method (Header: access_token)",DELETE, https://192.168.0.84:9999/v1/tbpam/vault/authentication-method/:path,,ok,204,"{
+    ""status"": 204,
+    ""data"": null
+}"
+"vault tune auth method (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/vault/authentication-method/:path/tune,"{
+  ""default_lease_ttl"": ""768h""
+}",ok,204,"{
+    ""status"": 204,
+    ""data"": null
+}"
+"vault combined by path (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/vault/combined/:secret/:path,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""metadata"": {
+            ""keys"": [
+                ""key1""
+            ]
+        },
+        ""data"": {
+            ""data"": {
+                ""key1"": ""value""
+            }
+        }
+    }
+}"
+"vault combined by secret path (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/vault/combined/:secret/:path/:secretPath,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""metadata"": {},
+        ""data"": {
+            ""data"": {}
+        }
+    }
+}"
+"vault list secrets root (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/vault/:secret,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""keys"": [
+            ""folder/""
+        ]
+    }
+}"
+"vault list secrets by path (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/vault/:secret/:path,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""keys"": [
+            ""my-secret""
+        ]
+    }
+}"
+"vault get secret metadata (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/vault/:secret/:path/:secretPath,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""current_version"": 1,
+        ""created_time"": ""2026-05-18T10:00:00.000Z""
+    }
+}"
+"vault create secret (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/vault/:secret/:path,"{
+  ""data"": {
+    ""username"": ""admin"",
+    ""password"": ""secret""
+  }
+}",ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""version"": 1
+    }
+}"
+"vault delete secret metadata (Header: access_token)",DELETE, https://192.168.0.84:9999/v1/tbpam/vault/:secret/:path,,ok,204,"{
+    ""status"": 204,
+    ""data"": null
+}"
+"configureSyslog (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/syslog/configure,"{
+  ""syslogName"": ""pam-syslog"",
+  ""protocol"": ""udp"",
+  ""host"": ""192.168.0.1"",
+  ""port"": 514,
+  ""format"": ""RFC5424""
+}",ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""message"": ""Syslog configured successfully""
+}"
+"getSyslogConfiguration (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/syslog/configuration,,ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""data"": {
+        ""syslogName"": ""pam-syslog"",
+        ""protocol"": ""udp"",
+        ""host"": ""192.168.0.1"",
+        ""port"": 514
+    }
+}"
+"getCommandMonitoringData (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/command-monitoring/get-data?connection_id=1&page=0&limit=10&search=,,ok,200,"{
+    ""status"": 200,
+    ""data"": [
+        {
+            ""command"": ""ls -la"",
+            ""timestamp"": ""2026-05-18T10:00:00.000Z"",
+            ""connection_id"": ""1""
+        }
+    ],
+    ""pagination"": {
+        ""totalRecords"": 1,
+        ""totalPages"": 1,
+        ""currentPage"": 0,
+        ""limit"": 10,
+        ""hasNextPage"": false,
+        ""hasPreviousPage"": false
+    }
+}"
+"command-acl-dashboard-data (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/command-acl-dashboard-data,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""total_policies"": 5,
+        ""total_groups"": 3,
+        ""blocked_commands"": 12
+    }
+}"
+"getCommandGroups (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/command-groups?page=0&limit=10&search=,,ok,200,"{
+    ""status"": 200,
+    ""data"": [
+        {
+            ""id"": 1,
+            ""name"": ""dangerous"",
+            ""commands"": [
+                ""rm -rf""
+            ]
+        }
+    ],
+    ""pagination"": {
+        ""totalRecords"": 1,
+        ""totalPages"": 1,
+        ""currentPage"": 0,
+        ""limit"": 10,
+        ""hasNextPage"": false,
+        ""hasPreviousPage"": false
+    }
+}"
+"getCommandGroup (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/command-groups/:id,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""id"": 1,
+        ""name"": ""dangerous"",
+        ""commands"": [
+            ""rm -rf""
+        ]
+    }
+}"
+"createCommandGroup (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/command-groups,"{
+  ""name"": ""dangerous"",
+  ""commands"": [
+    ""rm -rf"",
+    ""shutdown""
+  ]
+}",ok,201,"{
+    ""status"": 201,
+    ""success"": true,
+    ""data"": {
+        ""id"": 1,
+        ""name"": ""dangerous""
+    }
+}"
+"updateCommandGroup (Header: access_token)",PUT, https://192.168.0.84:9999/v1/tbpam/command-groups/:id,"{
+  ""name"": ""dangerous"",
+  ""commands"": [
+    ""rm -rf""
+  ]
+}",ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""data"": {
+        ""id"": 1,
+        ""name"": ""dangerous""
+    }
+}"
+"deleteCommandGroup (Header: access_token)",DELETE, https://192.168.0.84:9999/v1/tbpam/command-groups/:id,,ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""message"": ""Command group deleted""
+}"
+"getCommandAclPolicies (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/acl-policies?page=0&limit=10&search=,,ok,200,"{
+    ""status"": 200,
+    ""data"": [
+        {
+            ""id"": 1,
+            ""policy_name"": ""default"",
+            ""devices"": [
+                ""1""
+            ],
+            ""command_groups"": [
+                1
+            ]
+        }
+    ],
+    ""pagination"": {
+        ""totalRecords"": 1,
+        ""totalPages"": 1,
+        ""currentPage"": 0,
+        ""limit"": 10,
+        ""hasNextPage"": false,
+        ""hasPreviousPage"": false
+    }
+}"
+"getCommandAclPolicy (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/acl-policies/:id,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""id"": 1,
+        ""policy_name"": ""default""
+    }
+}"
+"createCommandAclPolicy (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/acl-policies,"{
+  ""policy_name"": ""finance-ssh"",
+  ""devices"": [
+    ""1""
+  ],
+  ""command_groups"": [
+    1
+  ],
+  ""action"": ""block""
+}",ok,201,"{
+    ""status"": 201,
+    ""success"": true,
+    ""data"": {
+        ""id"": 1,
+        ""policy_name"": ""finance-ssh""
+    }
+}"
+"updateCommandAclPolicy (Header: access_token)",PUT, https://192.168.0.84:9999/v1/tbpam/acl-policies/:id,"{
+  ""policy_name"": ""finance-ssh"",
+  ""devices"": [
+    ""1""
+  ],
+  ""command_groups"": [
+    1
+  ]
+}",ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""data"": {
+        ""id"": 1
+    }
+}"
+"deleteCommandAclPolicy (Header: access_token)",DELETE, https://192.168.0.84:9999/v1/tbpam/acl-policies/:id,,ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""message"": ""Policy deleted""
+}"
+"syncCommandLogs (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/command-logs/sync,"{}",ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""message"": ""Command logs synced"",
+    ""synced"": 10
+}"
+"getCommandLogs (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/command-logs?page=0&limit=10&type=&username=&asset_ip=&search=&interval=1d,,ok,200,"{
+    ""status"": 200,
+    ""data"": [
+        {
+            ""id"": 1,
+            ""username"": ""guacadmin"",
+            ""command"": ""ls"",
+            ""asset_ip"": ""10.0.0.10"",
+            ""type"": ""allowed"",
+            ""created_at"": ""2026-05-18T10:00:00.000Z""
+        }
+    ],
+    ""pagination"": {
+        ""totalRecords"": 1,
+        ""totalPages"": 1,
+        ""currentPage"": 0,
+        ""limit"": 10,
+        ""hasNextPage"": false,
+        ""hasPreviousPage"": false
+    }
+}"
+"getThreatLogs (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/threat/logs?page=0&limit=10&search=&interval=1d,,ok,200,"{
+    ""status"": 200,
+    ""data"": [
+        {
+            ""id"": 1,
+            ""ip"": ""1.2.3.4"",
+            ""reputation"": ""malicious"",
+            ""event"": ""blocked_login""
+        }
+    ],
+    ""pagination"": {
+        ""totalRecords"": 1,
+        ""totalPages"": 1,
+        ""currentPage"": 0,
+        ""limit"": 10,
+        ""hasNextPage"": false,
+        ""hasPreviousPage"": false
+    }
+}"
+"exportThreatLogs (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/threat/logs/export?interval=1d,,ok,200,"{
+    ""status"": 200,
+    ""data"": []
+}"
+"getSftpFileLogs (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/sftp-file-logs?page=0&limit=10&search=&interval=1d&transfer_type=&status=,,ok,200,"{
+    ""status"": 200,
+    ""data"": [
+        {
+            ""id"": 1,
+            ""username"": ""guacadmin"",
+            ""filename"": ""report.pdf"",
+            ""transfer_type"": ""upload"",
+            ""status"": ""success"",
+            ""created_at"": ""2026-05-18T10:00:00.000Z""
+        }
+    ],
+    ""pagination"": {
+        ""totalRecords"": 1,
+        ""totalPages"": 1,
+        ""currentPage"": 0,
+        ""limit"": 10,
+        ""hasNextPage"": false,
+        ""hasPreviousPage"": false
+    }
+}"
+"getSftpFileLogStats (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/sftp-file-logs/stats?interval=1d,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""total"": 50,
+        ""uploads"": 30,
+        ""downloads"": 20
+    }
+}"
+"auth-mode-switching POST (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/auth-mode-switching,"{
+  ""auth_mode"": ""ldap"",
+  ""connection_ids"": [
+    ""1""
+  ],
+  ""username"": ""svc"",
+  ""password"": ""secret""
+}",ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""message"": ""Auth mode updated""
+}"
+"auth-mode-switching GET (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/auth-mode-switching?page=0&limit=10&search=,,ok,200,"{
+    ""status"": 200,
+    ""data"": [
+        {
+            ""id"": 1,
+            ""auth_mode"": ""ldap"",
+            ""updated_at"": ""2026-05-18T10:00:00.000Z""
+        }
+    ],
+    ""pagination"": {
+        ""totalRecords"": 1,
+        ""totalPages"": 1,
+        ""currentPage"": 0,
+        ""limit"": 10,
+        ""hasNextPage"": false,
+        ""hasPreviousPage"": false
+    }
+}"
+"command-monitoring-export (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/command-monitoring-export?interval=1d&type=&search=,,ok,200,"{
+    ""status"": 200,
+    ""data"": []
+}"
+"sftp-export (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/sftp-export?interval=1d&search=&status=,,ok,200,"{
+    ""status"": 200,
+    ""data"": []
+}"
+"notifications email-setup (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/notifications/email-setup,"{
+  ""smtp_provider"": ""gmail"",
+  ""host"": ""smtp.gmail.com"",
+  ""port"": 587,
+  ""username"": ""admin@example.com"",
+  ""password"": ""app-password"",
+  ""from_address"": ""admin@example.com""
+}",ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""data"": {
+        ""message"": ""Email provider configured""
+    }
+}"
+"notifications sms-setup (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/notifications/sms-setup,"{
+  ""credentials"": {
+    ""account_sid"": ""ACxxx"",
+    ""auth_token"": ""token""
+  },
+  ""sender_id"": ""+1234567890""
+}",ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""data"": {
+        ""message"": ""SMS provider configured""
+    }
+}"
+"notifications settings (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/notifications/settings,,ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""data"": [
+        {
+            ""provider_type"": ""email"",
+            ""config"": {
+                ""host"": ""smtp.gmail.com""
+            },
+            ""updated_at"": ""2026-05-18T10:00:00.000Z""
+        }
+    ]
+}"
+"notifications events (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/notifications/events/:event_type?page=0&limit=20,,ok,200,"{
+    ""status"": 200,
+    ""data"": [
+        {
+            ""id"": 1,
+            ""event_type"": ""breach_attempt"",
+            ""message"": ""Failed login"",
+            ""created_at"": ""2026-05-18T10:00:00.000Z""
+        }
+    ],
+    ""pagination"": {
+        ""totalRecords"": 1,
+        ""totalPages"": 1,
+        ""currentPage"": 0,
+        ""limit"": 10,
+        ""hasNextPage"": false,
+        ""hasPreviousPage"": false
+    }
+}"
+"notifications create rule (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/notifications/rules,"{
+  ""rule_name"": ""Vault Failure Alert"",
+  ""event_type"": ""vault_failure"",
+  ""channels"": [
+    ""email""
+  ],
+  ""recipients"": {
+    ""email"": [
+      ""admin@example.com""
+    ]
+  },
+  ""enabled"": true
+}",ok,201,"{
+    ""status"": 201,
+    ""success"": true,
+    ""data"": {
+        ""id"": 1,
+        ""rule_name"": ""Vault Failure Alert""
+    }
+}"
+"notifications get rules (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/notifications/rules?page=0&limit=50&event_type=,,ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""data"": [],
+    ""pagination"": {
+        ""totalRecords"": 1,
+        ""totalPages"": 1,
+        ""currentPage"": 0,
+        ""limit"": 10,
+        ""hasNextPage"": false,
+        ""hasPreviousPage"": false
+    }
+}"
+"notifications update rule (Header: access_token)",PUT, https://192.168.0.84:9999/v1/tbpam/notifications/rules/:id,"{
+  ""enabled"": false
+}",ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""data"": {
+        ""id"": 1,
+        ""enabled"": false
+    }
+}"
+"notifications delete rule (Header: access_token)",DELETE, https://192.168.0.84:9999/v1/tbpam/notifications/rules/:id,,ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""message"": ""Rule deleted successfully""
+}"
+"notifications test (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/notifications/test,"{
+  ""channel"": ""email"",
+  ""to"": ""admin@example.com"",
+  ""event_type"": ""test"",
+  ""message"": ""Test message""
+}",ok,200,"{
+    ""success"": true,
+    ""data"": {
+        ""message"": ""Email sent""
+    }
+}"
+"getIpReputations (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/ip-reputation?page=0&limit=10&search=&reputation=&source=,,ok,200,"{
+    ""status"": 200,
+    ""data"": [
+        {
+            ""id"": 1,
+            ""ip"": ""1.2.3.4"",
+            ""reputation"": ""malicious"",
+            ""source"": ""manual""
+        }
+    ],
+    ""pagination"": {
+        ""totalRecords"": 1,
+        ""totalPages"": 1,
+        ""currentPage"": 0,
+        ""limit"": 10,
+        ""hasNextPage"": false,
+        ""hasPreviousPage"": false
+    }
+}"
+"createIpReputation (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/ip-reputation,"{
+  ""ip"": ""1.2.3.4"",
+  ""reputation"": ""malicious"",
+  ""source"": ""manual"",
+  ""notes"": ""Known bad actor""
+}",ok,201,"{
+    ""status"": 201,
+    ""success"": true,
+    ""data"": {
+        ""id"": 1,
+        ""ip"": ""1.2.3.4"",
+        ""reputation"": ""malicious""
+    }
+}"
+"getIpReputation (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/ip-reputation/:id,,ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""data"": {
+        ""id"": 1,
+        ""ip"": ""1.2.3.4"",
+        ""reputation"": ""malicious""
+    }
+}"
+"updateIpReputation (Header: access_token)",PUT, https://192.168.0.84:9999/v1/tbpam/ip-reputation/:id,"{
+  ""reputation"": ""trusted""
+}",ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""data"": {
+        ""id"": 1,
+        ""reputation"": ""trusted""
+    }
+}"
+"deleteIpReputation (Header: access_token)",DELETE, https://192.168.0.84:9999/v1/tbpam/ip-reputation/:id,,ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""message"": ""IP reputation entry deleted""
+}"
+"runAccountDiscovery (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/account-discovery/run,"{
+  ""request_type"": ""account_discovery"",
+  ""asset_name"": ""server-01""
+}",ok,200,"{
+    ""success"": true,
+    ""message"": ""Account discovery completed"",
+    ""data"": {
+        ""resolved_hosts"": [
+            ""10.0.0.10""
+        ],
+        ""hostsProcessed"": 1,
+        ""accountsStored"": 3,
+        ""accounts"": [
+            {
+                ""id"": 1,
+                ""host_ip"": ""10.0.0.10"",
+                ""username"": ""root""
+            }
+        ]
+    }
+}"
+"getDiscoveredAccounts (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/account-discovery/accounts?page=0&limit=10&search=,,ok,200,"{
+    ""status"": 200,
+    ""data"": [
+        {
+            ""id"": 1,
+            ""host_ip"": ""10.0.0.10"",
+            ""username"": ""root"",
+            ""discovery_run_id"": ""uuid"",
+            ""discovered_at"": ""2026-05-18T10:00:00.000Z""
+        }
+    ],
+    ""pagination"": {
+        ""totalRecords"": 1,
+        ""totalPages"": 1,
+        ""currentPage"": 0,
+        ""limit"": 10,
+        ""hasNextPage"": false,
+        ""hasPreviousPage"": false
+    }
+}"
+"generateReport (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/reports/generate,"{
+  ""type"": ""session_logs"",
+  ""format"": ""pdf"",
+  ""dateRange"": {
+    ""start"": ""2026-05-01"",
+    ""end"": ""2026-05-18""
+  },
+  ""emailDistribution"": [
+    ""admin@example.com""
+  ]
+}",ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""data"": {
+        ""reportId"": 1,
+        ""status"": ""queued""
+    }
+}"
+"getReportHistory (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/reports/history?page=0&limit=20&search=&trigger=,,ok,200,"{
+    ""status"": 200,
+    ""data"": [
+        {
+            ""id"": 1,
+            ""type"": ""session_logs"",
+            ""format"": ""pdf"",
+            ""status"": ""completed""
+        }
+    ],
+    ""pagination"": {
+        ""totalRecords"": 1,
+        ""totalPages"": 1,
+        ""currentPage"": 0,
+        ""limit"": 10,
+        ""hasNextPage"": false,
+        ""hasPreviousPage"": false
+    }
+}"
+"getReportStats (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/reports/stats,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""total_reports"": 10,
+        ""completed"": 8,
+        ""failed"": 1,
+        ""pending"": 1
+    }
+}"
+"getReportSchedules (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/reports/schedules?page=0&limit=50,,ok,200,"{
+    ""status"": 200,
+    ""data"": [
+        {
+            ""id"": 1,
+            ""cron"": ""0 0 * * *"",
+            ""type"": ""session_logs"",
+            ""enabled"": true
+        }
+    ],
+    ""pagination"": {
+        ""totalRecords"": 1,
+        ""totalPages"": 1,
+        ""currentPage"": 0,
+        ""limit"": 10,
+        ""hasNextPage"": false,
+        ""hasPreviousPage"": false
+    }
+}"
+"createReportSchedule (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/reports/schedules,"{
+  ""cron"": ""0 0 * * *"",
+  ""type"": ""session_logs"",
+  ""format"": ""pdf"",
+  ""enabled"": true
+}",ok,201,"{
+    ""status"": 201,
+    ""success"": true,
+    ""data"": {
+        ""id"": 1
+    }
+}"
+"updateReportSchedule (Header: access_token)",PUT, https://192.168.0.84:9999/v1/tbpam/reports/schedules/:id,"{
+  ""enabled"": false
+}",ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""data"": {
+        ""id"": 1,
+        ""enabled"": false
+    }
+}"
+"deleteReportSchedule (Header: access_token)",DELETE, https://192.168.0.84:9999/v1/tbpam/reports/schedules/:id,,ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""message"": ""Schedule deleted""
+}"
+"toggleReportScheduleStatus (Header: access_token)",PATCH, https://192.168.0.84:9999/v1/tbpam/reports/schedules/:id/toggle,"{}",ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""data"": {
+        ""id"": 1,
+        ""enabled"": false
+    }
+}"
+"verifyJiraTicket (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/jira/verify/:issueKey,,ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""data"": {
+        ""issueKey"": ""PAM-123"",
+        ""valid"": true,
+        ""summary"": ""Access request""
+    }
+}"
+"itsm createTicket (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/itsm/tickets,"{
+  ""username"": ""guacadmin"",
+  ""asset_name"": ""server-01"",
+  ""asset_ip"": ""10.0.0.10"",
+  ""start_time"": ""2026-05-18T10:00:00.000Z"",
+  ""end_time"": ""2026-05-18T12:00:00.000Z""
+}",ok,201,"{
+    ""status"": 201,
+    ""success"": true,
+    ""data"": {
+        ""id"": 1,
+        ""username"": ""guacadmin"",
+        ""asset_name"": ""server-01"",
+        ""asset_ip"": ""10.0.0.10"",
+        ""start_time"": ""2026-05-18T10:00:00.000Z"",
+        ""end_time"": ""2026-05-18T12:00:00.000Z""
+    }
+}"
+"itsm getTickets (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/itsm/tickets?page=0&limit=10,,ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""data"": [
+        {
+            ""id"": 1,
+            ""username"": ""guacadmin"",
+            ""asset_name"": ""server-01"",
+            ""permission_status"": ""granted"",
+            ""connection_id"": ""1""
+        }
+    ],
+    ""pagination"": {
+        ""total"": 1,
+        ""page"": 0,
+        ""limit"": 10
+    }
+}"
+"itsm getTicket (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/itsm/tickets/:id,,ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""data"": {
+        ""id"": 1,
+        ""username"": ""guacadmin"",
+        ""permission_status"": ""granted""
+    }
+}"
+"itsm cancelTicket (Header: access_token)",DELETE, https://192.168.0.84:9999/v1/tbpam/itsm/tickets/:id,,ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""message"": ""Ticket cancelled and access revoked if it was active""
+}"
+"createScript (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/script/create,"{
+  ""name"": ""health-check"",
+  ""script_type"": ""bash"",
+  ""content"": ""#!/bin/bash\necho ok"",
+  ""description"": ""Health check""
+}",ok,201,"{
+    ""status"": 201,
+    ""success"": true,
+    ""data"": {
+        ""id"": 1,
+        ""name"": ""health-check""
+    }
+}"
+"updateScript (Header: access_token)",PUT, https://192.168.0.84:9999/v1/tbpam/script/update/:scriptId,"{
+  ""name"": ""health-check"",
+  ""content"": ""#!/bin/bash\necho ok""
+}",ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""data"": {
+        ""id"": 1,
+        ""name"": ""health-check""
+    }
+}"
+"scriptExecution (Header: access_token)",POST, https://192.168.0.84:9999/v1/tbpam/script/run/:id,"{
+  ""connection_ids"": [
+    ""1""
+  ],
+  ""parameters"": {}
+}",ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""data"": {
+        ""execution_id"": ""uuid"",
+        ""status"": ""running""
+    }
+}"
+"scriptDelete (Header: access_token)",DELETE, https://192.168.0.84:9999/v1/tbpam/script/delete/:id,,ok,200,"{
+    ""status"": 200,
+    ""success"": true,
+    ""message"": ""Script deleted""
+}"
+"getScript (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/script?page=0&limit=10&search=,,ok,200,"{
+    ""status"": 200,
+    ""data"": [
+        {
+            ""id"": 1,
+            ""name"": ""health-check"",
+            ""script_type"": ""bash""
+        }
+    ],
+    ""pagination"": {
+        ""totalRecords"": 1,
+        ""totalPages"": 1,
+        ""currentPage"": 0,
+        ""limit"": 10,
+        ""hasNextPage"": false,
+        ""hasPreviousPage"": false
+    }
+}"
+"scriptDashboard (Header: access_token)",GET, https://192.168.0.84:9999/v1/tbpam/script/dashboard,,ok,200,"{
+    ""status"": 200,
+    ""data"": {
+        ""total_scripts"": 5,
+        ""total_executions"": 20,
+        ""success_rate"": 95
+    }
+}"
