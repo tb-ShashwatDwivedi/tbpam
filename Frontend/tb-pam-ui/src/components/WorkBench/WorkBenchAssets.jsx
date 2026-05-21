@@ -26,7 +26,7 @@ const WorkBenchAssets = () => {
         </div>
       </div>
       <Table
-        apiEndpoint={PAM_BACKEND_API.WORKBENCH}
+        apiEndpoint={PAM_BACKEND_API.WORKBENCHASSET}
         responseDataKey="childConnections"
         showColumnSelector={false}
         max={10}
