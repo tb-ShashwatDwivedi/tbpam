@@ -31,7 +31,7 @@ app.use((req, res, next) => {
 
 import pam_routes from "./src/routes/index.route.js"
 
-app.get("/v1/tbpam/health", (req, res) => {
+app.get("/health", (req, res) => {
   res.status(200).send("OK");
 });
 

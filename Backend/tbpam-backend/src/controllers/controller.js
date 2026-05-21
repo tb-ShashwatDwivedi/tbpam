@@ -70,6 +70,15 @@ controller.pamKpis = async (req, res) => {
     }
 }
 
+controller.pamKpiGraphs = async (req, res) => {
+    try {
+        const response = await service.getPamKpiGraphs();
+        res.status(response.status || 200).json(response);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+}
+
 controller.dashboardCards = async (req, res) => {
     try {
         const response = await service.getDashboardCards(req.pam_auth_token);
@@ -191,6 +200,7 @@ controller.historyConnectionsExport = async (req, res) => {
         const interval = req.query.interval || '1d';
         const search = req.query.search || '';
         const search_query = req.query.search || '';
+
         const response = await service.historyConnectionsExport({
             token: req.pam_auth_token,
             search,
@@ -1575,16 +1585,6 @@ controller.streamAccountDiscovery = async (req, res) => {
 };
 
 
-controller.health = async (req, res) => {
-    try {
-        res.status(200).json({
-            success: true,
-            message: 'Health check successful'
-        });
-    } catch (error) {
-        res.status(500).json({ message: error.message || 'Internal Server Error' });
-    }
-}
 
 controller.runAccountDiscovery = async (req, res) => {
     try {

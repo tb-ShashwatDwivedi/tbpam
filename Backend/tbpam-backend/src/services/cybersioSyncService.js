@@ -54,7 +54,7 @@ const cybersioGetDefaultRoleId = async () => {
     const roleId = response.data?.data?.role?.id;
     if (roleId == null) {
         throw new Error('Default role id missing from Cybersio response');
-    }
+    } 
     return roleId;
 };
 

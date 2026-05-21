@@ -162,4 +162,24 @@ export const script = {
           )
     `,
 
+    PAM_GRAPH_PRIVILEGED_SESSION_ACTIVITY: `
+        SELECT
+            DATE_TRUNC('day', login_time) AS activity_time,
+            COUNT(session_id)::int AS session_count
+        FROM login_logs
+        WHERE session_id IS NOT NULL
+          AND TRIM(session_id) <> ''
+        GROUP BY DATE_TRUNC('day', login_time)
+        ORDER BY activity_time ASC
+    `,
+
+    PAM_GRAPH_ACCESS_GOVERNANCE_ANALYTICS: `
+        SELECT
+            LOWER(status) AS approval_status,
+            COUNT(id)::int AS request_count
+        FROM asset_requests
+        GROUP BY LOWER(status)
+        ORDER BY approval_status ASC
+    `,
+
 }

@@ -257,6 +257,51 @@ service.getPamKpis = async ({ thresholdDays = DEFAULT_DORMANT_THRESHOLD_DAYS } =
     }
 };
 
+service.getPamKpiGraphs = async () => {
+    try {
+        const [sessionActivityRes, accessGovernanceRes] = await Promise.all([
+            query(script.PAM_GRAPH_PRIVILEGED_SESSION_ACTIVITY),
+            query(script.PAM_GRAPH_ACCESS_GOVERNANCE_ANALYTICS),
+        ]);
+
+        const privilegedSessionActivity = sessionActivityRes.rows.map((row) => ({
+            time: row.activity_time,
+            count: Number(row.session_count || 0),
+        }));
+
+        const accessGovernanceAnalytics = accessGovernanceRes.rows.map((row) => ({
+            approval_status: row.approval_status || 'unknown',
+            count: Number(row.request_count || 0),
+        }));
+
+        return {
+            status: 200,
+            data: {
+                graphs: [
+                    {
+                        graph_name: 'Privileged Session Activity',
+                        graph_type: 'Line Chart',
+                        formula: 'COUNT(session_id) grouped by time',
+                        data: privilegedSessionActivity,
+                    },
+                    {
+                        graph_name: 'Access Governance Analytics',
+                        graph_type: 'Donut Chart',
+                        formula: 'COUNT(request_id) grouped by approval_status',
+                        data: accessGovernanceAnalytics,
+                    },
+                ],
+            },
+        };
+    } catch (error) {
+        console.error('Error fetching PAM KPI graphs:', error);
+        return {
+            status: 500,
+            message: `Failed to fetch PAM KPI graphs: ${error.message}`,
+        };
+    }
+};
+
 service.getLoginLogsDashboard = async (token) => {
     const response = await getHelperFunction({
         url: BACKEND_API.GET_LOGIN_LOGS,
@@ -643,11 +688,12 @@ service.historyConnectionsExport = async ({ token, search_query = '', interval =
         if (historyConnectionData.status !== 200) return historyConnectionData;
 
         let data = historyConnectionData?.data || [];
-
         if (search) {
+        
             data = data.filter((item) => {
                 return item.username.toLowerCase().includes(search.toLowerCase()) || item.connectionName.toLowerCase().includes(search.toLowerCase()) || item.identifier.toLowerCase().includes(search.toLowerCase()) || item.connectionIdentifier.toLowerCase().includes(search.toLowerCase());
             });
+          
         }
 
         if (interval) {
