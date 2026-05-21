@@ -18,6 +18,23 @@ const encodeGuacamoleIdentifierCompatible = (connectionId, type, authProvider) =
 export const ActiveConnectionHeaderCells = (onDeleteClick) => {
 
   const handleRedirect = async (row) => {
+    try {
+      // ✅ Middleware-style API check
+      const response = await getApiData(
+        `${PAM_BACKEND_API.USERS}?page=0&limit=1`
+      );
+  
+      if (!response?.status === 200) {
+        toast.error("Unable to establish connection");
+        return;
+      }
+  
+    } catch (error) {
+      console.error("Error Connection:", error);
+      toast.error("Unable to establish connection");
+      return;
+    }
+  
     const toastId = toast.loading("Preparing secure connection...");
 
     // ✅ Open popup IMMEDIATELY before async to avoid popup blocker

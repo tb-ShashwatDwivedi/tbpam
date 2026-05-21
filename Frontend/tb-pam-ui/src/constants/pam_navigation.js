@@ -4,7 +4,6 @@ import {
   Box,
   Lock,
   KeyRound,
-  History,
   Wrench,
   Gauge,
   FileLock,
@@ -23,17 +22,24 @@ import {
   Mail,
   BoxIcon,
   BoxSelect,
-  LucideHistory,
   HistoryIcon,
   Route,
   ActivityIcon,
   Terminal,
   Settings2,
+  ClipboardList,
+  KeySquare,
+  ListChecks,
 } from "lucide-react";
 
 import { Navigate } from "react-router-dom";
 import { lazy } from "react";
-import { ROLE, DEFAULT_REDIRECT, ADMIN_ROLES, AUDIT_ROLES, USER_ROLES, SYSTEM_PERMISSIONS, PERMISSION_TYPES } from './constants.js';
+import { ROLE, DEFAULT_REDIRECT, ADMIN_ROLES, AUDIT_ROLES, USER_ROLES, WORKBENCH_REQUEST_ROLES, SYSTEM_PERMISSIONS, PERMISSION_TYPES, normalizePamRoles } from './constants.js';
+
+const isWorkbenchRequestRoleGuard = (allowedRoles) =>
+  Array.isArray(allowedRoles)
+  && allowedRoles.length === WORKBENCH_REQUEST_ROLES.length
+  && WORKBENCH_REQUEST_ROLES.every((r) => allowedRoles.includes(r));
 
 
 const Dashboard = lazy(() => import('../components/Dashboard'));
@@ -51,8 +57,9 @@ const FileTransfer = lazy(() => import('../components/Audits/SessionAudit/FileTr
 const LoginLogs = lazy(() => import('../components/Audits/LogsAudit/LoginLogs'));
 const OperationLogs = lazy(() => import('../components/Audits/LogsAudit/OperationLogs'));
 const PasswordUpdateLogs = lazy(() => import('../components/Audits/LogsAudit/PasswordUpdateLogs'));
-const OverviewTable = lazy(() => import('../components/WorkBench/OverviewTable'));
 const WorkbenchAssets = lazy(() => import('../components/WorkBench/WorkBenchAssets'));
+const WorkflowPolicies = lazy(() => import('../components/WorkBench/WorkflowPolicies'));
+
 const AllSecrets = lazy(() => import('../components/SecretsVault/AllSecrets.jsx'));
 const Reports = lazy(() => import('../components/Reports/Reports'));
 const ActiveConnections = lazy(() => import('../components/Audits/ActiveConnection/ActiveConnection'));
@@ -73,7 +80,9 @@ const Domain = lazy(() => import('../components/Syslog/Domain.jsx'))
 const UserActivity = lazy(() => import('../components/PrevUserActivity/UserActivity.jsx'))
 const ScriptManager = lazy(() => import('../components/ScriptManager/ScriptManager.jsx'))
 const PasswordPolicies = lazy(() => import('../components/PasswordPolicies/PasswordPolicies.jsx'))
-
+const RequestAccess = lazy(() => import('../components/RequestAccess/RequestAccess.jsx'))
+const MyAssetRequests = lazy(() => import('../components/RequestAccess/MyAssetRequests.jsx'))
+const AllAssetRequests = lazy(() => import('../components/RequestAccess/AllAssetRequests.jsx'))
 const defaultRedirect = (userRole) => {
   if (userRole === ROLE.SUPER_ADMIN) {
     return DEFAULT_REDIRECT[ROLE.SUPER_ADMIN];
@@ -97,7 +106,19 @@ export const ProtectedRoute = ({ element, roles, userRole }) => {
  * - AUDIT (no ADMINISTER): audit sections + Asset Connections only
  * - Neither: Asset Connections only
  */
-export const PermissionProtectedRoute = ({ element, permissionType }) => {
+const getUserPamRoles = () => {
+  try {
+    const raw = localStorage.getItem('user_info');
+    if (!raw) return [];
+    const info = JSON.parse(raw);
+    const roles = info?.iam_roles?.length ? info.iam_roles : info?.roles;
+    return normalizePamRoles(Array.isArray(roles) ? roles : []);
+  } catch {
+    return [];
+  }
+};
+
+export const PermissionProtectedRoute = ({ element, permissionType, roles: allowedRoles, workbenchRequestOnly }) => {
   const systemPermissions = (() => {
     try {
       const stored = sessionStorage.getItem('userSystemPermissions');
@@ -110,8 +131,18 @@ export const PermissionProtectedRoute = ({ element, permissionType }) => {
   const hasAudit = systemPermissions.includes(SYSTEM_PERMISSIONS.AUDIT);
   const hasAdminister = systemPermissions.includes(SYSTEM_PERMISSIONS.ADMINISTER);
   const redirectPath = getDefaultRedirectByPermissions(systemPermissions);
+  const userPamRoles = getUserPamRoles();
 
   if (permissionType === PERMISSION_TYPES.WORKBENCH) {
+    if (workbenchRequestOnly || isWorkbenchRequestRoleGuard(allowedRoles)) {
+      if (hasAdminister) {
+        return <Navigate to={redirectPath} replace />;
+      }
+      return element;
+    }
+    if (allowedRoles?.length && !userPamRoles.some((r) => allowedRoles.includes(r))) {
+      return <Navigate to={redirectPath} replace />;
+    }
     return element;
   }
 
@@ -159,8 +190,10 @@ export const pamNavigation = [
       { id: 2, name: "Asset Permissions", href: "/pam/assets-permissions", icon: Lock, roles: ADMIN_ROLES },
       { id: 3, name: "Asset Settings", href: "/pam/asset-settings", icon: Settings, roles: ADMIN_ROLES },
       { id: 4, name: "Assets Connections", href: "/pam/workbench/assets", icon: Link, roles: ADMIN_ROLES },
+      { id: 5, name: "Workflow Policies", href: "/pam/workbench/workflow-policies", icon: File, roles: ADMIN_ROLES },
+      { id: 10, name: "All Asset Requests", href: "/pam/asset-requests/all", icon: ClipboardList, roles: ADMIN_ROLES },
       {
-        id: 5, name: "Accounts", href: "/pam/discover/accounts", icon: BoxIcon,
+        id: 6, name: "Accounts", href: "/pam/discover/accounts", icon: BoxIcon,
         roles: ADMIN_ROLES,
       },
     ],
@@ -272,7 +305,20 @@ export const workbenchNavigation = [
     name: "Asset Connections",
     href: "/pam/workbench/assets",
     icon: Link,
-    roles: USER_ROLES,
+    permissionType: PERMISSION_TYPES.WORKBENCH,
+  },
+  {
+    id: 11,
+    name: "Request Access",
+    href: "/pam/request-access",
+    icon: KeySquare,
+    permissionType: PERMISSION_TYPES.WORKBENCH,
+  },
+  {
+    id: 12,
+    name: "My Asset Requests",
+    href: "/pam/asset-requests/my-requests",
+    icon: ListChecks,
     permissionType: PERMISSION_TYPES.WORKBENCH,
   },
 ];
@@ -291,8 +337,11 @@ export const pamNavigationRoutes = [
   { path: "/pam/login-logs", element: <LoginLogs />, roles: AUDIT_ROLES, permissionType: PERMISSION_TYPES.AUDIT },
   { path: "/pam/operation-logs", element: <OperationLogs />, roles: AUDIT_ROLES, permissionType: PERMISSION_TYPES.AUDIT },
   { path: "/pam/password-update-logs", element: <PasswordUpdateLogs />, roles: AUDIT_ROLES, permissionType: PERMISSION_TYPES.AUDIT },
-  { path: "/pam/workbench", element: <OverviewTable />, roles: USER_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
-  { path: "/pam/workbench/assets", element: <WorkbenchAssets />, roles: USER_ROLES, permissionType: PERMISSION_TYPES.WORKBENCH },
+  { path: "/pam/workbench/assets", element: <WorkbenchAssets />, permissionType: PERMISSION_TYPES.WORKBENCH },
+  { path: "/pam/workbench/workflow-policies", element: <WorkflowPolicies />, roles: USER_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+  { path: "/pam/request-access", element: <RequestAccess />, roles: WORKBENCH_REQUEST_ROLES, permissionType: PERMISSION_TYPES.WORKBENCH, workbenchRequestOnly: true },
+  { path: "/pam/asset-requests/my-requests", element: <MyAssetRequests />, roles: WORKBENCH_REQUEST_ROLES, permissionType: PERMISSION_TYPES.WORKBENCH, workbenchRequestOnly: true },
+  { path: "/pam/asset-requests/all", element: <AllAssetRequests />, roles: USER_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/vault/dashboard", element: <AllSecrets />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/reports", element: <Reports />, roles: USER_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/audit/active-connection", element: <ActiveConnections />, roles: USER_ROLES, permissionType: PERMISSION_TYPES.AUDIT },

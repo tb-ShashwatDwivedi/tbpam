@@ -5,30 +5,47 @@
  * @param {string} defaultMessage - Default message if no specific error found
  * @returns {string} - Parsed error message
  */
+const messageFromPayload = (payload) => {
+  if (payload == null) return null;
+  if (typeof payload === 'string' && payload.trim()) return payload.trim();
+  if (typeof payload !== 'object') return null;
+
+  if (typeof payload.message === 'string' && payload.message.trim()) {
+    return payload.message.trim();
+  }
+
+  if (Array.isArray(payload.errors) && payload.errors.length > 0) {
+    return payload.errors.map((e) => (typeof e === 'string' ? e : e?.message || String(e))).join(', ');
+  }
+
+  const translated = payload.translatableMessage?.variables?.MESSAGE;
+  if (typeof translated === 'string' && translated.trim()) {
+    return translated.trim();
+  }
+
+  return null;
+};
+
 export const parseErrorMessage = (error, defaultMessage = 'An error occurred') => {
-  // Check for nested errors array (e.g., { message: { errors: [...] } })
-  if (error?.response?.data?.message?.errors) {
-    const errors = error.response.data.message.errors
-    return Array.isArray(errors) ? errors.join(', ') : String(errors)
+  const data = error?.response?.data ?? error?.data;
+
+  const fromDataMessage = messageFromPayload(data?.message);
+  if (fromDataMessage) return fromDataMessage;
+
+  if (typeof data?.message === 'string' && data.message.trim()) {
+    return data.message.trim();
   }
-  
-  // Check for direct message string
-  if (error?.response?.data?.message) {
-    return String(error.response.data.message)
+
+  if (typeof data?.error === 'string' && data.error.trim()) {
+    return data.error.trim();
   }
-  
-  // Check for error message in response data
-  if (error?.response?.data?.error) {
-    return String(error.response.data.error)
+
+  if (typeof error?.message === 'string' && error.message.trim() && !error.message.startsWith('Request failed')) {
+    return error.message.trim();
   }
-  
-  // Check for axios error message
-  if (error?.message) {
-    return error.message
-  }
-  
-  return defaultMessage
-}
+
+  return defaultMessage;
+};
 
 /**
  * Handle API error and show toast notification

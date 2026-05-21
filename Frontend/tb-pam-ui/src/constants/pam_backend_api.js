@@ -69,7 +69,7 @@ export const PAM_BACKEND_API = {
     CREATE_COMMAND_GROUP: `/v1/tbpam/command_group`,
     COMMAND_GROUPS: `/v1/tbpam/command-groups`,
     DELETE_COMMAND_GROUP: (command_group_id) => `/v1/tbpam/command-groups/${command_group_id}`,
-    EDIT_COMMAND_GROUP: (command_group_id) => `/v1/tbpam/command-groups/${command_group_id}`,
+    EDIT_COMMAND_GROUP: (command_group_id) => `/v1/tbpam/command-groups/${command_group_id}`,   
     WORKBENCHASSET: `/v1/tbpam/tree`,
     WORKBENCH: `/v1/tbpam/workbench/assets`,
     USER_PERMISSIONS: (user) => `/v1/tbpam/users/permission/${user}`,
@@ -162,5 +162,26 @@ export const PAM_BACKEND_API = {
     SCRIPT_HISTORY:`/v1/tbpam/script/history`,
     RUN_SCRIPT:(id)=>`/v1/tbpam/script/run/${id}`,
     PASSWORD_POLICY: `/v1/tbpam/password`,
-    PASSWORD_POLICY_SAVE: `/v1/tbpam/password/save`
+    PASSWORD_POLICY_SAVE: `/v1/tbpam/password/save`,
+
+    // Asset access requests
+    ASSET_REQUESTS: `/v1/tbpam/asset-requests`,
+    ASSET_REQUESTS_MINE_ENDPOINT: `/v1/tbpam/asset-requests/mine`,
+    ASSET_REQUESTS_MINE: (page = 0, limit = 100, search = '', status = '', priority = '') =>
+        `/v1/tbpam/asset-requests/mine?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}&status=${encodeURIComponent(status)}&priority=${encodeURIComponent(priority)}`,
+    ASSET_REQUESTS_STATS: `/v1/tbpam/asset-requests/stats`,
+    ASSET_REQUESTS_LIST: (page = 0, limit = 10, search = '', status = '', priority = '', username = '') =>
+        `/v1/tbpam/asset-requests?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}&status=${encodeURIComponent(status)}&priority=${encodeURIComponent(priority)}&username=${encodeURIComponent(username)}`,
+    ASSET_REQUEST_BY_ID: (id) => `/v1/tbpam/asset-requests/${id}`,
+    ASSET_REQUEST_STATUS: (id) => `/v1/tbpam/asset-requests/${id}/status`,
+    ASSET_REQUEST_ACCESS_CHECK: (assetId) =>
+        `/v1/tbpam/asset-requests/access/check?asset_id=${encodeURIComponent(assetId)}`,
+    ASSET_REQUEST_ASSETS_ENDPOINT: `/v1/tbpam/workbench/assets`,
+    ASSET_REQUEST_ASSETS: (page = 0, limit = 10, search = '') =>
+        `/v1/tbpam/workbench/assets?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`,
+    ASSET_REQUEST_LOGS_ENDPOINT: `/v1/tbpam/asset-requests/logs`,
+    ASSET_REQUEST_LOGS: (page = 0, limit = 10, search = '', requestId = '', status = '') =>
+        `/v1/tbpam/asset-requests/logs?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}&request_id=${encodeURIComponent(requestId)}&status=${encodeURIComponent(status)}`,
+    WORKBENCH_ASSETS: (page = 0, limit = 10, search = '') =>
+        `/v1/tbpam/workbench/assets?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`,
 }

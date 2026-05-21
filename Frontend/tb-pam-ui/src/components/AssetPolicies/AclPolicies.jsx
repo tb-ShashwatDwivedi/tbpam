@@ -145,7 +145,7 @@ const AclPolicies = () => {
   const fetchDevices = async () => {
     setLoadingDevices(true);
     try {
-      const res = await getApiData(PAM_BACKEND_API.WORKBENCH);
+      const res = await getApiData(PAM_BACKEND_API.WORKBENCHASSET);
       const tree = res?.data ?? res ?? {};
       const mapped = extractAssetsFromTree(tree);
       setAllDeviceOptions(mapped);

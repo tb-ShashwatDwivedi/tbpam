@@ -21,6 +21,7 @@ const HistoryConnection = () => {
     exportLogs(PAM_BACKEND_API.EXPORT_HISTORY_CONNECTIONS, {
       interval: exportDays,
       format: exportFormat,
+      search: searchQuery,
       filenameBase: "history_connections",
     });
   };

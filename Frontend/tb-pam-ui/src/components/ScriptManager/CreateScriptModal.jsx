@@ -59,7 +59,7 @@ const CreateScriptModal = ({ script, onClose, onSuccess }) => {
   };
 
   const fetchAssets = async () => {
-    const res = await getApiData(PAM_BACKEND_API.WORKBENCH);
+    const res = await getApiData(PAM_BACKEND_API.WORKBENCHASSET);
     const tree = res?.data ?? res ?? {};
     const mapped = extractAssets(tree);
     setAllAssets(mapped);

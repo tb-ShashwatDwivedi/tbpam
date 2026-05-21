@@ -3,6 +3,7 @@ import {
 } from "@tb/cybersio-platform-shared";
 import toast from "react-hot-toast";
 import { getApiData, patchApiData } from "../../utils/api_new";
+import { parseErrorMessage } from "../../utils/errorHandler";
 import ActionsSelector from "./ActionsSelector";
 import { PAM_BACKEND_API } from "../../constants/pam_backend_api";
 import { useState, useEffect, useRef } from "react";
@@ -97,7 +98,7 @@ const CreateAssetPermission = ({ setReload }) => {
   };
 
   const fetchAssets = async () => {
-    const res = await getApiData(PAM_BACKEND_API.WORKBENCH);
+    const res = await getApiData(PAM_BACKEND_API.WORKBENCHASSET);
     const tree = res?.data ?? res ?? {};
     const mapped = extractAssets(tree);
     setAllAssets(mapped);
@@ -292,7 +293,7 @@ const CreateAssetPermission = ({ setReload }) => {
       setReload?.((p) => !p);
     } catch (err) {
       console.error(err);
-      toast.error("Failed to save permissions");
+      toast.error(parseErrorMessage(err, "Failed to save permissions"));
     } finally {
       setProcessing(false);
     }

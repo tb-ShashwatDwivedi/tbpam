@@ -10,6 +10,12 @@ export const ROLE_MAPPING = {
     User: "tbpamuser",
 }
 
+/** Map IAM/display role names to internal PAM role ids for nav and route checks */
+export const normalizePamRoles = (roles = []) => {
+  if (!Array.isArray(roles)) return [];
+  return roles.map((role) => ROLE_MAPPING[role] || role);
+};
+
 export const ROLE_OPTIONS = Object.entries(ROLE_MAPPING).map(
   ([label, value]) => ({
     label,
@@ -27,6 +33,8 @@ export const ADMIN_ROLES = [ROLE.SUPER_ADMIN]
 export const AUDIT_ROLES = [ROLE.SUPER_ADMIN, ROLE.AUDITOR]
 export const USER_ROLES = [ROLE.SUPER_ADMIN, ROLE.USER]
 export const ALL_ROLES = [ROLE.SUPER_ADMIN, ROLE.USER, ROLE.AUDITOR]
+/** Request Access + My Asset Requests: end users and auditors only (not admin) */
+export const WORKBENCH_REQUEST_ROLES = [ROLE.USER, ROLE.AUDITOR]
 
 export const COLORS = [
     '#3BA3C6', // Sky Blue

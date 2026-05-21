@@ -3,6 +3,7 @@ import { Toaster } from 'react-hot-toast'
 import { CommonLayout, Loader, SharedThemeProvider, useSharedUser as useUser, SharedUserProvider, SharedConfigProvider } from "@tb/cybersio-platform-shared"
 import { BrowserRouter as Router, Routes, Route, useNavigate, useLocation } from "react-router-dom";
 import { pamNavigation as navigation, pamNavigationRoutes, PermissionProtectedRoute, filterNavigationByPermissions } from './constants/pam_navigation.js'
+import { normalizePamRoles } from './constants/constants.js'
 import { Command } from 'lucide-react';
 import { fetchUserSystemPermissions, setUserSystemPermissionsToStorage, getUserSystemPermissionsFromStorage } from './utils/userPermissions.js'
 import './App.css'
@@ -88,7 +89,9 @@ function LayoutWithContext({ children }) {
       navigation={filteredNavigation}
       onNavigate={handleNavigate}
       currentPath={location.pathname}
-      userRole={user_info?.iam_roles.length ? user_info?.iam_roles : user_info?.roles || []}
+      userRole={normalizePamRoles(
+        user_info?.iam_roles?.length ? user_info.iam_roles : user_info?.roles || []
+      )}
     >
       {children}
     </CommonLayout>
@@ -113,6 +116,8 @@ function AppRoutes() {
                 <PermissionProtectedRoute
                   element={route.element}
                   permissionType={route.permissionType}
+                  roles={route.roles}
+                  workbenchRequestOnly={route.workbenchRequestOnly}
                 />
               }
             />
