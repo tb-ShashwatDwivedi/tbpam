@@ -283,12 +283,12 @@
       }
     }
   },
-  "generated": "2026-04-13T10:43:55.258Z",
+  "generated": "2026-04-13T04:35:53.674Z",
   "collections": {
     "superpowers": {
       "name_slug": "superpowers",
       "version": "1.0.0",
-      "installedAt": "2026-04-13T10:43:55.258Z",
+      "installedAt": "2026-04-13T04:35:53.674Z",
       "packages": [
         "@obra/skill-using-superpowers",
         "@obra/skill-brainstorming",

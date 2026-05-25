@@ -16,6 +16,7 @@ import { createSSHConnection, executeSSHCommand, addHostToInventory, addHostsToI
 import geoip from "geoip-lite";
 import { isArray } from "util";
 import { notificationService } from "./notificationService.js";
+import { listConnectionAssets } from "./connectionAssetsService.js";
 import PDFDocument from "pdfkit";
 import * as XLSX from "xlsx";
 import { log } from "console";
@@ -23,6 +24,8 @@ import SSH from "ssh2-promise";
 import { v4 as uuidv4 } from "uuid";
 
 import { syncUserWithCybersio } from "./cybersioSyncService.js";
+import { bestEffortTenantPin } from "./tenantPin.js";
+import { resolveTenantIdForUsername, tenantScope, tenantIdForWrite } from "../utils/tenantFilter.js";
 
 // services
 export const service = {}
@@ -35,17 +38,6 @@ const parseEpochMsToISO = (value) => {
     return new Date(num).toISOString();
 };
 
-const normalizeSourceIp = (rawIp) => {
-    if (!rawIp) return "unknown";
-    const primaryIp = String(rawIp).split(",")[0].trim();
-    if (!primaryIp) return "unknown";
-    if (primaryIp.startsWith("::ffff:")) {
-        const mappedIpv4 = primaryIp.slice(7);
-        return mappedIpv4 || "unknown";
-    }
-    return primaryIp;
-};
-
 const logAdminActivity = (base, snapshots = {}) => {
     notificationService.triggerNotification(
         "admin_activity",
@@ -56,10 +48,9 @@ const logAdminActivity = (base, snapshots = {}) => {
 
 // getAuthToken
 service.getAuthToken = async ({ url, form_data, source_ip }) => {
-    const normalizedSourceIp = normalizeSourceIp(source_ip);
-    console.log("-------------source_ip in service.getAuthToken--------------", source_ip);
+    console.log("-------------source_ip--------------", source_ip);
 
-    if (!normalizedSourceIp || normalizedSourceIp === "unknown") {
+    if (!source_ip) {
         return {
             status: 403,
             message: 'Please allow all the permissions',
@@ -67,16 +58,18 @@ service.getAuthToken = async ({ url, form_data, source_ip }) => {
         };
     }
 
-    if (normalizedSourceIp && normalizedSourceIp !== "unknown") {
+    if (source_ip) {
         const threatCheck = await query(
             `SELECT id FROM ip_reputation WHERE ip = $1 AND reputation = 'malicious' LIMIT 1`,
-            [normalizedSourceIp]
+            [source_ip]
         ).catch(() => null);
 
         if (threatCheck?.rows?.length > 0) {
+            const blockedUser = form_data?.username || 'unknown';
+            const blockedTenantId = await resolveTenantIdForUsername(blockedUser).catch(() => null);
             await query(
-                `INSERT INTO login_logs (username, login_time, status, private_ip) VALUES ($1, $2, $3, $4)`,
-                [form_data?.username || 'unknown', new Date(), 'blocked', normalizedSourceIp]
+                `INSERT INTO login_logs (username, login_time, status, private_ip, tenant_id) VALUES ($1, $2, $3, $4, $5)`,
+                [blockedUser, new Date(), 'blocked', normalizedSourceIp, blockedTenantId]
             ).catch(() => null);
 
             return {
@@ -87,42 +80,15 @@ service.getAuthToken = async ({ url, form_data, source_ip }) => {
         }
     }
 
-    const username = form_data?.username;
-    const password = form_data?.password;
-
-    // Primary authentication: guacamole/tbpam
-    const result = await getAuthToken({ url, form_data, source_ip: normalizedSourceIp });
-
-    console.log("-------------result in service.getAuthToken--------------", result);
-                                                                                                                                                                                                                                                                           
+    const result = await getAuthToken({ url, form_data, source_ip });
     // Breach attempt: login failed
     if (result?.status === 403 || result?.status === 401) {
         notificationService.triggerNotification('breach_attempt', {
-            username: username || 'unknown',
-            source_ip: normalizedSourceIp,
+            username: form_data?.username || 'unknown',
+            source_ip: source_ip || 'unknown',
             status: 'Login failed',
-            detail: `Failed login attempt for user: ${username}`
+            detail: `Failed login attempt for user: ${form_data?.username}`
         }).catch(() => { });
-    }
-
-    // Secondary authentication/sync with Cybersio (non-fatal):
-    // - Run only after TBPAM auth succeeds
-    // - If user exists in Cybersio, login and return Cybersio token
-    // - If user does not exist, register first and then login
-    if (result?.authToken) {
-        let cybersioSyncResult = { cybersioToken: null, cybersioUser: null, synced: false };
-        try {
-            cybersioSyncResult = await syncUserWithCybersio(username, password);
-        } catch (syncError) {
-            console.error('[CybersioSync] Unexpected error during cybersio sync:', syncError.message);
-        }
-
-        if (cybersioSyncResult?.cybersioToken) {
-            result.cybersioToken = cybersioSyncResult.cybersioToken;
-        }
-        // if (cybersioSyncResult?.cybersioUser) {
-        //     result.cybersioUser = cybersioSyncResult.cybersioUser;
-        // }
     }
 
     return result;
@@ -176,138 +142,6 @@ service.getDashboardKpi = async (token) => {
         }
     }
 }
-
-const DEFAULT_DORMANT_THRESHOLD_DAYS = 90;
-
-service.getPamKpis = async ({ thresholdDays = DEFAULT_DORMANT_THRESHOLD_DAYS } = {}) => {
-    const parsedThreshold = Number.parseInt(thresholdDays, 10);
-    const dormantThresholdDays = Number.isFinite(parsedThreshold) && parsedThreshold > 0
-        ? parsedThreshold
-        : DEFAULT_DORMANT_THRESHOLD_DAYS;
-
-    try {
-        const [
-            privilegedRes,
-            approvedRes,
-            deniedRes,
-            recordingRes,
-            dormantRes,
-        ] = await Promise.all([
-            query(script.PAM_KPI_TOTAL_PRIVILEGED_ACCOUNTS),
-            query(script.PAM_KPI_APPROVED_REQUESTS),
-            query(script.PAM_KPI_DENIED_REQUESTS),
-            query(script.PAM_KPI_SESSION_RECORDING_COVERAGE),
-            query(script.PAM_KPI_DORMANT_PRIVILEGED_ACCOUNTS, [dormantThresholdDays]),
-        ]);
-
-        const totalSessions = Number(recordingRes.rows[0]?.total_sessions || 0);
-        const recordedSessions = Number(recordingRes.rows[0]?.recorded_sessions || 0);
-        const sessionRecordingCoverage = totalSessions > 0
-            ? Number(((recordedSessions / totalSessions) * 100).toFixed(2))
-            : 0;
-
-        const kpis = [
-            {
-                name: 'Total Privileged Accounts',
-                description: 'tbPAM / Guacamole admin accounts (ADMINISTER permission)',
-                data_type: 'Integer',
-                formula: "COUNT(user_id WHERE system_permission='ADMINISTER')",
-                value: Number(privilegedRes.rows[0]?.count || 0),
-            },
-            {
-                name: 'Approved Requests',
-                description: 'Approved privileged requests',
-                data_type: 'Integer',
-                formula: "COUNT(request_id WHERE status='Approved')",
-                value: Number(approvedRes.rows[0]?.count || 0),
-            },
-            {
-                name: 'Denied Requests',
-                description: 'Denied privileged requests',
-                data_type: 'Integer',
-                formula: "COUNT(request_id WHERE status='Denied')",
-                value: Number(deniedRes.rows[0]?.count || 0),
-            },
-            {
-                name: 'Session Recording Coverage',
-                description: 'Recorded sessions percentage',
-                data_type: 'Decimal(5,2)',
-                formula: '(Recorded Sessions / Total Sessions) × 100',
-                value: sessionRecordingCoverage,
-                meta: {
-                    total_sessions: totalSessions,
-                    recorded_sessions: recordedSessions,
-                },
-            },
-            {
-                name: 'Dormant Privileged Accounts',
-                description: 'Inactive tbPAM / Guacamole admin accounts',
-                data_type: 'Integer',
-                formula: 'COUNT(user_id WHERE last_login > threshold_days)',
-                value: Number(dormantRes.rows[0]?.count || 0),
-                meta: {
-                    threshold_days: dormantThresholdDays,
-                },
-            },
-        ];
-
-        return {
-            status: 200,
-            data: { kpis, threshold_days: dormantThresholdDays },
-        };
-    } catch (error) {
-        console.error('Error fetching PAM KPIs:', error);
-        return {
-            status: 500,
-            message: `Failed to fetch PAM KPIs: ${error.message}`,
-        };
-    }
-};
-
-service.getPamKpiGraphs = async () => {
-    try {
-        const [sessionActivityRes, accessGovernanceRes] = await Promise.all([
-            query(script.PAM_GRAPH_PRIVILEGED_SESSION_ACTIVITY),
-            query(script.PAM_GRAPH_ACCESS_GOVERNANCE_ANALYTICS),
-        ]);
-
-        const privilegedSessionActivity = sessionActivityRes.rows.map((row) => ({
-            time: row.activity_time,
-            count: Number(row.session_count || 0),
-        }));
-
-        const accessGovernanceAnalytics = accessGovernanceRes.rows.map((row) => ({
-            approval_status: row.approval_status || 'unknown',
-            count: Number(row.request_count || 0),
-        }));
-
-        return {
-            status: 200,
-            data: {
-                graphs: [
-                    {
-                        graph_name: 'Privileged Session Activity',
-                        graph_type: 'Line Chart',
-                        formula: 'COUNT(session_id) grouped by time',
-                        data: privilegedSessionActivity,
-                    },
-                    {
-                        graph_name: 'Access Governance Analytics',
-                        graph_type: 'Donut Chart',
-                        formula: 'COUNT(request_id) grouped by approval_status',
-                        data: accessGovernanceAnalytics,
-                    },
-                ],
-            },
-        };
-    } catch (error) {
-        console.error('Error fetching PAM KPI graphs:', error);
-        return {
-            status: 500,
-            message: `Failed to fetch PAM KPI graphs: ${error.message}`,
-        };
-    }
-};
 
 service.getLoginLogsDashboard = async (token) => {
     const response = await getHelperFunction({
@@ -424,6 +258,7 @@ service.getDashboardCards = async (token) => {
         const malicious_ip_count = parseInt(maliciousIpRes.rows[0]?.count || '0', 10);
 
         // Command logs: top 5 latest commands
+        const topCmdScope = tenantScope(1);
         const topCommandsQuery = `
             SELECT
                 id,
@@ -434,31 +269,36 @@ service.getDashboardCards = async (token) => {
                 command_status,
                 created_at
             FROM command_logs
+            WHERE ${topCmdScope.clause}
             ORDER BY created_at DESC
             LIMIT 5
         `;
-        const topCommandsRes = await query(topCommandsQuery, []);
+        const topCommandsRes = await query(topCommandsQuery, topCmdScope.params);
         const top_commands = topCommandsRes.rows || [];
 
         // Command logs: counts by type (normal / dangerous / restricted)
+        const typeScope = tenantScope(1);
         const commandTypeCountsQuery = `
             SELECT type, COUNT(*) AS count
             FROM command_logs
+            WHERE ${typeScope.clause}
             GROUP BY type
         `;
-        const commandTypeCountsRes = await query(commandTypeCountsQuery, []);
+        const commandTypeCountsRes = await query(commandTypeCountsQuery, typeScope.params);
         const command_counts_by_type = commandTypeCountsRes.rows.reduce((acc, row) => {
             acc[row.type] = parseInt(row.count || '0', 10);
             return acc;
         }, {});
 
         // Command logs: counts by command_status (executed / blocked / etc.)
+        const statusScope = tenantScope(1);
         const commandStatusCountsQuery = `
             SELECT command_status, COUNT(*) AS count
             FROM command_logs
+            WHERE ${statusScope.clause}
             GROUP BY command_status
         `;
-        const commandStatusCountsRes = await query(commandStatusCountsQuery, []);
+        const commandStatusCountsRes = await query(commandStatusCountsQuery, statusScope.params);
         const command_counts_by_status = commandStatusCountsRes.rows.reduce((acc, row) => {
             const status = row.command_status || 'unknown';
             acc[status] = parseInt(row.count || '0', 10);
@@ -545,7 +385,12 @@ service.getChartData = async (chart, after, before, points) => {
     return await getNetDataHelperFunction(BACKEND_API.NET_DATA_URL, params, chart);
 }
 
-// tree
+// workbench assets (DB-backed; replaces /tree for UI lists)
+
+service.workbenchAssets = ({ page = 0, limit = 10, search = '' }) =>
+    listConnectionAssets({ page, limit, search });
+
+// tree (legacy Guacamole proxy — prefer GET /workbench/assets)
 
 service.tree = async ({ token, page = 0, limit = 1000, search = '' }) => {
     const treeData = await getHelperFunction({ url: BACKEND_API.GET_TREE, token });
@@ -695,12 +540,11 @@ service.historyConnectionsExport = async ({ token, search_query = '', interval =
         if (historyConnectionData.status !== 200) return historyConnectionData;
 
         let data = historyConnectionData?.data || [];
+
         if (search) {
-        
             data = data.filter((item) => {
                 return item.username.toLowerCase().includes(search.toLowerCase()) || item.connectionName.toLowerCase().includes(search.toLowerCase()) || item.identifier.toLowerCase().includes(search.toLowerCase()) || item.connectionIdentifier.toLowerCase().includes(search.toLowerCase());
             });
-          
         }
 
         if (interval) {
@@ -785,7 +629,7 @@ const addISTOffset = (hhmm) => {
         dayOffset = 1;
     }
 
-    const adjustedMinutes = ((totalMinutes % (24 * 60)) + 24 * 60) % (24 * 60); // handle negative wrap
+    const adjustedMinutes = ((totalMinutes % (212344 * 60)) + 24 * 60) % (24 * 60); // handle negative wrap
     const newH = Math.floor(adjustedMinutes / 60);
     const newM = adjustedMinutes % 60;
     return {
@@ -836,14 +680,18 @@ const applyTimeOffsetToParams = (data) => {
 service.createUser = async (data, token, currentUser) => {
     const transformedData = applyTimeOffsetToParams(data);
     const result = await postHelperFunction({ url: BACKEND_API.GET_USERS, data: transformedData, token });
+
+    console.log("------------result in create user service --------------------", result);
+
     if (result?.status === 200 || result?.status === 201) {
+        await bestEffortTenantPin('user', data?.username);
         logAdminActivity({
             action: 'CREATE_USER',
             target: data?.username || 'unknown',
             detail: `New user created: ${data?.username}`,
             performed_by: currentUser?.username || 'unknown',
             performed_at: new Date().toISOString(),
-            source_ip: normalizeSourceIp(currentUser?.source_ip)
+            source_ip: currentUser?.source_ip || 'unknown'
         }, { before: null, after: transformedData });
     }
     return result;
@@ -910,25 +758,22 @@ const applyReverseTimeOffsetToParams = (data) => {
 };
 
 service.getUser = async (id, token) => {
-    // id means user's name
+
     const user_detail_res = await getHelperFunction({ url: BACKEND_API.USER_DETAIL(id), token });
     const user_permissions = await getHelperFunction({ url: BACKEND_API.USER_PERMISSIONS(id), token });
     const user_user_groups = await getHelperFunction({ url: BACKEND_API.USER_USER_GROUPS(id), token });
     // const user_effective_permissions = await getHelperFunction({ url: BACKEND_API.USER_EFFECTIVE_PERMISSIONS(id), token });
     const user_effective_connections_res = await query(
-        `SELECT DISTINCT ON (gcp.connection_id)
-       gug.user_group_id,
-       gug.entity_id,
-       ge.name,
-       gcp.connection_id
-FROM guacamole_user_group_member gugm
-JOIN guacamole_entity ge
-    ON ge.entity_id = gugm.member_entity_id
-JOIN guacamole_user_group gug
-    ON gug.user_group_id = gugm.user_group_id
-JOIN guacamole_connection_permission gcp 
-    ON gug.entity_id = gcp.entity_id
-WHERE ge.name = $1;`,
+        `SELECT
+            ge.name AS username,
+            gcp.connection_id,
+            gc.connection_name
+         FROM guacamole_entity ge
+         JOIN guacamole_connection_permission gcp
+            ON ge.entity_id = gcp.entity_id
+         JOIN guacamole_connection gc
+            ON gcp.connection_id = gc.connection_id
+         WHERE ge.name = $1`,
         [id],
     ).catch((error) => {
         console.error("Error fetching user effective connections:", error?.message || error);
@@ -965,6 +810,15 @@ service.updateUser = async (id, data, token, currentUser) => {
     const beforeRes = await getHelperFunction({ url: BACKEND_API.USER_DETAIL(id), token }).catch(() => null);
     const before = beforeRes?.data ?? null;
     const result = await putHelperFunction({ url: BACKEND_API.UPDATE_USER(id), data: transformedData, token });
+    console.log("------------result in update user service --------------------", result);
+
+    // if (result.success === 400){
+    //     return {
+    //         status : 400 , 
+    //         message : result.message,
+    //     }
+    // }
+
     if (result?.status === 200 || result?.status === 204) {
         const after = result?.data ?? notificationService.mergeActivitySnapshot(before, transformedData);
         logAdminActivity({
@@ -973,7 +827,7 @@ service.updateUser = async (id, data, token, currentUser) => {
             detail: `User updated: ID ${id}`,
             performed_by: currentUser?.username || 'unknown',
             performed_at: new Date().toISOString(),
-            source_ip: normalizeSourceIp(currentUser?.source_ip)
+            source_ip: currentUser?.source_ip || 'unknown'
         }, { before, after });
     }
     return result;
@@ -991,7 +845,7 @@ service.deleteUser = async (id, token, currentUser) => {
             detail: `User deleted: ID ${id}`,
             performed_by: currentUser?.username || 'unknown',
             performed_at: new Date().toISOString(),
-            source_ip: normalizeSourceIp(currentUser?.source_ip)
+            source_ip: currentUser?.source_ip || 'unknown'
         }, { before, after: null });
     }
     return result;
@@ -1027,13 +881,14 @@ service.groups = async ({ token, page = 0, limit = 10, search = '' }) => {
 service.createGroup = async (data, token, currentUser) => {
     const result = await postHelperFunction({ url: BACKEND_API.GET_GROUPS, data: data, token });
     if (result?.status === 200 || result?.status === 201) {
+        await bestEffortTenantPin('user_group', data?.identifier);
         logAdminActivity({
             action: 'CREATE_GROUP',
             target: data?.identifier || 'unknown',
             detail: `New group created: ${data?.identifier}`,
             performed_by: currentUser?.username || 'unknown',
             performed_at: new Date().toISOString(),
-            source_ip: normalizeSourceIp(currentUser?.source_ip)
+            source_ip: currentUser?.source_ip || 'unknown'
         }, { before: null, after: data });
     }
     return result;
@@ -1051,7 +906,7 @@ service.updateGroup = async (id, data, token, currentUser) => {
             detail: `Group updated: ID ${id}`,
             performed_by: currentUser?.username || 'unknown',
             performed_at: new Date().toISOString(),
-            source_ip: normalizeSourceIp(currentUser?.source_ip)
+            source_ip: currentUser?.source_ip || 'unknown'
         }, { before, after });
     }
     return result;
@@ -1105,7 +960,7 @@ service.deleteGroup = async (id, token, currentUser) => {
             detail: `Group deleted: ID ${id}`,
             performed_by: currentUser?.username || 'unknown',
             performed_at: new Date().toISOString(),
-            source_ip: normalizeSourceIp(currentUser?.source_ip)
+            source_ip: currentUser?.source_ip || 'unknown'
         }, { before, after: null });
     }
     return result;
@@ -1142,6 +997,10 @@ service.createConnection = async (data, token, currentUser) => {
     console.log("------------transformedData:--------------------", transformedData);
     const result = await postHelperFunction({ url: BACKEND_API.CONNECTIONS, data: transformedData, token });
     if (result?.status === 200 || result?.status === 201) {
+        const parentGroupId = Number.isFinite(Number(data?.parentIdentifier))
+            ? Number(data.parentIdentifier)
+            : null;
+        await bestEffortTenantPin('connection', data?.name, { parentGroupId });
         logAdminActivity({
             action: 'CREATE_CONNECTION',
             target: data?.name || 'unknown',
@@ -1149,7 +1008,7 @@ service.createConnection = async (data, token, currentUser) => {
             detail: `New connection created: ${data?.name} (${data?.protocol})`,
             performed_by: currentUser?.username || 'unknown',
             performed_at: new Date().toISOString(),
-            source_ip: normalizeSourceIp(currentUser?.source_ip)
+            source_ip: currentUser?.source_ip || 'unknown'
         }, { before: null, after: transformedData });
     }
     return result;
@@ -1160,7 +1019,11 @@ service.killConnection = async (data, token) => {
 }
 // createConnectionGroup
 service.createConnectionGroup = async (data, token) => {
-    return await postHelperFunction({ url: BACKEND_API.CONNECTION_GROUPS, data: data, token });
+    const result = await postHelperFunction({ url: BACKEND_API.CONNECTION_GROUPS, data: data, token });
+    if (result?.status === 200 || result?.status === 201) {
+        await bestEffortTenantPin('connection_group', data?.name);
+    }
+    return result;
 }
 
 // updateConnection
@@ -1177,7 +1040,7 @@ service.updateConnection = async (id, data, token, currentUser) => {
             detail: `Connection updated: ${data?.name || id}`,
             performed_by: currentUser?.username || 'unknown',
             performed_at: new Date().toISOString(),
-            source_ip: normalizeSourceIp(currentUser?.source_ip)
+            source_ip: currentUser?.source_ip || 'unknown'
         }, { before, after });
     }
     return result;
@@ -1307,13 +1170,19 @@ service.storeDiscoveredAccounts = async (output, discoveryRunId) => {
 
         for (const rec of records) {
             try {
+                const tenantIdVal = tenantIdForWrite();
+                // Two partial UNIQUE indexes cover (tenant_id, asset_ip, username) where tenant_id IS NOT NULL,
+                // and (asset_ip, username) where tenant_id IS NULL. Pick the matching ON CONFLICT target.
+                const conflictTarget = tenantIdVal
+                    ? '(tenant_id, asset_ip, username) WHERE tenant_id IS NOT NULL'
+                    : '(asset_ip, username) WHERE tenant_id IS NULL';
                 await query(
                     `INSERT INTO account_discovery (
                         asset_hostname, asset_ip, username,
                         last_login, last_login_ip, last_login_time, passwd_change_date, passwd_expiry,
-                        user_groups, sudoers, authorized_keys, discovery_run_id
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-                    ON CONFLICT (asset_ip, username) DO UPDATE SET
+                        user_groups, sudoers, authorized_keys, discovery_run_id, tenant_id
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                    ON CONFLICT ${conflictTarget} DO UPDATE SET
                         asset_hostname = EXCLUDED.asset_hostname,
                         last_login = EXCLUDED.last_login,
                         last_login_ip = EXCLUDED.last_login_ip,
@@ -1329,7 +1198,8 @@ service.storeDiscoveredAccounts = async (output, discoveryRunId) => {
                         hostname, assetIp, rec.username,
                         rec.last_login, rec.last_login_ip, rec.last_login_time,
                         rec.passwd_change_date, rec.passwd_expiry,
-                        rec.user_groups, rec.sudoers, rec.authorized_keys, runId
+                        rec.user_groups, rec.sudoers, rec.authorized_keys, runId,
+                        tenantIdVal
                     ],
                     { isWrite: true }
                 );
@@ -1570,6 +1440,11 @@ service.getDiscoveredAccounts = async ({
         idx++;
     }
 
+    const scope = tenantScope(idx);
+    conditions.push(scope.clause);
+    params.push(...scope.params);
+    idx = scope.nextIndex;
+
     const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const offset = page * limit;
     params.push(limit, offset);
@@ -1644,7 +1519,7 @@ service.deleteConnection = async (id, token, currentUser) => {
             detail: `Connection deleted: ID ${id}`,
             performed_by: currentUser?.username || 'unknown',
             performed_at: new Date().toISOString(),
-            source_ip: normalizeSourceIp(currentUser?.source_ip)
+            source_ip: currentUser?.source_ip || 'unknown'
         }, { before, after: null });
     }
     return result;
@@ -2759,6 +2634,308 @@ service.configureSyslog = async (syslogConfig) => {
     });
 }
 
+function updatePasswordPolicy(content, policies) {
+    const lines = content.split("\n");
+
+    const map = {
+        "postgresql-user-password-history-size": policies.password.historySize,
+        "postgresql-user-password-min-length": policies.password.minLength,
+        "postgresql-user-password-require-digit": policies.password.requireDigit,
+        "postgresql-user-password-max-age": policies.password.maxAge,
+        "postgresql-user-password-min-age": policies.password.minAge,
+        "postgresql-user-password-prohibit-username": policies.password.prohibitUsername,
+        "postgresql-user-password-require-symbol": policies.password.requireSymbol,
+        "postgresql-user-password-require-multiple-case": policies.password.requireMultipleCase,
+
+        "ban-max-invalid-attempts": policies.ban.maxInvalidAttempts,
+        "ban-address-duration": policies.ban.banDurationMinutes,
+        "ban-max-addresses": policies.ban.maxTrackedAddresses
+    };
+
+    const updatedKeys = new Set();
+
+    const newLines = lines.map(line => {
+        if (!line || line.trim().startsWith("#")) return line;
+
+        const [rawKey] = line.split("=");
+        const key = rawKey?.trim();
+
+        if (map.hasOwnProperty(key)) {
+            updatedKeys.add(key);
+            return `${key}=${map[key]}`;
+        }
+
+        return line;
+    });
+
+    // Add missing keys
+    Object.keys(map).forEach(key => {
+        if (!updatedKeys.has(key)) {
+            newLines.push(`${key}=${map[key]}`);
+        }
+    });
+
+    return newLines.join("\n");
+}
+
+function parsePolicy(content) {
+    const result = {};
+
+    content.split("\n").forEach(line => {
+        if (!line || line.trim().startsWith("#")) return;
+
+        const [key, value] = line.split("=");
+        if (key && value !== undefined) {
+            result[key.trim()] = value.trim();
+        }
+    });
+
+    return result;
+}
+
+service.configurePasswordPolicy = async ({ policies, remoteServer }) => {
+
+    if (!policies?.password || !policies?.ban) {
+        return {
+            status: 400,
+            success: false,
+            message: "Missing password or ban policies"
+        };
+    }
+
+    if (!remoteServer?.ip || !remoteServer?.username || !remoteServer?.password) {
+        return {
+            status: 400,
+            success: false,
+            message: "Missing remote server credentials"
+        };
+    }
+
+    const FILE_PATH =
+        process.env.TBPAM_CORE_PROPERTIES_PATH ||
+        "/etc/guacamole/guacamole.properties";
+
+    return new Promise((resolve) => {
+        const conn = new Client();
+        let errorOccurred = false;
+
+        const timeoutHandler = setTimeout(() => {
+            if (!errorOccurred) {
+                errorOccurred = true;
+                conn.end();
+                resolve({
+                    status: 504,
+                    success: false,
+                    message: "SSH connection timeout"
+                });
+            }
+        }, 30000);
+
+        conn.on("ready", () => {
+            clearTimeout(timeoutHandler);
+
+            // 📥 Step 1: Read file
+            conn.exec(`cat ${FILE_PATH} 2>/dev/null || echo ""`, (err, stream) => {
+                if (err) {
+                    conn.end();
+                    return resolve({
+                        status: 500,
+                        success: false,
+                        message: `Failed to read file: ${err.message}`
+                    });
+                }
+
+                let fileContent = "";
+
+                stream.on("data", d => fileContent += d.toString());
+
+                stream.on("close", () => {
+
+                    // 🧠 Update content
+                    const updatedContent = updatePasswordPolicy(fileContent, policies);
+
+                    const tempFile = "/tmp/policy_temp.conf";
+                    const base64 = Buffer.from(updatedContent).toString("base64");
+
+                    // 📤 Step 2: Write file
+                    const writeCmd = `
+                        echo "${base64}" | base64 -d > ${tempFile} &&
+                        mv ${tempFile} ${FILE_PATH} &&
+                        echo "SUCCESS" || echo "FAILED"
+                    `;
+
+                    conn.exec(writeCmd, (writeErr, writeStream) => {
+                        if (writeErr) {
+                            conn.end();
+                            return resolve({
+                                status: 500,
+                                success: false,
+                                message: `Write failed: ${writeErr.message}`
+                            });
+                        }
+
+                        let output = "";
+                        let stderr = "";
+
+                        writeStream.on("data", d => output += d.toString());
+                        writeStream.stderr.on("data", d => stderr += d.toString());
+
+                        writeStream.on("close", (code) => {
+
+                            if (code !== 0 || !output.includes("SUCCESS")) {
+                                conn.end();
+                                return resolve({
+                                    status: 500,
+                                    success: false,
+                                    message: `Write failed: ${stderr || "Unknown error"}`
+                                });
+                            }
+
+                            // 🔁 Step 3: Restart services
+                            const restartCmd = `
+                                sudo systemctl restart guacd.service && 
+                                sudo systemctl restart tomcat9.service && 
+                                echo "RESTART_SUCCESS" || echo "RESTART_FAILED"
+                            `;
+
+                            conn.exec(restartCmd, (restartErr, restartStream) => {
+                                if (restartErr) {
+                                    conn.end();
+                                    return resolve({
+                                        status: 500,
+                                        success: false,
+                                        message: `Updated but restart failed: ${restartErr.message}`
+                                    });
+                                }
+
+                                let restartOut = "";
+                                let restartErrOut = "";
+
+                                restartStream.on("data", d => restartOut += d.toString());
+                                restartStream.stderr.on("data", d => restartErrOut += d.toString());
+
+                                restartStream.on("close", (restartCode) => {
+                                    conn.end();
+
+                                    // 🧪 Debug logs (very useful)
+                                    console.log("Restart STDOUT:", restartOut);
+                                    console.log("Restart STDERR:", restartErrOut);
+
+                                    if (restartCode !== 0 || !restartOut.includes("RESTART_SUCCESS")) {
+                                        return resolve({
+                                            status: 207,
+                                            success: true,
+                                            message: "Policy updated but restart failed",
+                                            warning: restartErrOut || "Restart manually required"
+                                        });
+                                    }
+
+                                    return resolve({
+                                        status: 200,
+                                        success: true,
+                                        message: "Password policy updated and services restarted successfully"
+                                    });
+                                });
+                            });
+                        });
+                    });
+                });
+            });
+        });
+
+        conn.on("error", (err) => {
+            clearTimeout(timeoutHandler);
+            if (!errorOccurred) {
+                errorOccurred = true;
+
+                let message = "SSH connection failed";
+                let status = 500;
+
+                if (err.message.includes("ENOTFOUND") || err.message.includes("ECONNREFUSED")) {
+                    message = `Cannot reach remote server ${remoteServer.ip}`;
+                    status = 503;
+                } else if (err.message.includes("authentication")) {
+                    message = "Authentication failed";
+                    status = 401;
+                } else if (err.message.includes("ETIMEDOUT")) {
+                    message = "Connection timeout";
+                    status = 504;
+                }
+
+                resolve({
+                    status,
+                    success: false,
+                    message: `${message}: ${err.message}`
+                });
+            }
+        });
+
+        conn.connect({
+            host: remoteServer.ip,
+            port: remoteServer.port || 22,
+            username: remoteServer.username,
+            password: remoteServer.password,
+            readyTimeout: 20000
+        });
+    });
+};
+
+service.getPasswordPolicy = async (remoteServer) => {
+
+    const FILE_PATH =
+        process.env.TBPAM_CORE_PROPERTIES_PATH ||
+        "/etc/guacamole/guacamole.properties";
+
+    return new Promise((resolve) => {
+        const conn = new Client();
+
+        conn.on("ready", () => {
+
+            conn.exec(`cat ${FILE_PATH} 2>/dev/null || echo ""`, (err, stream) => {
+                if (err) {
+                    conn.end();
+                    return resolve({
+                        status: 500,
+                        success: false,
+                        message: err.message
+                    });
+                }
+
+                let data = "";
+
+                stream.on("data", d => data += d.toString());
+
+                stream.on("close", () => {
+                    conn.end();
+
+                    const parsed = parsePolicy(data);
+
+                    resolve({
+                        status: 200,
+                        success: true,
+                        data: parsed
+                    });
+                });
+            });
+        });
+
+        conn.on("error", (err) => {
+            resolve({
+                status: 500,
+                success: false,
+                message: err.message
+            });
+        });
+
+        conn.connect({
+            host: remoteServer.ip,
+            port: remoteServer.port || 22,
+            username: remoteServer.username,
+            password: remoteServer.password
+        });
+    });
+};
+
 // Helper function to update syslog configuration in file content
 function updateSyslogConfiguration(fileContent, config) {
     const lines = fileContent.split('\n');
@@ -3513,6 +3690,11 @@ service.getCommandLogs = async ({
             params.push(intervalMap[interval]);
         }
 
+        const scope = tenantScope(paramIndex);
+        conditions.push(scope.clause);
+        params.push(...scope.params);
+        paramIndex = scope.nextIndex;
+
         const whereClause = conditions.length > 0
             ? `WHERE ${conditions.join(' AND ')}`
             : '';
@@ -3609,6 +3791,10 @@ service.getCommandMonitoringByInterval = async ({ interval = '1d', type, search 
             );
         }
 
+        const scope = tenantScope(values.length + 1);
+        conditions.push(scope.clause);
+        values.push(...scope.params);
+
         const text = `
             SELECT 
                 asset_ip, connection_session_id, session_id, 
@@ -3688,13 +3874,16 @@ service.deleteCommandAclPolicy = async (id) => {
 service.getCommandAclDashboardData = async () => {
 
     try {
-        const commandaclquuery = 'select count (*) from acl_policy'
-        const commandgroupquery = 'select count (*) from command_groups'
-        const commandlogquery = `select count (*) from command_logs where type = 'restricted'`
+        const aclScope = tenantScope(1);
+        const cgScope = tenantScope(1);
+        const clScope = tenantScope(1);
+        const commandaclquuery = `select count (*) from acl_policy where ${aclScope.clause}`;
+        const commandgroupquery = `select count (*) from command_groups where ${cgScope.clause}`;
+        const commandlogquery = `select count (*) from command_logs where type = 'restricted' AND ${clScope.clause}`;
 
-        const commandaclresult = await query(commandaclquuery)
-        const commandgroupresult = await query(commandgroupquery)
-        const commandlogresult = await query(commandlogquery)
+        const commandaclresult = await query(commandaclquuery, aclScope.params)
+        const commandgroupresult = await query(commandgroupquery, cgScope.params)
+        const commandlogresult = await query(commandlogquery, clScope.params)
 
         return {
             status: 200,
@@ -3730,6 +3919,10 @@ service.getCommandGroups = async ({ page = 0, limit = 10, search = '' }) => {
         values.push(`%${search}%`);
     }
 
+    const scope = tenantScope(values.length + 1);
+    conditions.push(scope.clause);
+    values.push(...scope.params);
+
 
     // Combine conditions with WHERE
     if (conditions.length > 0) {
@@ -3754,6 +3947,10 @@ service.getCommandGroups = async ({ page = 0, limit = 10, search = '' }) => {
         countConditions.push(`(group_name ILIKE $${countValues.length + 1} OR group_description ILIKE $${countValues.length + 1})`);
         countValues.push(`%${search}%`);
     }
+
+    const countScope = tenantScope(countValues.length + 1);
+    countConditions.push(countScope.clause);
+    countValues.push(...countScope.params);
 
 
     if (countConditions.length > 0) {
@@ -3784,8 +3981,9 @@ service.getCommandGroups = async ({ page = 0, limit = 10, search = '' }) => {
 
 service.getCommandGroup = async (id) => {
     try {
-        const text = `SELECT * FROM command_groups WHERE id = $1`;
-        const values = [id];
+        const scope = tenantScope(2);
+        const text = `SELECT * FROM command_groups WHERE id = $1 AND ${scope.clause}`;
+        const values = [id, ...scope.params];
         const res = await query(text, values);
 
 
@@ -3841,9 +4039,10 @@ service.createCommandGroup = async (data) => {
             };
         }
 
-        // Check if group with same name already exists
-        const checkText = `SELECT id FROM command_groups WHERE group_name = $1`;
-        const checkRes = await query(checkText, [group_name]);
+        // Check if group with same name already exists (within current tenant)
+        const checkScope = tenantScope(2);
+        const checkText = `SELECT id FROM command_groups WHERE group_name = $1 AND ${checkScope.clause}`;
+        const checkRes = await query(checkText, [group_name, ...checkScope.params]);
 
 
         if (checkRes.rows.length > 0) {
@@ -3854,9 +4053,10 @@ service.createCommandGroup = async (data) => {
             };
         }
 
-        const text = `INSERT INTO command_groups 
-            (group_name, group_description, status, command_list) 
-            VALUES ($1, $2, $3, $4) 
+        const tenantIdVal = tenantIdForWrite();
+        const text = `INSERT INTO command_groups
+            (group_name, group_description, status, command_list, tenant_id)
+            VALUES ($1, $2, $3, $4, $5)
             RETURNING *`;
 
 
@@ -3864,7 +4064,8 @@ service.createCommandGroup = async (data) => {
             group_name,
             group_description || null,
             status !== undefined ? status : true,
-            JSON.stringify(command_list || [])
+            JSON.stringify(command_list || []),
+            tenantIdVal
         ];
 
 
@@ -3891,9 +4092,10 @@ service.createCommandGroup = async (data) => {
 
 service.updateCommandGroup = async (id, data) => {
     try {
-        // Check if group exists
-        const checkText = `SELECT id FROM command_groups WHERE id = $1`;
-        const checkRes = await query(checkText, [id]);
+        // Check if group exists (within current tenant)
+        const existsScope = tenantScope(2);
+        const checkText = `SELECT id FROM command_groups WHERE id = $1 AND ${existsScope.clause}`;
+        const checkRes = await query(checkText, [id, ...existsScope.params]);
 
 
         if (checkRes.rows.length === 0) {
@@ -3911,10 +4113,11 @@ service.updateCommandGroup = async (id, data) => {
             command_list
         } = data;
 
-        // Check if new group_name conflicts with existing group (excluding current group)
+        // Check if new group_name conflicts with existing group (excluding current group, scoped to tenant)
         if (group_name) {
-            const nameCheckText = `SELECT id FROM command_groups WHERE group_name = $1 AND id != $2`;
-            const nameCheckRes = await query(nameCheckText, [group_name, id]);
+            const nameScope = tenantScope(3);
+            const nameCheckText = `SELECT id FROM command_groups WHERE group_name = $1 AND id != $2 AND ${nameScope.clause}`;
+            const nameCheckRes = await query(nameCheckText, [group_name, id, ...nameScope.params]);
 
 
             if (nameCheckRes.rows.length > 0) {
@@ -3969,7 +4172,10 @@ service.updateCommandGroup = async (id, data) => {
         }
 
         values.push(id);
-        const text = `UPDATE command_groups SET ${updates.join(', ')} WHERE id = $${paramIndex} RETURNING *`;
+        const updScope = tenantScope(paramIndex + 1);
+        const whereScope = updScope.clause === 'TRUE' ? '' : ` AND ${updScope.clause}`;
+        values.push(...updScope.params);
+        const text = `UPDATE command_groups SET ${updates.join(', ')} WHERE id = $${paramIndex}${whereScope} RETURNING *`;
 
 
         const res = await query(text, values, { isWrite: true });
@@ -3996,8 +4202,9 @@ service.updateCommandGroup = async (id, data) => {
 service.deleteCommandGroup = async (id) => {
     try {
         // Get group name before delete so we can cascade-remove from acl_policy.command_groups
-        const getText = `SELECT id, group_name FROM command_groups WHERE id = $1`;
-        const getRes = await query(getText, [id]);
+        const getScope = tenantScope(2);
+        const getText = `SELECT id, group_name FROM command_groups WHERE id = $1 AND ${getScope.clause}`;
+        const getRes = await query(getText, [id, ...getScope.params]);
 
         if (getRes.rows.length === 0) {
             return {
@@ -4009,8 +4216,9 @@ service.deleteCommandGroup = async (id) => {
 
         const groupName = getRes.rows[0].group_name;
 
-        const text = `DELETE FROM command_groups WHERE id = $1 RETURNING *`;
-        const values = [id];
+        const delScope = tenantScope(2);
+        const text = `DELETE FROM command_groups WHERE id = $1 AND ${delScope.clause} RETURNING *`;
+        const values = [id, ...delScope.params];
         const res = await query(text, values, { isWrite: true });
 
         // Cascade: remove this group name from every acl_policy.command_groups array
@@ -4046,10 +4254,101 @@ service.deleteCommandGroup = async (id) => {
 }
 
 // Login Logs Service
+const SAFE_INTERVALS = new Set(['1h', '6h', '12h', '1d', '7d', '30d', '90d']);
+
+const getSafeInterval = (interval = '1d') => {
+    if (!interval || !SAFE_INTERVALS.has(interval)) return '1d';
+    return interval;
+};
+
+const mapIntervalToSql = (interval = '1d') => {
+    const normalizedInterval = getSafeInterval(interval);
+    if (normalizedInterval === '1h') return '1 hour';
+    if (normalizedInterval === '6h') return '6 hours';
+    if (normalizedInterval === '12h') return '12 hours';
+    if (normalizedInterval === '7d') return '7 days';
+    if (normalizedInterval === '30d') return '30 days';
+    if (normalizedInterval === '90d') return '90 days';
+    return '1 day';
+};
+
+const getPaginatedLogs = async ({
+    selectColumns,
+    fromClause,
+    timeColumn = 'created_at',
+    fixedClause = '',
+    searchClause = '',
+    searchValue = '',
+    page = 0,
+    limit = 10,
+    interval = '1d',
+}) => {
+    const sanitizedPage = Number.isFinite(Number(page)) && Number(page) >= 0 ? Number(page) : 0;
+    const sanitizedLimit = Number.isFinite(Number(limit)) && Number(limit) > 0 ? Number(limit) : 10;
+    const offset = sanitizedPage * sanitizedLimit;
+    const intervalSql = mapIntervalToSql(interval);
+    const hasSearch = Boolean(searchValue);
+
+    let whereClause = `${timeColumn} >= NOW() - INTERVAL '${intervalSql}'`;
+    if (fixedClause) {
+        whereClause += ` AND (${fixedClause})`;
+    }
+    if (searchClause && hasSearch) {
+        whereClause += ` AND (${searchClause})`;
+    }
+
+    const values = [];
+    if (searchClause && hasSearch) {
+        values.push(`%${searchValue}%`);
+    }
+    values.push(sanitizedLimit, offset);
+
+    const dataQuery = `
+        SELECT ${selectColumns}
+        FROM ${fromClause}
+        WHERE ${whereClause}
+        ORDER BY ${timeColumn} DESC
+        LIMIT $${values.length - 1} OFFSET $${values.length}
+    `;
+
+    const countValues = [];
+    if (searchClause && hasSearch) {
+        countValues.push(`%${searchValue}%`);
+    }
+    const countQuery = `
+        SELECT COUNT(*) AS total
+        FROM ${fromClause}
+        WHERE ${whereClause}
+    `;
+
+    const [dataRes, countRes] = await Promise.all([
+        query(dataQuery, values),
+        query(countQuery, countValues),
+    ]);
+
+    const totalRecords = parseInt(countRes.rows?.[0]?.total || '0', 10);
+    const totalPages = Math.ceil(totalRecords / sanitizedLimit);
+
+    return {
+        status: 200,
+        success: true,
+        data: dataRes.rows || [],
+        pagination: {
+            totalRecords,
+            totalPages,
+            currentPage: sanitizedPage,
+            limit: sanitizedLimit,
+            hasNextPage: sanitizedPage + 1 < totalPages,
+            hasPreviousPage: sanitizedPage > 0,
+        },
+    };
+};
+
 service.createLoginLog = async (data) => {
     const { session_id, username, login_time, logout_time, status } = data;
-    const text = `INSERT INTO login_logs (session_id, username, login_time, logout_time, status) VALUES ($1, $2, $3, $4, $5) RETURNING *`;
-    const values = [session_id, username, login_time || new Date(), logout_time, status];
+    const tenantId = await resolveTenantIdForUsername(username).catch(() => null);
+    const text = `INSERT INTO login_logs (session_id, username, login_time, logout_time, status, tenant_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`;
+    const values = [session_id, username, login_time || new Date(), logout_time, status, tenantId];
     const res = await query(text, values, { isWrite: true });
     return {
         status: 201,
@@ -4076,6 +4375,11 @@ service.getLoginLogs = async ({ page, limit, search = '', interval }) => {
     if (interval) {
         conditions.push(`login_time >= NOW() - INTERVAL '${interval}'`);
     }
+
+    // Tenant scope (no-op when MULTITENANCY_ENFORCE=false or super-admin)
+    const scope = tenantScope(values.length + 1);
+    conditions.push(scope.clause);
+    values.push(...scope.params);
 
 
     // Combine conditions with WHERE
@@ -4106,6 +4410,10 @@ service.getLoginLogs = async ({ page, limit, search = '', interval }) => {
     if (interval) {
         countConditions.push(`login_time >= NOW() - INTERVAL '${interval}'`);
     }
+
+    const countScope = tenantScope(countValues.length + 1);
+    countConditions.push(countScope.clause);
+    countValues.push(...countScope.params);
 
 
     if (countConditions.length > 0) {
@@ -4148,6 +4456,10 @@ service.getLoginLogsByInterval = async ({ interval = '1d', search = '' }) => {
         if (interval) {
             conditions.push(`login_time >= NOW() - INTERVAL '${interval}'`);
         }
+
+        const scope = tenantScope(values.length + 1);
+        conditions.push(scope.clause);
+        values.push(...scope.params);
 
 
         // Combine conditions with WHERE
@@ -4203,42 +4515,43 @@ service.getLoginLogById = async (id) => {
 
 service.getLoginLogsStats = async ({ interval }) => {
     try {
-        // Build WHERE clause for interval
-        let whereClause = '';
-        if (interval) {
-            whereClause = `WHERE login_time >= NOW() - INTERVAL '${interval}'`;
-        }
+        // Build WHERE clause for interval + tenant scope
+        const scope = tenantScope(1);
+        const intervalClause = interval ? `login_time >= NOW() - INTERVAL '${interval}'` : null;
+        const baseConditions = [intervalClause, scope.clause].filter(Boolean);
+        const whereClause = baseConditions.length ? `WHERE ${baseConditions.join(' AND ')}` : '';
+        const baseValues = [...scope.params];
 
         // Get total logs count
         const totalQuery = `SELECT COUNT(*) as total FROM login_logs ${whereClause}`;
-        const totalRes = await query(totalQuery, []);
+        const totalRes = await query(totalQuery, baseValues);
         const totalLogs = parseInt(totalRes.rows[0].total);
 
         // Get successful logins (active and logged_out status)
         const successQuery = `
-            SELECT COUNT(*) as count FROM login_logs 
+            SELECT COUNT(*) as count FROM login_logs
             ${whereClause}
             ${whereClause ? 'AND' : 'WHERE'} status IN ('active', 'logged_out')
         `;
-        const successRes = await query(successQuery, []);
+        const successRes = await query(successQuery, baseValues);
         const successfulLogins = parseInt(successRes.rows[0].count);
 
         // Get rejected logins (failed, invalid_credentials, rate_limited)
         const rejectedQuery = `
-            SELECT COUNT(*) as count FROM login_logs 
+            SELECT COUNT(*) as count FROM login_logs
             ${whereClause}
             ${whereClause ? 'AND' : 'WHERE'} status IN ('failed', 'invalid_credentials', 'rate_limited')
         `;
-        const rejectedRes = await query(rejectedQuery, []);
+        const rejectedRes = await query(rejectedQuery, baseValues);
         const rejectedLogins = parseInt(rejectedRes.rows[0].count);
 
         // Get blocked logins
         const blockedQuery = `
-            SELECT COUNT(*) as count FROM login_logs 
+            SELECT COUNT(*) as count FROM login_logs
             ${whereClause}
             ${whereClause ? 'AND' : 'WHERE'} status = 'blocked'
         `;
-        const blockedRes = await query(blockedQuery, []);
+        const blockedRes = await query(blockedQuery, baseValues);
         const blockedLogins = parseInt(blockedRes.rows[0].count);
 
         return {
@@ -4262,7 +4575,97 @@ service.getLoginLogsStats = async ({ interval }) => {
         };
     }
 }
+const getAllLogs = async ({
+    selectColumns,
+    fromClause,
+    timeColumn = 'created_at',
+    fixedClause = '',
+    searchClause = '',
+    searchValue = '',
+    interval = '1d',
+}) => {
+    const intervalSql = mapIntervalToSql(interval);
 
+    // handle "*" as no search
+    const normalizedSearch = searchValue?.trim() === '*' ? '' : searchValue?.trim();
+    const hasSearch = Boolean(normalizedSearch);
+
+    let whereClause = `${timeColumn} >= NOW() - INTERVAL '${intervalSql}'`;
+
+    if (fixedClause) {
+        whereClause += ` AND (${fixedClause})`;
+    }
+
+    if (searchClause && hasSearch) {
+        whereClause += ` AND (${searchClause})`;
+    }
+
+    const values = [];
+    if (searchClause && hasSearch) {
+        values.push(`%${normalizedSearch}%`);
+    }
+
+    const queryText = `
+        SELECT ${selectColumns}
+        FROM ${fromClause}
+        WHERE ${whereClause}
+        ORDER BY ${timeColumn} DESC
+    `;
+
+    const res = await query(queryText, values);
+
+    return {
+        status: 200,
+        success: true,
+        message: "Data fetched successfully!",
+        length: res.rows.length,
+        data: res.rows || [],
+    };
+};
+
+service.getApiKeyLoginLogs = async ({ search = '', interval = '1d' }) => {
+    return getAllLogs({
+        selectColumns: '*',
+        fromClause: 'login_logs',
+        timeColumn: 'login_time',
+        searchClause: 'username ILIKE $1 OR status ILIKE $1 OR private_ip ILIKE $1',
+        searchValue: search,
+        interval,
+    });
+};
+
+service.getApiKeyAdminEventLogs = async ({ search = '', interval = '1d' }) => {
+    return getAllLogs({
+        selectColumns: '*',
+        fromClause: 'notification_events',
+        fixedClause: "event_type = 'admin_activity'",
+        searchClause: 'message ILIKE $1 OR severity ILIKE $1',
+        searchValue: search,
+        interval,
+    });
+};
+
+service.getApiKeySessionHistoryLogs = async ({ search = '', interval = '1d' }) => {
+    return getAllLogs({
+        selectColumns: '*',
+        fromClause: 'guacamole_connection_history',
+        timeColumn: 'start_date',
+        searchClause: 'username ILIKE $1 OR remote_host ILIKE $1 OR identifier::text ILIKE $1',
+        searchValue: search,
+        interval,
+    });
+};
+
+service.getApiKeyHsmEventLogs = async ({ search = '', interval = '1d' }) => {
+    return getAllLogs({
+        selectColumns: '*',
+        fromClause: 'notification_events',
+        fixedClause: "event_type = 'hsm_events'",
+        searchClause: 'message ILIKE $1 OR severity ILIKE $1',
+        searchValue: search,
+        interval,
+    });
+};
 
 
 service.updateLoginLog = async (sessionId, data) => {
@@ -5307,13 +5710,29 @@ service.getThreatLogs = async ({ page = 0, limit = 10, search = '', interval = '
             values.push(`%${search}%`);
         }
 
+        const scope = tenantScope(values.length + 1);
+        conditions.push(scope.clause);
+        values.push(...scope.params);
+
         const text = `SELECT username, login_time, status, private_ip FROM login_logs WHERE ${conditions.join(' AND ')} ORDER BY login_time DESC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`;
         values.push(limit, offset);
 
         const res = await query(text, values);
 
-        const countText = `SELECT COUNT(*) FROM login_logs WHERE ${conditions.join(' AND ')}`;
-        const countValues = search ? [values[0]] : [];
+        // Count query re-computes the same conditions (without pagination) so tenant scope is stamped fresh.
+        const countConditions = [
+            "status IN ('blocked', 'active')",
+            `login_time >= NOW() - INTERVAL '${intervalFilter}'`,
+        ];
+        const countValues = [];
+        if (search) {
+            countConditions.push(`(username ILIKE $${countValues.length + 1} OR status ILIKE $${countValues.length + 1} OR private_ip ILIKE $${countValues.length + 1})`);
+            countValues.push(`%${search}%`);
+        }
+        const countScope = tenantScope(countValues.length + 1);
+        countConditions.push(countScope.clause);
+        countValues.push(...countScope.params);
+        const countText = `SELECT COUNT(*) FROM login_logs WHERE ${countConditions.join(' AND ')}`;
         const countRes = await query(countText, countValues);
         const totalRecords = parseInt(countRes.rows[0].count);
         const totalPages = Math.ceil(totalRecords / limit);
@@ -5346,7 +5765,11 @@ service.exportThreatLogs = async ({ interval = '1d' }) => {
     try {
         const allowedIntervals = ['1d', '7d', '30d'];
         const intervalFilter = allowedIntervals.includes(interval) ? interval : '1d';
-        const response = await query(`SELECT login_time, username, status, private_ip FROM login_logs WHERE login_time >= NOW() - INTERVAL '${intervalFilter}' AND status IN ('blocked', 'active') ORDER BY login_time DESC`);
+        const scope = tenantScope(1);
+        const response = await query(
+            `SELECT login_time, username, status, private_ip FROM login_logs WHERE login_time >= NOW() - INTERVAL '${intervalFilter}' AND status IN ('blocked', 'active') AND ${scope.clause} ORDER BY login_time DESC`,
+            scope.params
+        );
         return {
             status: 200,
             success: true,
@@ -5506,6 +5929,86 @@ service.sftpExportLogs = async ({
     }
 };
 
+//   service.sftpExportLogs = async ({
+//     search = '',
+//     interval,
+//     status
+//   }) => {
+//     try {
+//       const values = [];
+//       const conditions = [];
+
+//       // 🔹 Transfer Type Filter
+//       if (transfer_type) {
+//         values.push(transfer_type.toUpperCase());
+//         conditions.push(`UPPER(transfer_type) = $${values.length}`);
+//       }
+
+//       // 🔹 Search Filter
+//       if (search) {
+//         const idx = values.length + 1;
+//         conditions.push(
+//           `(username ILIKE $${idx} 
+//             OR remote_host ILIKE $${idx} 
+//             OR connection_name ILIKE $${idx} 
+//             OR filename ILIKE $${idx})`
+//         );
+//         values.push(`%${search}%`);
+//       }
+
+//       // 🔹 Interval Filter
+//       if (interval) {
+//         conditions.push(`created_at >= NOW() - INTERVAL '${interval}'`);
+//       }
+
+//       // 🔹 Status Filter
+//       if (status) {
+//         values.push(status.toUpperCase());
+//         conditions.push(`UPPER(status) = $${values.length}`);
+//       }
+
+//       // 🔹 WHERE Clause
+//       const whereClause =
+//         conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : '';
+
+//       // 🔥 NO LIMIT / OFFSET (Full Export)
+//       const queryText = `
+//         SELECT 
+//           log_id,
+//           username,
+//           remote_host,
+//           connection_name,
+//           transfer_type,
+//           filename,
+//           status,
+//           file_size_bytes,
+//           created_at,
+//           logged_at
+//         FROM guacamole_sftp_file_log
+//         ${whereClause}
+//         ORDER BY created_at DESC
+//       `;
+
+//       const result = await query(queryText, values);
+
+//       return {
+//         status: 200,
+//         success: true,
+//         data: result.rows,
+//         totalRecords: result.rows.length
+//       };
+
+//     } catch (error) {
+//       console.error("Error exporting SFTP logs:", error);
+//       return {
+//         status: 500,
+//         success: false,
+//         message: `Failed to export logs: ${error.message}`
+//       };
+//     }
+//   };
+
+// ─── Reports ─────────────────────────────────────────────────────────────────
 
 const REPORT_TYPE_LABELS = {
     audit: 'Audit Report',
@@ -5518,8 +6021,8 @@ const REPORT_TYPE_LABELS = {
 
 const DATA_SOURCE_TABLE_MAP = {
     login_logs: 'login_logs',
-    operation_logs: 'notification_events',
-    password_change_logs: 'notification_events',
+    operation_logs: 'operation_logs',
+    password_change_logs: 'password_change_logs',
     password_logs: 'notification_events',
     command_logs: 'command_logs',
     file_transfer_logs: 'guacamole_sftp_file_log',
@@ -5538,23 +6041,6 @@ const DATE_RANGE_INTERVAL = {
     last_year: '1 year',
 };
 
-const DATE_RANGE_ALIAS_MAP = {
-    '1d': 'last_1_day',
-    '7d': 'last_7_days',
-    '30d': 'last_30_days',
-    '90d': 'last_90_days',
-    '365d': 'last_year',
-    '24h': 'last_1_day',
-    'last_24_hours': 'last_1_day',
-    'last_7_day': 'last_7_days',
-    'last_30_day': 'last_30_days',
-    'last_90_day': 'last_90_days',
-    'last-1-day': 'last_1_day',
-    'last-7-days': 'last_7_days',
-    'last-30-days': 'last_30_days',
-    'last-90-days': 'last_90_days',
-};
-
 const REPORT_TYPE_DEFAULT_SOURCE = {
     audit: 'login_logs',
     compliance: 'command_logs',
@@ -5566,23 +6052,6 @@ const REPORT_TYPE_DEFAULT_SOURCE = {
 
 const REPORT_SCHEDULER_POLL_MS = parseInt(process.env.REPORT_SCHEDULER_POLL_MS || '60000', 10);
 let reportSchedulerIntervalHandle = null;
-const REPORT_FREQUENCY_MAP = {
-    daily: 'Daily',
-    weekly: 'Weekly',
-    monthly: 'Monthly',
-};
-const REPORT_RUN_TIME_24H_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
-
-const normalizeReportFrequency = (frequency = 'Daily') => {
-    const normalized = String(frequency || '').trim().toLowerCase();
-    return REPORT_FREQUENCY_MAP[normalized] || null;
-};
-
-const normalizeRunTime = (runTime = '08:00') => {
-    const normalized = String(runTime || '').trim();
-    if (!REPORT_RUN_TIME_24H_REGEX.test(normalized)) return null;
-    return normalized;
-};
 
 const computeNextRun = (frequency, runTime = '08:00', dayOfWeek, dayOfMonth) => {
     const now = new Date();
@@ -5725,31 +6194,29 @@ const buildPdfAttachmentBuffer = async ({ rows = [], reportName, typeLabel, date
 
         const drawTableHeader = (columns, columnWidths, xStart, rowHeight) => {
             ensureSpace(rowHeight + 10);
-            const rowTop = document.y;
             document.save();
-            document.rect(xStart, rowTop, pageWidth, rowHeight).fill(headerBg);
+            document.rect(xStart, document.y, pageWidth, rowHeight).fill(headerBg);
             document.restore();
             document.strokeColor(borderColor).lineWidth(0.6);
-            document.rect(xStart, rowTop, pageWidth, rowHeight).stroke();
+            document.rect(xStart, document.y, pageWidth, rowHeight).stroke();
 
             let xPointer = xStart;
             document.font("Helvetica-Bold").fontSize(9).fillColor(primaryColor);
             for (let i = 0; i < columns.length; i++) {
                 const width = columnWidths[i];
-                document.text(toHeaderLabel(columns[i]), xPointer + 6, rowTop + 7, {
+                document.text(toHeaderLabel(columns[i]), xPointer + 6, document.y + 7, {
                     width: width - 12,
                     align: "left",
-                    lineBreak: false,
                     ellipsis: true,
                 });
                 if (i < columns.length - 1) {
-                    document.moveTo(xPointer + width, rowTop)
-                        .lineTo(xPointer + width, rowTop + rowHeight)
+                    document.moveTo(xPointer + width, document.y)
+                        .lineTo(xPointer + width, document.y + rowHeight)
                         .stroke(borderColor);
                 }
                 xPointer += width;
             }
-            document.y = rowTop + rowHeight;
+            document.y += rowHeight;
         };
 
         const generatedAt = new Date().toLocaleString("en-US", { hour12: false });
@@ -5790,7 +6257,8 @@ const buildPdfAttachmentBuffer = async ({ rows = [], reportName, typeLabel, date
         const selectedKeys = preferredColumns.filter((key) => allKeys.includes(key));
         const fallbackKeys = allKeys.filter((key) => !selectedKeys.includes(key)).slice(0, 6 - selectedKeys.length);
         const columns = [...selectedKeys, ...fallbackKeys].slice(0, 6);
-        const visibleRows = rows;
+        const rowLimit = 120;
+        const visibleRows = rows.slice(0, rowLimit);
 
         document.font("Helvetica-Bold").fontSize(11).fillColor(primaryColor)
             .text("Summary", { align: "left" });
@@ -5843,6 +6311,12 @@ const buildPdfAttachmentBuffer = async ({ rows = [], reportName, typeLabel, date
                 xPointer += width;
             }
             document.y = yTop + rowHeight;
+        }
+
+        if (rows.length > rowLimit) {
+            document.moveDown(0.5);
+            document.font("Helvetica-Oblique").fontSize(9).fillColor(mutedColor)
+                .text(`Note: ${rows.length - rowLimit} additional rows are not shown in this PDF for readability.`);
         }
 
         document.end();
@@ -5909,22 +6383,10 @@ const normalizeReportTypeKey = (rawType = '') => {
     return clean;
 };
 
-const normalizeReportDateRangeKey = (rawDateRange) => {
-    if (rawDateRange === null || rawDateRange === undefined) return '';
-    const normalized = String(rawDateRange)
-        .trim()
-        .toLowerCase()
-        .replace(/\s+/g, '_');
-    if (!normalized) return '';
-    if (DATE_RANGE_INTERVAL[normalized]) return normalized;
-    if (DATE_RANGE_ALIAS_MAP[normalized]) return DATE_RANGE_ALIAS_MAP[normalized];
-    return normalized;
-};
-
 const resolveReportRequestParams = ({ type, table, dateRange, requireDateRange = false }) => {
     const typeKey = normalizeReportTypeKey(type);
     const resolvedTable = table || REPORT_TYPE_DEFAULT_SOURCE[typeKey] || 'login_logs';
-    const normalizedDateRange = normalizeReportDateRangeKey(dateRange);
+    const normalizedDateRange = typeof dateRange === 'string' ? dateRange.trim().toLowerCase() : '';
 
     if (requireDateRange && !normalizedDateRange) {
         return { resolvedTable, error: 'dateRange is required (allowed: last_1_day, last_7_days, last_30_days, last_90_days)' };
@@ -5960,19 +6422,6 @@ const resolveReportTimeFilterExpression = async (actualTable) => {
     return selected;
 };
 
-const resolveReportTableExists = async (actualTable) => {
-    if (!actualTable) return false;
-    const existsRes = await query(
-        `SELECT EXISTS (
-            SELECT 1
-            FROM information_schema.tables
-            WHERE table_schema = 'public' AND table_name = $1
-        ) AS exists`,
-        [actualTable],
-    ).catch(() => null);
-    return Boolean(existsRes?.rows?.[0]?.exists);
-};
-
 const resolveReportSourceConfig = async ({ table, dateRange }) => {
     const actualTable = DATA_SOURCE_TABLE_MAP[table] || table;
     const normalizedTable = String(table || '').trim().toLowerCase();
@@ -5982,10 +6431,6 @@ const resolveReportSourceConfig = async ({ table, dateRange }) => {
     }
     if (!interval) {
         return { error: `Invalid report date range: ${dateRange}` };
-    }
-    const tableExists = await resolveReportTableExists(actualTable);
-    if (!tableExists) {
-        return { error: `Report data source table does not exist in schema: ${actualTable}` };
     }
     const timeFilterExpression = await resolveReportTimeFilterExpression(actualTable);
     if (!timeFilterExpression) {
@@ -6099,22 +6544,11 @@ const runReportGeneration = async ({
 const runReportSchedulerTick = async () => {
     try {
         const dueSchedules = await query(
-            `WITH due AS (
-                SELECT id, type, format, frequency, run_time, day_of_week, day_of_month, recipients, created_by, data_source, date_range
-                FROM report_schedules
-                WHERE status = 'active' AND next_run IS NOT NULL AND next_run <= NOW()
-                ORDER BY next_run ASC
-                FOR UPDATE SKIP LOCKED
-                LIMIT 20
-            )
-            UPDATE report_schedules rs
-            SET updated_at = NOW(),
-                next_run = NOW() + INTERVAL '2 minutes'
-            FROM due
-            WHERE rs.id = due.id
-            RETURNING due.*`,
-            [],
-            { isWrite: true }
+            `SELECT id, type, format, frequency, run_time, day_of_week, day_of_month, recipients, created_by, data_source, date_range
+             FROM report_schedules
+             WHERE status = 'active' AND next_run IS NOT NULL AND next_run <= NOW()
+             ORDER BY next_run ASC
+             LIMIT 20`,
         );
 
         for (const schedule of dueSchedules.rows) {
@@ -6251,35 +6685,9 @@ service.getReportSchedules = async ({ page = 0, limit = 50 } = {}) => {
 
 service.createReportSchedule = async (scheduleData) => {
     try {
-        const {
-            name,
-            type,
-            format,
-            frequency,
-            run_time,
-            day_of_week,
-            day_of_month,
-            recipients,
-            emailDistribution,
-            email_distribution,
-            created_by,
-            table,
-            dateRange,
-        } = scheduleData;
+        const { name, type, format, frequency, run_time, day_of_week, day_of_month, recipients, created_by, table, dateRange } = scheduleData;
         if (!name || !type || !frequency) {
             return { status: 400, success: false, message: 'name, type, and frequency are required' };
-        }
-        const normalizedFrequency = normalizeReportFrequency(frequency);
-        if (!normalizedFrequency) {
-            return { status: 400, success: false, message: 'Invalid frequency. Allowed values: Daily, Weekly, Monthly' };
-        }
-        const normalizedRunTime = normalizeRunTime(run_time || '08:00');
-        if (!normalizedRunTime) {
-            return { status: 400, success: false, message: 'Invalid run_time. Expected HH:mm in 24-hour format' };
-        }
-        const scheduleRecipients = normalizeRecipients(recipients ?? emailDistribution ?? email_distribution);
-        if (!scheduleRecipients.length) {
-            return { status: 400, success: false, message: 'At least one recipient email is required for scheduled reports' };
         }
         const { resolvedTable, resolvedDateRange } = resolveReportRequestParams({ type, table, dateRange });
         const actualTable = DATA_SOURCE_TABLE_MAP[resolvedTable] || resolvedTable;
@@ -6293,11 +6701,11 @@ service.createReportSchedule = async (scheduleData) => {
         if (sourceConfig.error) {
             return { status: 400, success: false, message: sourceConfig.error };
         }
-        const nextRun = computeNextRun(normalizedFrequency, normalizedRunTime, day_of_week, day_of_month);
+        const nextRun = computeNextRun(frequency, run_time, day_of_week, day_of_month);
         const result = await query(
             `INSERT INTO report_schedules (name, type, format, frequency, run_time, day_of_week, day_of_month, recipients, data_source, date_range, next_run, created_by)
              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
-            [name, type, format || 'PDF', normalizedFrequency, normalizedRunTime, day_of_week || null, day_of_month || null, JSON.stringify(scheduleRecipients), resolvedTable, resolvedDateRange, nextRun, created_by || 'system'],
+            [name, type, format || 'PDF', frequency, run_time || '08:00', day_of_week || null, day_of_month || null, JSON.stringify(recipients || []), resolvedTable, resolvedDateRange, nextRun, created_by || 'system'],
             { isWrite: true }
         );
         return { status: 201, success: true, data: result.rows[0] };
@@ -6308,81 +6716,30 @@ service.createReportSchedule = async (scheduleData) => {
 
 service.updateReportSchedule = async (id, updates) => {
     try {
-        const existingRes = await query(`SELECT * FROM report_schedules WHERE id=$1`, [id]);
-        if (!existingRes.rows.length) return { status: 404, success: false, message: 'Schedule not found' };
-        const existingSchedule = existingRes.rows[0];
-
-        const {
-            name,
-            type,
-            format,
-            frequency,
-            run_time,
-            day_of_week,
-            day_of_month,
-            recipients,
-            emailDistribution,
-            email_distribution,
-            table,
-            dateRange,
-        } = updates;
-
-        const effectiveFrequency = normalizeReportFrequency(frequency ?? existingSchedule.frequency);
-        if (!effectiveFrequency) {
-            return { status: 400, success: false, message: 'Invalid frequency. Allowed values: Daily, Weekly, Monthly' };
-        }
-        const effectiveRunTime = normalizeRunTime(run_time ?? existingSchedule.run_time ?? '08:00');
-        if (!effectiveRunTime) {
-            return { status: 400, success: false, message: 'Invalid run_time. Expected HH:mm in 24-hour format' };
-        }
-        const effectiveDayOfWeek = day_of_week === undefined ? existingSchedule.day_of_week : (day_of_week || null);
-        const effectiveDayOfMonth = day_of_month === undefined ? existingSchedule.day_of_month : (day_of_month || null);
-
-        const hasRecipientUpdate = recipients !== undefined || emailDistribution !== undefined || email_distribution !== undefined;
-        let recipientsJson = null;
-        if (hasRecipientUpdate) {
-            const scheduleRecipients = normalizeRecipients(recipients ?? emailDistribution ?? email_distribution);
-            if (!scheduleRecipients.length) {
-                return { status: 400, success: false, message: 'At least one recipient email is required for scheduled reports' };
-            }
-            recipientsJson = JSON.stringify(scheduleRecipients);
-        }
-
-        const nextRun = computeNextRun(effectiveFrequency, effectiveRunTime, effectiveDayOfWeek, effectiveDayOfMonth);
-        const effectiveTable = table || existingSchedule.data_source;
-        const actualTable = effectiveTable ? (DATA_SOURCE_TABLE_MAP[effectiveTable] || effectiveTable) : null;
+        const { name, type, format, frequency, run_time, day_of_week, day_of_month, recipients, table, dateRange } = updates;
+        const nextRun = computeNextRun(frequency || 'Daily', run_time || '08:00', day_of_week, day_of_month);
+        const actualTable = table ? (DATA_SOURCE_TABLE_MAP[table] || table) : null;
         if (actualTable && !ALLOWED_DATA_TABLES.has(actualTable)) {
             return { status: 400, success: false, message: 'Invalid table provided for report schedule' };
         }
-        const effectiveDateRange = dateRange || existingSchedule.date_range;
-        if (effectiveDateRange && !DATE_RANGE_INTERVAL[effectiveDateRange]) {
+        if (dateRange && !DATE_RANGE_INTERVAL[dateRange]) {
             return { status: 400, success: false, message: 'Invalid dateRange provided for report schedule' };
         }
-        if (effectiveTable && effectiveDateRange) {
-            const sourceConfig = await resolveReportSourceConfig({ table: effectiveTable, dateRange: effectiveDateRange });
+        if (table && dateRange) {
+            const sourceConfig = await resolveReportSourceConfig({ table, dateRange });
             if (sourceConfig.error) {
                 return { status: 400, success: false, message: sourceConfig.error };
             }
         }
         const result = await query(
             `UPDATE report_schedules
-             SET name=COALESCE($1, name),
-                type=COALESCE($2, type),
-                format=COALESCE($3, format),
-                frequency=$4,
-                run_time=$5,
-                day_of_week=$6,
-                day_of_month=$7,
-                recipients=COALESCE($8, recipients),
-                data_source=COALESCE($9, data_source),
-                date_range=COALESCE($10, date_range),
-                next_run=$11,
-                status='active',
-                updated_at=NOW()
+             SET name=$1, type=$2, format=$3, frequency=$4, run_time=$5,
+                day_of_week=$6, day_of_month=$7, recipients=$8, data_source=COALESCE($9, data_source), date_range=COALESCE($10, date_range), next_run=$11, updated_at=NOW()
              WHERE id=$12 RETURNING *`,
-            [name || null, type || null, format || null, effectiveFrequency, effectiveRunTime, effectiveDayOfWeek, effectiveDayOfMonth, recipientsJson, table || null, dateRange || null, nextRun, id],
+            [name, type, format || 'PDF', frequency, run_time || '08:00', day_of_week || null, day_of_month || null, JSON.stringify(recipients || []), table || null, dateRange || null, nextRun, id],
             { isWrite: true }
         );
+        if (!result.rows.length) return { status: 404, success: false, message: 'Schedule not found' };
         return { status: 200, success: true, data: result.rows[0] };
     } catch (error) {
         return { status: 500, success: false, message: error.message };
@@ -6508,12 +6865,13 @@ service.createScript = async ({
         }
 
         // ✅ Insert script
+        const tenantIdVal = tenantIdForWrite();
         const scriptRes = await query(
-            `INSERT INTO script_manager 
-            (username, script_name, type, tags, description, script_content)
-            VALUES ($1,$2,$3,$4,$5,$6)
+            `INSERT INTO script_manager
+            (username, script_name, type, tags, description, script_content, tenant_id)
+            VALUES ($1,$2,$3,$4,$5,$6,$7)
             RETURNING id`,
-            [username, script_name, type, tagsArray, description, script_content],
+            [username, script_name, type, tagsArray, description, script_content, tenantIdVal],
             { isWrite: true }
         );
 
@@ -6589,12 +6947,14 @@ service.updateScript = async ({
             }
         }
 
-        // ✅ Update script
+        // ✅ Update script (tenant-scoped: protects against cross-tenant writes)
+        const updScope = tenantScope(8);
+        const whereScope = updScope.clause === 'TRUE' ? '' : ` AND ${updScope.clause}`;
         await query(
-            `UPDATE script_manager 
+            `UPDATE script_manager
              SET username=$1, script_name=$2, type=$3, tags=$4, description=$5, script_content=$6
-             WHERE id=$7`,
-            [username, script_name, type, tagsArray, description, script_content, scriptId],
+             WHERE id=$7${whereScope}`,
+            [username, script_name, type, tagsArray, description, script_content, scriptId, ...updScope.params],
             { isWrite: true }
         );
 
@@ -6669,10 +7029,11 @@ service.scriptExecution = async ({
             };
         }
 
-        // ✅ Get script
+        // ✅ Get script (tenant-scoped)
+        const getScope = tenantScope(2);
         const scriptRes = await query(
-            `SELECT script_content FROM script_manager WHERE id=$1`,
-            [scriptId]
+            `SELECT script_content FROM script_manager WHERE id=$1 AND ${getScope.clause}`,
+            [scriptId, ...getScope.params]
         );
 
         if (scriptRes.rowCount === 0) {
@@ -6780,9 +7141,10 @@ service.scriptDelete = async (id) => {
             }
         }
 
+        const delScope = tenantScope(2);
         const res = await query(
-            `DELETE FROM script_manager WHERE id = $1`,
-            [id],
+            `DELETE FROM script_manager WHERE id = $1 AND ${delScope.clause}`,
+            [id, ...delScope.params],
             { isWrite: true }
         );
 
@@ -6809,7 +7171,7 @@ service.scriptDelete = async (id) => {
     }
 }
 
-service.getScript = async ({
+service.getScriptHistory = async ({
     page = 0,
     limit = 10,
     search,
@@ -6851,6 +7213,12 @@ service.getScript = async ({
             idx++;
         }
 
+        // Tenant scope against script_manager (via join alias sm)
+        const scope = tenantScope(idx, 'sm.tenant_id');
+        conditions.push(scope.clause);
+        params.push(...scope.params);
+        idx = scope.nextIndex;
+
         const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
         // ✅ COUNT QUERY
@@ -6873,35 +7241,44 @@ service.getScript = async ({
             `SELECT 
                 s.execution_group_id,
                 s.id AS execution_id,
-
+        
                 s.script_id,
                 sm.script_name,
                 sm.type,
                 sm.tags,
                 sm.description,
                 sm.script_content,
-
+        
                 s.initiated_by,
-
+        
                 s.asset_id,
                 gcp.parameter_value AS host,
-
+                gc.connection_name AS asset_name,   -- ✅ NEW
+        
                 s.status,
                 s.output,
                 s.duration,
                 s.executed_at
-
+        
             FROM script_execution s
-
+        
             LEFT JOIN script_manager sm 
                 ON sm.id = s.script_id
-
+        
             LEFT JOIN guacamole_connection_parameter gcp
                 ON gcp.connection_id = s.asset_id
                 AND gcp.parameter_name = 'hostname'
-
+        
+            LEFT JOIN guacamole_connection gc
+                ON gc.connection_id = s.asset_id   -- ✅ NEW
+        
+            -- OPTIONAL (only if needed)
+            LEFT JOIN script_access_assets saa
+                ON saa.asset_id = s.asset_id
+                AND saa.script_id = s.script_id
+        
             ${where}
-
+        
             ORDER BY s.executed_at DESC
             LIMIT $${idx} OFFSET $${idx + 1}`,
             [...params, pageLimit, offset]
@@ -6929,23 +7306,111 @@ service.getScript = async ({
     }
 };
 
+service.getScript = async ({
+    page = 0,
+    limit = 10,
+    search,
+}) => {
+    try {
+        const currentPage = parseInt(page, 10) || 0;
+        const pageLimit = Math.min(parseInt(limit, 10) || 10, 100);
+        const offset = currentPage * pageLimit;
+
+        const conditions = [];
+        const params = [];
+        let idx = 1;
+
+        if (search) {
+            conditions.push(`(
+          sm.script_name ILIKE $${idx} OR 
+          sm.type ILIKE $${idx} OR
+          sm.username ILIKE $${idx}
+        )`);
+            params.push(`%${search}%`);
+            idx++;
+        }
+
+        const where = conditions.length
+            ? `WHERE ${conditions.join(" AND ")}`
+            : "";
+
+        // 🔹 Count total scripts
+        const countRes = await query(
+            `SELECT COUNT(*) FROM script_manager sm ${where}`,
+            params
+        );
+
+        const totalRecords = parseInt(countRes.rows[0].count, 10);
+        const totalPages = Math.ceil(totalRecords / pageLimit);
+
+        // 🔹 Get data with execution count
+        const dataRes = await query(
+            `SELECT 
+                sm.*, 
+                COUNT(DISTINCT se.id) AS execution_count,
+          
+                JSON_AGG(
+                  DISTINCT JSONB_BUILD_OBJECT(
+                    'asset_id', gc.connection_id,
+                    'asset_name', gc.connection_name
+                  )
+                ) FILTER (WHERE gc.connection_id IS NOT NULL) AS assets
+          
+             FROM script_manager sm
+          
+             LEFT JOIN script_execution se 
+               ON se.script_id = sm.id
+          
+             LEFT JOIN script_access_assets saa
+               ON saa.script_id = sm.id
+          
+             LEFT JOIN guacamole_connection gc
+               ON gc.connection_id = saa.asset_id
+          
+             ${where}
+          
+             GROUP BY sm.id
+             ORDER BY sm.created_at DESC
+             LIMIT $${idx} OFFSET $${idx + 1}`,
+            [...params, pageLimit, offset]
+        );
+
+        return {
+            status: 200,
+            success: true,
+            data: dataRes.rows,
+            pagination: {
+                totalRecords,
+                totalPages,
+                currentPage,
+                limit: pageLimit,
+            },
+        };
+    } catch (error) {
+        console.error("Error in getScript:", error);
+        return {
+            status: 500,
+            success: false,
+            message: "Internal Server Error",
+        };
+    }
+};
+
 service.getDashboardStats = async () => {
     try {
+        // Single tenant_id bound once and reused via $1 across all sub-selects.
+        const scope = tenantScope(1);
+        const smClause = scope.clause === 'TRUE' ? 'TRUE' : 'sm.tenant_id = $1';
+        const directClause = scope.clause; // 'TRUE' or 'tenant_id = $1'
 
         const response = await query(
             `SELECT
-                (SELECT COUNT(*) FROM script_manager) AS total_scripts,
-
-                (SELECT COUNT(*) FROM script_execution) AS total_runs,
-
-                (SELECT COUNT(*) FROM script_execution 
-                    WHERE status = 'success') AS success_runs,
-
-                (SELECT COUNT(*) FROM script_execution 
-                    WHERE status = 'failed') AS failed_runs,
-
-                (SELECT COUNT(DISTINCT asset_id) 
-                    FROM script_execution) AS total_assets`
+                (SELECT COUNT(*) FROM script_manager WHERE ${directClause}) AS total_scripts,
+                (SELECT COUNT(*) FROM script_execution se LEFT JOIN script_manager sm ON sm.id = se.script_id WHERE ${smClause}) AS total_runs,
+                (SELECT COUNT(*) FROM script_execution se LEFT JOIN script_manager sm ON sm.id = se.script_id WHERE se.status = 'success' AND ${smClause}) AS success_runs,
+                (SELECT COUNT(*) FROM script_execution se LEFT JOIN script_manager sm ON sm.id = se.script_id WHERE se.status = 'failed' AND ${smClause}) AS failed_runs,
+                (SELECT COUNT(DISTINCT se.asset_id) FROM script_execution se LEFT JOIN script_manager sm ON sm.id = se.script_id WHERE ${smClause}) AS total_assets`,
+            scope.params
         );
 
         return {

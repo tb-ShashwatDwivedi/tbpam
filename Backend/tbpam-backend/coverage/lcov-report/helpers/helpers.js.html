@@ -23,9 +23,9 @@
         <div class='clearfix'>
             
             <div class='fl pad1y space-right2'>
-                <span class="strong">0% </span>
+                <span class="strong">3.41% </span>
                 <span class="quiet">Statements</span>
-                <span class='fraction'>0/205</span>
+                <span class='fraction'>7/205</span>
             </div>
         
             
@@ -44,9 +44,9 @@
         
             
             <div class='fl pad1y space-right2'>
-                <span class="strong">0% </span>
+                <span class="strong">4.37% </span>
                 <span class="quiet">Lines</span>
-                <span class='fraction'>0/160</span>
+                <span class='fraction'>7/160</span>
             </div>
         
             
@@ -427,10 +427,10 @@
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
@@ -508,11 +508,11 @@
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
@@ -537,7 +537,7 @@
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
@@ -560,10 +560,10 @@
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
@@ -590,7 +590,7 @@
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
@@ -610,11 +610,11 @@
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
@@ -752,7 +752,7 @@
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
@@ -775,7 +775,7 @@ import path from "path";
  * @param {number} config.readyTimeout - Connection timeout in ms (default: 20000)
  * @returns {Promise} - Promise that resolves with connected SSH client
  */
-export const createSSHConnection = <span class="cstat-no" title="statement not covered" ><span class="fstat-no" title="function not covered" >(c</span>onfig) =&gt; {</span>
+export const createSSHConnection = <span class="fstat-no" title="function not covered" >(c</span>onfig) =&gt; {
 <span class="cstat-no" title="statement not covered" >  return new Promise(<span class="fstat-no" title="function not covered" >(r</span>esolve, reject) =&gt; {</span>
     const conn = <span class="cstat-no" title="statement not covered" >new Client();</span>
     let errorOccurred = <span class="cstat-no" title="statement not covered" >false;</span>
@@ -856,7 +856,7 @@ export const createSSHConnection = <span class="cstat-no" title="statement not c
  * @param {string} command - Command to execute
  * @returns {Promise} - Promise that resolves with command output
  */
-export const executeSSHCommand = <span class="cstat-no" title="statement not covered" ><span class="fstat-no" title="function not covered" >(c</span>onn, command) =&gt; {</span>
+export const executeSSHCommand = <span class="fstat-no" title="function not covered" >(c</span>onn, command) =&gt; {
 <span class="cstat-no" title="statement not covered" >  return new Promise(<span class="fstat-no" title="function not covered" >(r</span>esolve, reject) =&gt; {</span>
 <span class="cstat-no" title="statement not covered" >    conn.exec(command, <span class="fstat-no" title="function not covered" >(e</span>rr, stream) =&gt; {</span>
 <span class="cstat-no" title="statement not covered" >      if (err) {</span>
@@ -885,7 +885,7 @@ export const executeSSHCommand = <span class="cstat-no" title="statement not cov
   });
 };
 &nbsp;
-export const addHostToInventory = <span class="cstat-no" title="statement not covered" ><span class="fstat-no" title="function not covered" >as</span>ync (user , password , host) =&gt; {</span>
+export const addHostToInventory = <span class="fstat-no" title="function not covered" >as</span>ync (user , password , host) =&gt; {
     // Build the full host entry (format: IP ansible_user=X ansible_password=Y)
     const ansibleUser = <span class="cstat-no" title="statement not covered" >user || 'root';</span>      // from your connection/config
     const ansiblePassword = <span class="cstat-no" title="statement not covered" >password || '';</span>  // from your connection/config
@@ -908,7 +908,7 @@ export const addHostToInventory = <span class="cstat-no" title="statement not co
  * @param {string} password - Ansible password
  * @param {string[]|string} hosts - Array of IPs/hostnames or single host
  */
-export const addHostsToInventory = <span class="cstat-no" title="statement not covered" ><span class="fstat-no" title="function not covered" >as</span>ync (user, password, hosts) =&gt; {</span>
+export const addHostsToInventory = <span class="fstat-no" title="function not covered" >as</span>ync (user, password, hosts) =&gt; {
   const list = <span class="cstat-no" title="statement not covered" >Array.isArray(hosts) ? hosts : (typeof hosts === 'string' &amp;&amp; hosts.trim() ? [hosts.trim()] : []);</span>
 <span class="cstat-no" title="statement not covered" >  for (const host of list) {</span>
 <span class="cstat-no" title="statement not covered" >    if (host) <span class="cstat-no" title="statement not covered" >await addHostToInventory(user, password, host);</span></span>
@@ -938,7 +938,7 @@ function <span class="fstat-no" title="function not covered" >buildDiscoverLimit
  * @param {Object} [options] - Additional runPlaybook options
  * @returns {Promise&lt;string&gt;} Raw ansible output
  */
-export const runDiscoverAccountPlaybook = <span class="cstat-no" title="statement not covered" ><span class="fstat-no" title="function not covered" >as</span>ync (ips = <span class="branch-0 cbranch-no" title="branch not covered" >[],</span> options = <span class="branch-0 cbranch-no" title="branch not covered" >{})</span> =&gt; {</span>
+export const runDiscoverAccountPlaybook = <span class="fstat-no" title="function not covered" >as</span>ync (ips = <span class="branch-0 cbranch-no" title="branch not covered" >[],</span> options = <span class="branch-0 cbranch-no" title="branch not covered" >{})</span> =&gt; {
   const playbookPath = <span class="cstat-no" title="statement not covered" >path.resolve(process.cwd(), 'discover_account.yml');</span>
   const inventory = <span class="cstat-no" title="statement not covered" >options.inventory || '/etc/ansible/hosts';</span>
   const limit = <span class="cstat-no" title="statement not covered" >buildDiscoverLimit(ips);</span>
@@ -958,7 +958,7 @@ export const runDiscoverAccountPlaybook = <span class="cstat-no" title="statemen
  * @param {function(string): void} [options.onLine] - Callback for each line of output (stdout+stderr)
  * @returns {Promise&lt;{ output: string, code: number }&gt;}
  */
-export const runDiscoverAccountPlaybookStreaming = <span class="cstat-no" title="statement not covered" ><span class="fstat-no" title="function not covered" >as</span>ync (ips = <span class="branch-0 cbranch-no" title="branch not covered" >[],</span> options = <span class="branch-0 cbranch-no" title="branch not covered" >{})</span> =&gt; {</span>
+export const runDiscoverAccountPlaybookStreaming = <span class="fstat-no" title="function not covered" >as</span>ync (ips = <span class="branch-0 cbranch-no" title="branch not covered" >[],</span> options = <span class="branch-0 cbranch-no" title="branch not covered" >{})</span> =&gt; {
   const { onLine, ...runOptions } = <span class="cstat-no" title="statement not covered" >options;</span>
   const playbookPath = <span class="cstat-no" title="statement not covered" >path.resolve(process.cwd(), 'discover_account.yml');</span>
   const inventory = <span class="cstat-no" title="statement not covered" >runOptions.inventory || '/etc/ansible/hosts';</span>
@@ -1100,7 +1100,7 @@ function <span class="fstat-no" title="function not covered" >_buildAccountRecor
     };
   });
 }
-export const parseDiscoverAccountOutput = <span class="cstat-no" title="statement not covered" ><span class="fstat-no" title="function not covered" >(o</span>utput) =&gt; {</span>
+export const parseDiscoverAccountOutput = <span class="fstat-no" title="function not covered" >(o</span>utput) =&gt; {
 <span class="cstat-no" title="statement not covered" >  return _extractHostInfoBlocks(output).map(<span class="fstat-no" title="function not covered" >({</span> hostname, info }) =&gt; (<span class="cstat-no" title="statement not covered" >{</span></span>
     hostname,
     records: _buildAccountRecords(hostname, info),
@@ -1114,7 +1114,11 @@ export const parseDiscoverAccountOutput = <span class="cstat-no" title="statemen
             <div class='footer quiet pad2 space-top1 center small'>
                 Code coverage generated by
                 <a href="https://istanbul.js.org/" target="_blank" rel="noopener noreferrer">istanbul</a>
-                at 2026-04-17T09:31:12.224Z
+<<<<<<< Updated upstream
+                at 2026-04-24T07:21:04.325Z
+=======
+                at 2026-04-20T11:53:30.793Z
+>>>>>>> Stashed changes
             </div>
         <script src="../prettify.js"></script>
         <script>

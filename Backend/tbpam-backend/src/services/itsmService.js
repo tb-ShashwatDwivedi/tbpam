@@ -9,7 +9,7 @@ const httpsAgent = new https.Agent({ rejectUnauthorized: false });
 let _cachedToken = null;
 let _tokenExpiry = 0;
 
-const getAdminToken = async () => {
+export const getAdminToken = async () => {
     if (_cachedToken && Date.now() < _tokenExpiry) return _cachedToken;
 
     const username = process.env.TBPAM_CORE_API_ADMIN_USER || 'guacadmin';
@@ -22,10 +22,22 @@ const getAdminToken = async () => {
         {
             httpsAgent,
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            validateStatus: () => true,
         }
     );
 
-    _cachedToken = response.data.authToken;
+    const authToken = response.data?.authToken;
+    if (!authToken) {
+        const detail =
+            typeof response.data === 'string'
+                ? response.data
+                : response.data?.message || JSON.stringify(response.data);
+        throw new Error(
+            `TBPAM admin login failed for "${username}" (${response.status}): ${detail}`
+        );
+    }
+
+    _cachedToken = authToken;
     _tokenExpiry = Date.now() + 25 * 60 * 1000;
     return _cachedToken;
 };
@@ -42,25 +54,36 @@ const resolveConnectionId = async (assetName) => {
     return String(result.rows[0].connection_id);
 };
 
-// ── Call Guacamole PATCH permissions API ──────────────────────────────────────
-const callPermissionApi = async (username, connectionId, op) => {
+// ── Call Guacamole PATCH permissions API (exported for asset-request revoke) ─
+export const patchUserConnectionPermission = async (username, connectionId, op) => {
     const token = await getAdminToken();
-    const url = `${TBPAM_BASE_URL}/api/session/data/postgresql/users/${username}/permissions`;
+    const url = `${TBPAM_BASE_URL}/api/session/data/postgresql/users/${encodeURIComponent(username)}/permissions`;
     const body = [{ op, path: `/connectionPermissions/${connectionId}`, value: 'READ' }];
 
-    await axios.patch(url, body, {
+    const response = await axios.patch(url, body, {
         httpsAgent,
         headers: {
             'Content-Type': 'application/json',
             'Guacamole-Token': token,
         },
+        validateStatus: () => true,
     });
+
+    if (response.status !== 200 && response.status !== 204) {
+        const errMsg =
+            typeof response.data === 'string'
+                ? response.data
+                : response.data?.message || JSON.stringify(response.data);
+        throw new Error(`Guacamole permission ${op} failed (${response.status}): ${errMsg}`);
+    }
+
+    return response;
 };
 
 // ── Grant access and update schedule record ───────────────────────────────────
 const grantAccess = async (scheduleId, username, connectionId) => {
     try {
-        await callPermissionApi(username, connectionId, 'add');
+        await patchUserConnectionPermission(username, connectionId, 'add');
         await query(
             `UPDATE itsm_permission_schedules
              SET status = 'granted', grant_executed = TRUE, updated_at = NOW()
@@ -86,7 +109,7 @@ const grantAccess = async (scheduleId, username, connectionId) => {
 // ── Revoke access and update schedule record ──────────────────────────────────
 const revokeAccess = async (scheduleId, username, connectionId) => {
     try {
-        await callPermissionApi(username, connectionId, 'remove');
+        await patchUserConnectionPermission(username, connectionId, 'remove');
         await query(
             `UPDATE itsm_permission_schedules
              SET status = 'revoked', revoke_executed = TRUE, updated_at = NOW()

@@ -239,6 +239,59 @@ const tables = [
     `CREATE INDEX IF NOT EXISTS idx_ad_exec_history_discovery_run_id ON account_discovery_execution_history(discovery_run_id);`,
     `CREATE INDEX IF NOT EXISTS idx_ad_exec_history_task ON account_discovery_execution_history(task);`,
 
+    // Asset / Command access requests
+    `CREATE TABLE IF NOT EXISTS asset_requests (
+      id SERIAL PRIMARY KEY,
+      asset_id VARCHAR(50) NOT NULL,
+      asset_name VARCHAR(255) NOT NULL,
+      description TEXT NOT NULL,
+      username VARCHAR(255),
+      role VARCHAR(255),
+      type VARCHAR(20) NOT NULL DEFAULT 'Asset'
+        CHECK (type IN ('Asset', 'Command')),
+      command TEXT,
+      start_date DATE NOT NULL,
+      end_date DATE NOT NULL,
+      priority VARCHAR(20) NOT NULL
+        CHECK (priority IN ('low', 'medium', 'high')),
+      status VARCHAR(20) NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('hold', 'pending', 'approved', 'rejected')),
+      comment TEXT,
+      grant_executed BOOLEAN DEFAULT FALSE,
+      revoke_executed BOOLEAN DEFAULT FALSE,
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    );`,
+    `ALTER TABLE asset_requests ADD COLUMN IF NOT EXISTS comment TEXT;`,
+    `ALTER TABLE asset_requests ADD COLUMN IF NOT EXISTS grant_executed BOOLEAN DEFAULT FALSE;`,
+    `ALTER TABLE asset_requests ADD COLUMN IF NOT EXISTS revoke_executed BOOLEAN DEFAULT FALSE;`,
+    `ALTER TABLE asset_requests
+       ALTER COLUMN start_date TYPE DATE
+       USING (CASE WHEN start_date IS NULL THEN NULL ELSE (start_date AT TIME ZONE 'Asia/Kolkata')::date END);`,
+    `ALTER TABLE asset_requests
+       ALTER COLUMN end_date TYPE DATE
+       USING (CASE WHEN end_date IS NULL THEN NULL ELSE (end_date AT TIME ZONE 'Asia/Kolkata')::date END);`,
+    `CREATE INDEX IF NOT EXISTS idx_asset_requests_username ON asset_requests(username);`,
+    `CREATE INDEX IF NOT EXISTS idx_asset_requests_asset_id ON asset_requests(asset_id);`,
+    `CREATE INDEX IF NOT EXISTS idx_asset_requests_status ON asset_requests(status);`,
+    `CREATE INDEX IF NOT EXISTS idx_asset_requests_type ON asset_requests(type);`,
+    `CREATE INDEX IF NOT EXISTS idx_asset_requests_created_at ON asset_requests(created_at DESC);`,
+
+    `CREATE TABLE IF NOT EXISTS asset_request_workflow_logs (
+      id SERIAL PRIMARY KEY,
+      request_id INTEGER NOT NULL REFERENCES asset_requests(id) ON DELETE CASCADE,
+      previous_status VARCHAR(20),
+      new_status VARCHAR(20) NOT NULL
+        CHECK (new_status IN ('hold', 'pending', 'approved', 'rejected')),
+      action VARCHAR(50) NOT NULL,
+      acted_by_username VARCHAR(255) NOT NULL,
+      acted_by_role VARCHAR(255),
+      comments TEXT,
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    );`,
+    `CREATE INDEX IF NOT EXISTS idx_asset_request_workflow_logs_request_id ON asset_request_workflow_logs(request_id);`,
+    `CREATE INDEX IF NOT EXISTS idx_asset_request_workflow_logs_created_at ON asset_request_workflow_logs(created_at DESC);`,
+
     `-- Scheduled report definitions
 CREATE TABLE IF NOT EXISTS report_schedules (
     id            SERIAL PRIMARY KEY,
@@ -291,34 +344,11 @@ CREATE TABLE IF NOT EXISTS report_history (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );`,
 
-    `CREATE INDEX IF NOT EXISTS idx_script_name ON script_manager(script_name);`,
-    `CREATE INDEX IF NOT EXISTS idx_script_type ON script_manager(type);`,
-    `CREATE INDEX IF NOT EXISTS idx_script_tags ON script_manager USING GIN(tags);`,
-    `CREATE INDEX IF NOT EXISTS idx_script_created_at ON script_manager(created_at);`,
-
     `CREATE TABLE IF NOT EXISTS script_access_assets (
     id SERIAL PRIMARY KEY,
     script_id INT REFERENCES script_manager(id) ON DELETE CASCADE,
     asset_id INT REFERENCES guacamole_connection_parameter(connection_id) ON DELETE CASCADE
 );`,
-
-    `DO $$
-BEGIN
-    IF NOT EXISTS (
-        SELECT 1
-        FROM pg_constraint
-        WHERE conname = 'fk_asset_connection'
-    ) THEN
-        ALTER TABLE script_access_assets
-        ADD CONSTRAINT fk_asset_connection
-        FOREIGN KEY (asset_id)
-        REFERENCES guacamole_connection_parameter(connection_id)
-        ON DELETE CASCADE;
-    END IF;
-END $$;`,
-
-        `CREATE INDEX IF NOT EXISTS idx_saa_script_id ON script_access_assets(script_id);`,
-    `CREATE INDEX IF NOT EXISTS idx_saa_asset_id ON script_access_assets(asset_id);`,
 
     `CREATE TABLE IF NOT EXISTS script_execution (
     id SERIAL PRIMARY KEY,
@@ -332,13 +362,71 @@ END $$;`,
     executed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );`,
 
+`ALTER TABLE script_execution
+ALTER COLUMN executed_at TYPE TIMESTAMPTZ
+USING executed_at AT TIME ZONE 'Asia/Kolkata'`,
 
-    `CREATE INDEX IF NOT EXISTS idx_exec_group_id ON script_execution(execution_group_id);`,
-    `CREATE INDEX IF NOT EXISTS idx_exec_script_id ON script_execution(script_id);`,
-    `CREATE INDEX IF NOT EXISTS idx_exec_asset_id ON script_execution(asset_id);`,
-    `CREATE INDEX IF NOT EXISTS idx_exec_status ON script_execution(status);`,
-    `CREATE INDEX IF NOT EXISTS idx_exec_time ON script_execution(executed_at);`,
-    `CREATE INDEX IF NOT EXISTS idx_exec_user ON script_execution(initiated_by);`,
+`ALTER TABLE script_execution
+ALTER COLUMN executed_at SET DEFAULT NOW()`,
+
+`ALTER TABLE script_manager
+ALTER COLUMN created_at TYPE TIMESTAMPTZ
+USING created_at AT TIME ZONE 'Asia/Kolkata'`,
+
+`ALTER TABLE script_manager
+ALTER COLUMN created_at SET DEFAULT NOW()`,
+
+
+
+    // ─── Multitenancy (Plan 2) sidecar mapping tables ───────────────────────
+    // Map Guacamole entities to a tenant UUID without touching guacamole_* DDL.
+    // tenant_id has NO FK (tenants live in the gateway DB); gateway validation
+    // upstream guarantees no invalid UUID reaches TBPAM.
+    `CREATE TABLE IF NOT EXISTS tbpam_tenant_connection_map (
+        id SERIAL PRIMARY KEY,
+        tenant_id UUID NOT NULL,
+        connection_id INT NOT NULL REFERENCES guacamole_connection(connection_id) ON DELETE CASCADE,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (connection_id)
+    );`,
+    `CREATE INDEX IF NOT EXISTS idx_ttcm_tenant ON tbpam_tenant_connection_map(tenant_id);`,
+
+    `CREATE TABLE IF NOT EXISTS tbpam_tenant_user_map (
+        id SERIAL PRIMARY KEY,
+        tenant_id UUID NOT NULL,
+        entity_id INT NOT NULL REFERENCES guacamole_entity(entity_id) ON DELETE CASCADE,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (entity_id)
+    );`,
+    `CREATE INDEX IF NOT EXISTS idx_ttum_tenant ON tbpam_tenant_user_map(tenant_id);`,
+
+    `CREATE TABLE IF NOT EXISTS tbpam_tenant_user_group_map (
+        id SERIAL PRIMARY KEY,
+        tenant_id UUID NOT NULL,
+        user_group_id INT NOT NULL REFERENCES guacamole_user_group(user_group_id) ON DELETE CASCADE,
+        is_tenant_root BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (user_group_id)
+    );`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_ttugm_root_per_tenant
+        ON tbpam_tenant_user_group_map(tenant_id) WHERE is_tenant_root = TRUE;`,
+    `CREATE INDEX IF NOT EXISTS idx_ttugm_tenant ON tbpam_tenant_user_group_map(tenant_id);`,
+
+    `CREATE TABLE IF NOT EXISTS tbpam_tenant_connection_group_map (
+        id SERIAL PRIMARY KEY,
+        tenant_id UUID NOT NULL,
+        connection_group_id INT NOT NULL REFERENCES guacamole_connection_group(connection_group_id) ON DELETE CASCADE,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (connection_group_id)
+    );`,
+    `CREATE INDEX IF NOT EXISTS idx_ttcgm_tenant ON tbpam_tenant_connection_group_map(tenant_id);`,
+
+    // Checkpoint table for resumable backfill (Plan 2 Task 10).
+    `CREATE TABLE IF NOT EXISTS tbpam_backfill_progress (
+        step_name TEXT PRIMARY KEY,
+        completed_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        details JSONB DEFAULT '{}'::jsonb
+    );`,
 ];
 
 // Migrations to add new columns to existing tables
@@ -354,6 +442,85 @@ const migrations = [
     `CREATE INDEX IF NOT EXISTS idx_report_schedules_status_next_run ON report_schedules(status, next_run);`,
     `CREATE INDEX IF NOT EXISTS idx_report_history_created_at ON report_history(created_at DESC);`,
     `CREATE INDEX IF NOT EXISTS idx_report_history_schedule_id ON report_history(schedule_id);`,
+
+    // ─── Multitenancy (Plan 2): nullable tenant_id on TBPAM-owned tables ──
+    // All additive + idempotent. Backfill + NOT NULL happens in Plan 2 Task 10
+    // and Plan 4 hardening respectively. tenant_id has NO FK (tenants live in
+    // the gateway DB).
+    `ALTER TABLE login_logs              ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
+    `CREATE INDEX IF NOT EXISTS idx_login_logs_tenant ON login_logs(tenant_id);`,
+
+    `ALTER TABLE live_monitoring_keys    ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
+    `CREATE INDEX IF NOT EXISTS idx_lmk_tenant ON live_monitoring_keys(tenant_id);`,
+
+    `ALTER TABLE command_groups          ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
+    `CREATE INDEX IF NOT EXISTS idx_cg_tenant ON command_groups(tenant_id);`,
+
+    `ALTER TABLE acl_policy              ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
+    `CREATE INDEX IF NOT EXISTS idx_acl_tenant ON acl_policy(tenant_id);`,
+
+    `ALTER TABLE command_logs            ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
+    `CREATE INDEX IF NOT EXISTS idx_cl_tenant ON command_logs(tenant_id);`,
+    `CREATE INDEX IF NOT EXISTS idx_cl_tenant_timestamp ON command_logs(tenant_id, timestamp DESC);`,
+
+    `ALTER TABLE syslog_configuration    ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
+    `CREATE INDEX IF NOT EXISTS idx_sc_tenant ON syslog_configuration(tenant_id);`,
+
+    `ALTER TABLE notification_settings   ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
+    `ALTER TABLE notification_rules      ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
+    `CREATE INDEX IF NOT EXISTS idx_nr_tenant ON notification_rules(tenant_id);`,
+    `ALTER TABLE notification_events     ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
+    `CREATE INDEX IF NOT EXISTS idx_ne_tenant ON notification_events(tenant_id);`,
+
+    `ALTER TABLE itsm_ticket_details     ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
+    `CREATE INDEX IF NOT EXISTS idx_itd_tenant ON itsm_ticket_details(tenant_id);`,
+    `ALTER TABLE itsm_permission_schedules ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
+    `CREATE INDEX IF NOT EXISTS idx_ips_tenant ON itsm_permission_schedules(tenant_id);`,
+
+    `ALTER TABLE account_discovery       ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
+
+    `ALTER TABLE report_schedules        ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
+    `CREATE INDEX IF NOT EXISTS idx_rs_tenant ON report_schedules(tenant_id);`,
+    `ALTER TABLE report_history          ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
+    `CREATE INDEX IF NOT EXISTS idx_rh_tenant ON report_history(tenant_id);`,
+
+    `ALTER TABLE script_manager          ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
+    `ALTER TABLE script_execution        ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
+    `CREATE INDEX IF NOT EXISTS idx_se_tenant ON script_execution(tenant_id);`,
+
+    // ─── Unique-constraint swaps (Plan 2): allow per-tenant uniqueness ────
+    // notification_settings: drop global UNIQUE(provider_type), add two partial
+    //   uniques — one for legacy (tenant_id IS NULL) and one tenant-scoped.
+    `DO $$
+     BEGIN
+         IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'notification_settings_provider_type_key') THEN
+             ALTER TABLE notification_settings DROP CONSTRAINT notification_settings_provider_type_key;
+         END IF;
+     END $$;`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS notification_settings_legacy_provider_uidx
+        ON notification_settings(provider_type) WHERE tenant_id IS NULL;`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS notification_settings_tenant_provider_uidx
+        ON notification_settings(tenant_id, provider_type) WHERE tenant_id IS NOT NULL;`,
+
+    // account_discovery: drop global UNIQUE(asset_ip, username), add tenant-scoped.
+    `DO $$
+     BEGIN
+         IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'account_discovery_asset_ip_username_key') THEN
+             ALTER TABLE account_discovery DROP CONSTRAINT account_discovery_asset_ip_username_key;
+         END IF;
+     END $$;`,
+    // Tenant-scoped uniqueness for tenant rows.
+    `CREATE UNIQUE INDEX IF NOT EXISTS account_discovery_tenant_asset_user_uidx
+        ON account_discovery(tenant_id, asset_ip, username) WHERE tenant_id IS NOT NULL;`,
+    // Legacy (pre-tenancy / dormant) uniqueness for rows without a tenant_id so ON CONFLICT still fires.
+    `CREATE UNIQUE INDEX IF NOT EXISTS account_discovery_legacy_asset_user_uidx
+        ON account_discovery(asset_ip, username) WHERE tenant_id IS NULL;`,
+
+    // script_manager: tenant-scoped UNIQUE(tenant_id, script_name) + legacy partial index.
+    `CREATE UNIQUE INDEX IF NOT EXISTS script_manager_tenant_name_uidx
+        ON script_manager(tenant_id, script_name) WHERE tenant_id IS NOT NULL;`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS script_manager_legacy_name_uidx
+        ON script_manager(script_name) WHERE tenant_id IS NULL;`,
 ];
 
 const __isPrimary = async (pool) => {
@@ -564,4 +731,43 @@ const createTable = async () => {
     }
 }
 
-createTable();
+/**
+ * Runs `fn(client)` inside a BEGIN/COMMIT block on the primary pool.
+ * Rolls back on any thrown error and rethrows. Client is always released.
+ */
+export const withTransaction = async (fn) => {
+    const pool = await getPrimaryDatabase();
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const result = await fn(client);
+        await client.query('COMMIT');
+        return result;
+    } catch (err) {
+        try { await client.query('ROLLBACK'); } catch (_) { /* already aborted */ }
+        throw err;
+    } finally {
+        client.release();
+    }
+};
+
+// Closes every pool this module created. Called from the test teardown so the
+// Jest process can exit cleanly; safe no-op if nothing was ever opened.
+export const closeAllPools = async () => {
+    primaryDBPool = null;
+    secondaryDBPool = null;
+    await Promise.all(
+        Object.entries(pools).map(async ([host, pool]) => {
+            try {
+                await pool.end();
+            } catch (err) {
+                console.warn(`[db.closeAllPools] failed to close pool for ${host}:`, err.message);
+            }
+            delete pools[host];
+        })
+    );
+};
+
+// Kick off schema creation on module load. Awaitable via `initReady` so the
+// test harness (and any other consumer that needs to wait) can block on it.
+export const initReady = createTable();

@@ -19,13 +19,12 @@ export const
     controller = {}
 
 controller.getAuthToken = async (req, res) => {
-
     try {
-        console.log("-------------request object of getAuthToken-------", req.headers['x-forwarded-for']);
+        // console.log("-------------request object of getAuthToken-------", req.headers['x-forwarded-for']);
         const username = req.query.username || '';
         const password = req.query.password || '';
         const guac_totp = req?.query?.['guac-totp'] || '';
-        // console.log("-------------guac_totp-------", guac_totp);
+        console.log("-------------guac_totp-------", guac_totp);
         let form_data = {};
         if (guac_totp !== undefined && guac_totp !== null && guac_totp !== '') {
             form_data = { username: username, password: password, 'guac-totp': guac_totp };
@@ -53,26 +52,6 @@ controller.logout = async (req, res) => {
 controller.dashboardKpi = async (req, res) => {
     try {
         const response = await service.getDashboardKpi(req.pam_auth_token);
-        res.status(response.status || 200).json(response);
-    } catch (error) {
-        res.status(500).json({ message: error.message });
-    }
-}
-
-controller.pamKpis = async (req, res) => {
-    try {
-        const response = await service.getPamKpis({
-            thresholdDays: req.query.threshold_days,
-        });
-        res.status(response.status || 200).json(response);
-    } catch (error) {
-        res.status(500).json({ message: error.message });
-    }
-}
-
-controller.pamKpiGraphs = async (req, res) => {
-    try {
-        const response = await service.getPamKpiGraphs();
         res.status(response.status || 200).json(response);
     } catch (error) {
         res.status(500).json({ message: error.message });
@@ -146,6 +125,18 @@ controller.getChartData = async (req, res) => {
     }
 }
 
+controller.workbenchAssets = async (req, res) => {
+    try {
+        const page = parseInt(req.query.page, 10) || 0;
+        const limit = parseInt(req.query.limit, 10) || 10;
+        const search = req.query.search || '';
+        const response = await service.workbenchAssets({ page, limit, search });
+        res.status(response.status || 200).json(response);
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 controller.tree = async (req, res) => {
     try {
         const page = parseInt(req.query.page) || 0;
@@ -200,7 +191,6 @@ controller.historyConnectionsExport = async (req, res) => {
         const interval = req.query.interval || '1d';
         const search = req.query.search || '';
         const search_query = req.query.search || '';
-
         const response = await service.historyConnectionsExport({
             token: req.pam_auth_token,
             search,
@@ -245,7 +235,10 @@ controller.users = async (req, res) => {
 controller.createUser = async (req, res) => {
     try {
         const response = await service.createUser(req.body, req.pam_auth_token, req.pam_current_user);
-        res.status(response.status || 200).json(response);
+        if (response.success === 400){
+            return res.status(400).json({ message: response.message });
+        }
+       res.status(response.status || 200).json(response);
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
@@ -286,6 +279,14 @@ controller.updateUser = async (req, res) => {
         const id = req.params.id;
         const data = req.body;
         const response = await service.updateUser(id, data, req.pam_auth_token, req.pam_current_user);
+
+        // console.log("------------response in update user controller --------------------", response);
+
+
+
+        if (response.success === 400){
+            return res.status(400).json({ message: response.message });
+        }
         res.status(response.status || 200).json(response);
     } catch (error) {
         res.status(500).json({ message: error.message });
@@ -1052,6 +1053,60 @@ controller.configureSyslog = async (req, res) => {
         });
     }
 }
+controller.saveScript = async (req, res) => {
+    try {
+        const { policies } = req.body;
+
+        if (!policies?.password || !policies?.ban) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid payload: policies.password and policies.ban are required"
+            });
+        }
+
+        const remoteServer = {
+            ip: process.env.TBPAM_CORE_HOST || "192.168.0.184",
+            username: process.env.TBPAM_CORE_USERNAME || "root",
+            password: process.env.TBPAM_CORE_PASSWORD || "1234",
+            port: parseInt(process.env.TBPAM_CORE_SSH_PORT || "22")
+        };
+
+        const response = await service.configurePasswordPolicy({
+            policies,
+            remoteServer
+        });
+
+        return res.status(response.status || 200).json(response);
+
+    } catch (error) {
+        console.error("Error in saveScript:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: error.message || "Internal Server Error"
+        });
+    }
+};
+
+controller.getPasswordPolicy = async (req, res) => {
+    try {
+        const remoteServer = {
+            ip: process.env.TBPAM_CORE_HOST || "192.168.0.184",
+            username: process.env.TBPAM_CORE_USERNAME || "root",
+            password: process.env.TBPAM_CORE_PASSWORD || "1234",
+            port: parseInt(process.env.TBPAM_CORE_SSH_PORT || "22")
+        };
+
+        const response = await service.getPasswordPolicy(remoteServer);
+        res.status(response.status || 200).json(response);
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message || 'Internal Server Error'
+        });
+    }
+}
+
 
 // Login Logs Controllers
 controller.createLoginLog = async (req, res) => {
@@ -1106,6 +1161,54 @@ controller.getLoginLogsByInterval = async (req, res) => {
         res.status(500).json({ message: error.message });
     }
 }
+
+controller.getApiKeyLoginLogs = async (req, res) => {
+    try {
+        const search = req.query.search || '';
+        const interval = req.query.interval || '1d';
+
+        const response = await service.getApiKeyLoginLogs({ search, interval });
+        res.status(200).json(response);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+controller.getApiKeyAdminEventLogs = async (req, res) => {
+    try {
+        const search = req.query.search || '';
+        const interval = req.query.interval || '1d';
+
+        const response = await service.getApiKeyAdminEventLogs({ search, interval });
+        res.status(200).json(response);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+controller.getApiKeySessionHistoryLogs = async (req, res) => {
+    try {
+        const search = req.query.search || '';
+        const interval = req.query.interval || '1d';
+
+        const response = await service.getApiKeySessionHistoryLogs({ search, interval });
+        res.status(200).json(response);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+controller.getApiKeyHsmEventLogs = async (req, res) => {
+    try {
+        const search = req.query.search || '';
+        const interval = req.query.interval || '1d';
+
+        const response = await service.getApiKeyHsmEventLogs({ search, interval });
+        res.status(200).json(response);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
 
 controller.getCommandMonitoringByInterval = async (req, res) => {
     try {
@@ -1875,10 +1978,10 @@ controller.createScript = async (req, res) => {
 }
 controller.updateScript = async (req, res) => {
     try {
-        const { scriptId } = req.params
+        const { id } = req.params
         const { script_name, type, tags, description, script_content, asset_ids } = req.body;
         const response = await service.updateScript({
-            scriptId,
+            scriptId: id,
             username: req.pam_current_user.username,
             script_name,
             type,
@@ -1918,14 +2021,26 @@ controller.scriptDelete = async (req, res) => {
     }
 }
 
-controller.getScript = async (req, res) => {
+controller.getScriptHistory = async (req, res) => {
     try {
-        const {page,limit,search}=req.query;
-        const response = await service.getScript({page,limit,search});
+        const { page, limit, search } = req.query;
+        const response = await service.getScriptHistory({ page, limit, search });
         return res.status(response.status || 200).json(response)
     } catch (error) {
         const status = error.statusCode || 500;
-        res.status(status).json({ success: false, message: error.message || "Failed to load script data" })
+        res.status(status).json({ success: false, message: error.message || "Failed to load Script Execution data" })
+    }
+}
+
+controller.getScript = async (req, res) => {
+    try {
+        const { page, limit, search } = req.query;
+        const response = await service.getScript({ page, limit, search });
+        return res.status(response.status || 200).json(response)
+    }
+    catch (error) {
+        const status = error.statusCode || 500;
+        res.status(status).json({ success: false, message: error.message || "Failed to load Scripts" })
     }
 }
 

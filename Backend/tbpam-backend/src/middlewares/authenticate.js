@@ -3,9 +3,10 @@ import { getCurrentUser } from "../helpers/apiHelperFunction.js";
 
 export const authenticate = async (req, res, next) => {
     try {
-        const token = req.headers[TBPAM_TOKEN];
-        if(!token) {
-            return res.status(401).json({message: 'Unauthorized'});
+        // Prefer tbpam_token (Guacamole session); fall back to access_token (same as permission PATCH curl)
+        const token = req.headers['tbpam_token'] || req.headers[TBPAM_TOKEN];
+        if (!token) {
+            return res.status(401).json({ message: 'Unauthorized' });
         }
         req.pam_auth_token = token;
         

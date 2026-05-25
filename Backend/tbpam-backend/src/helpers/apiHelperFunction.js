@@ -2,6 +2,7 @@ import axios from "axios";
 import { TBPAM_BASE_URL, TBPAM_VAULT_BASE_URL, X_API_KEY_TOKEN, HASHICORP_VAULT_BASE_URL, X_VAULT_TOKEN } from "../constants/backend_api.js";
 import { X_API_KEY } from "../constants/constant.js";
 import { query } from "../config/db.js";
+import { resolveTenantIdForUsername } from "../utils/tenantFilter.js";
 import https from "https";
 
 /**
@@ -57,19 +58,22 @@ export const getAuthToken = async ({url, form_data, source_ip, raw_response=fals
         // Log successful login to database
         if (response.status === 200 && response.data.authToken) {
             try {
+                const loginUsername = response.data.username;
+                const loginTenantId = await resolveTenantIdForUsername(loginUsername).catch(() => null);
                 const insertLoginLogQuery = `
-                    INSERT INTO login_logs (session_id, username, login_time, status, private_ip, public_ip, location)
-                    VALUES ($1, $2, NOW(), $3, $4, $5, $6)
+                    INSERT INTO login_logs (session_id, username, login_time, status, private_ip, public_ip, location, tenant_id)
+                    VALUES ($1, $2, NOW(), $3, $4, $5, $6, $7)
                 `;
                 await query(
-                    insertLoginLogQuery, 
+                    insertLoginLogQuery,
                     [
-                        response.data.authToken, 
-                        response.data.username, 
+                        response.data.authToken,
+                        loginUsername,
                         'active',
                         source_ip,
                         null, // public_ip - can be added later
-                        null  // location - can be added later
+                        null, // location - can be added later
+                        loginTenantId
                     ],
                     { isWrite: true }
                 );
@@ -110,19 +114,21 @@ export const getAuthToken = async ({url, form_data, source_ip, raw_response=fals
                 loginStatus = 'invalid_credentials';
             }
             
+            const failedTenantId = await resolveTenantIdForUsername(username).catch(() => null);
             const insertFailedLoginLogQuery = `
-                INSERT INTO login_logs (session_id, username, login_time, status, private_ip, public_ip, location)
-                VALUES ($1, $2, NOW(), $3, $4, $5, $6)
+                INSERT INTO login_logs (session_id, username, login_time, status, private_ip, public_ip, location, tenant_id)
+                VALUES ($1, $2, NOW(), $3, $4, $5, $6, $7)
             `;
             await query(
-                insertFailedLoginLogQuery, 
+                insertFailedLoginLogQuery,
                 [
                     null, // No session_id for failed logins
-                    username, 
+                    username,
                     loginStatus,
                     source_ip,
                     null, // public_ip - can be added later
-                    null  // location - can be added later
+                    null, // location - can be added later
+                    failedTenantId
                 ],
                 { isWrite: true }
             );
@@ -281,7 +287,8 @@ export const postHelperFunction = async ({url, data, token, raw_response=false})
             httpsAgent: agent,
             withCredentials: true,
         });
-
+        
+        
         if(raw_response) return response;
         return {
             status: response.status,

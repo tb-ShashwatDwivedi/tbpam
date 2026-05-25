@@ -7,9 +7,10 @@
   "scripts": {
     "start": "node --watch index.js",
     "build": "webpack",
-    "test": "NODE_OPTIONS='--experimental-vm-modules' jest",
+    "test": "NODE_OPTIONS='--experimental-vm-modules' jest --runInBand",
+    "test:db": "NODE_OPTIONS='--experimental-vm-modules' jest --runInBand",
     "test:watch": "NODE_OPTIONS='--experimental-vm-modules' jest --watch",
-    "test:coverage": "NODE_OPTIONS='--experimental-vm-modules' jest --coverage",
+    "test:coverage": "COVERAGE=1 NODE_OPTIONS='--experimental-vm-modules' jest --runInBand",
     "dev": "nodemon src/index.js"
   },
   "author": "TB-ShashwatDwivedi",

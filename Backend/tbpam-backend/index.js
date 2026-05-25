@@ -19,6 +19,14 @@ app.use(cors({
   methods: ALLOWED_METHODS,
   credentials: true
 }));
+
+// Internal service-to-service routes (gateway → tbpam). Mounted BEFORE the
+// global JSON parser because internalAuth needs the raw body bytes for HMAC
+// verification and the internal router supplies its own JSON parser with a
+// `verify` hook that captures them.
+import internal_routes from "./src/routes/internal.route.js"
+app.use("/internal", internal_routes);
+
 // Do not parse JSON bodies for GET/HEAD — clients often send Content-Type: application/json
 // with an empty or invalid body on GET (e.g. curl --data), which breaks body-parser.
 const jsonBodyParser = express.json();
@@ -31,7 +39,7 @@ app.use((req, res, next) => {
 
 import pam_routes from "./src/routes/index.route.js"
 
-app.get("/health", (req, res) => {
+app.get("/v1/tbpam/health", (req, res) => {
   res.status(200).send("OK");
 });
 

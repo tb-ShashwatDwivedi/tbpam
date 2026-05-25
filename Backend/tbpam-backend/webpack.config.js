@@ -46,6 +46,10 @@ export default {
                     from: path.resolve(__dirname, 'node_modules/pdfkit/js/data'),
                     to: path.resolve(__dirname, 'dist/data'),
                 },
+                {
+                    from: path.resolve(__dirname, 'node_modules/@heroku/socksv5/lib/auth'),
+                    to: path.resolve(__dirname, 'dist/lib/auth'),
+                },
             ],
         }),
     ],
@@ -56,6 +60,5 @@ export default {
         '@swc/wasm': 'commonjs @swc/wasm',
         'esbuild': 'commonjs esbuild',
         'uglify-js': 'commonjs uglify-js',
-        
     }
 }

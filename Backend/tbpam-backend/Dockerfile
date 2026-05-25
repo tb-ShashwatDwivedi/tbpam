@@ -1,4 +1,4 @@
-FROM tb-pam-base:latest
+FROM my-node-base:24.5.0
 
 # Set working directory
 WORKDIR /app
@@ -6,8 +6,8 @@ WORKDIR /app
 # Copy the dist directory containing bundle files
 COPY dist/ ./dist/
 COPY data/ ./data/
-# COPY certificate.pem /opt/certificate.pem
-# COPY key.pem /opt/key.pem
+COPY certificate.pem /opt/certificate.pem
+COPY key.pem /opt/key.pem
 # Expose the port
 EXPOSE 9001
 

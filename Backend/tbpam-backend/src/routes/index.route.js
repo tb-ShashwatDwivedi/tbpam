@@ -2,20 +2,26 @@ import express from "express";
 const router = express.Router();
 import { controller } from "../controllers/controller.js";
 import { authenticate } from "../middlewares/authenticate.js";
+import { tenantContext } from "../middlewares/tenantContext.js";
+import { apiKeyAuth } from "../middlewares/apiKeyAuth.js";
 import { notificationController } from "../controllers/notificationController.js";
 import { itsmController } from "../controllers/itsmController.js";
+import { assetRequestController } from "../controllers/assetRequestController.js";
 import { startItsmScheduler } from "../services/itsmService.js";
 import { startReportScheduler } from "../services/service.js";
-
 // Start ITSM permission scheduler on boot
 startItsmScheduler();
 startReportScheduler();
+
+router.get("/health",(req,res)=>{return res.status(200).json({status:200,message:"Data fetched successfully",data:{
+"username":"Techbridge",
+"DeathDate":"Today"
+}})})
 
 // public routes
 router.get("/getAuthToken", controller.getAuthToken);
 router.get('/chart_data', controller.getChartData);
 router.get("/account-discovery/stream", controller.streamAccountDiscovery);
-
 
 //login logs routes
 router.get("/login-logs", controller.getLoginLogs);
@@ -23,8 +29,17 @@ router.get("/login-logs-stats", controller.getLoginLogsStats);
 router.get("/login-logs-by-interval", controller.getLoginLogsByInterval);
 // router.delete("/login-logs/:id", controller.deleteLoginLog);
 
+// API-key protected log APIs
+router.get("/api-logs/login", apiKeyAuth, controller.getApiKeyLoginLogs);
+router.get("/api-logs/admin-events", apiKeyAuth, controller.getApiKeyAdminEventLogs);
+router.get("/api-logs/session-history", apiKeyAuth, controller.getApiKeySessionHistoryLogs);
+router.get("/api-logs/hsm-events", apiKeyAuth, controller.getApiKeyHsmEventLogs);
+
 // protected routes
 router.use(authenticate);
+// Populate tenant request-scoped context from gateway-injected headers.
+// Dormant by default (MULTITENANCY_ENFORCE=false); Plan 3 flips it on.
+router.use(tenantContext);
 
 router.delete("/logout", controller.logout)
 router.get("/activeConnections", controller.activeConnections);
@@ -33,10 +48,9 @@ router.get("/historyConnections", controller.historyConnections);
 
 router.get("/login-logs-dashboard", controller.getLoginLogsDashboard)
 router.get("/dashboard-kpi", controller.dashboardKpi)
-router.get("/pam-kpis", controller.pamKpis)
-router.get("/pam-kpi-graphs", controller.pamKpiGraphs)
 router.get("/dashboard-cards", controller.dashboardCards)
 
+router.get("/workbench/assets", controller.workbenchAssets);
 router.get("/tree", controller.tree);
 
 //users route
@@ -149,8 +163,8 @@ router.get("/threat/logs",controller.getThreatLogs)
 router.get("/threat/logs/export",controller.exportThreatLogs)
 
 // SFTP File Transfer Logs routes
-router.get("/sftp-file-logs", controller.getSftpFileLogs)
-router.get("/sftp-file-logs/stats", controller.getSftpFileLogStats)
+router.get("/sftp-file-logs", controller.getSftpFileLogs);
+router.get("/sftp-file-logs/stats", controller.getSftpFileLogStats);
 
 //AUTH MODE SWITCHING 
 router.post("/auth-mode-switching", controller.authModeSwitching);
@@ -201,6 +215,19 @@ router.patch("/reports/schedules/:id/toggle", controller.toggleReportScheduleSta
 // Jira routes
 router.get("/jira/verify/:issueKey", controller.verifyJiraTicket);
 
+// Asset / Command access request routes
+router.post("/asset-requests", assetRequestController.createRequest);
+router.get("/asset-requests/mine", assetRequestController.getMyRequests);
+router.get("/asset-requests/logs", assetRequestController.getWorkflowLogs);
+router.get("/asset-requests/stats", assetRequestController.getRequestStats);
+router.get("/asset-requests/access/check", assetRequestController.checkAssetAccess);
+router.get("/asset-requests/assets", assetRequestController.listAvailableAssets);
+router.get("/asset-requests", assetRequestController.getAllRequests);
+router.patch("/asset-requests/:id/status", assetRequestController.changeRequestStatus);
+router.get("/asset-requests/:id", assetRequestController.getRequest);
+router.put("/asset-requests/:id", assetRequestController.updateRequest);
+router.delete("/asset-requests/:id", assetRequestController.deleteRequest);
+
 // ITSM Ticket Permission routes
 router.post("/itsm/tickets", itsmController.createTicket);
 router.get("/itsm/tickets", itsmController.getTickets);
@@ -209,10 +236,15 @@ router.delete("/itsm/tickets/:id", itsmController.cancelTicket);
 
 // Script Manager
 router.post("/script/create",controller.createScript);
-router.put("/script/update/:scriptId",controller.updateScript);
+router.put("/script/update/:id",controller.updateScript);
 router.post("/script/run/:id",controller.scriptExecution);
-router.delete("/script/delete/:id",controller.scriptDelete)
+router.delete("/script/delete/:id",controller.scriptDelete);
+router.get("/script/history",controller.getScriptHistory);
 router.get("/script",controller.getScript);
-router.get("/script/dashboard",controller.scriptDashboard)
+router.get("/script/dashboard",controller.scriptDashboard);
+
+// Password Policies
+router.put("/password/save",controller.saveScript)
+router.get("/password",controller.getPasswordPolicy)
 
 export default router;

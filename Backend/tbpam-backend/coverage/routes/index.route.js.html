@@ -274,7 +274,11 @@
 <a name='L209'></a><a href='#L209'>209</a>
 <a name='L210'></a><a href='#L210'>210</a>
 <a name='L211'></a><a href='#L211'>211</a>
-<a name='L212'></a><a href='#L212'>212</a></td><td class="line-coverage quiet"><span class="cline-any cline-neutral">&nbsp;</span>
+<a name='L212'></a><a href='#L212'>212</a>
+<a name='L213'></a><a href='#L213'>213</a>
+<a name='L214'></a><a href='#L214'>214</a>
+<a name='L215'></a><a href='#L215'>215</a>
+<a name='L216'></a><a href='#L216'>216</a></td><td class="line-coverage quiet"><span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
@@ -284,6 +288,7 @@
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
@@ -296,7 +301,13 @@
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
@@ -478,17 +489,15 @@
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span></td><td class="text"><pre class="prettyprint lang-js">import express from "express";
 const router = <span class="cstat-no" title="statement not covered" >express.Router();</span>
 import { controller } from "../controllers/controller.js";
 import { authenticate } from "../middlewares/authenticate.js";
+import { apiKeyAuth } from "../middlewares/apiKeyAuth.js";
 import { notificationController } from "../controllers/notificationController.js";
 import { itsmController } from "../controllers/itsmController.js";
 import { startItsmScheduler } from "../services/itsmService.js";
@@ -508,6 +517,12 @@ import { startReportScheduler } from "../services/service.js";
 <span class="cstat-no" title="statement not covered" >router.get("/login-logs-stats", controller.getLoginLogsStats);</span>
 <span class="cstat-no" title="statement not covered" >router.get("/login-logs-by-interval", controller.getLoginLogsByInterval);</span>
 // router.delete("/login-logs/:id", controller.deleteLoginLog);
+&nbsp;
+// API-key protected log APIs
+<span class="cstat-no" title="statement not covered" >router.get("/api-logs/login", apiKeyAuth, controller.getApiKeyLoginLogs);</span>
+<span class="cstat-no" title="statement not covered" >router.get("/api-logs/admin-events", apiKeyAuth, controller.getApiKeyAdminEventLogs);</span>
+<span class="cstat-no" title="statement not covered" >router.get("/api-logs/session-history", apiKeyAuth, controller.getApiKeySessionHistoryLogs);</span>
+<span class="cstat-no" title="statement not covered" >router.get("/api-logs/hsm-events", apiKeyAuth, controller.getApiKeyHsmEventLogs);</span>
 &nbsp;
 // protected routes
 <span class="cstat-no" title="statement not covered" >router.use(authenticate);</span>
@@ -690,11 +705,8 @@ import { startReportScheduler } from "../services/service.js";
 &nbsp;
 // Script Manager
 <span class="cstat-no" title="statement not covered" >router.post("/script/create",controller.createScript);</span>
-<span class="cstat-no" title="statement not covered" >router.put("/script/update/:scriptId",controller.updateScript);</span>
-<span class="cstat-no" title="statement not covered" >router.post("/script/run/:id",controller.scriptExecution);</span>
-<span class="cstat-no" title="statement not covered" >router.delete("/script/delete/:id",controller.scriptDelete)</span>
-<span class="cstat-no" title="statement not covered" >router.get("/script",controller.getScript);</span>
-<span class="cstat-no" title="statement not covered" >router.get("/script/dashboard",controller.scriptDashboard)</span>
+<span class="cstat-no" title="statement not covered" >router.put("/script/update/:scriptId",controller.updateScript)</span>
+&nbsp;
 &nbsp;
 export default router;</pre></td></tr></table></pre>
 
@@ -703,7 +715,11 @@ export default router;</pre></td></tr></table></pre>
             <div class='footer quiet pad2 space-top1 center small'>
                 Code coverage generated by
                 <a href="https://istanbul.js.org/" target="_blank" rel="noopener noreferrer">istanbul</a>
-                at 2026-04-17T09:31:12.622Z
+<<<<<<< Updated upstream
+                at 2026-04-24T07:21:04.824Z
+=======
+                at 2026-04-20T11:53:31.300Z
+>>>>>>> Stashed changes
             </div>
         <script src="../prettify.js"></script>
         <script>

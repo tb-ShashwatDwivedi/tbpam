@@ -23,9 +23,9 @@
         <div class='clearfix'>
             
             <div class='fl pad1y space-right2'>
-                <span class="strong">0% </span>
+                <span class="strong">2.48% </span>
                 <span class="quiet">Statements</span>
-                <span class='fraction'>0/161</span>
+                <span class='fraction'>4/161</span>
             </div>
         
             
@@ -44,9 +44,9 @@
         
             
             <div class='fl pad1y space-right2'>
-                <span class="strong">0% </span>
+                <span class="strong">2.83% </span>
                 <span class="quiet">Lines</span>
-                <span class='fraction'>0/141</span>
+                <span class='fraction'>4/141</span>
             </div>
         
             
@@ -568,9 +568,9 @@
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
@@ -727,7 +727,7 @@
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
@@ -831,8 +831,8 @@
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
@@ -857,7 +857,7 @@
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
@@ -987,7 +987,7 @@ function <span class="fstat-no" title="function not covered" >stripYmlExt(</span
  * @param {string} [options.connection.winrm_cert_validation] WinRM certificate validation
  * @returns {Promise&lt;string&gt;} Resolves with the raw CLI output (stdout)
  */
-export const runPlaybook = <span class="cstat-no" title="statement not covered" ><span class="fstat-no" title="function not covered" >as</span>ync (playbookPath, variables = <span class="branch-0 cbranch-no" title="branch not covered" >{},</span> options = <span class="branch-0 cbranch-no" title="branch not covered" >{})</span> =&gt; {</span>
+export const runPlaybook = <span class="fstat-no" title="function not covered" >as</span>ync (playbookPath, variables = <span class="branch-0 cbranch-no" title="branch not covered" >{},</span> options = <span class="branch-0 cbranch-no" title="branch not covered" >{})</span> =&gt; {
   const startTime = <span class="cstat-no" title="statement not covered" >new Date();</span>
   const play = <span class="cstat-no" title="statement not covered" >new Ansible.Playbook().playbook(stripYmlExt(playbookPath));</span>
   
@@ -1146,7 +1146,7 @@ export const runPlaybook = <span class="cstat-no" title="statement not covered" 
  * @param {Object} [options.extraVars] Extra variables to pass
  * @returns {Promise&lt;string&gt;} Raw CLI output
  */
-export const runShell = <span class="cstat-no" title="statement not covered" ><span class="fstat-no" title="function not covered" >as</span>ync (command, hosts = <span class="branch-0 cbranch-no" title="branch not covered" >'localhost',</span> options = <span class="branch-0 cbranch-no" title="branch not covered" >{})</span> =&gt; {</span>
+export const runShell = <span class="fstat-no" title="function not covered" >as</span>ync (command, hosts = <span class="branch-0 cbranch-no" title="branch not covered" >'localhost',</span> options = <span class="branch-0 cbranch-no" title="branch not covered" >{})</span> =&gt; {
   const startTime = <span class="cstat-no" title="statement not covered" >new Date();</span>
   const adhoc = <span class="cstat-no" title="statement not covered" >new Ansible.AdHoc()</span>
     .hosts(hosts)
@@ -1250,7 +1250,7 @@ export const runShell = <span class="cstat-no" title="statement not covered" ><s
  * @param {string} [options.cert_validation='ignore'] - Certificate validation (ignore/validate)
  * @returns {Object} Connection configuration object
  */
-export const createWinRMConnection = <span class="cstat-no" title="statement not covered" ><span class="fstat-no" title="function not covered" >(h</span>ost, user, password, options = <span class="branch-0 cbranch-no" title="branch not covered" >{})</span> =&gt; {</span>
+export const createWinRMConnection = <span class="fstat-no" title="function not covered" >(h</span>ost, user, password, options = <span class="branch-0 cbranch-no" title="branch not covered" >{})</span> =&gt; {
 <span class="cstat-no" title="statement not covered" >  return {</span>
     type: 'winrm',
     host: host,
@@ -1276,7 +1276,7 @@ export const createWinRMConnection = <span class="cstat-no" title="statement not
  * @param {string} [options.common_args] - Additional SSH arguments
  * @returns {Object} Connection configuration object
  */
-export const createSSHConnection = <span class="cstat-no" title="statement not covered" ><span class="fstat-no" title="function not covered" >(h</span>ost, user, options = <span class="branch-0 cbranch-no" title="branch not covered" >{})</span> =&gt; {</span>
+export const createSSHConnection = <span class="fstat-no" title="function not covered" >(h</span>ost, user, options = <span class="branch-0 cbranch-no" title="branch not covered" >{})</span> =&gt; {
   const config = <span class="cstat-no" title="statement not covered" >{</span>
     type: 'ssh',
     host: host,
@@ -1327,7 +1327,11 @@ export const createSSHConnection = <span class="cstat-no" title="statement not c
             <div class='footer quiet pad2 space-top1 center small'>
                 Code coverage generated by
                 <a href="https://istanbul.js.org/" target="_blank" rel="noopener noreferrer">istanbul</a>
-                at 2026-04-17T09:31:12.622Z
+<<<<<<< Updated upstream
+                at 2026-04-24T07:21:04.824Z
+=======
+                at 2026-04-20T11:53:31.300Z
+>>>>>>> Stashed changes
             </div>
         <script src="../prettify.js"></script>
         <script>

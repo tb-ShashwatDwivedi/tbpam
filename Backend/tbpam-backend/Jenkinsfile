@@ -1,0 +1,219 @@
+def buildService() {
+    sh '''
+        npm ci --legacy-peer-deps --no-audit --no-fund
+        npm run build
+    '''
+}
+
+pipeline {
+
+    agent none
+
+    options {
+        skipDefaultCheckout(true)
+    }
+
+    parameters {
+
+        choice(
+            name: 'TARGET_NODE',
+            choices: ['agent-126'],
+            description: 'Select deployment server'
+        )
+
+        string(
+            name: 'VERSION',
+            defaultValue: '2.0.3',
+            description: 'Enter release version'
+        )
+    }
+
+    environment {
+        SERVICE_NAME = "tbpam-dist"
+        ARTIFACT_ROOT = "/opt/Artifact-Generation"
+        PIPELINE_NAME = "tbpam-backend"
+    }
+
+    stages {
+
+        stage('Checkout') {
+
+            agent { label 'master' }
+
+            tools { nodejs 'NodeJS_24.5.0' }
+
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Build Service') {
+
+            agent { label 'master' }
+
+            tools { nodejs 'NodeJS_24.5.0' }
+
+            steps {
+                buildService()
+            }
+        }
+
+        stage('Stash Build Artifact') {
+            agent { label 'master' }
+            steps {
+                echo "Stashing backend build artifacts"
+                sh "ls -lah"
+                stash name: "dist-artifact",
+                includes: "dist/**,Dockerfile,docker-compose.yaml,data/**,*.sh,*.pem",
+                excludes: "**/node_modules/**"
+            }
+        }
+        stage('Artifact Generation') {
+
+            agent { label "${params.TARGET_NODE}" }
+
+            steps {
+
+                script {
+
+                    unstash "dist-artifact"
+
+                    def artifactRoot = "/opt/Artifact-Generation"
+                    def pipelineFolder = "tbpam-backend-${params.VERSION}"
+                    def versionFolder = "${artifactRoot}/${pipelineFolder}"
+
+                    echo "=================================="
+                    echo "Generating Backend Artifact"
+                    echo "Version  : ${params.VERSION}"
+                    echo "Location : ${versionFolder}"
+                    echo "=================================="
+
+                    sh """
+
+                        rm -rf ${versionFolder}
+                        mkdir -p ${versionFolder}/${SERVICE_NAME}
+
+                        cp -r dist ${versionFolder}/${SERVICE_NAME}
+                        cp Dockerfile ${versionFolder}/${SERVICE_NAME} 2>/dev/null || true
+                        cp -r data ${versionFolder}/${SERVICE_NAME} 2>/dev/null || true
+                        cp docker-compose.yaml ${versionFolder}/${SERVICE_NAME} 2>/dev/null || true
+                        cp *.sh ${versionFolder}/${SERVICE_NAME} 2>/dev/null || true
+                        cp *.pem ${versionFolder}/${SERVICE_NAME} 2>/dev/null || true
+                    """
+                }
+            }
+        }
+
+        stage('Certificates Generation') {
+
+            agent { label "${params.TARGET_NODE}" }
+
+            steps {
+
+                script {
+
+                    def versionFolder = "/opt/Artifact-Generation/tbpam-backend-${params.VERSION}"
+
+                    sh """
+
+                        cd ${versionFolder}/${SERVICE_NAME}
+
+                        if [ ! -f certificate.pem ] || [ ! -f key.pem ]; then
+
+                            echo "Generating backend certificate"
+
+                            openssl req -x509 -nodes -days 365 \
+                            -newkey rsa:2048 \
+                            -keyout key.pem \
+                            -out certificate.pem \
+                            -subj "/C=IN/ST=TN/L=Chennai/O=Cybersio/OU=DevOps/CN=localhost"
+
+                        fi
+                    """
+                }
+            }
+        }
+
+        stage('Docker Build') {
+
+            agent { label "${params.TARGET_NODE}" }
+
+            steps {
+
+                script {
+
+                    def versionFolder = "/opt/Artifact-Generation/tbpam-backend-${params.VERSION}"
+                    def imageName = "tbpam/tbpam-dist:${params.VERSION}"
+
+                    sh """
+
+                        cd ${versionFolder}/${SERVICE_NAME}
+
+                        echo "Building Docker Image ${imageName}"
+
+                        docker build -t ${imageName} .
+                    """
+                }
+            }
+        }
+
+        stage('Export Docker Image') {
+
+            agent { label "${params.TARGET_NODE}" }
+
+            steps {
+
+                script {
+
+                    def versionFolder = "/opt/Artifact-Generation/tbpam-backend-${params.VERSION}"
+                    def imageName = "tbpam/tbpam-dist:${params.VERSION}"
+                    def tarFile = "${versionFolder}/${SERVICE_NAME}/tbpam-dist-${params.VERSION}.tar.gz"
+
+                    sh """
+
+                        if docker image inspect ${imageName} > /dev/null 2>&1; then
+
+                            docker save ${imageName} | gzip > ${tarFile}
+
+                            echo "Saved Docker Image: ${tarFile}"
+
+                        else
+                            echo "Docker image not found!"
+                            exit 1
+                        fi
+                    """
+                }
+            }
+        }
+
+        stage('Deploy') {
+
+            agent { label "${params.TARGET_NODE}" }
+
+            steps {
+
+                script {
+
+                    def artifactPath = "${ARTIFACT_ROOT}/${PIPELINE_NAME}-${params.VERSION}/${SERVICE_NAME}/dist"
+                    def deployPath = "/opt/tbpam-services/${SERVICE_NAME}"
+
+                    sh """
+
+                        mkdir -p ${deployPath}
+                        rm -rf ${deployPath}/dist
+                        cp -r ${artifactPath} ${deployPath}/dist
+
+                    """
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            node('master') {
+                cleanWs()
+            }
+        }
+    }
+}

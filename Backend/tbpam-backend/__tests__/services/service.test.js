@@ -23,8 +23,7 @@ jest.mock('../../src/config/db.js', () => ({
 
 jest.mock('../../src/services/notificationService.js', () => ({
   notificationService: {
-    triggerNotification: jest.fn(),
-    sendEmail: jest.fn(),
+    triggerNotification: jest.fn()
   }
 }));
 
@@ -280,70 +279,6 @@ describe('Service - Utility Functions', () => {
         token: token
       });
     });
-  });
-});
-
-describe('Service - Report Scheduling', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
-
-  it('should accept emailDistribution alias when creating report schedule', async () => {
-    query
-      .mockResolvedValueOnce({ rows: [{ column_name: 'login_time' }] })
-      .mockResolvedValueOnce({ rows: [{ id: 100 }] });
-
-    const result = await service.createReportSchedule({
-      name: 'Audit Report - Daily',
-      type: 'audit',
-      frequency: 'daily',
-      run_time: '08:30',
-      emailDistribution: ['ops@example.com'],
-      table: 'login_logs',
-      dateRange: 'last_7_days',
-      created_by: 'tester',
-    });
-
-    expect(result.status).toBe(201);
-    expect(result.success).toBe(true);
-    expect(query).toHaveBeenCalledTimes(2);
-    expect(query).toHaveBeenNthCalledWith(
-      2,
-      expect.stringContaining('INSERT INTO report_schedules'),
-      expect.arrayContaining([expect.stringContaining('["ops@example.com"]')]),
-      { isWrite: true }
-    );
-  });
-
-  it('should not clear recipients when update payload omits recipients', async () => {
-    query
-      .mockResolvedValueOnce({
-        rows: [{
-          id: 7,
-          frequency: 'Daily',
-          run_time: '08:00',
-          day_of_week: null,
-          day_of_month: null,
-          data_source: 'login_logs',
-          date_range: 'last_30_days',
-          recipients: ['ops@example.com'],
-        }],
-      })
-      .mockResolvedValueOnce({ rows: [{ column_name: 'login_time' }] })
-      .mockResolvedValueOnce({ rows: [{ id: 7 }] });
-
-    const result = await service.updateReportSchedule(7, {
-      run_time: '09:00',
-      table: 'login_logs',
-      dateRange: 'last_30_days',
-    });
-
-    expect(result.status).toBe(200);
-    expect(result.success).toBe(true);
-    const updateCall = query.mock.calls[2];
-    expect(updateCall[0]).toContain('UPDATE report_schedules');
-    expect(updateCall[1][7]).toBeNull();
-    expect(updateCall[2]).toEqual({ isWrite: true });
   });
 });
 
