@@ -3,4 +3,6 @@ node_modules
 ssl
 dist
 _tests_
-coverage
+coverage/
+Backend/tbpam-backend/coverage/
+Backend/tbpam-backend/_tests_/
