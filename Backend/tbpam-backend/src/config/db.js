@@ -125,6 +125,7 @@ const tables = [
       updated_at  TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
     )`,
 
+    // notification_events.context for admin_activity: before, after, changes [{ field, before, after }]
     `CREATE TABLE IF NOT EXISTS notification_events (
       id          SERIAL PRIMARY KEY,
       event_type  VARCHAR(100) NOT NULL,
@@ -212,6 +213,31 @@ const tables = [
     `CREATE INDEX IF NOT EXISTS idx_account_discovery_asset_ip ON account_discovery(asset_ip);`,
     `CREATE INDEX IF NOT EXISTS idx_account_discovery_username ON account_discovery(username);`,
     `CREATE INDEX IF NOT EXISTS idx_account_discovery_discovery_run_id ON account_discovery(discovery_run_id);`,
+
+    `CREATE TABLE IF NOT EXISTS account_discovery_execution_history (
+      id SERIAL PRIMARY KEY,
+      task VARCHAR(255) NOT NULL DEFAULT 'Account Discovery',
+      trigger_mode VARCHAR(255),
+      date_start TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      date_finished TIMESTAMP WITH TIME ZONE,
+      status VARCHAR(50) NOT NULL DEFAULT 'Running'
+        CHECK (status IN ('Running', 'Success', 'Failed')),
+      login_state VARCHAR(255),
+      playbook_response TEXT,
+      discovery_run_id VARCHAR(100),
+      request_type VARCHAR(100),
+      asset_name VARCHAR(255),
+      resolved_hosts JSONB DEFAULT '[]'::jsonb,
+      exit_code INTEGER,
+      hosts_processed INTEGER DEFAULT 0,
+      accounts_stored INTEGER DEFAULT 0,
+      error_message TEXT,
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    );`,
+    `CREATE INDEX IF NOT EXISTS idx_ad_exec_history_date_start ON account_discovery_execution_history(date_start DESC);`,
+    `CREATE INDEX IF NOT EXISTS idx_ad_exec_history_status ON account_discovery_execution_history(status);`,
+    `CREATE INDEX IF NOT EXISTS idx_ad_exec_history_discovery_run_id ON account_discovery_execution_history(discovery_run_id);`,
+    `CREATE INDEX IF NOT EXISTS idx_ad_exec_history_task ON account_discovery_execution_history(task);`,
 
     `-- Scheduled report definitions
 CREATE TABLE IF NOT EXISTS report_schedules (
