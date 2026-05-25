@@ -184,6 +184,9 @@ router.delete("/ip-reputation/:id", controller.deleteIpReputation);
 // Query/body: request_type or type = account_discovery | all (all IPs), or asset_name for a single asset.
 router.post("/account-discovery/run", controller.runAccountDiscovery);
 router.get("/account-discovery/accounts", controller.getDiscoveredAccounts);
+router.post("/account-discovery/execution-history", controller.storeAccountDiscoveryExecutionHistory);
+router.get("/account-discovery/execution-history", controller.getAccountDiscoveryExecutionHistory);
+router.get("/account-discovery/execution-history/:id", controller.getAccountDiscoveryExecutionHistoryById);
 
 // Reports routes
 router.post("/reports/generate", controller.generateReport);

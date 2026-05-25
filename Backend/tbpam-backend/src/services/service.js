@@ -46,6 +46,13 @@ const normalizeSourceIp = (rawIp) => {
     return primaryIp;
 };
 
+const logAdminActivity = (base, snapshots = {}) => {
+    notificationService.triggerNotification(
+        "admin_activity",
+        notificationService.buildAdminActivityContext(base, snapshots),
+    ).catch(() => { });
+};
+
 
 // getAuthToken
 service.getAuthToken = async ({ url, form_data, source_ip }) => {
@@ -830,14 +837,14 @@ service.createUser = async (data, token, currentUser) => {
     const transformedData = applyTimeOffsetToParams(data);
     const result = await postHelperFunction({ url: BACKEND_API.GET_USERS, data: transformedData, token });
     if (result?.status === 200 || result?.status === 201) {
-        notificationService.triggerNotification('admin_activity', {
+        logAdminActivity({
             action: 'CREATE_USER',
             target: data?.username || 'unknown',
             detail: `New user created: ${data?.username}`,
             performed_by: currentUser?.username || 'unknown',
             performed_at: new Date().toISOString(),
             source_ip: normalizeSourceIp(currentUser?.source_ip)
-        }).catch(() => { });
+        }, { before: null, after: transformedData });
     }
     return result;
 }
@@ -955,32 +962,37 @@ WHERE ge.name = $1;`,
 // updateUser
 service.updateUser = async (id, data, token, currentUser) => {
     const transformedData = applyTimeOffsetToParams(data);
+    const beforeRes = await getHelperFunction({ url: BACKEND_API.USER_DETAIL(id), token }).catch(() => null);
+    const before = beforeRes?.data ?? null;
     const result = await putHelperFunction({ url: BACKEND_API.UPDATE_USER(id), data: transformedData, token });
     if (result?.status === 200 || result?.status === 204) {
-        notificationService.triggerNotification('admin_activity', {
+        const after = result?.data ?? notificationService.mergeActivitySnapshot(before, transformedData);
+        logAdminActivity({
             action: 'UPDATE_USER',
             target: `User ID: ${id}`,
             detail: `User updated: ID ${id}`,
             performed_by: currentUser?.username || 'unknown',
             performed_at: new Date().toISOString(),
             source_ip: normalizeSourceIp(currentUser?.source_ip)
-        }).catch(() => { });
+        }, { before, after });
     }
     return result;
 }
 
 // deleteUser
 service.deleteUser = async (id, token, currentUser) => {
+    const beforeRes = await getHelperFunction({ url: BACKEND_API.USER_DETAIL(id), token }).catch(() => null);
+    const before = beforeRes?.data ?? null;
     const result = await deleteHelperFunction({ url: BACKEND_API.UPDATE_USER(id), token });
     if (result?.status === 200 || result?.status === 204) {
-        notificationService.triggerNotification('admin_activity', {
+        logAdminActivity({
             action: 'DELETE_USER',
             target: `User ID: ${id}`,
             detail: `User deleted: ID ${id}`,
             performed_by: currentUser?.username || 'unknown',
             performed_at: new Date().toISOString(),
             source_ip: normalizeSourceIp(currentUser?.source_ip)
-        }).catch(() => { });
+        }, { before, after: null });
     }
     return result;
 }
@@ -1015,29 +1027,32 @@ service.groups = async ({ token, page = 0, limit = 10, search = '' }) => {
 service.createGroup = async (data, token, currentUser) => {
     const result = await postHelperFunction({ url: BACKEND_API.GET_GROUPS, data: data, token });
     if (result?.status === 200 || result?.status === 201) {
-        notificationService.triggerNotification('admin_activity', {
+        logAdminActivity({
             action: 'CREATE_GROUP',
             target: data?.identifier || 'unknown',
             detail: `New group created: ${data?.identifier}`,
             performed_by: currentUser?.username || 'unknown',
             performed_at: new Date().toISOString(),
             source_ip: normalizeSourceIp(currentUser?.source_ip)
-        }).catch(() => { });
+        }, { before: null, after: data });
     }
     return result;
 }
 
 service.updateGroup = async (id, data, token, currentUser) => {
+    const beforeRes = await getHelperFunction({ url: BACKEND_API.USER_GROUP_UPDATE(id), token }).catch(() => null);
+    const before = beforeRes?.data ?? null;
     const result = await putHelperFunction({ url: BACKEND_API.USER_GROUP_UPDATE(id), data, token });
     if (result?.status === 200 || result?.status === 204) {
-        notificationService.triggerNotification('admin_activity', {
+        const after = result?.data ?? notificationService.mergeActivitySnapshot(before, data);
+        logAdminActivity({
             action: 'UPDATE_GROUP',
             target: `Group ID: ${id}`,
             detail: `Group updated: ID ${id}`,
             performed_by: currentUser?.username || 'unknown',
             performed_at: new Date().toISOString(),
             source_ip: normalizeSourceIp(currentUser?.source_ip)
-        }).catch(() => { });
+        }, { before, after });
     }
     return result;
 }
@@ -1080,16 +1095,18 @@ service.groupsDetail = async (id, token) => {
 }
 
 service.deleteGroup = async (id, token, currentUser) => {
+    const beforeRes = await getHelperFunction({ url: BACKEND_API.USER_GROUP_UPDATE(id), token }).catch(() => null);
+    const before = beforeRes?.data ?? null;
     const result = await deleteHelperFunction({ url: BACKEND_API.USER_GROUP_UPDATE(id), token });
     if (result?.status === 200 || result?.status === 204) {
-        notificationService.triggerNotification('admin_activity', {
+        logAdminActivity({
             action: 'DELETE_GROUP',
             target: `Group ID: ${id}`,
             detail: `Group deleted: ID ${id}`,
             performed_by: currentUser?.username || 'unknown',
             performed_at: new Date().toISOString(),
             source_ip: normalizeSourceIp(currentUser?.source_ip)
-        }).catch(() => { });
+        }, { before, after: null });
     }
     return result;
 }
@@ -1125,7 +1142,7 @@ service.createConnection = async (data, token, currentUser) => {
     console.log("------------transformedData:--------------------", transformedData);
     const result = await postHelperFunction({ url: BACKEND_API.CONNECTIONS, data: transformedData, token });
     if (result?.status === 200 || result?.status === 201) {
-        notificationService.triggerNotification('admin_activity', {
+        logAdminActivity({
             action: 'CREATE_CONNECTION',
             target: data?.name || 'unknown',
             protocol: data?.protocol || 'unknown',
@@ -1133,7 +1150,7 @@ service.createConnection = async (data, token, currentUser) => {
             performed_by: currentUser?.username || 'unknown',
             performed_at: new Date().toISOString(),
             source_ip: normalizeSourceIp(currentUser?.source_ip)
-        }).catch(() => { });
+        }, { before: null, after: transformedData });
     }
     return result;
 }
@@ -1149,16 +1166,19 @@ service.createConnectionGroup = async (data, token) => {
 // updateConnection
 service.updateConnection = async (id, data, token, currentUser) => {
     const transformedData = applyTimeOffsetToParams(data);
+    const beforeSnapshot = await service.getConnection(id, token).catch(() => null);
+    const before = beforeSnapshot?.data?.connection ?? beforeSnapshot?.data ?? null;
     const result = await putHelperFunction({ url: BACKEND_API.CONNECTION_ID(id), data: transformedData, token });
     if (result?.status === 200 || result?.status === 204) {
-        notificationService.triggerNotification('admin_activity', {
+        const after = result?.data ?? notificationService.mergeActivitySnapshot(before, transformedData);
+        logAdminActivity({
             action: 'UPDATE_CONNECTION',
             target: data?.name || `Connection ID: ${id}`,
             detail: `Connection updated: ${data?.name || id}`,
             performed_by: currentUser?.username || 'unknown',
             performed_at: new Date().toISOString(),
             source_ip: normalizeSourceIp(currentUser?.source_ip)
-        }).catch(() => { });
+        }, { before, after });
     }
     return result;
 }
@@ -1323,6 +1343,168 @@ service.storeDiscoveredAccounts = async (output, discoveryRunId) => {
 };
 
 /**
+ * Store account discovery execution history with raw playbook output.
+ */
+service.storeAccountDiscoveryExecutionHistory = async ({
+    task,
+    trigger_mode,
+    date_start,
+    date_finished,
+    status,
+    login_state,
+    playbook_response,
+    discovery_run_id,
+    request_type,
+    asset_name,
+    resolved_hosts,
+    exit_code,
+    hosts_processed,
+    accounts_stored,
+    error_message,
+} = {}) => {
+    const resolvedHostsJson = Array.isArray(resolved_hosts)
+        ? resolved_hosts
+        : resolved_hosts != null
+            ? [resolved_hosts]
+            : [];
+
+    const result = await query(
+        `INSERT INTO account_discovery_execution_history (
+            task, trigger_mode, date_start, date_finished, status, login_state,
+            playbook_response, discovery_run_id, request_type, asset_name,
+            resolved_hosts, exit_code, hosts_processed, accounts_stored, error_message
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13, $14, $15)
+        RETURNING id, task, trigger_mode, date_start, date_finished, status, login_state,
+                  discovery_run_id, request_type, asset_name, resolved_hosts,
+                  exit_code, hosts_processed, accounts_stored, error_message, created_at`,
+        [
+            task || 'Account Discovery',
+            trigger_mode || null,
+            date_start || new Date(),
+            date_finished || null,
+            status || 'Running',
+            login_state || null,
+            playbook_response != null ? String(playbook_response) : null,
+            discovery_run_id || null,
+            request_type || null,
+            asset_name || null,
+            JSON.stringify(resolvedHostsJson),
+            exit_code != null ? parseInt(exit_code, 10) : null,
+            hosts_processed != null ? parseInt(hosts_processed, 10) : 0,
+            accounts_stored != null ? parseInt(accounts_stored, 10) : 0,
+            error_message || null,
+        ],
+        { isWrite: true },
+    );
+
+    return {
+        status: 201,
+        success: true,
+        message: 'Execution history stored',
+        data: result.rows[0],
+    };
+};
+
+/**
+ * Paginated account discovery execution history (playbook_response omitted in list).
+ */
+service.getAccountDiscoveryExecutionHistory = async ({
+    page = 0,
+    limit = 50,
+    search = '',
+    status,
+    discovery_run_id,
+} = {}) => {
+    const currentPage = parseInt(page, 10) || 0;
+    const pageLimit = Math.min(parseInt(limit, 10) || 50, 100);
+    const offset = currentPage * pageLimit;
+
+    const conditions = [];
+    const params = [];
+    let idx = 1;
+
+    const searchTerm = search !== undefined && search !== null ? String(search).trim() : '';
+    if (searchTerm !== '') {
+        conditions.push(
+            `(task ILIKE $${idx} OR trigger_mode ILIKE $${idx} OR COALESCE(asset_name, '') ILIKE $${idx} OR COALESCE(request_type, '') ILIKE $${idx} OR COALESCE(login_state, '') ILIKE $${idx} OR COALESCE(discovery_run_id, '') ILIKE $${idx})`,
+        );
+        params.push(`%${searchTerm}%`);
+        idx++;
+    }
+    if (status) {
+        conditions.push(`status = $${idx++}`);
+        params.push(status);
+    }
+    if (discovery_run_id) {
+        conditions.push(`discovery_run_id = $${idx++}`);
+        params.push(discovery_run_id);
+    }
+
+    const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    const countRes = await query(
+        `SELECT COUNT(*) FROM account_discovery_execution_history ${whereClause}`,
+        params,
+    );
+    const totalRecords = parseInt(countRes?.rows?.[0]?.count || 0, 10);
+    const totalPages = Math.ceil(totalRecords / pageLimit) || 0;
+
+    const dataRes = await query(
+        `SELECT id, task, trigger_mode, date_start, date_finished, status, login_state,
+                discovery_run_id, request_type, asset_name, resolved_hosts,playbook_response,
+                exit_code, hosts_processed, accounts_stored, error_message, created_at
+         FROM account_discovery_execution_history
+         ${whereClause}
+         ORDER BY date_start DESC
+         LIMIT $${idx} OFFSET $${idx + 1}`,
+        [...params, pageLimit, offset],
+    );
+
+    return {
+        status: 200,
+        success: true,
+        data: dataRes.rows,
+        pagination: {
+            totalRecords,
+            totalPages,
+            currentPage,
+            limit: pageLimit,
+            hasNextPage: currentPage + 1 < totalPages,
+            hasPreviousPage: currentPage > 0,
+        },
+    };
+};
+
+/**
+ * Single execution history record including playbook_response (report/logs).
+ */
+service.getAccountDiscoveryExecutionHistoryById = async (id) => {
+    const historyId = parseInt(id, 10);
+    if (!historyId) {
+        return { status: 400, success: false, message: 'Invalid execution history id' };
+    }
+
+    const result = await query(
+        `SELECT id, task, trigger_mode, date_start, date_finished, status, login_state,
+                playbook_response, discovery_run_id, request_type, asset_name, resolved_hosts,
+                exit_code, hosts_processed, accounts_stored, error_message, created_at
+         FROM account_discovery_execution_history
+         WHERE id = $1`,
+        [historyId],
+    );
+
+    if (!result.rows.length) {
+        return { status: 404, success: false, message: 'Execution history not found' };
+    }
+
+    return {
+        status: 200,
+        success: true,
+        data: result.rows[0],
+    };
+};
+
+/**
  * Get discovered accounts (by asset_name → resolved IP, asset_hostname, discovery_run_id, and optional search text).
  */
 service.getDiscoveredAccounts = async ({
@@ -1449,19 +1631,21 @@ service.getConnection = async (id, token) => {
 
 // deleteConnection
 service.deleteConnection = async (id, token, currentUser) => {
+    const beforeSnapshot = await service.getConnection(id, token).catch(() => null);
+    const before = beforeSnapshot?.data?.connection ?? beforeSnapshot?.data ?? null;
     const result = await deleteHelperFunction({ url: BACKEND_API.CONNECTION_ID(id), token });
     if (result?.status === 200 || result?.status === 204) {
         await query(script.REMOVE_CONNECTION_FROM_ACL_POLICIES(id), [], { isWrite: true }).catch(err => {
             console.error(`Failed to remove connection ${id} from acl_policy:`, err);
         });
-        notificationService.triggerNotification('admin_activity', {
+        logAdminActivity({
             action: 'DELETE_CONNECTION',
             target: `Connection ID: ${id}`,
             detail: `Connection deleted: ID ${id}`,
             performed_by: currentUser?.username || 'unknown',
             performed_at: new Date().toISOString(),
             source_ip: normalizeSourceIp(currentUser?.source_ip)
-        }).catch(() => { });
+        }, { before, after: null });
     }
     return result;
 }
@@ -2166,11 +2350,11 @@ service.enableAuthMethod = async (path, authData) => {
         data: authData
     });
     if (result?.status === 200 || result?.status === 204) {
-        notificationService.triggerNotification('admin_activity', {
+        logAdminActivity({
             action: 'ENABLE_AUTH_METHOD',
             target: path,
             detail: `Authentication method enabled at path: ${path}`
-        }).catch(() => { });
+        }, { before: null, after: { path, ...(authData || {}) } });
     }
     return result;
 }
@@ -2180,11 +2364,11 @@ service.disableAuthMethod = async (path) => {
         url: BACKEND_API.DISABLE_AUTH_METHOD(path)
     });
     if (result?.status === 200 || result?.status === 204) {
-        notificationService.triggerNotification('admin_activity', {
+        logAdminActivity({
             action: 'DISABLE_AUTH_METHOD',
             target: path,
             detail: `Authentication method disabled at path: ${path}`
-        }).catch(() => { });
+        }, { before: { path }, after: null });
     }
     return result;
 }
@@ -2298,11 +2482,18 @@ service.createSecret = async (secret, path, secretData) => {
         data: secretData
     });
     if (result?.status === 200 || result?.status === 201 || result?.status === 204) {
-        notificationService.triggerNotification('admin_activity', {
+        logAdminActivity({
             action: 'CREATE_SECRET',
             target: `${secret}/${path}`,
             detail: `New secret created at: ${secret}/${path}`
-        }).catch(() => { });
+        }, {
+            before: null,
+            after: {
+                secret,
+                path,
+                keys: secretData && typeof secretData === "object" ? Object.keys(secretData) : [],
+            },
+        });
     }
     return result;
 }
@@ -2312,11 +2503,11 @@ service.deleteSecretMetadata = async (secret, path) => {
         url: BACKEND_API.DELETE_SECRET_METADATA(secret, path)
     });
     if (result?.status === 200 || result?.status === 204) {
-        notificationService.triggerNotification('admin_activity', {
+        logAdminActivity({
             action: 'DELETE_SECRET',
             target: `${secret}/${path}`,
             detail: `Secret deleted at: ${secret}/${path}`
-        }).catch(() => { });
+        }, { before: { secret, path }, after: null });
     }
     return result;
 }
@@ -3080,12 +3271,12 @@ service.createCommandAclPolicy = async (data) => {
         // Always sync ACL file from DB after any policy creation
         await service.updateAclConfigFile();
 
-        notificationService.triggerNotification('admin_activity', {
+        logAdminActivity({
             action: 'CREATE_ACL_POLICY',
             target: policy_name,
             protocol: protocol || 'SSH',
             detail: `ACL policy created: ${policy_name} (protocol: ${protocol || 'SSH'})`
-        }).catch(() => { });
+        }, { before: null, after: res.rows[0] });
 
         return {
             status: 201,
@@ -3106,8 +3297,9 @@ service.createCommandAclPolicy = async (data) => {
 service.updateCommandAclPolicy = async (id, data) => {
     try {
         // Check if policy exists
-        const checkText = `SELECT id FROM acl_policy WHERE id = $1`;
+        const checkText = `SELECT * FROM acl_policy WHERE id = $1`;
         const checkRes = await query(checkText, [id]);
+        const beforePolicy = checkRes.rows[0] ?? null;
 
 
         if (checkRes.rows.length === 0) {
@@ -3230,11 +3422,11 @@ service.updateCommandAclPolicy = async (id, data) => {
         // Sync ACL file from DB
         await service.updateAclConfigFile();
 
-        notificationService.triggerNotification('admin_activity', {
+        logAdminActivity({
             action: 'UPDATE_ACL_POLICY',
             target: `Policy ID: ${id}`,
             detail: `ACL policy updated: ID ${id}`
-        }).catch(() => { });
+        }, { before: beforePolicy, after: res.rows[0] });
 
         return {
             status: 200,
@@ -3450,8 +3642,9 @@ service.deleteCommandAclPolicy = async (id) => {
         // Check if policy exists
         console.log("-------------------------id-------------------------", id);
         console.log("-------------------------id-------------------------", id);
-        const checkText = `SELECT id FROM acl_policy WHERE id = $1`;
+        const checkText = `SELECT * FROM acl_policy WHERE id = $1`;
         const checkRes = await query(checkText, [id]);
+        const beforePolicy = checkRes.rows[0] ?? null;
 
 
         if (checkRes.rows.length === 0) {
@@ -3469,11 +3662,11 @@ service.deleteCommandAclPolicy = async (id) => {
         // Regenerate ACL config so the deleted policy's rules are removed from the file
         await service.updateAclConfigFile();
 
-        notificationService.triggerNotification('admin_activity', {
+        logAdminActivity({
             action: 'DELETE_ACL_POLICY',
             target: `Policy ID: ${id}`,
             detail: `ACL policy deleted: ID ${id}`
-        }).catch(() => { });
+        }, { before: beforePolicy, after: null });
 
         return {
             status: 200,

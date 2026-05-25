@@ -1538,10 +1538,48 @@ controller.getSftpFileLogStats = async (req, res) => {
     }
 }
 
+const persistAccountDiscoveryRunHistory = async ({
+    requestType,
+    assetName,
+    ips,
+    discoveryRunId,
+    output,
+    exitCode,
+    hostsProcessed,
+    accountsStored,
+    dateStart,
+    errorMessage,
+}) => {
+    const failed =
+        exitCode != null
+            ? exitCode !== 0
+            : Boolean(
+                output &&
+                    (String(output).includes('fatal:') || String(output).includes('UNREACHABLE!')),
+            );
+    return service.storeAccountDiscoveryExecutionHistory({
+        task: assetName || requestType || 'Account Discovery',
+        trigger_mode: assetName || requestType || (Array.isArray(ips) ? ips.join(', ') : String(ips || '')),
+        date_start: dateStart,
+        date_finished: new Date(),
+        status: errorMessage || failed ? 'Failed' : 'Success',
+        playbook_response: output,
+        discovery_run_id: discoveryRunId,
+        request_type: requestType,
+        asset_name: assetName,
+        resolved_hosts: ips,
+        exit_code: exitCode,
+        hosts_processed: hostsProcessed,
+        accounts_stored: accountsStored,
+        error_message: errorMessage,
+    });
+};
+
 // Account Discovery (targets resolved from Guacamole: connection_name → hostname parameter)
 controller.streamAccountDiscovery = async (req, res) => {
     const requestType = req.query.request_type || req.query.type;
     const assetName = req.query.asset_name;
+    const dateStart = new Date();
     let ips;
     try {
         ips = await service.resolveAccountDiscoveryIpTargets({ requestType, assetName });
@@ -1562,31 +1600,68 @@ controller.streamAccountDiscovery = async (req, res) => {
         res.write(`event: ${event}\ndata: ${payload}\n\n`);
         if (typeof res.flush === 'function') res.flush();
     };
+    let output = '';
+    let exitCode = 1;
+    let discoveryRunId;
     try {
         await service.ensureHostsInInventory(ips);
-        const { output, code } = await runDiscoverAccountPlaybookStreaming(ips, { onLine: (line) => sendEvent('log', line) });
-        const discoveryRunId = `run_${Date.now()}`;
+        const playbookResult = await runDiscoverAccountPlaybookStreaming(ips, {
+            onLine: (line) => sendEvent('log', line),
+        });
+        output = playbookResult.output;
+        exitCode = playbookResult.code;
+        discoveryRunId = `run_${Date.now()}`;
         const { inserted, hosts } = await service.storeDiscoveredAccounts(output, discoveryRunId);
-        const accountsRes = await service.getDiscoveredAccounts({ discovery_run_id: discoveryRunId, page: 0, limit: 500 });
+        const historyRes = await persistAccountDiscoveryRunHistory({
+            requestType,
+            assetName,
+            ips,
+            discoveryRunId,
+            output,
+            exitCode,
+            hostsProcessed: hosts,
+            accountsStored: inserted,
+            dateStart,
+        });
+        const accountsRes = await service.getDiscoveredAccounts({
+            discovery_run_id: discoveryRunId,
+            page: 0,
+            limit: 500,
+        });
         sendEvent('done', {
-            success: code === 0,
-            exitCode: code,
+            success: exitCode === 0,
+            exitCode,
             hostsProcessed: hosts,
             accountsStored: inserted,
             resolved_hosts: ips,
+            discovery_run_id: discoveryRunId,
+            execution_history_id: historyRes?.data?.id,
             accounts: accountsRes?.data || [],
         });
     } catch (err) {
         console.error('[account-discovery] Stream error:', err);
+        try {
+            await persistAccountDiscoveryRunHistory({
+                requestType,
+                assetName,
+                ips,
+                discoveryRunId: discoveryRunId || `run_${Date.now()}`,
+                output,
+                exitCode,
+                dateStart,
+                errorMessage: err.message || 'Playbook execution failed',
+            });
+        } catch (historyErr) {
+            console.error('[account-discovery] Failed to store execution history:', historyErr);
+        }
         sendEvent('error', { message: err.message || 'Playbook execution failed' });
     } finally {
         res.end();
     }
 };
 
-
-
 controller.runAccountDiscovery = async (req, res) => {
+    const dateStart = new Date();
     try {
         const body = req.body || {};
         const requestType = body.request_type || body.type;
@@ -1596,7 +1671,21 @@ controller.runAccountDiscovery = async (req, res) => {
         const output = await runDiscoverAccountPlaybook(ips);
         const discoveryRunId = `run_${Date.now()}`;
         const { inserted, hosts } = await service.storeDiscoveredAccounts(output, discoveryRunId);
-        const accountsRes = await service.getDiscoveredAccounts({ discovery_run_id: discoveryRunId, page: 0, limit: 500 });
+        const historyRes = await persistAccountDiscoveryRunHistory({
+            requestType,
+            assetName,
+            ips,
+            discoveryRunId,
+            output,
+            hostsProcessed: hosts,
+            accountsStored: inserted,
+            dateStart,
+        });
+        const accountsRes = await service.getDiscoveredAccounts({
+            discovery_run_id: discoveryRunId,
+            page: 0,
+            limit: 500,
+        });
         res.status(200).json({
             success: true,
             message: 'Account discovery completed',
@@ -1604,6 +1693,8 @@ controller.runAccountDiscovery = async (req, res) => {
                 resolved_hosts: ips,
                 hostsProcessed: hosts,
                 accountsStored: inserted,
+                discovery_run_id: discoveryRunId,
+                execution_history_id: historyRes?.data?.id,
                 accounts: accountsRes?.data || [],
             },
         });
@@ -1613,6 +1704,53 @@ controller.runAccountDiscovery = async (req, res) => {
         res.status(status).json({
             success: false,
             message: err.message || 'Account discovery failed',
+        });
+    }
+};
+
+controller.storeAccountDiscoveryExecutionHistory = async (req, res) => {
+    try {
+        const body = req.body || {};
+        const response = await service.storeAccountDiscoveryExecutionHistory(body);
+        res.status(response.status || 201).json(response);
+    } catch (err) {
+        console.error('[account-discovery] Store execution history error:', err);
+        res.status(500).json({
+            success: false,
+            message: err.message || 'Failed to store execution history',
+        });
+    }
+};
+
+controller.getAccountDiscoveryExecutionHistory = async (req, res) => {
+    try {
+        const { page = 0, limit = 50, search, status, discovery_run_id } = req.query;
+        const response = await service.getAccountDiscoveryExecutionHistory({
+            page: parseInt(page, 10),
+            limit: parseInt(limit, 10),
+            search: search !== undefined && search !== null ? String(search).trim() : '',
+            status,
+            discovery_run_id,
+        });
+        res.status(response.status || 200).json(response);
+    } catch (err) {
+        console.error('[account-discovery] Get execution history error:', err);
+        res.status(500).json({
+            success: false,
+            message: err.message || 'Failed to fetch execution history',
+        });
+    }
+};
+
+controller.getAccountDiscoveryExecutionHistoryById = async (req, res) => {
+    try {
+        const response = await service.getAccountDiscoveryExecutionHistoryById(req.params.id);
+        res.status(response.status || 200).json(response);
+    } catch (err) {
+        console.error('[account-discovery] Get execution history by id error:', err);
+        res.status(500).json({
+            success: false,
+            message: err.message || 'Failed to fetch execution history',
         });
     }
 };

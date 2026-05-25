@@ -286,6 +286,135 @@ notificationService.resolveAdminEmails = async () => {
     }
 };
 
+// ─── Admin activity before/after ─────────────────────────────────────────────
+
+const SENSITIVE_ACTIVITY_KEY_PATTERN = /password|secret|token|credential|private.?key|api.?key/i;
+
+const isPlainObject = (value) =>
+    value !== null && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * Redact sensitive fields from activity snapshots before persistence.
+ */
+notificationService.sanitizeActivitySnapshot = (value) => {
+    if (value == null) return value;
+    if (Array.isArray(value)) {
+        return value.map((item) => notificationService.sanitizeActivitySnapshot(item));
+    }
+    if (!isPlainObject(value)) return value;
+
+    const sanitized = {};
+    for (const [key, nested] of Object.entries(value)) {
+        if (SENSITIVE_ACTIVITY_KEY_PATTERN.test(key)) {
+            sanitized[key] = "[REDACTED]";
+        } else {
+            sanitized[key] = notificationService.sanitizeActivitySnapshot(nested);
+        }
+    }
+    return sanitized;
+};
+
+const flattenActivitySnapshot = (value, prefix = "") => {
+    const flat = {};
+    if (value == null) {
+        if (prefix) flat[prefix] = value;
+        return flat;
+    }
+    if (!isPlainObject(value) && !Array.isArray(value)) {
+        flat[prefix || "value"] = value;
+        return flat;
+    }
+    if (Array.isArray(value)) {
+        flat[prefix || "value"] = value;
+        return flat;
+    }
+
+    for (const [key, nested] of Object.entries(value)) {
+        const path = prefix ? `${prefix}.${key}` : key;
+        if (isPlainObject(nested)) {
+            Object.assign(flat, flattenActivitySnapshot(nested, path));
+        } else {
+            flat[path] = nested;
+        }
+    }
+    return flat;
+};
+
+const serializeActivityValue = (value) => {
+    if (value === undefined) return "undefined";
+    if (typeof value === "object") return JSON.stringify(value);
+    return String(value);
+};
+
+/**
+ * Build field-level diffs from sanitized before/after snapshots.
+ */
+notificationService.buildActivityChanges = (before, after) => {
+    const beforeFlat = flattenActivitySnapshot(before ?? {});
+    const afterFlat = flattenActivitySnapshot(after ?? {});
+    const fields = new Set([...Object.keys(beforeFlat), ...Object.keys(afterFlat)]);
+
+    return [...fields]
+        .sort()
+        .reduce((changes, field) => {
+            const beforeValue = beforeFlat[field];
+            const afterValue = afterFlat[field];
+            if (serializeActivityValue(beforeValue) !== serializeActivityValue(afterValue)) {
+                changes.push({
+                    field,
+                    before: beforeValue ?? null,
+                    after: afterValue ?? null,
+                });
+            }
+            return changes;
+        }, []);
+};
+
+/**
+ * Merge partial update payloads onto an existing snapshot for activity logging.
+ */
+notificationService.mergeActivitySnapshot = (existing, patch) => {
+    if (patch == null) return existing ?? null;
+    if (existing == null) return patch;
+    if (!isPlainObject(existing) || !isPlainObject(patch)) return patch;
+
+    const merged = { ...existing, ...patch };
+    if (isPlainObject(existing.attributes) || isPlainObject(patch.attributes)) {
+        merged.attributes = {
+            ...(existing.attributes || {}),
+            ...(patch.attributes || {}),
+        };
+    }
+    return merged;
+};
+
+/**
+ * Attach sanitized before/after snapshots and computed field changes to admin activity context.
+ */
+notificationService.buildAdminActivityContext = (base = {}, { before = null, after = null } = {}) => {
+    const sanitizedBefore = before != null
+        ? notificationService.sanitizeActivitySnapshot(before)
+        : null;
+    const sanitizedAfter = after != null
+        ? notificationService.sanitizeActivitySnapshot(after)
+        : null;
+
+    return {
+        ...base,
+        before: sanitizedBefore,
+        after: sanitizedAfter,
+        changes: notificationService.buildActivityChanges(sanitizedBefore, sanitizedAfter),
+    };
+};
+
+const enrichNotificationEventContext = (context) => {
+    const ctx = context && typeof context === "object" ? { ...context } : {};
+    if (!Array.isArray(ctx.changes) && (ctx.before != null || ctx.after != null)) {
+        ctx.changes = notificationService.buildActivityChanges(ctx.before, ctx.after);
+    }
+    return ctx;
+};
+
 // ─── Core Dispatch ────────────────────────────────────────────────────────────
 
 /**
@@ -536,10 +665,15 @@ notificationService.getNotificationEvents = async ({ page = 0, limit = 20, event
         params.push(pageLimit, offset);
         const dataResult = await query(dataQuery, params);
 
+        const enrichedRows = dataResult.rows.map((row) => ({
+            ...row,
+            context: enrichNotificationEventContext(row.context),
+        }));
+
         return {
             status: 200,
             success: true,
-            data: dataResult.rows,
+            data: enrichedRows,
             pagination: {
                 totalRecords,
                 totalPages,
