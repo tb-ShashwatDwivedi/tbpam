@@ -72,6 +72,8 @@ router.patch('/groups/memberUserGroups/:id', controller.memberUserGroups);
 router.get("/groups/:id", controller.groupsDetail)
 router.delete("/groups/:id", controller.deleteGroup)
 
+//Guacamole Assets 
+
 router.get("/connections", controller.connections);
 router.post("/connections", controller.createConnection);
 router.put("/connections/:id", controller.updateConnection);
@@ -87,7 +89,7 @@ router.patch("/users/groups/:id", controller.assignConnectionToGroup);
 
 // Sharing Profiles routes
 router.post("/sharing-profiles", controller.createSharingProfile);
-router.get("/sharing-profiles", controller.getSharingProfiles);
+router.get("/sharing-sprofiles", controller.getSharingProfiles);
 router.get("/sharing-profiles/:id", controller.getSharingProfile);
 router.put("/sharing-profiles/:id", controller.updateSharingProfile);
 router.delete("/sharing-profiles/:id", controller.deleteSharingProfile);

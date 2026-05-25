@@ -35,6 +35,14 @@ export const script = {
                 connection_id = ${id} AND 
                 parameter_name = 'hostname' LIMIT 1`,
 
+    GET_CONNECTION_IPS_BY_IDS: `
+        SELECT connection_id,
+               NULLIF(TRIM(parameter_value), '') AS hostname
+        FROM guacamole_connection_parameter
+        WHERE parameter_name = 'hostname'
+          AND connection_id = ANY($1::int[])
+    `,
+
     GET_CONNECTION_NAMES_BY_IDS: (ids) =>
         `SELECT connection_id, connection_name 
             FROM guacamole_connection 

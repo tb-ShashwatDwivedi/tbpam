@@ -979,16 +979,34 @@ service.connections = async ({ token, page = 0, limit = 10, search = '' }) => {
         ? connectionsData.data
         : Object.values(connectionsData?.data || {});
 
+    const paginatedConnections = paginationHelper({
+        data: connectionsArray,
+        page: page,
+        limit: limit,
+        search: search,
+        searchable: ['name', 'identifier', 'protocol']
+    });
+
+    const connectionIds = paginatedConnections.data
+        .map((item) => Number(item?.identifier))
+        .filter(Number.isInteger);
+
+    const ipByConnectionId = new Map();
+
+    if (connectionIds.length > 0) {
+        const connectionIpResult = await query(script.GET_CONNECTION_IPS_BY_IDS, [connectionIds]);
+        connectionIpResult.rows.forEach((row) => {
+            ipByConnectionId.set(String(row.connection_id), row.hostname || null);
+        });
+    }
 
     return {
         status: 200,
-        ...paginationHelper({
-            data: connectionsArray,
-            page: page,
-            limit: limit,
-            search: search,
-            searchable: ['name', 'identifier', 'protocol']
-        })
+        ...paginatedConnections,
+        data: paginatedConnections.data.map((item) => ({
+            ...item,
+            ip: ipByConnectionId.get(String(item?.identifier)) ?? null
+        }))
     };
 }
 // createConnection
