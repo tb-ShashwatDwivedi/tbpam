@@ -160,6 +160,8 @@ router.delete("/acl-policies/:id", controller.deleteCommandAclPolicy);
 
 // Command Logs routes
 router.post("/command-logs/sync", controller.syncCommandLogs);
+router.get("/command-logs/export", controller.exportCommandLogs);
+router.get("/command-logs/users", controller.getCommandLogUsers);
 router.get("/command-logs", controller.getCommandLogs);
 router.get("/threat/logs",controller.getThreatLogs)
 router.get("/threat/logs/export",controller.exportThreatLogs)

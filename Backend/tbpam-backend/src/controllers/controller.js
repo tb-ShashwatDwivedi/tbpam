@@ -1460,6 +1460,40 @@ controller.getCommandLogs = async (req, res) => {
     }
 }
 
+controller.exportCommandLogs = async (req, res) => {
+    try {
+        const { type, username, asset_ip, search, start_date, end_date, interval } = req.query;
+        const response = await service.exportCommandLogs({
+            type,
+            username,
+            asset_ip,
+            search,
+            start_date,
+            end_date,
+            interval
+        });
+        res.status(response.status || 200).json(response);
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message || 'Internal Server Error'
+        });
+    }
+};
+
+controller.getCommandLogUsers = async (req, res) => {
+    try {
+        const search = req.query.search || '';
+        const response = await service.getCommandLogUsers({ search });
+        res.status(response.status || 200).json(response);
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message || 'Internal Server Error'
+        });
+    }
+};
+
 controller.authModeSwitching = async (req, res) => {
     try {
         if (!req.body.auth_mode) {

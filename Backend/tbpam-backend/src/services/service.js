@@ -3269,7 +3269,7 @@ function parseCommandsFromLog(logContent) {
 // ACL Policy Services
 service.getCommonAclPolicies = async ({ page = 0, limit = 10, search = '' }) => {
     const offset = page * limit;
-    let text = `SELECT * FROM acl_policy`;
+    let text = `SELECT * FROM acl_policy DESC`;
     const values = [];
     const conditions = [];
 
@@ -3777,6 +3777,149 @@ service.getCommandLogs = async ({
             status: 500,
             success: false,
             message: `Failed to fetch command logs: ${error.message}`
+        };
+    }
+};
+
+service.exportCommandLogs = async ({
+    type,
+    username,
+    asset_ip,
+    search,
+    start_date,
+    end_date,
+    interval
+}) => {
+    try {
+        let paramIndex = 1;
+        const conditions = [];
+        const params = [];
+
+        if (type) {
+            conditions.push(`type = $${paramIndex++}`);
+            params.push(type);
+        }
+
+        if (username) {
+            conditions.push(`username ILIKE $${paramIndex++}`);
+            params.push(`%${username}%`);
+        }
+
+        if (asset_ip) {
+            conditions.push(`asset_ip = $${paramIndex++}`);
+            params.push(asset_ip);
+        }
+
+        if (search) {
+            conditions.push(`(
+                username ILIKE $${paramIndex} OR
+                asset_ip ILIKE $${paramIndex} OR
+                command ILIKE $${paramIndex}
+            )`);
+            params.push(`%${search}%`);
+            paramIndex++;
+        }
+
+        if (start_date) {
+            conditions.push(`timestamp >= $${paramIndex++}`);
+            params.push(parseEpochMsToISO(start_date) ?? start_date);
+        }
+
+        if (end_date) {
+            conditions.push(`timestamp <= $${paramIndex++}`);
+            params.push(parseEpochMsToISO(end_date) ?? end_date);
+        }
+
+        const intervalMap = {
+            '1d': '1 day',
+            '7d': '7 days',
+            '30d': '30 days'
+        };
+
+        if (interval && intervalMap[interval]) {
+            conditions.push(`created_at >= NOW() - ($${paramIndex++})::interval`);
+            params.push(intervalMap[interval]);
+        }
+
+        const scope = tenantScope(paramIndex);
+        conditions.push(scope.clause);
+        params.push(...scope.params);
+
+        const whereClause = conditions.length > 0
+            ? `WHERE ${conditions.join(' AND ')}`
+            : '';
+
+        const dataQuery = `
+            SELECT
+                id,
+                timestamp,
+                asset_ip,
+                connection_session_id,
+                session_id,
+                username,
+                asset_username,
+                execution_path,
+                command,
+                type,
+                command_status,
+                exit_code,
+                created_at
+            FROM command_logs
+            ${whereClause}
+            ORDER BY timestamp DESC
+        `;
+
+        const result = await query(dataQuery, params);
+
+        return {
+            status: 200,
+            success: true,
+            message: 'Command logs exported successfully',
+            data: result.rows
+        };
+
+    } catch (error) {
+        console.error('Error exporting command logs:', error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to export command logs: ${error.message}`
+        };
+    }
+};
+
+service.getCommandLogUsers = async ({ search = '' }) => {
+    try {
+        const scope = tenantScope(1);
+        const params = [...scope.params];
+        let paramIndex = scope.nextIndex;
+
+        let usernameCondition = '';
+        if (search) {
+            usernameCondition = `AND username ILIKE $${paramIndex++}`;
+            params.push(`%${search}%`);
+        }
+
+        const result = await query(
+            `SELECT DISTINCT username
+             FROM command_logs
+             WHERE ${scope.clause} ${usernameCondition}
+             ORDER BY username ASC`,
+            params
+        );
+
+        return {
+            status: 200,
+            success: true,
+            data: result.rows.map(r => r.username).filter(Boolean)
+        };
+
+    } catch (error) {
+        console.error('Error fetching command log users:', error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to fetch command log users: ${error.message}`
         };
     }
 };
