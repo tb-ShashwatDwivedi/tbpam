@@ -63,9 +63,9 @@ pipeline {
     }
     
     environment {
-        FRONTEND_WORKSPACE = "/home/jenkins/workspace/tb-SOAR/Frontend"
-        BACKEND_WORKSPACE = "/home/jenkins/workspace/tb-SOAR/Backend"
-        DOCKER_COMPOSE_FILE = "/home/jenkins/workspace/tb-SOAR/docker-compose.yaml"
+        FRONTEND_WORKSPACE = "/home/jenkins/workspace/tb-PAM/Frontend"
+        BACKEND_WORKSPACE = "/home/jenkins/workspace/tb-PAM/Backend"
+        DOCKER_COMPOSE_FILE = "/home/jenkins/workspace/tb-PAM/docker-compose.yaml"
         
         VERSION = "${params.VERSION}"
         BUILD_TYPE = "${params.BUILD_TYPE}"
@@ -207,7 +207,7 @@ pipeline {
                     sh """
                         set -e
         
-                        CERT_DIR="/home/jenkins/workspace/tb-SOAR/certs"
+                        CERT_DIR="/home/jenkins/workspace/tb-PAM/certs"
         
                         mkdir -p \$CERT_DIR
                         cd \$CERT_DIR
