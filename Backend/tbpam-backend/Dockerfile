@@ -9,7 +9,7 @@ COPY data/ ./data/
 COPY certificate.pem /opt/certificate.pem
 COPY key.pem /opt/key.pem
 # Expose the port
-EXPOSE 9001
+EXPOSE 4002
 
 # Run the application from dist directory
 CMD ["bash", "-c", "pm2 start --name=tbpam-dist \"node dist/bundle.js\" && tail -f /dev/null"]
