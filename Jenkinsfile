@@ -38,7 +38,7 @@ pipeline {
     agent { label 'agent-168' }
     
     tools {
-        nodejs 'NodeJS_20.18.0'
+        nodejs 'NodeJS_24.5.0'
     }
     
     options {
