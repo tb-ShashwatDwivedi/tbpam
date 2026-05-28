@@ -1,4 +1,4 @@
-def FRONTEND_SERVICES = ["tb-pam-ui", "shared-lib", "root-config", "root-container"]
+def FRONTEND_SERVICES = ["tb-pam-ui"]
 def BACKEND_SERVICES = ["tbpam-backend"]
 
 /* =========================
@@ -35,7 +35,7 @@ def buildBackend(serviceName) {
 }
 
 pipeline {
-    agent { label 'agent-126' }
+    agent { label 'agent-168' }
     
     tools {
         nodejs 'NodeJS_24.5.0'
@@ -63,16 +63,15 @@ pipeline {
     }
     
     environment {
-        FRONTEND_WORKSPACE = "/home/jenkins/workspace/tb-PAM/Frontend"
-        BACKEND_WORKSPACE = "/home/jenkins/workspace/tb-PAM/Backend"
-        DOCKER_COMPOSE_FILE = "/home/jenkins/workspace/tb-PAM/docker-compose.yaml"
+        FRONTEND_WORKSPACE = "/home/jenkins/workspace/tb-SOAR/Frontend"
+        BACKEND_WORKSPACE = "/home/jenkins/workspace/tb-SOAR/Backend"
+        DOCKER_COMPOSE_FILE = "/home/jenkins/workspace/tb-SOAR/docker-compose.yaml"
         
         VERSION = "${params.VERSION}"
         BUILD_TYPE = "${params.BUILD_TYPE}"
     }
     
     stages {
-
         stage('Checkout') {
             steps {
                 script {
@@ -93,97 +92,69 @@ pipeline {
                 }
             }
         }
-
+        
         stage('Build') {
-            parallel {
-
-                stage('Frontend') {
-                    when {
-                        expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Frontend' }
-                    }
-                    steps {
-                        script {
-                            if (FRONTEND_SERVICES.size() > 0) {
-
-                                def dependencyService = FRONTEND_SERVICES[0]
-                                def isDependencyPattern = (dependencyService == 'shared-lib' || dependencyService == 'common-lib')
-
-                                if (isDependencyPattern && FRONTEND_SERVICES.size() > 1) {
-
-                                    echo "🔧 Building dependency: ${dependencyService}"
-                                    buildFrontend(dependencyService)
-
-                                    def frontendBuilds = [:]
-
-                                    FRONTEND_SERVICES
-                                        .findAll { it != dependencyService }
-                                        .each { svc ->
-                                            def serviceName = svc
-                                            frontendBuilds[serviceName] = {
-                                                echo "🚀 Building Frontend: ${serviceName}"
-                                                buildFrontend(serviceName)
-                                            }
-                                        }
-
-                                    if (frontendBuilds.size() > 0) {
-                                        parallel frontendBuilds
-                                    }
-
-                                } else {
-
-                                    def frontendBuilds = [:]
-
-                                    FRONTEND_SERVICES.each { svc ->
-                                        def serviceName = svc
-                                        frontendBuilds[serviceName] = {
-                                            echo "🚀 Building Frontend: ${serviceName}"
-                                            buildFrontend(serviceName)
-                                        }
-                                    }
-
-                                    parallel frontendBuilds
-                                }
-
-                            } else {
-                                echo "⚠️ No frontend services configured"
-                            }
-                        }
-                    }
-                }
-
-                stage('Backend') {
-                    when {
-                        expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend' }
-                    }
-                    steps {
-                        script {
-                            if (BACKEND_SERVICES.size() > 0) {
-
-                                def backendBuilds = [:]
-
-                                BACKEND_SERVICES.each { svc ->
-                                    def serviceName = svc
-                                    backendBuilds[serviceName] = {
-                                        echo "🚀 Building Backend: ${serviceName}"
-                                        buildBackend(serviceName)
-                                    }
-                                }
-
-                                parallel backendBuilds
-
-                            } else {
-                                echo "⚠️ No backend services configured"
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
+          parallel {
+      
+              stage('Frontend') {
+                  when {
+                      expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Frontend' }
+                  }
+                  steps {
+                      script {
+                          if (FRONTEND_SERVICES && FRONTEND_SERVICES.size() > 0) {
+      
+                              def frontendBuilds = [:]
+      
+                              FRONTEND_SERVICES.each { svc ->
+                                  def serviceName = svc
+                                  frontendBuilds[serviceName] = {
+                                      echo "🚀 Building Frontend: ${serviceName}"
+                                      buildFrontend(serviceName)
+                                  }
+                              }
+      
+                              parallel frontendBuilds
+      
+                          } else {
+                              echo "⚠️ No frontend services configured"
+                          }
+                      }
+                  }
+              }
+      
+              stage('Backend') {
+                  when {
+                      expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend' }
+                  }
+                  steps {
+                      script {
+                          if (BACKEND_SERVICES && BACKEND_SERVICES.size() > 0) {
+      
+                              def backendBuilds = [:]
+      
+                              BACKEND_SERVICES.each { svc ->
+                                  def serviceName = svc
+                                  backendBuilds[serviceName] = {
+                                      echo "🚀 Building Backend: ${serviceName}"
+                                      buildBackend(serviceName)
+                                  }
+                              }
+      
+                              parallel backendBuilds
+      
+                          } else {
+                              echo "⚠️ No backend services configured"
+                          }
+                      }
+                  }
+              }
+          }
+      }
+        
         stage('Artifacts Generation') {
             steps {
                 script {
-
                     // Frontend artifacts
                     if ((env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Frontend') && FRONTEND_SERVICES.size() > 0) {
                         sh """
@@ -202,26 +173,27 @@ pipeline {
                                     cp \$svc/Dockerfile ${env.FRONTEND_WORKSPACE}/\$svc/ 2>/dev/null || true
                                     echo "✅ Copied \$svc"
                                 else
-                                    echo "⚠️ Skipping \$svc (no dist folder)"
+                                    echo "❌ \$svc/dist not found!"
+                                    exit 1
                                 fi
                             done
                         """
                     }
-
-                    // Backend artifacts - FIXED
+                    
+                    // Backend artifacts
                     if ((env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend') && BACKEND_SERVICES.size() > 0) {
-                        for (svc in BACKEND_SERVICES) {
+                        for (backend in BACKEND_SERVICES) {
+                            def service = backend
                             sh """
                                 set -e
-                                echo "📁 Preparing backend artifacts for ${svc}..."
+                                echo "📁 Preparing backend artifacts for ${service}..."
                                 
-                                rm -rf ${env.BACKEND_WORKSPACE}/${svc}
-                                mkdir -p ${env.BACKEND_WORKSPACE}/${svc}
+                                rm -rf ${env.BACKEND_WORKSPACE}/${service}
+                                mkdir -p ${env.BACKEND_WORKSPACE}/${service}
                                 
-                                cp -r Backend/${svc}/dist ${env.BACKEND_WORKSPACE}/${svc}/
-                                cp -r Backend/${svc}/dist/data ${env.BACKEND_WORKSPACE}/${svc}/
-                                cp Backend/${svc}/Dockerfile ${env.BACKEND_WORKSPACE}/${svc}/ 2>/dev/null || true
-                                echo "✅ Copied ${svc}"
+                                cp -r Backend/${service}/dist ${env.BACKEND_WORKSPACE}/${service}/
+                                cp Backend/${service}/Dockerfile ${env.BACKEND_WORKSPACE}/${service}/ 2>/dev/null || true
+                                echo "✅ Copied ${service}"
                             """
                         }
                     }
@@ -235,7 +207,7 @@ pipeline {
                     sh """
                         set -e
         
-                        CERT_DIR="/home/jenkins/workspace/tb-PAM/certs"
+                        CERT_DIR="/home/jenkins/workspace/tb-SOAR/certs"
         
                         mkdir -p \$CERT_DIR
                         cd \$CERT_DIR
@@ -259,31 +231,38 @@ pipeline {
                 }
             }
         }
-
+        
         stage('Docker Build') {
             steps {
                 script {
+                    // FIXED: BACKEND_SERVICES is already a list of strings, no .name needed
                     def backendNames = BACKEND_SERVICES.join(" ")
                     def frontendNames = FRONTEND_SERVICES.join(" ")
-
+        
                     sh """
-                        set -e
-
                         if [ ! -f "${env.DOCKER_COMPOSE_FILE}" ]; then
                             echo "❌ docker-compose.yaml not found"
                             exit 1
                         fi
-
+        
                         export DOCKER_BUILDKIT=1
                         export COMPOSE_DOCKER_CLI_BUILD=1
                         
                         echo "🐳 Building Docker images..."
                         
                         if [ "${env.BUILD_TYPE}" = "Frontend" ]; then
-                            [ -n "${frontendNames}" ] && docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel ${frontendNames}
+                            if [ -n "${frontendNames}" ]; then
+                                docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel ${frontendNames}
+                            else
+                                echo "⚠️ No frontend services to build"
+                            fi
                         
                         elif [ "${env.BUILD_TYPE}" = "Backend" ]; then
-                            [ -n "${backendNames}" ] && docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel ${backendNames}
+                            if [ -n "${backendNames}" ]; then
+                                docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel ${backendNames}
+                            else
+                                echo "⚠️ No backend services to build"
+                            fi
                         
                         else
                             docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel
@@ -292,15 +271,18 @@ pipeline {
                 }
             }
         }
-
+        
         stage('Docker Run & Validate') {
             steps {
                 script {
+                    // FIXED: BACKEND_SERVICES is already a list of strings, no .name needed
                     def backendNames = BACKEND_SERVICES.join(" ")
                     def frontendNames = FRONTEND_SERVICES.join(" ")
-
+        
                     sh """
                         set -e
+
+                        echo "🧹 Cleaning relevant containers..."
 
                         if [ "${env.BUILD_TYPE}" = "Frontend" ]; then
                             SERVICES="${frontendNames}"
@@ -309,21 +291,70 @@ pipeline {
                         else
                             SERVICES=""
                         fi
-
+                        
                         if [ -z "\$SERVICES" ]; then
+                            echo "⚠️ Cleaning ALL services"
                             docker compose -f ${env.DOCKER_COMPOSE_FILE} down --remove-orphans --volumes
-                            docker compose -f ${env.DOCKER_COMPOSE_FILE} up -d
                         else
+                            echo "⚠️ Cleaning only selected services: \$SERVICES"
                             docker compose -f ${env.DOCKER_COMPOSE_FILE} stop \$SERVICES || true
                             docker compose -f ${env.DOCKER_COMPOSE_FILE} rm -f \$SERVICES || true
+                        fi
+        
+                        echo "🚀 Starting containers..."
+        
+                        if [ "${env.BUILD_TYPE}" = "Frontend" ]; then
+                            SERVICES="${frontendNames}"
+                        elif [ "${env.BUILD_TYPE}" = "Backend" ]; then
+                            SERVICES="${backendNames}"
+                        else
+                            SERVICES=""
+                        fi
+        
+                        if [ -z "\$SERVICES" ]; then
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} up -d
+                        else
                             docker compose -f ${env.DOCKER_COMPOSE_FILE} up -d \$SERVICES
                         fi
+        
+                        echo "⏳ Waiting for containers to be healthy/running..."
+        
+                        TIMEOUT=60
+                        INTERVAL=5
+                        ELAPSED=0
+        
+                        while [ \$ELAPSED -lt \$TIMEOUT ]; do
+                            echo "🔍 Checking container status... (\$ELAPSED/\$TIMEOUT sec)"
+        
+                            if [ -z "\$SERVICES" ]; then
+                                STATUS=\$(docker compose -f ${env.DOCKER_COMPOSE_FILE} ps --format json)
+                            else
+                                STATUS=\$(docker compose -f ${env.DOCKER_COMPOSE_FILE} ps --format json \$SERVICES)
+                            fi
+        
+                            NOT_RUNNING=\$(echo "\$STATUS" | jq -s -r '.[] | select(.State != "running")')
+        
+                            if [ -z "\$NOT_RUNNING" ]; then
+                                echo "✅ All containers are running!"
+                                exit 0
+                            fi
+        
+                            echo "⚠️ Some containers not running yet:"
+                            echo "\$NOT_RUNNING"
+        
+                            sleep \$INTERVAL
+                            ELAPSED=\$((ELAPSED + INTERVAL))
+                        done
+        
+                        echo "❌ Timeout reached. Some containers failed to start!"
+                        docker compose -f ${env.DOCKER_COMPOSE_FILE} ps
+                        exit 1
                     """
                 }
             }
         }
     }
-
+    
     post {
         success {
             echo "🎉 BUILD SUCCESSFUL"
