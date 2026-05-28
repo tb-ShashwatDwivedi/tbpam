@@ -13,7 +13,7 @@ RUN chmod +x ./tb-pam-ui.sh
 # COPY certificate.pem /opt/certificate.pem
 # COPY key.pem /opt/key.pem
 # Expose port
-EXPOSE 8084
+EXPOSE 4001
 
 
 
