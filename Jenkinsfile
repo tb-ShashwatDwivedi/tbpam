@@ -92,32 +92,6 @@ pipeline {
                 }
             }
         }
-
-        stage('Setup Node') {
-            steps {
-                script {
-                    env.NODEJS_HOME = tool 'NodeJS_24.5.0'
-                    env.PATH = "${env.NODEJS_HOME}/bin:${env.PATH}"
-                }
-
-                sh '''
-                    echo "PATH=$PATH"
-                    which node
-                    which npm
-                    node -v
-                    npm -v
-                '''
-            }
-        }
-
-        stage('Install') {
-            steps {
-                sh '''
-                    set -e
-                    npm ci --legacy-peer-deps --no-audit --no-fund
-                '''
-            }
-        }
         
         stage('Build') {
           parallel {
