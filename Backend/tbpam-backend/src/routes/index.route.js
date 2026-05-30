@@ -9,10 +9,12 @@ import { itsmController } from "../controllers/itsmController.js";
 import { assetRequestController } from "../controllers/assetRequestController.js";
 import { startItsmScheduler } from "../services/itsmService.js";
 import { startReportScheduler } from "../services/service.js";
+import { registerSwaggerRoutes } from "../swagger/router.js";
 // Start ITSM permission scheduler on boot
 startItsmScheduler();
 startReportScheduler();
 
+registerSwaggerRoutes(router);
 router.get("/health",(req,res)=>{return res.status(200).json({status:200,message:"Data fetched successfully",data:{
 "username":"Techbridge",
 "DeathDate":"Today"
@@ -49,6 +51,8 @@ router.get("/historyConnections", controller.historyConnections);
 router.get("/login-logs-dashboard", controller.getLoginLogsDashboard)
 router.get("/dashboard-kpi", controller.dashboardKpi)
 router.get("/dashboard-cards", controller.dashboardCards)
+router.get("/dashboard/login-attempts-weekly", controller.getLoginAttemptsWeekly)
+router.get("/dashboard/connection-trends-by-protocol", controller.getConnectionTrendsByProtocol)
 
 router.get("/workbench/assets", controller.workbenchAssets);
 router.get("/tree", controller.tree);

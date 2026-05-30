@@ -51,7 +51,7 @@ Set the following environment variables in your `.env` file:
 
 ## API Documentation
 
-Refer to the API docs at `/docs` after starting the server.
+Refer to the API docs at `/v1/tbpam/docs` after starting the server.
 
 ## Troubleshooting
 
@@ -145,7 +145,7 @@ Set the following environment variables in your `.env` file:
 
 ## API Documentation
 
-Refer to the API docs at `/docs` after starting the server.
+Refer to the API docs at `/v1/tbpam/docs` after starting the server.
 
 ## Troubleshooting
 

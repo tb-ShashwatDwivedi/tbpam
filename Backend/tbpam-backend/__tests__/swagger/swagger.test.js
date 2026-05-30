@@ -1,0 +1,52 @@
+import express from 'express';
+import request from 'supertest';
+
+const { buildSwaggerSpec } = await import('../../src/swagger/spec.js');
+const { registerSwaggerRoutes } = await import('../../src/swagger/router.js');
+
+describe('Swagger integration', () => {
+  test('builds a spec for backend-owned routes only', () => {
+    const spec = buildSwaggerSpec();
+
+    expect(spec.openapi).toBe('3.0.3');
+    expect(spec.servers).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ url: '/v1/tbpam' }),
+      ]),
+    );
+
+    expect(spec.paths['/docs']).toBeDefined();
+    expect(spec.paths['/docs/swagger.json']).toBeDefined();
+    expect(spec.paths['/getAuthToken']).toBeDefined();
+    expect(spec.paths['/notifications/rules']).toBeDefined();
+    expect(spec.paths['/asset-requests']).toBeDefined();
+    expect(spec.paths['/itsm/tickets']).toBeDefined();
+    expect(spec.paths['/script']).toBeDefined();
+
+    expect(spec.paths['/users']).toBeUndefined();
+    expect(spec.paths['/groups']).toBeUndefined();
+    expect(spec.paths['/connections']).toBeUndefined();
+    expect(spec.paths['/vault/{secret}']).toBeUndefined();
+    expect(spec.paths['/getAuthToken']).toBeUndefined();
+  });
+
+  test('registers swagger json and ui routes', async () => {
+    const app = express();
+    const router = express.Router();
+
+    registerSwaggerRoutes(router);
+    app.use('/v1/tbpam', router);
+
+    const specResponse = await request(app).get('/v1/tbpam/docs/swagger.json');
+
+    expect(specResponse.status).toBe(200);
+    expect(specResponse.body.openapi).toBe('3.0.3');
+    expect(specResponse.body.paths['/docs']).toBeDefined();
+
+    const uiResponse = await request(app).get('/v1/tbpam/docs/');
+
+    expect(uiResponse.status).toBe(200);
+    expect(uiResponse.headers['content-type']).toContain('text/html');
+    expect(uiResponse.text).toContain('Swagger UI');
+  });
+});

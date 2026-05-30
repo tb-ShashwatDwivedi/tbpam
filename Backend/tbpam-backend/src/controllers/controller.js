@@ -66,6 +66,25 @@ controller.dashboardCards = async (req, res) => {
         res.status(500).json({ message: error.message });
     }
 }
+
+controller.getLoginAttemptsWeekly = async (req, res) => {
+    try {
+        const response = await service.getLoginAttemptsWeekly();
+        res.status(response.status || 200).json(response);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+}
+
+controller.getConnectionTrendsByProtocol = async (req, res) => {
+    try {
+        const response = await service.getConnectionTrendsByProtocol();
+        res.status(response.status || 200).json(response);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+}
+
 controller.getLoginLogsDashboard = async (req, res) => {
     try {
         const response = await service.getLoginLogsDashboard(req.pam_auth_token);
@@ -2087,3 +2106,4 @@ controller.scriptDashboard = async (req, res) => {
         res.status(status).json({ success: false, message: error.message || "Failed to load script data" })
     }
 }
+

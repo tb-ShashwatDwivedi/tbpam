@@ -374,6 +374,124 @@ service.getDashboardCards = async (token) => {
     }
 };
 
+service.getLoginAttemptsWeekly = async () => {
+    try {
+        const scope = tenantScope(1);
+        const loginQuery = `
+            WITH days AS (
+                SELECT generate_series(
+                    date_trunc('day', NOW() - INTERVAL '6 days'),
+                    date_trunc('day', NOW()),
+                    INTERVAL '1 day'
+                ) AS day_start
+            ),
+            counts AS (
+                SELECT
+                    date_trunc('day', login_time) AS day_start,
+                    COUNT(*) FILTER (WHERE status IN ('active', 'logged_out'))::int AS successful,
+                    COUNT(*) FILTER (
+                        WHERE status IN ('failed', 'invalid_credentials', 'rate_limited', 'blocked')
+                    )::int AS failed
+                FROM login_logs
+                WHERE login_time >= date_trunc('day', NOW() - INTERVAL '6 days')
+                  AND ${scope.clause}
+                GROUP BY 1
+            )
+            SELECT
+                EXTRACT(EPOCH FROM d.day_start)::bigint AS day_epoch,
+                TRIM(TO_CHAR(d.day_start, 'Dy')) AS day,
+                TO_CHAR(d.day_start, 'YYYY-MM-DD') AS date,
+                COALESCE(c.successful, 0)::int AS successful,
+                COALESCE(c.failed, 0)::int AS failed
+            FROM days d
+            LEFT JOIN counts c ON c.day_start = d.day_start
+            ORDER BY d.day_start ASC
+        `;
+        const res = await query(loginQuery, scope.params);
+
+        return {
+            status: 200,
+            success: true,
+            message: 'Login attempts for the last 7 days fetched successfully',
+            data: {
+                period: '7d',
+                series: (res.rows || []).map((row) => ({
+                    day: row.day,
+                    date: row.date,
+                    day_epoch: typeof row.day_epoch === 'number'
+                        ? row.day_epoch
+                        : parseInt(row.day_epoch || '0', 10),
+                    successful: row.successful || 0,
+                    failed: row.failed || 0,
+                })),
+            },
+        };
+    } catch (error) {
+        console.error('Error fetching weekly login attempts:', error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to fetch weekly login attempts: ${error.message}`,
+        };
+    }
+};
+
+service.getConnectionTrendsByProtocol = async () => {
+    try {
+        const trendsQuery = `
+            WITH buckets AS (
+                SELECT generate_series(0, 18, 6) AS bucket_hour
+            ),
+            counts AS (
+                SELECT
+                    (FLOOR(EXTRACT(HOUR FROM h.start_date) / 6) * 6)::int AS bucket_hour,
+                    LOWER(c.protocol) AS protocol,
+                    COUNT(*)::int AS count
+                FROM guacamole_connection_history h
+                LEFT JOIN guacamole_connection c ON c.connection_id = h.connection_id
+                WHERE h.start_date >= date_trunc('day', NOW())
+                GROUP BY 1, 2
+            )
+            SELECT
+                b.bucket_hour,
+                LPAD(b.bucket_hour::text, 2, '0') || ':00' AS time,
+                COALESCE(SUM(c.count) FILTER (WHERE c.protocol = 'ssh'), 0)::int AS ssh,
+                COALESCE(SUM(c.count) FILTER (WHERE c.protocol = 'rdp'), 0)::int AS rdp,
+                COALESCE(SUM(c.count), 0)::int AS total
+            FROM buckets b
+            LEFT JOIN counts c ON c.bucket_hour = b.bucket_hour
+            GROUP BY b.bucket_hour
+            ORDER BY b.bucket_hour ASC
+        `;
+        const res = await query(trendsQuery, []);
+
+        return {
+            status: 200,
+            success: true,
+            message: 'Connection trends by protocol fetched successfully',
+            data: {
+                period: 'today',
+                series: (res.rows || []).map((row) => ({
+                    time: row.time,
+                    hour: typeof row.bucket_hour === 'number'
+                        ? row.bucket_hour
+                        : parseInt(row.bucket_hour || '0', 10),
+                    ssh: row.ssh || 0,
+                    rdp: row.rdp || 0,
+                    total: row.total || 0,
+                })),
+            },
+        };
+    } catch (error) {
+        console.error('Error fetching connection trends by protocol:', error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to fetch connection trends by protocol: ${error.message}`,
+        };
+    }
+};
+
 service.getChartData = async (chart, after, before, points) => {
     const params = {
         chart: chart,

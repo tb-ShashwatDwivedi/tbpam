@@ -688,3 +688,4 @@ notificationService.getNotificationEvents = async ({ page = 0, limit = 20, event
         return { status: 500, success: false, message: error.message || "Failed to fetch notification events" };
     }
 };
+
