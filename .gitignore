@@ -6,3 +6,5 @@ _tests_
 coverage/
 Backend/tbpam-backend/coverage/
 Backend/tbpam-backend/_tests_/
+guacamole-client-1.6.0/
+guacamole-server-1.6.0/
