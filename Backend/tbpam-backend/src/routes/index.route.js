@@ -109,6 +109,11 @@ router.get("/test-monit", controller.test);
 
 //vault routes 
 router.get("/vault/get-dashboard-data", controller.getDashboardData);
+router.get("/vault/hsm-dashboard-metrics", controller.getHsmDashboardMetrics);
+router.get("/vault/total-managed-credentials", controller.getTotalManagedCredentials);
+router.get("/vault/rotation-today", controller.getRotationToday);
+router.get("/vault/escrow-entries", controller.getEscrowEntries);
+router.get("/vault/break-glass-readiness", controller.getBreakGlassReadiness);
 router.get("/vault/ha-status", controller.getHaStatus);
 router.get("/vault/health-status", controller.getHealthStatus);
 router.get("/vault/secret-engine", controller.getSecretEngine);

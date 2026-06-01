@@ -679,6 +679,52 @@ controller.getDashboardData = async (req, res) => {
         res.status(error.status || 500).json({ message: error.message || 'Internal Server Error' });
     }
 }
+
+controller.getTotalManagedCredentials = async (req, res) => {
+    try {
+        const response = await service.getTotalManagedCredentials();
+        res.status(response?.status || 200).json(response);
+    } catch (error) {
+        res.status(error.status || 500).json({ message: error.message || 'Internal Server Error' });
+    }
+}
+
+controller.getRotationToday = async (req, res) => {
+    try {
+        const response = await service.getRotationToday();
+        res.status(response?.status || 200).json(response);
+    } catch (error) {
+        res.status(error.status || 500).json({ message: error.message || 'Internal Server Error' });
+    }
+}
+
+controller.getEscrowEntries = async (req, res) => {
+    try {
+        const response = await service.getEscrowEntries();
+        res.status(response?.status || 200).json(response);
+    } catch (error) {
+        res.status(error.status || 500).json({ message: error.message || 'Internal Server Error' });
+    }
+}
+
+controller.getBreakGlassReadiness = async (req, res) => {
+    try {
+        const response = await service.getBreakGlassReadiness();
+        res.status(response?.status || 200).json(response);
+    } catch (error) {
+        res.status(error.status || 500).json({ message: error.message || 'Internal Server Error' });
+    }
+}
+
+controller.getHsmDashboardMetrics = async (req, res) => {
+    try {
+        const response = await service.getHsmDashboardMetrics();
+        res.status(response?.status || 200).json(response);
+    } catch (error) {
+        res.status(error.status || 500).json({ message: error.message || 'Internal Server Error' });
+    }
+}
+
 controller.getHaStatus = async (req, res) => {
     try {
         const response = await service.getHaStatus();

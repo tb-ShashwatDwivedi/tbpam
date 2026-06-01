@@ -2209,6 +2209,371 @@ service.test = async () => {
 
 }
 
+const VAULT_RESPONSE_META_KEYS = new Set([
+    'request_id',
+    'lease_id',
+    'renewable',
+    'lease_duration',
+    'data',
+    'wrap_info',
+    'warnings',
+    'auth',
+    'mount_type',
+]);
+
+const ESCROW_PATH_PATTERN = /escrow/i;
+const BREAK_GLASS_PATH_PATTERN = /break[-_]?glass|glass[-_]?break/i;
+
+const collectSecretEngineMounts = (secretEnginePayload = {}) => {
+    const merged = { ...secretEnginePayload };
+    if (secretEnginePayload?.data && typeof secretEnginePayload.data === 'object') {
+        for (const [key, value] of Object.entries(secretEnginePayload.data)) {
+            if (!merged[key]) merged[key] = value;
+        }
+    }
+    return merged;
+};
+
+const extractKvMountNames = (secretEngineResponse) => {
+    const payload = secretEngineResponse?.data || {};
+    const mounts = collectSecretEngineMounts(payload);
+    const kvMounts = [];
+
+    for (const [mountPath, config] of Object.entries(mounts)) {
+        if (VAULT_RESPONSE_META_KEYS.has(mountPath)) continue;
+        if (!mountPath.endsWith('/')) continue;
+        if (mountPath === 'sys/' || mountPath === 'identity/') continue;
+        if (config?.type !== 'kv') continue;
+        kvMounts.push(mountPath.replace(/\/$/, ''));
+    }
+
+    return kvMounts;
+};
+
+const extractVaultListKeys = (listResponse) => {
+    const keys = listResponse?.data?.data?.keys;
+    return Array.isArray(keys) ? keys : [];
+};
+
+const listKvKeysAtPath = async (mount, path = '') => {
+    const response = path
+        ? await service.listSecretsByPath(mount, path)
+        : await service.listSecretsRoot(mount);
+
+    if (!response || response.status !== 200) {
+        return { folders: [], secrets: [] };
+    }
+
+    const folders = [];
+    const secrets = [];
+
+    for (const key of extractVaultListKeys(response)) {
+        if (key.endsWith('/')) {
+            folders.push(key.slice(0, -1));
+        } else {
+            secrets.push(key);
+        }
+    }
+
+    return { folders, secrets };
+};
+
+const countKvSecretsRecursive = async (mount, path = '') => {
+    const { folders, secrets } = await listKvKeysAtPath(mount, path);
+    let count = secrets.length;
+
+    for (const folder of folders) {
+        const nextPath = path ? `${path}/${folder}` : folder;
+        count += await countKvSecretsRecursive(mount, nextPath);
+    }
+
+    return count;
+};
+
+const classifyKvPath = (mount, path = '') => {
+    const fullPath = path ? `${mount}/${path}` : mount;
+    return {
+        isEscrow: ESCROW_PATH_PATTERN.test(fullPath),
+        isBreakGlass: BREAK_GLASS_PATH_PATTERN.test(fullPath),
+    };
+};
+
+const scanKvMountCredentials = async (mount) => {
+    const walk = async (path = '') => {
+        const { folders, secrets } = await listKvKeysAtPath(mount, path);
+        let total = secrets.length;
+        let escrow = 0;
+        let breakGlass = 0;
+
+        for (const secretName of secrets) {
+            const secretPath = path ? `${path}/${secretName}` : secretName;
+            const { isEscrow, isBreakGlass } = classifyKvPath(mount, secretPath);
+            if (isEscrow) escrow += 1;
+            if (isBreakGlass) breakGlass += 1;
+        }
+
+        for (const folder of folders) {
+            const nextPath = path ? `${path}/${folder}` : folder;
+            const child = await walk(nextPath);
+            total += child.total;
+            escrow += child.escrow;
+            breakGlass += child.breakGlass;
+        }
+
+        return { total, escrow, breakGlass };
+    };
+
+    return walk('');
+};
+
+service.getTotalManagedCredentials = async () => {
+    try {
+        const secretEnginesResponse = await service.getSecretEngine();
+        if (secretEnginesResponse?.status !== 200) {
+            return {
+                status: secretEnginesResponse?.status || 500,
+                success: false,
+                message: 'Failed to list Vault secret engines',
+                data: null,
+            };
+        }
+
+        const kvMounts = extractKvMountNames(secretEnginesResponse);
+        const byMount = {};
+        let total = 0;
+
+        await Promise.all(kvMounts.map(async (mount) => {
+            const count = await countKvSecretsRecursive(mount);
+            byMount[mount] = count;
+            total += count;
+        }));
+
+        return {
+            status: 200,
+            success: true,
+            message: 'Total managed credentials counted successfully',
+            data: {
+                total_managed_credentials: total,
+                kv_mounts: kvMounts,
+                by_mount: byMount,
+            },
+        };
+    } catch (error) {
+        console.error('Error counting managed credentials:', error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to count managed credentials: ${error.message}`,
+        };
+    }
+};
+
+service.getRotationToday = async () => {
+    try {
+        const scope = tenantScope(1);
+        const rotationQuery = `
+            SELECT
+                COUNT(*)::int AS total,
+                COUNT(*) FILTER (
+                    WHERE message ILIKE '%successful%' OR message ILIKE '%success%'
+                )::int AS successful,
+                COUNT(*) FILTER (
+                    WHERE message ILIKE '%failure%' OR message ILIKE '%fail%'
+                )::int AS failed
+            FROM notification_events
+            WHERE event_type = 'hsm_events'
+              AND message ILIKE '%Password rotation%'
+              AND created_at >= date_trunc('day', NOW())
+              AND ${scope.clause}
+        `;
+        const res = await query(rotationQuery, scope.params);
+        const row = res.rows[0] || {};
+
+        return {
+            status: 200,
+            success: true,
+            message: 'Rotation events for today fetched successfully',
+            data: {
+                rotation_today: row.total || 0,
+                successful: row.successful || 0,
+                failed: row.failed || 0,
+                period: 'today',
+            },
+        };
+    } catch (error) {
+        console.error('Error fetching rotation today:', error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to fetch rotation today: ${error.message}`,
+        };
+    }
+};
+
+service.getEscrowEntries = async () => {
+    try {
+        const secretEnginesResponse = await service.getSecretEngine();
+        if (secretEnginesResponse?.status !== 200) {
+            return {
+                status: secretEnginesResponse?.status || 500,
+                success: false,
+                message: 'Failed to list Vault secret engines',
+                data: null,
+            };
+        }
+
+        const kvMounts = extractKvMountNames(secretEnginesResponse);
+        const byMount = {};
+        let total = 0;
+
+        await Promise.all(kvMounts.map(async (mount) => {
+            const { escrow } = await scanKvMountCredentials(mount);
+            if (escrow > 0) byMount[mount] = escrow;
+            total += escrow;
+        }));
+
+        return {
+            status: 200,
+            success: true,
+            message: 'Escrow entries in HSM counted successfully',
+            data: {
+                escrow_entries: total,
+                by_mount: byMount,
+            },
+        };
+    } catch (error) {
+        console.error('Error counting escrow entries:', error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to count escrow entries: ${error.message}`,
+        };
+    }
+};
+
+service.getBreakGlassReadiness = async () => {
+    try {
+        const secretEnginesResponse = await service.getSecretEngine();
+        const scope = tenantScope(1);
+
+        const [kvMounts, eventsRes] = await Promise.all([
+            secretEnginesResponse?.status === 200
+                ? Promise.resolve(extractKvMountNames(secretEnginesResponse))
+                : Promise.resolve([]),
+            query(
+                `
+                SELECT COUNT(*)::int AS events_today
+                FROM notification_events
+                WHERE event_type = 'hsm_events'
+                  AND message ILIKE '%glass break%'
+                  AND created_at >= date_trunc('day', NOW())
+                  AND ${scope.clause}
+                `,
+                scope.params,
+            ),
+        ]);
+
+        const byMount = {};
+        let breakGlassCredentials = 0;
+
+        await Promise.all(kvMounts.map(async (mount) => {
+            const { breakGlass } = await scanKvMountCredentials(mount);
+            if (breakGlass > 0) byMount[mount] = breakGlass;
+            breakGlassCredentials += breakGlass;
+        }));
+
+        const eventsToday = eventsRes.rows[0]?.events_today || 0;
+
+        return {
+            status: 200,
+            success: true,
+            message: 'Break-glass readiness fetched successfully',
+            data: {
+                break_glass_credentials: breakGlassCredentials,
+                break_glass_events_today: eventsToday,
+                ready: breakGlassCredentials > 0,
+                by_mount: byMount,
+            },
+        };
+    } catch (error) {
+        console.error('Error fetching break-glass readiness:', error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to fetch break-glass readiness: ${error.message}`,
+        };
+    }
+};
+
+service.getHsmDashboardMetrics = async () => {
+    try {
+        const [
+            managedCredentials,
+            rotationToday,
+            escrowEntries,
+            breakGlassReadiness,
+        ] = await Promise.all([
+            service.getTotalManagedCredentials(),
+            service.getRotationToday(),
+            service.getEscrowEntries(),
+            service.getBreakGlassReadiness(),
+        ]);
+
+        const failedResponses = [
+            managedCredentials,
+            rotationToday,
+            escrowEntries,
+            breakGlassReadiness,
+        ].filter((res) => res?.status !== 200);
+
+        if (failedResponses.length > 0) {
+            return {
+                status: failedResponses[0].status || 500,
+                success: false,
+                message: failedResponses[0].message || 'Failed to fetch HSM dashboard metrics',
+                data: {
+                    total_managed_credentials: managedCredentials?.data || null,
+                    rotation_today: rotationToday?.data || null,
+                    escrow_entries: escrowEntries?.data || null,
+                    break_glass_readiness: breakGlassReadiness?.data || null,
+                },
+            };
+        }
+
+        return {
+            status: 200,
+            success: true,
+            message: 'HSM dashboard metrics fetched successfully',
+            data: {
+                total_managed_credentials:
+                    managedCredentials.data.total_managed_credentials,
+                total_managed_credentials_by_mount:
+                    managedCredentials.data.by_mount,
+                rotation_today: rotationToday.data.rotation_today,
+                rotation_today_breakdown: {
+                    successful: rotationToday.data.successful,
+                    failed: rotationToday.data.failed,
+                },
+                escrow_entries: escrowEntries.data.escrow_entries,
+                escrow_entries_by_mount: escrowEntries.data.by_mount,
+                break_glass_credentials:
+                    breakGlassReadiness.data.break_glass_credentials,
+                break_glass_events_today:
+                    breakGlassReadiness.data.break_glass_events_today,
+                break_glass_ready: breakGlassReadiness.data.ready,
+                break_glass_by_mount: breakGlassReadiness.data.by_mount,
+            },
+        };
+    } catch (error) {
+        console.error('Error fetching HSM dashboard metrics:', error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to fetch HSM dashboard metrics: ${error.message}`,
+        };
+    }
+};
+
 //vault services
 service.getHaStatus = async () => {
 

@@ -37,6 +37,10 @@ export const operationsSwaggerDocs = {
       name: 'Script Manager',
       description: 'Script library, execution history, and dashboard endpoints.',
     },
+    {
+      name: 'Vault HSM',
+      description: 'HashiCorp Vault credential metrics for the HSM dashboard.',
+    },
   ],
   schemas: {
     AccountDiscoveryRequest: {
@@ -860,6 +864,79 @@ export const operationsSwaggerDocs = {
         responses: {
           200: openApiJsonResponse(
             'Script dashboard metrics fetched successfully',
+            { $ref: '#/components/schemas/FreeFormObject' },
+          ),
+        },
+      },
+    },
+    '/vault/hsm-dashboard-metrics': {
+      get: {
+        tags: ['Vault HSM'],
+        summary: 'Get all HSM dashboard KPI metrics',
+        description:
+          'Returns total managed credentials, rotation today, escrow entries, and break-glass readiness in one response.',
+        security: tbpamTokenSecurity,
+        responses: {
+          200: openApiJsonResponse(
+            'HSM dashboard metrics fetched successfully',
+            { $ref: '#/components/schemas/FreeFormObject' },
+          ),
+        },
+      },
+    },
+    '/vault/total-managed-credentials': {
+      get: {
+        tags: ['Vault HSM'],
+        summary: 'Count managed credentials across KV secret engines',
+        description:
+          'Lists KV mounts from Vault, recursively lists metadata keys per mount, and returns the total leaf secret count.',
+        security: tbpamTokenSecurity,
+        responses: {
+          200: openApiJsonResponse(
+            'Total managed credentials counted successfully',
+            { $ref: '#/components/schemas/FreeFormObject' },
+          ),
+        },
+      },
+    },
+    '/vault/rotation-today': {
+      get: {
+        tags: ['Vault HSM'],
+        summary: 'Get password rotation events for today',
+        security: tbpamTokenSecurity,
+        responses: {
+          200: openApiJsonResponse(
+            'Rotation events for today fetched successfully',
+            { $ref: '#/components/schemas/FreeFormObject' },
+          ),
+        },
+      },
+    },
+    '/vault/escrow-entries': {
+      get: {
+        tags: ['Vault HSM'],
+        summary: 'Count escrow credential entries in Vault',
+        description:
+          'Counts leaf secrets whose mount or path contains "escrow" (case-insensitive).',
+        security: tbpamTokenSecurity,
+        responses: {
+          200: openApiJsonResponse(
+            'Escrow entries counted successfully',
+            { $ref: '#/components/schemas/FreeFormObject' },
+          ),
+        },
+      },
+    },
+    '/vault/break-glass-readiness': {
+      get: {
+        tags: ['Vault HSM'],
+        summary: 'Get break-glass credential readiness',
+        description:
+          'Counts break-glass labeled secrets in Vault and glass-break HSM events for today.',
+        security: tbpamTokenSecurity,
+        responses: {
+          200: openApiJsonResponse(
+            'Break-glass readiness fetched successfully',
             { $ref: '#/components/schemas/FreeFormObject' },
           ),
         },
