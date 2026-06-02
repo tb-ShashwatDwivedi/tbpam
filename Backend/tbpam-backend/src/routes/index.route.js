@@ -50,6 +50,8 @@ router.get("/historyConnections", controller.historyConnections);
 
 router.get("/login-logs-dashboard", controller.getLoginLogsDashboard)
 router.get("/dashboard-kpi", controller.dashboardKpi)
+router.get("/pam-kpis", controller.pamKpis)
+router.get("/pam-kpi-graphs", controller.pamKpiGraphs)
 router.get("/dashboard-cards", controller.dashboardCards)
 router.get("/dashboard/login-attempts-weekly", controller.getLoginAttemptsWeekly)
 router.get("/dashboard/connection-trends-by-protocol", controller.getConnectionTrendsByProtocol)

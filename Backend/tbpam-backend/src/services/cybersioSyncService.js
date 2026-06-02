@@ -2,79 +2,21 @@ import axios from 'axios';
 import https from 'https';
 import { query } from '../config/db.js';
 
-const CYBERSIO_BASE_URL = process.env.CYBERSIO_API_URL || 'https://localhost:5002';
+const CYBERSIO_BASE_URL =
+    process.env.CYBERSIO_API_URL || 'https://localhost:5002';
 
-const httpsAgent = new https.Agent({ rejectUnauthorized: false });
-
-const baseOptions = {
-    httpsAgent,
-    headers: { 'Content-Type': 'application/json' }
-};
-
-/**
- * Attempt to authenticate a user against the Cybersio API.
- * Returns the cybersio token on success.
- */
-const cybersioLoginApi = async (username, password) => {
-    const url = `${CYBERSIO_BASE_URL}/api/auth/login`;
-    const response = await axios.post(url, { username, password }, { ...baseOptions, timeout: 15000 });
-    return response.data;
-};
-
-/**
- * Derive the tenant_hint for a TBPAM username by looking it up in the
- * sidecar map. Returns the tenant UUID, or the literal 'default' on miss /
- * error — the gateway's /api/auth/register endpoint accepts either form.
- *
- * This is DB-backed but safe to call on cold register; any failure is
- * swallowed into a 'default' fallback so login-sync never blocks on it.
- */
-export const deriveTenantHint = async (username) => {
-    if (!username) return 'default';
-    try {
-        const res = await query(
-            `SELECT ttum.tenant_id
-             FROM tbpam_tenant_user_map ttum
-             JOIN guacamole_entity ge ON ge.entity_id = ttum.entity_id
-             WHERE ge.name = $1 AND ge.type = 'USER'
-             LIMIT 1`,
-            [username]
-        );
-        if (res.rowCount > 0 && res.rows[0].tenant_id) {
-            return res.rows[0].tenant_id;
-        }
-    } catch (err) {
-        console.warn(`[CybersioSync] tenant_hint lookup failed for "${username}": ${err.message}`);
+const cybersioClient = axios.create({
+    httpsAgent: new https.Agent({
+        rejectUnauthorized: false,
+        requestCert: false
+    }),
+    headers: {
+        'Content-Type': 'application/json'
     }
-    return 'default';
-};
+});
 
-/**
- * Create a new user in Cybersio via the register API.
- * Uses username@tbpam.local as a placeholder email for users sourced from tbpam.
- * NOTE: bcrypt hashing at BCRYPT_ROUNDS=12 takes ~11s — use a generous timeout.
- * The register response already includes a JWT token, so no separate login call is needed.
- *
- * @param {string} username
- * @param {string} password
- * @param {string} [tenantHint] — tenant UUID or code; defaults to 'default'
- */
-const cybersioRegisterApi = async (username, password, tenantHint) => {
-    const url = `${CYBERSIO_BASE_URL}/api/auth/register`;
-    const payload = {
-        username,
-        email: `${username}@tbpam.local`,
-        password,
-        first_name: username,
-        last_name: '',
-        user_active_status: true,
-        roles: ['user'],
-        groups: [],
-        tenant_hint: tenantHint || 'default'
-    };
-    const response = await axios.post(url, payload, { ...baseOptions, timeout: 30000 });
-    return response.data;
-};
+const buildFallbackEmail = (username) =>
+    `${username}@tbpam.local`;
 
 const extractErrorMessage = (error) =>
     error?.response?.data?.error?.message ||
@@ -82,77 +24,352 @@ const extractErrorMessage = (error) =>
     error?.message ||
     'Unknown error';
 
-/**
- * Syncs a tbpam user with Cybersio on login.
- *
- * Flow:
- *   1. Try cybersio login → if success, return cybersio token
- *   2. If login fails with "Invalid username or password":
- *      a. Try register → if success, the user was new → login again
- *      b. If register fails with "Username/Email already exists" → user has different
- *         credentials in cybersio, log warning, continue without cybersio token
- *   3. All failures are non-fatal; tbpam/guacamole auth is the primary authority
- *
- * @returns {{ cybersioToken: string|null, cybersioUser: object|null, synced: boolean }}
- */
-export const syncUserWithCybersio = async (username, password) => {
-    if (!username || !password) {
-        return { cybersioToken: null, cybersioUser: null, synced: false };
-    }
+/* -------------------------------------------------------------------------- */
+/*                              AUTH API HELPERS                              */
+/* -------------------------------------------------------------------------- */
 
-    // Step 1: attempt cybersio login
-    try {
-        const loginResult = await cybersioLoginApi(username, password);
-        console.log(`[CybersioSync] User "${username}" authenticated with Cybersio`);
-        return {
-            cybersioToken: loginResult?.token || null,
-            cybersioUser: loginResult?.user || null,
-            synced: true
-        };
-    } catch (loginError) {
-        const loginErrMsg = extractErrorMessage(loginError);
-        console.warn(`[CybersioSync] Cybersio login attempt for "${username}" failed: ${loginErrMsg}`);
+const cybersioLoginApi = async (username, password) => {
+    const url = `${CYBERSIO_BASE_URL}/api/auth/login`;
 
-        // Cybersio reports "Invalid username or password" for both user-not-found and wrong-password
-        const isAuthError = loginErrMsg.toLowerCase().includes('invalid username or password') ||
-            loginErrMsg.toLowerCase().includes('invalid') ||
-            loginErrMsg.toLowerCase().includes('not found') ||
-            loginError?.response?.status >= 400;
-
-        if (!isAuthError) {
-            // Network error or unexpected failure — skip sync
-            return { cybersioToken: null, cybersioUser: null, synced: false };
+    const response = await cybersioClient.post(
+        url,
+        {
+            username,
+            password
+        },
+        {
+            timeout: 15000
         }
+    );
+
+    return response.data;
+};
+
+const cybersioGetUserByUsername = async (username) => {
+    const url =
+        `${CYBERSIO_BASE_URL}/api/auth/users/by-username/` +
+        encodeURIComponent(username);
+
+    const response = await cybersioClient.get(url, {
+        timeout: 15000
+    });
+
+    return response.data;
+};
+
+const cybersioRegisterApi = async (
+    username,
+    password,
+    tenantHint
+) => {
+    const url = `${CYBERSIO_BASE_URL}/api/auth/register`;
+
+    const payload = {
+        username,
+        email: buildFallbackEmail(username),
+        password,
+        first_name: username,
+        last_name: '',
+        user_active_status: true,
+        roles: ['cyb.user'],
+        groups: [],
+        tenant_hint: tenantHint || 'default'
+    };
+
+    const response = await cybersioClient.post(url, payload, {
+        timeout: 30000
+    });
+
+    return response.data;
+};
+
+/* -------------------------------------------------------------------------- */
+/*                            TENANT RESOLUTION                               */
+/* -------------------------------------------------------------------------- */
+
+export const deriveTenantHint = async (username) => {
+    if (!username) {
+        return 'default';
     }
 
-    // Step 2: login failed — try to register (handles user-not-found case).
-    // Derive the tenant_hint lazily so the happy (cached-login) path pays
-    // no extra DB hop.
-    const tenantHint = await deriveTenantHint(username);
     try {
-        const registerResult = await cybersioRegisterApi(username, password, tenantHint);
-        console.log(`[CybersioSync] User "${username}" created in Cybersio (tenant_hint=${tenantHint})`);
+        const result = await query(
+            `
+            SELECT ttum.tenant_id
+            FROM tbpam_tenant_user_map ttum
+            JOIN guacamole_entity ge
+                ON ge.entity_id = ttum.entity_id
+            WHERE ge.name = $1
+              AND ge.type = 'USER'
+            LIMIT 1
+            `,
+            [username]
+        );
 
-        // The register response already contains a token — use it directly
+        if (
+            result.rowCount > 0 &&
+            result.rows[0].tenant_id
+        ) {
+            return result.rows[0].tenant_id;
+        }
+    } catch (error) {
+        console.warn(
+            `[CybersioSync] tenant lookup failed for "${username}": ${error.message}`
+        );
+    }
+
+    return 'default';
+};
+
+/* -------------------------------------------------------------------------- */
+/*                              RBAC HELPERS                                  */
+/* -------------------------------------------------------------------------- */
+
+const cybersioGetDefaultRoleId = async () => {
+    const url =
+        `${CYBERSIO_BASE_URL}/api/v1/rbac/roles/tbpam-default`;
+
+    const response = await cybersioClient.get(url, {
+        timeout: 15000
+    });
+
+    const roleId =
+        response.data?.data?.role?.id;
+
+    if (!roleId) {
+        throw new Error(
+            'Default role id missing from response'
+        );
+    }
+
+    return roleId;
+};
+
+const cybersioMapExternalUserRole = async (
+    username,
+    roleId
+) => {
+    const url =
+        `${CYBERSIO_BASE_URL}/api/v1/rbac/catalog/external-user-role-mappings`;
+
+    const response = await cybersioClient.post(
+        url,
+        {
+            user_id: username,
+            role_id: roleId
+        },
+        {
+            timeout: 15000
+        }
+    );
+
+    return response.data;
+};
+
+const assignDefaultRoleToUser = async (username) => {
+    try {
+        const roleId =
+            await cybersioGetDefaultRoleId();
+
+        await cybersioMapExternalUserRole(
+            username,
+            roleId
+        );
+
+        console.log(
+            `[CybersioSync] Assigned default role (${roleId}) to "${username}"`
+        );
+    } catch (error) {
+        console.warn(
+            `[CybersioSync] Failed to assign default role to "${username}": ${extractErrorMessage(
+                error
+            )}`
+        );
+    }
+};
+
+/* -------------------------------------------------------------------------- */
+/*                              UTILITY METHODS                               */
+/* -------------------------------------------------------------------------- */
+
+const isUserNotFoundError = (error) => {
+    const message =
+        extractErrorMessage(error).toLowerCase();
+
+    return (
+        error?.response?.status === 404 ||
+        message.includes('not found')
+    );
+};
+
+/* -------------------------------------------------------------------------- */
+/*                          MAIN SYNC ENTRYPOINT                              */
+/* -------------------------------------------------------------------------- */
+
+export const syncUserWithCybersio = async (
+    username,
+    password
+) => {
+    console.log("-------------username-------", username);
+    console.log("-------------password-------", password);
+    if (!username || !password) {
         return {
-            cybersioToken: registerResult?.token || null,
-            cybersioUser: registerResult?.user || null,
+            cybersioToken: null,
+            cybersioUser: null,
+            synced: false
+        };
+    }
+
+    try {
+        /* ------------------------------------------------------------------ */
+        /* STEP 1 - FIND USER                                                 */
+        /* ------------------------------------------------------------------ */
+
+        const lookupResult =
+            await cybersioGetUserByUsername(
+                username
+            );
+        console.log("-------------lookupResult-------", lookupResult);
+
+        console.log(
+            `[CybersioSync] User "${username}" found in Cybersio`
+        );
+
+        /* ------------------------------------------------------------------ */
+        /* STEP 2 - LOGIN TO GET TOKEN                                        */
+        /* ------------------------------------------------------------------ */
+
+        try {
+            const loginResult =
+                await cybersioLoginApi(
+                    username,
+                    password
+                );
+
+            console.log(
+                `[CybersioSync] User "${username}" authenticated`
+            );
+
+            return {
+                cybersioToken:
+                    loginResult?.token || null,
+                cybersioUser:
+                    loginResult?.user ||
+                    lookupResult?.user ||
+                    null,
+                synced: true
+            };
+        } catch (loginError) {
+            console.warn(
+                `[CybersioSync] Login failed for "${username}": ${extractErrorMessage(
+                    loginError
+                )}`
+            );
+
+            return {
+                cybersioToken: null,
+                cybersioUser:
+                    lookupResult?.user || null,
+                synced: true
+            };
+        }
+    } catch (lookupError) {
+        if (!isUserNotFoundError(lookupError)) {
+            console.warn(
+                `[CybersioSync] Lookup failed for "${username}": ${extractErrorMessage(
+                    lookupError
+                )}`
+            );
+
+            return {
+                cybersioToken: null,
+                cybersioUser: null,
+                synced: false
+            };
+        }
+
+        console.log(
+            `[CybersioSync] User "${username}" not found. Creating user...`
+        );
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /* STEP 3 - REGISTER USER                                                 */
+    /* ---------------------------------------------------------------------- */
+
+    try {
+        const tenantHint =
+            await deriveTenantHint(username);
+
+        const registerResult =
+            await cybersioRegisterApi(
+                username,
+                password,
+                tenantHint
+            );
+
+        console.log(
+            `[CybersioSync] User "${username}" created (tenant=${tenantHint})`
+        );
+
+        await assignDefaultRoleToUser(
+            username
+        );
+
+        return {
+            cybersioToken:
+                registerResult?.token || null,
+            cybersioUser:
+                registerResult?.user || null,
             synced: true
         };
-
     } catch (registerError) {
-        const registerErrMsg = extractErrorMessage(registerError);
+        const errorMessage =
+            extractErrorMessage(registerError);
 
-        const isAlreadyExists = registerErrMsg.toLowerCase().includes('already exists') ||
-            registerErrMsg.toLowerCase().includes('duplicate');
+        const isAlreadyExists =
+            errorMessage
+                .toLowerCase()
+                .includes('already exists') ||
+            errorMessage
+                .toLowerCase()
+                .includes('duplicate');
 
         if (isAlreadyExists) {
-            // User exists in cybersio but with different credentials (password mismatch)
-            console.warn(`[CybersioSync] User "${username}" already exists in Cybersio with different credentials. Skipping cybersio token.`);
-        } else {
-            console.error(`[CybersioSync] Failed to create user "${username}" in Cybersio: ${registerErrMsg}`);
+            try {
+                const lookupResult =
+                    await cybersioGetUserByUsername(
+                        username
+                    );
+
+                console.log(
+                    `[CybersioSync] User "${username}" already exists`
+                );
+
+                return {
+                    cybersioToken: null,
+                    cybersioUser:
+                        lookupResult?.user ||
+                        null,
+                    synced: true
+                };
+            } catch (lookupError) {
+                console.warn(
+                    `[CybersioSync] Existing user lookup failed: ${extractErrorMessage(
+                        lookupError
+                    )}`
+                );
+            }
         }
 
-        return { cybersioToken: null, cybersioUser: null, synced: false };
+        console.error(
+            `[CybersioSync] Registration failed for "${username}": ${errorMessage}`
+        );
+
+        return {
+            cybersioToken: null,
+            cybersioUser: null,
+            synced: false
+        };
     }
 };

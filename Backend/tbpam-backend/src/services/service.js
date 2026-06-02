@@ -91,6 +91,26 @@ service.getAuthToken = async ({ url, form_data, source_ip }) => {
         }).catch(() => { });
     }
 
+       // Secondary authentication/sync with Cybersio (non-fatal):
+    // - Run only after TBPAM auth succeeds
+    // - If user exists in Cybersio, login and return Cybersio token      
+    // - If user does not exist, register first and then login
+    if (result?.authToken) {
+        let cybersioSyncResult = { cybersioToken: null, cybersioUser: null, synced: false };
+        try {
+            cybersioSyncResult = await syncUserWithCybersio(form_data?.username, form_data?.password);
+        } catch (syncError) {
+            console.error('[CybersioSync] Unexpected error during cybersio sync:', syncError);
+        }
+
+        if (cybersioSyncResult?.cybersioToken) {
+            result.cybersioToken = cybersioSyncResult.cybersioToken;
+        }
+        // if (cybersioSyncResult?.cybersioUser) {
+        //     result.cybersioUser = cybersioSyncResult.cybersioUser;
+        // }
+    }
+
     return result;
 }
 
@@ -370,6 +390,140 @@ service.getDashboardCards = async (token) => {
             status: 500,
             success: false,
             message: `Failed to fetch dashboard cards data: ${error.message}`
+        };
+    }
+};
+
+
+
+const DEFAULT_DORMANT_THRESHOLD_DAYS = 90;
+
+service.getPamKpis = async ({ thresholdDays = DEFAULT_DORMANT_THRESHOLD_DAYS } = {}) => {
+    const parsedThreshold = Number.parseInt(thresholdDays, 10);
+    const dormantThresholdDays = Number.isFinite(parsedThreshold) && parsedThreshold > 0
+        ? parsedThreshold
+        : DEFAULT_DORMANT_THRESHOLD_DAYS;
+
+    try {
+        const [
+            privilegedRes,
+            approvedRes,
+            deniedRes,
+            recordingRes,
+            dormantRes,
+        ] = await Promise.all([
+            query(script.PAM_KPI_TOTAL_PRIVILEGED_ACCOUNTS),
+            query(script.PAM_KPI_APPROVED_REQUESTS),
+            query(script.PAM_KPI_DENIED_REQUESTS),
+            query(script.PAM_KPI_SESSION_RECORDING_COVERAGE),
+            query(script.PAM_KPI_DORMANT_PRIVILEGED_ACCOUNTS, [dormantThresholdDays]),
+        ]);
+
+        const totalSessions = Number(recordingRes.rows[0]?.total_sessions || 0);
+        const recordedSessions = Number(recordingRes.rows[0]?.recorded_sessions || 0);
+        const sessionRecordingCoverage = totalSessions > 0
+            ? Number(((recordedSessions / totalSessions) * 100).toFixed(2))
+            : 0;
+
+        const kpis = [
+            {
+                name: 'Total Privileged Accounts',
+                description: 'tbPAM / Guacamole admin accounts (ADMINISTER permission)',
+                data_type: 'Integer',
+                formula: "COUNT(user_id WHERE system_permission='ADMINISTER')",
+                value: Number(privilegedRes.rows[0]?.count || 0),
+            },
+            {
+                name: 'Approved Requests',
+                description: 'Approved privileged requests',
+                data_type: 'Integer',
+                formula: "COUNT(request_id WHERE status='Approved')",
+                value: Number(approvedRes.rows[0]?.count || 0),
+            },
+            {
+                name: 'Denied Requests',
+                description: 'Denied privileged requests',
+                data_type: 'Integer',
+                formula: "COUNT(request_id WHERE status='Denied')",
+                value: Number(deniedRes.rows[0]?.count || 0),
+            },
+            {
+                name: 'Session Recording Coverage',
+                description: 'Recorded sessions percentage',
+                data_type: 'Decimal(5,2)',
+                formula: '(Recorded Sessions / Total Sessions) × 100',
+                value: sessionRecordingCoverage,
+                meta: {
+                    total_sessions: totalSessions,
+                    recorded_sessions: recordedSessions,
+                },
+            },
+            {
+                name: 'Dormant Privileged Accounts',
+                description: 'Inactive tbPAM / Guacamole admin accounts',
+                data_type: 'Integer',
+                formula: 'COUNT(user_id WHERE last_login > threshold_days)',
+                value: Number(dormantRes.rows[0]?.count || 0),
+                meta: {
+                    threshold_days: dormantThresholdDays,
+                },
+            },
+        ];
+
+        return {
+            status: 200,
+            data: { kpis, threshold_days: dormantThresholdDays },
+        };
+    } catch (error) {
+        console.error('Error fetching PAM KPIs:', error);
+        return {
+            status: 500,
+            message: `Failed to fetch PAM KPIs: ${error.message}`,
+        };
+    }
+};
+
+service.getPamKpiGraphs = async () => {
+    try {
+        const [sessionActivityRes, accessGovernanceRes] = await Promise.all([
+            query(script.PAM_GRAPH_PRIVILEGED_SESSION_ACTIVITY),
+            query(script.PAM_GRAPH_ACCESS_GOVERNANCE_ANALYTICS),
+        ]);
+
+        const privilegedSessionActivity = sessionActivityRes.rows.map((row) => ({
+            time: row.activity_time,
+            count: Number(row.session_count || 0),
+        }));
+
+        const accessGovernanceAnalytics = accessGovernanceRes.rows.map((row) => ({
+            approval_status: row.approval_status || 'unknown',
+            count: Number(row.request_count || 0),
+        }));
+
+        return {
+            status: 200,
+            data: {
+                graphs: [
+                    {
+                        graph_name: 'Privileged Session Activity',
+                        graph_type: 'Line Chart',
+                        formula: 'COUNT(session_id) grouped by time',
+                        data: privilegedSessionActivity,
+                    },
+                    {
+                        graph_name: 'Access Governance Analytics',
+                        graph_type: 'Donut Chart',
+                        formula: 'COUNT(request_id) grouped by approval_status',
+                        data: accessGovernanceAnalytics,
+                    },
+                ],
+            },
+        };
+    } catch (error) {
+        console.error('Error fetching PAM KPI graphs:', error);
+        return {
+            status: 500,
+            message: `Failed to fetch PAM KPI graphs: ${error.message}`,
         };
     }
 };

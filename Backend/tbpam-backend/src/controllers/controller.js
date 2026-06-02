@@ -24,7 +24,7 @@ controller.getAuthToken = async (req, res) => {
         const username = req.query.username || '';
         const password = req.query.password || '';
         const guac_totp = req?.query?.['guac-totp'] || '';
-        console.log("-------------guac_totp-------", guac_totp);
+        console.log("-------------get auth token request object-------", req?.query);
         let form_data = {};
         if (guac_totp !== undefined && guac_totp !== null && guac_totp !== '') {
             form_data = { username: username, password: password, 'guac-totp': guac_totp };
@@ -58,6 +58,27 @@ controller.dashboardKpi = async (req, res) => {
     }
 }
 
+
+controller.pamKpis = async (req, res) => {
+    try {
+        const response = await service.getPamKpis({
+            thresholdDays: req.query.threshold_days,
+        });
+        res.status(response.status || 200).json(response);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+}
+
+controller.pamKpiGraphs = async (req, res) => {
+    try {
+        const response = await service.getPamKpiGraphs();
+        res.status(response.status || 200).json(response);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+}
+
 controller.dashboardCards = async (req, res) => {
     try {
         const response = await service.getDashboardCards(req.pam_auth_token);
@@ -66,6 +87,8 @@ controller.dashboardCards = async (req, res) => {
         res.status(500).json({ message: error.message });
     }
 }
+
+
 
 controller.getLoginAttemptsWeekly = async (req, res) => {
     try {
