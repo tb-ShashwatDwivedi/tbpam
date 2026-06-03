@@ -1,0 +1,36 @@
+import { request } from 'express';
+import { commandRequestService } from '../services/commandRequestService.js';
+
+export const commandRequestController = {};
+
+const getActorFromRequest = (req) => ({
+  username: req.pam_current_user?.username || req.body?.username || 'unknown',
+  role: req.body?.role || req.pam_current_user?.attributes?.role || null,
+});
+
+commandRequestController.createRequest = async (req, res) => {
+  try {
+    const result = await commandRequestService.createRequest(
+      req.body,
+      getActorFromRequest(req),
+    );
+    res.status(result.status).json(result);
+  } catch (error) {
+    console.error('[CommandRequest] createRequest error:', error.message);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+commandRequestController.getMyRequests = async (req, res) => {
+  try {
+    const username = req.query.username || req.pam_current_user?.username;
+    if (!username || username === 'unknown') {
+      return res.status(400).json({ success: false, message: 'username is required' });
+    }
+    const result = await commandRequestService.getMyRequests(username);
+    res.status(result.status).json(result);
+  } catch (error) {
+    console.error('[CommandRequest] getMyRequests error:', error.message);
+    res.status(500).json({ success: false, message: error.message });
+  }
+}

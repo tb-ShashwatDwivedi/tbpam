@@ -10,6 +10,7 @@ import { assetRequestController } from "../controllers/assetRequestController.js
 import { startItsmScheduler } from "../services/itsmService.js";
 import { startReportScheduler } from "../services/service.js";
 import { registerSwaggerRoutes } from "../swagger/router.js";
+import { commandRequestController } from "../controllers/commandRequestController.js";
 // Start ITSM permission scheduler on boot
 startItsmScheduler();
 startReportScheduler();
@@ -230,7 +231,7 @@ router.patch("/reports/schedules/:id/toggle", controller.toggleReportScheduleSta
 // Jira routes
 router.get("/jira/verify/:issueKey", controller.verifyJiraTicket);
 
-// Asset / Command access request routes
+// Asset access request routes
 router.post("/asset-requests", assetRequestController.createRequest);
 router.get("/asset-requests/mine", assetRequestController.getMyRequests);
 router.get("/asset-requests/logs", assetRequestController.getWorkflowLogs);
@@ -242,6 +243,10 @@ router.patch("/asset-requests/:id/status", assetRequestController.changeRequestS
 router.get("/asset-requests/:id", assetRequestController.getRequest);
 router.put("/asset-requests/:id", assetRequestController.updateRequest);
 router.delete("/asset-requests/:id", assetRequestController.deleteRequest);
+
+// Command access request routes
+router.post("/command-requests", commandRequestController.createRequest);
+router.get("/my-command-requests",commandRequestController.getMyRequests);
 
 // ITSM Ticket Permission routes
 router.post("/itsm/tickets", itsmController.createTicket);
