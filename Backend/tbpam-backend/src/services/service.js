@@ -3906,7 +3906,7 @@ function parseCommandsFromLog(logContent) {
 // ACL Policy Services
 service.getCommonAclPolicies = async ({ page = 0, limit = 10, search = '' }) => {
     const offset = page * limit;
-    let text = `SELECT * FROM acl_policy`;
+    let text = `SELECT * FROM acl_policy order by created_at DESC`;
     const values = [];
     const conditions = [];
 

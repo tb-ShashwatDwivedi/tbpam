@@ -43,6 +43,10 @@ app.get("/v1/tbpam/health", (req, res) => {
   res.status(200).send("OK");
 });
 
+app.get("/health", (req, res) => {
+  res.status(200).send("OK");
+});
+
 
 app.use("/v1/tbpam", pam_routes);
 
