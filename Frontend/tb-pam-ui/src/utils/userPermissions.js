@@ -2,6 +2,7 @@ export const fetchUserSystemPermissions = async (username) => {
   try {
     const backendUrl = localStorage.getItem('BACKEND_URL');
     const token = localStorage.getItem('access_token');
+    const tbpamToken = localStorage.getItem('pam_token');
     
     if (!backendUrl || !token || !username) {
       console.error('❌ Missing required data:', { 
@@ -18,7 +19,8 @@ export const fetchUserSystemPermissions = async (username) => {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
-        'access_token': token
+        'access_token': token,
+        'tbpam_token': tbpamToken
       }
     });
 

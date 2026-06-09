@@ -247,7 +247,7 @@ router.delete("/asset-requests/:id", assetRequestController.deleteRequest);
 // Command access request routes
 router.post("/command-requests", commandRequestController.createRequest);
 router.get("/my-command-requests",commandRequestController.getMyRequests);
-
+router.get("/command/all-requests",commandRequestController.getAllRequests);
 // ITSM Ticket Permission routes
 router.post("/itsm/tickets", itsmController.createTicket);
 router.get("/itsm/tickets", itsmController.getTickets);
