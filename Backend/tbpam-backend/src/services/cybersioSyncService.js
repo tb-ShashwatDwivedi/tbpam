@@ -13,6 +13,11 @@ const cybersioClient = axios.create({
 
 const buildFallbackEmail = (username) => `${username}@tbpam.local`;
 
+const authHeaders = (token) => ({
+    Authorization: `Bearer ${token}`,
+    'Content-Type': 'application/json',
+});
+
 /**
  * Fetch basic Cybersio user info by TBPAM username.
  * GET /api/auth/users/by-username/:username
@@ -40,21 +45,26 @@ const cybersioRegisterApi = async (username, password) => {
         user_active_status : true
     };
     const response = await cybersioClient.post(url, payload, { timeout: 30000 });
-    console.log("-------------response--------------", response.data);
     return response.data;
 };
 
 /**
  * Fetch the default TBPAM catalog role id from Cybersio RBAC.
- * GET /api/v1/rbac/roles/tbpam-default
+ * GET /api/v1/rbac/roles/tbpamadmin
  */
-const cybersioGetDefaultRoleId = async () => {
-    const url = `${CYBERSIO_BASE_URL}/api/v1/rbac/roles/tbpam-default`;
-    const response = await cybersioClient.get(url, { timeout: 15000 });
+const cybersioGetDefaultRoleId = async (authToken) => {
+    if (!authToken) {
+        throw new Error('Authorization token is required');
+    }
+    const url = `${CYBERSIO_BASE_URL}/api/v1/rbac/roles/tbpamadmin`;
+    const response = await cybersioClient.get(url, {
+        timeout: 15000,
+        headers: authHeaders(authToken),
+    });
     const roleId = response.data?.data?.role?.id;
     if (roleId == null) {
         throw new Error('Default role id missing from Cybersio response');
-    } 
+    }
     return roleId;
 };
 
@@ -62,22 +72,32 @@ const cybersioGetDefaultRoleId = async () => {
  * Map an external TBPAM user to a Cybersio catalog role.
  * POST /api/v1/rbac/catalog/external-user-role-mappings
  */
-const cybersioMapExternalUserRole = async (username, roleId) => {
+const cybersioMapExternalUserRole = async (username, roleId, authToken) => {
+    if (!authToken) {
+        throw new Error('Authorization token is required');
+    }
     const url = `${CYBERSIO_BASE_URL}/api/v1/rbac/catalog/external-user-role-mappings`;
     const payload = { user_id: username, role_id: roleId };
-    const response = await cybersioClient.post(url, payload, { timeout: 15000 });
+    const response = await cybersioClient.post(url, payload, {
+        timeout: 15000,
+        headers: authHeaders(authToken),
+    });
     return response.data;
 };
 
 /**
- * Assign the tbpam-default catalog role to a newly created external user.
+ * Assign the tbpamadmin catalog role to a newly created external user.
  * Non-fatal: logs warnings on failure without blocking TBPAM auth.
  */
-const assignDefaultRoleToUser = async (username) => {
+const assignDefaultRoleToUser = async (username, authToken) => {
+    if (!authToken) {
+        console.warn(`[CybersioSync] Skipping default role assignment for "${username}": no auth token`);
+        return;
+    }
     try {
-        const roleId = await cybersioGetDefaultRoleId();
-        await cybersioMapExternalUserRole(username, roleId);
-        console.log(`[CybersioSync] Assigned tbpam-default role (${roleId}) to user "${username}"`);
+        const roleId = await cybersioGetDefaultRoleId(authToken);
+        await cybersioMapExternalUserRole(username, roleId, authToken);
+        console.log(`[CybersioSync] Assigned tbpamadmin role (${roleId}) to user "${username}"`);
     } catch (error) {
         console.warn(
             `[CybersioSync] Failed to assign default role to "${username}": ${extractErrorMessage(error)}`
@@ -91,10 +111,10 @@ const extractErrorMessage = (error) =>
     error?.message ||
     'Unknown error';
 
-const toSyncResult = (lookupResult) => ({
-    cybersioToken: null,
+const toSyncResult = (lookupResult, cybersioToken = null) => ({
+    cybersioToken: cybersioToken || null,
     cybersioUser: lookupResult?.user || null,
-    synced: Boolean(lookupResult?.user)
+    synced: Boolean(lookupResult?.user),
 });
 
 const isUserNotFoundError = (error) =>
@@ -131,17 +151,17 @@ export const syncUserWithCybersio = async (username, password) => {
         console.log(`[CybersioSync] User "${username}" not found in Cybersio, attempting register`);
     }
 
-    // Step 2: user not found — register, then look up again
+    // Step 2: user not found — register, assign role with JWT, then look up again
     try {
-        await cybersioRegisterApi(username, password);
+        const registerResult = await cybersioRegisterApi(username, password);
+        const authToken = registerResult?.token || null;
         console.log(`[CybersioSync] User "${username}" created in Cybersio`);
 
-        await assignDefaultRoleToUser(username);
+        await assignDefaultRoleToUser(username, authToken);
 
         const lookupAfterRegister = await cybersioGetUserByUsername(username);
-        return toSyncResult(lookupAfterRegister);
+        return toSyncResult(lookupAfterRegister, authToken);
     } catch (registerError) {
-        console.log("-------------registerError--------------", registerError);
         const registerErrMsg = extractErrorMessage(registerError);
 
         const isAlreadyExists = registerErrMsg.toLowerCase().includes('already exists') ||
