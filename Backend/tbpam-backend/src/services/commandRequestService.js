@@ -131,9 +131,8 @@ commandRequestService.createRequest = async (body, currentUser = {}) => {
 };
 
 
-commandRequestService.getMyRequests = async (username) => {
-  console.log(username)
-  const result = await query(
+commandRequestService.getMyRequests=async (username)=>{
+  const result=await query(
     `SELECT * FROM asset_requests WHERE username = $1 AND type = 'Command'`,
     [username],
   );
@@ -144,21 +143,4 @@ commandRequestService.getMyRequests = async (username) => {
   };
 }
 
-commandRequestService.getAllRequests = async () => {
-  try {
-    const result = await query(`SELECT * FROM asset_requests WHERE type='Command'`)
-    return {
-      status: 200,
-      success: true,
-      data: result.rows,
-    }
-  } catch (error) {
-    console.error('[CommandRequest] getAllRequests error:', error.message);
-    return {
-      status: 500,
-      success: false,
-      message: error.message,
-    }
-  }
-};
 

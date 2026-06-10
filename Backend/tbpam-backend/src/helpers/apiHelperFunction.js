@@ -1,9 +1,39 @@
 import axios from "axios";
-import { TBPAM_BASE_URL, TBPAM_VAULT_BASE_URL, X_API_KEY_TOKEN, HASHICORP_VAULT_BASE_URL, X_VAULT_TOKEN } from "../constants/backend_api.js";
+import {
+    TBPAM_BASE_URL,
+    TBPAM_SESSION_VALIDATE_BASE_URL,
+    TBPAM_VAULT_BASE_URL,
+    X_API_KEY_TOKEN,
+    HASHICORP_VAULT_BASE_URL,
+    X_VAULT_TOKEN,
+    BACKEND_API,
+} from "../constants/backend_api.js";
 import { X_API_KEY } from "../constants/constant.js";
 import { query } from "../config/db.js";
-import { resolveTenantIdForUsername } from "../utils/tenantFilter.js";
 import https from "https";
+
+const guacamoleHttpsAgent = new https.Agent({
+    rejectUnauthorized: false,
+    requestCert: false,
+});
+
+/**
+ * Validate a Guacamole session token via HEAD /api/session/.
+ * @returns {Promise<{ valid: boolean, status: number }>}
+ */
+export const validatePamSessionToken = async (token) => {
+    const apiUrl = `${TBPAM_SESSION_VALIDATE_BASE_URL}${BACKEND_API.SESSION_VALIDATE}`;
+    const response = await axios.head(apiUrl, {
+        headers: { 'Guacamole-Token': token },
+        httpsAgent: guacamoleHttpsAgent,
+        timeout: 15000,
+        validateStatus: () => true,
+    });
+    return {
+        valid: response.status === 204,
+        status: response.status,
+    };
+};
 
 /**
  * Get current user information from Guacamole self endpoint
@@ -59,10 +89,9 @@ export const getAuthToken = async ({url, form_data, source_ip, raw_response=fals
         if (response.status === 200 && response.data.authToken) {
             try {
                 const loginUsername = response.data.username;
-                const loginTenantId = await resolveTenantIdForUsername(loginUsername).catch(() => null);
                 const insertLoginLogQuery = `
-                    INSERT INTO login_logs (session_id, username, login_time, status, private_ip, public_ip, location, tenant_id)
-                    VALUES ($1, $2, NOW(), $3, $4, $5, $6, $7)
+                    INSERT INTO login_logs (session_id, username, login_time, status, private_ip, public_ip, location)
+                    VALUES ($1, $2, NOW(), $3, $4, $5, $6)
                 `;
                 await query(
                     insertLoginLogQuery,
@@ -73,7 +102,6 @@ export const getAuthToken = async ({url, form_data, source_ip, raw_response=fals
                         source_ip,
                         null, // public_ip - can be added later
                         null, // location - can be added later
-                        loginTenantId
                     ],
                     { isWrite: true }
                 );
@@ -114,10 +142,9 @@ export const getAuthToken = async ({url, form_data, source_ip, raw_response=fals
                 loginStatus = 'invalid_credentials';
             }
             
-            const failedTenantId = await resolveTenantIdForUsername(username).catch(() => null);
             const insertFailedLoginLogQuery = `
-                INSERT INTO login_logs (session_id, username, login_time, status, private_ip, public_ip, location, tenant_id)
-                VALUES ($1, $2, NOW(), $3, $4, $5, $6, $7)
+                INSERT INTO login_logs (session_id, username, login_time, status, private_ip, public_ip, location)
+                VALUES ($1, $2, NOW(), $3, $4, $5, $6)
             `;
             await query(
                 insertFailedLoginLogQuery,
@@ -128,7 +155,6 @@ export const getAuthToken = async ({url, form_data, source_ip, raw_response=fals
                     source_ip,
                     null, // public_ip - can be added later
                     null, // location - can be added later
-                    failedTenantId
                 ],
                 { isWrite: true }
             );

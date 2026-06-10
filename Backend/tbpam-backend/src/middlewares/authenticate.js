@@ -1,13 +1,71 @@
+// import { TBPAM_TOKEN } from "../constants/constant.js";
+// import { getCurrentUser, validatePamSessionToken } from "../helpers/apiHelperFunction.js";
+
+// const extractToken = (req) =>
+//     req.headers['tbpam_token']
+//     || req.headers['guacamole-token']
+//     || req.headers[TBPAM_TOKEN] || req.headers['Guacamole-Token'] || req.headers['pam_token'] ;
+   
+// export const authenticate = async (req, res, next) => {
+//     try {
+//         const token = extractToken(req);
+//         console.log("----------------token--------------------", token);
+
+      
+//         if (!token) { 
+//             return res.status(403).json({ message: 'Forbidden', code: 'TOKEN_REQUIRED' });
+//         }
+
+//         let sessionCheck;
+//         try {
+//             sessionCheck = await validatePamSessionToken(token);
+//         } catch (error) {
+//             console.warn('[authenticate] Session validation request failed:', error.message);
+//             return res.status(401).json({ message: 'Unauthorized', code: 'SESSION_VALIDATION_FAILED' });
+//         }
+
+//         if (sessionCheck.status === 403) {
+//             return res.status(403).json({ message: 'Forbidden', code: 'TOKEN_REQUIRED' });
+//         }
+//         if (!sessionCheck.valid) {
+//             return res.status(401).json({ message: 'Unauthorized', code: 'INVALID_SESSION' });
+//         }
+
+//         req.pam_auth_token = token;
+
+//         try {
+//             const currentUser = await getCurrentUser(token);
+//             req.pam_current_user = {
+//                 ...currentUser,
+//                 source_ip: req.headers['x-forwarded-for'] || req.ip || req.connection?.remoteAddress || 'unknown',
+//             };
+//         } catch (userError) {
+//             console.warn('[authenticate] Failed to fetch user info:', userError.message);
+//             req.pam_current_user = {
+//                 username: 'unknown',
+//                 source_ip: req.headers['x-forwarded-for'] || req.ip || req.connection?.remoteAddress || 'unknown',
+//             };
+//         }
+
+//         next();
+//     } catch (error) {
+//         console.error('[authenticate] Unexpected error:', error.message);
+//         return res.status(401).json({ message: 'Unauthorized' });
+//     }
+// };
+
+
 import { TBPAM_TOKEN } from "../constants/constant.js";
 import { getCurrentUser } from "../helpers/apiHelperFunction.js";
 
 export const authenticate = async (req, res, next) => {
     try {
         // Prefer tbpam_token (Guacamole session); fall back to access_token (same as permission PATCH curl)
-        const token = req.headers['tbpam_token'] || req.headers[TBPAM_TOKEN];
+        const token = req.headers['tbpam_token'] || req.headers[TBPAM_TOKEN] || req.headers['Guacamole-Token'] || req.headers['pam_token'];
+        console.log("----------------token--------------------", token);
         if (!token) {
             return res.status(401).json({ message: 'Unauthorized' });
-        }
+        } 
         req.pam_auth_token = token;
         
         // Get current user info from Guacamole

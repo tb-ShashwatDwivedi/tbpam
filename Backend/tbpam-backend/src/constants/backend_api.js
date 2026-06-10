@@ -1,5 +1,8 @@
 export const TBPAM_BASE_URL = process.env.TBPAM_BASE_URL || 'https://192.168.0.184';
 
+/** Base URL for Guacamole session HEAD validation (defaults to TBPAM_BASE_URL). */
+export const TBPAM_SESSION_VALIDATE_BASE_URL = process.env.TBPAM_BASE_URL ;
+
 export const JIRA_BASE_URL = process.env.JIRA_BASE_URL || 'https://techbridgesprints.atlassian.net';
 export const JIRA_USERNAME = process.env.JIRA_USERNAME || 'shashwat.dwivedi@tech-bridge.biz';
 export const JIRA_AUTH_TOKEN = process.env.JIRA_AUTH_TOKEN || '';
@@ -59,6 +62,8 @@ export const VAULT_API = {
 export const BACKEND_API = {
     GET_TOKENS: '/api/tokens',
     LOG_OUT: '/api/session',
+    /** HEAD /api/session/ — 204 valid, 401 unauthorized, 403 missing token */
+    SESSION_VALIDATE: '/api/session/',
     SELF: '/api/session/data/postgresql/self',
 
     NET_DATA_URL: '/api/v1/data',

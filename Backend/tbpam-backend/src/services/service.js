@@ -24,8 +24,6 @@ import SSH from "ssh2-promise";
 import { v4 as uuidv4 } from "uuid";
 
 import { syncUserWithCybersio } from "./cybersioSyncService.js";
-import { bestEffortTenantPin } from "./tenantPin.js";
-import { resolveTenantIdForUsername, tenantScope, tenantIdForWrite } from "../utils/tenantFilter.js";
 
 // services
 export const service = {}
@@ -66,10 +64,9 @@ service.getAuthToken = async ({ url, form_data, source_ip }) => {
 
         if (threatCheck?.rows?.length > 0) {
             const blockedUser = form_data?.username || 'unknown';
-            const blockedTenantId = await resolveTenantIdForUsername(blockedUser).catch(() => null);
             await query(
-                `INSERT INTO login_logs (username, login_time, status, private_ip, tenant_id) VALUES ($1, $2, $3, $4, $5)`,
-                [blockedUser, new Date(), 'blocked', normalizedSourceIp, blockedTenantId]
+                `INSERT INTO login_logs (username, login_time, status, private_ip) VALUES ($1, $2, $3, $4)`,
+                [blockedUser, new Date(), 'blocked', source_ip]
             ).catch(() => null);
 
             return {
@@ -278,7 +275,6 @@ service.getDashboardCards = async (token) => {
         const malicious_ip_count = parseInt(maliciousIpRes.rows[0]?.count || '0', 10);
 
         // Command logs: top 5 latest commands
-        const topCmdScope = tenantScope(1);
         const topCommandsQuery = `
             SELECT
                 id,
@@ -289,36 +285,31 @@ service.getDashboardCards = async (token) => {
                 command_status,
                 created_at
             FROM command_logs
-            WHERE ${topCmdScope.clause}
             ORDER BY created_at DESC
             LIMIT 5
         `;
-        const topCommandsRes = await query(topCommandsQuery, topCmdScope.params);
+        const topCommandsRes = await query(topCommandsQuery, []);
         const top_commands = topCommandsRes.rows || [];
 
         // Command logs: counts by type (normal / dangerous / restricted)
-        const typeScope = tenantScope(1);
         const commandTypeCountsQuery = `
             SELECT type, COUNT(*) AS count
             FROM command_logs
-            WHERE ${typeScope.clause}
             GROUP BY type
         `;
-        const commandTypeCountsRes = await query(commandTypeCountsQuery, typeScope.params);
+        const commandTypeCountsRes = await query(commandTypeCountsQuery, []);
         const command_counts_by_type = commandTypeCountsRes.rows.reduce((acc, row) => {
             acc[row.type] = parseInt(row.count || '0', 10);
             return acc;
         }, {});
 
         // Command logs: counts by command_status (executed / blocked / etc.)
-        const statusScope = tenantScope(1);
         const commandStatusCountsQuery = `
             SELECT command_status, COUNT(*) AS count
             FROM command_logs
-            WHERE ${statusScope.clause}
             GROUP BY command_status
         `;
-        const commandStatusCountsRes = await query(commandStatusCountsQuery, statusScope.params);
+        const commandStatusCountsRes = await query(commandStatusCountsQuery, []);
         const command_counts_by_status = commandStatusCountsRes.rows.reduce((acc, row) => {
             const status = row.command_status || 'unknown';
             acc[status] = parseInt(row.count || '0', 10);
@@ -530,7 +521,6 @@ service.getPamKpiGraphs = async () => {
 
 service.getLoginAttemptsWeekly = async () => {
     try {
-        const scope = tenantScope(1);
         const loginQuery = `
             WITH days AS (
                 SELECT generate_series(
@@ -548,7 +538,6 @@ service.getLoginAttemptsWeekly = async () => {
                     )::int AS failed
                 FROM login_logs
                 WHERE login_time >= date_trunc('day', NOW() - INTERVAL '6 days')
-                  AND ${scope.clause}
                 GROUP BY 1
             )
             SELECT
@@ -561,7 +550,7 @@ service.getLoginAttemptsWeekly = async () => {
             LEFT JOIN counts c ON c.day_start = d.day_start
             ORDER BY d.day_start ASC
         `;
-        const res = await query(loginQuery, scope.params);
+        const res = await query(loginQuery, []);
 
         return {
             status: 200,
@@ -956,7 +945,6 @@ service.createUser = async (data, token, currentUser) => {
     console.log("------------result in create user service --------------------", result);
 
     if (result?.status === 200 || result?.status === 201) {
-        await bestEffortTenantPin('user', data?.username);
         logAdminActivity({
             action: 'CREATE_USER',
             target: data?.username || 'unknown',
@@ -1153,7 +1141,6 @@ service.groups = async ({ token, page = 0, limit = 10, search = '' }) => {
 service.createGroup = async (data, token, currentUser) => {
     const result = await postHelperFunction({ url: BACKEND_API.GET_GROUPS, data: data, token });
     if (result?.status === 200 || result?.status === 201) {
-        await bestEffortTenantPin('user_group', data?.identifier);
         logAdminActivity({
             action: 'CREATE_GROUP',
             target: data?.identifier || 'unknown',
@@ -1290,7 +1277,6 @@ service.createConnection = async (data, token, currentUser) => {
         const parentGroupId = Number.isFinite(Number(data?.parentIdentifier))
             ? Number(data.parentIdentifier)
             : null;
-        await bestEffortTenantPin('connection', data?.name, { parentGroupId });
         logAdminActivity({
             action: 'CREATE_CONNECTION',
             target: data?.name || 'unknown',
@@ -1311,7 +1297,6 @@ service.killConnection = async (data, token) => {
 service.createConnectionGroup = async (data, token) => {
     const result = await postHelperFunction({ url: BACKEND_API.CONNECTION_GROUPS, data: data, token });
     if (result?.status === 200 || result?.status === 201) {
-        await bestEffortTenantPin('connection_group', data?.name);
     }
     return result;
 }
@@ -1460,19 +1445,13 @@ service.storeDiscoveredAccounts = async (output, discoveryRunId) => {
 
         for (const rec of records) {
             try {
-                const tenantIdVal = tenantIdForWrite();
-                // Two partial UNIQUE indexes cover (tenant_id, asset_ip, username) where tenant_id IS NOT NULL,
-                // and (asset_ip, username) where tenant_id IS NULL. Pick the matching ON CONFLICT target.
-                const conflictTarget = tenantIdVal
-                    ? '(tenant_id, asset_ip, username) WHERE tenant_id IS NOT NULL'
-                    : '(asset_ip, username) WHERE tenant_id IS NULL';
                 await query(
                     `INSERT INTO account_discovery (
                         asset_hostname, asset_ip, username,
                         last_login, last_login_ip, last_login_time, passwd_change_date, passwd_expiry,
-                        user_groups, sudoers, authorized_keys, discovery_run_id, tenant_id
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-                    ON CONFLICT ${conflictTarget} DO UPDATE SET
+                        user_groups, sudoers, authorized_keys, discovery_run_id
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                    ON CONFLICT (asset_ip, username) DO UPDATE SET
                         asset_hostname = EXCLUDED.asset_hostname,
                         last_login = EXCLUDED.last_login,
                         last_login_ip = EXCLUDED.last_login_ip,
@@ -1488,8 +1467,7 @@ service.storeDiscoveredAccounts = async (output, discoveryRunId) => {
                         hostname, assetIp, rec.username,
                         rec.last_login, rec.last_login_ip, rec.last_login_time,
                         rec.passwd_change_date, rec.passwd_expiry,
-                        rec.user_groups, rec.sudoers, rec.authorized_keys, runId,
-                        tenantIdVal
+                        rec.user_groups, rec.sudoers, rec.authorized_keys, runId
                     ],
                     { isWrite: true }
                 );
@@ -1729,11 +1707,6 @@ service.getDiscoveredAccounts = async ({
         params.push(`%${searchTerm}%`);
         idx++;
     }
-
-    const scope = tenantScope(idx);
-    conditions.push(scope.clause);
-    params.push(...scope.params);
-    idx = scope.nextIndex;
 
     const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const offset = page * limit;
@@ -2524,7 +2497,6 @@ service.getTotalManagedCredentials = async () => {
 
 service.getRotationToday = async () => {
     try {
-        const scope = tenantScope(1);
         const rotationQuery = `
             SELECT
                 COUNT(*)::int AS total,
@@ -2538,9 +2510,8 @@ service.getRotationToday = async () => {
             WHERE event_type = 'hsm_events'
               AND message ILIKE '%Password rotation%'
               AND created_at >= date_trunc('day', NOW())
-              AND ${scope.clause}
         `;
-        const res = await query(rotationQuery, scope.params);
+        const res = await query(rotationQuery, []);
         const row = res.rows[0] || {};
 
         return {
@@ -2608,7 +2579,6 @@ service.getEscrowEntries = async () => {
 service.getBreakGlassReadiness = async () => {
     try {
         const secretEnginesResponse = await service.getSecretEngine();
-        const scope = tenantScope(1);
 
         const [kvMounts, eventsRes] = await Promise.all([
             secretEnginesResponse?.status === 200
@@ -2621,9 +2591,8 @@ service.getBreakGlassReadiness = async () => {
                 WHERE event_type = 'hsm_events'
                   AND message ILIKE '%glass break%'
                   AND created_at >= date_trunc('day', NOW())
-                  AND ${scope.clause}
                 `,
-                scope.params,
+                [],
             ),
         ]);
 
@@ -4345,11 +4314,6 @@ service.getCommandLogs = async ({
             params.push(intervalMap[interval]);
         }
 
-        const scope = tenantScope(paramIndex);
-        conditions.push(scope.clause);
-        params.push(...scope.params);
-        paramIndex = scope.nextIndex;
-
         const whereClause = conditions.length > 0
             ? `WHERE ${conditions.join(' AND ')}`
             : '';
@@ -4478,10 +4442,6 @@ service.exportCommandLogs = async ({
             params.push(intervalMap[interval]);
         }
 
-        const scope = tenantScope(paramIndex);
-        conditions.push(scope.clause);
-        params.push(...scope.params);
-
         const whereClause = conditions.length > 0
             ? `WHERE ${conditions.join(' AND ')}`
             : '';
@@ -4527,9 +4487,8 @@ service.exportCommandLogs = async ({
 
 service.getCommandLogUsers = async ({ search = '' }) => {
     try {
-        const scope = tenantScope(1);
-        const params = [...scope.params];
-        let paramIndex = scope.nextIndex;
+        const params = [];
+        let paramIndex = 1;
 
         let usernameCondition = '';
         if (search) {
@@ -4540,7 +4499,7 @@ service.getCommandLogUsers = async ({ search = '' }) => {
         const result = await query(
             `SELECT DISTINCT username
              FROM command_logs
-             WHERE ${scope.clause} ${usernameCondition}
+             WHERE 1=1 ${usernameCondition}
              ORDER BY username ASC`,
             params
         );
@@ -4588,10 +4547,6 @@ service.getCommandMonitoringByInterval = async ({ interval = '1d', type, search 
                 `(username ILIKE $${values.length} OR asset_ip ILIKE $${values.length} OR command ILIKE $${values.length})`
             );
         }
-
-        const scope = tenantScope(values.length + 1);
-        conditions.push(scope.clause);
-        values.push(...scope.params);
 
         const text = `
             SELECT 
@@ -4672,16 +4627,13 @@ service.deleteCommandAclPolicy = async (id) => {
 service.getCommandAclDashboardData = async () => {
 
     try {
-        const aclScope = tenantScope(1);
-        const cgScope = tenantScope(1);
-        const clScope = tenantScope(1);
-        const commandaclquuery = `select count (*) from acl_policy where ${aclScope.clause}`;
-        const commandgroupquery = `select count (*) from command_groups where ${cgScope.clause}`;
-        const commandlogquery = `select count (*) from command_logs where type = 'restricted' AND ${clScope.clause}`;
+        const commandaclquuery = 'select count (*) from acl_policy';
+        const commandgroupquery = 'select count (*) from command_groups';
+        const commandlogquery = "select count (*) from command_logs where type = 'restricted'";
 
-        const commandaclresult = await query(commandaclquuery, aclScope.params)
-        const commandgroupresult = await query(commandgroupquery, cgScope.params)
-        const commandlogresult = await query(commandlogquery, clScope.params)
+        const commandaclresult = await query(commandaclquuery, [])
+        const commandgroupresult = await query(commandgroupquery, [])
+        const commandlogresult = await query(commandlogquery, [])
 
         return {
             status: 200,
@@ -4717,11 +4669,6 @@ service.getCommandGroups = async ({ page = 0, limit = 10, search = '' }) => {
         values.push(`%${search}%`);
     }
 
-    const scope = tenantScope(values.length + 1);
-    conditions.push(scope.clause);
-    values.push(...scope.params);
-
-
     // Combine conditions with WHERE
     if (conditions.length > 0) {
         text += ` WHERE ${conditions.join(' AND ')}`;
@@ -4745,11 +4692,6 @@ service.getCommandGroups = async ({ page = 0, limit = 10, search = '' }) => {
         countConditions.push(`(group_name ILIKE $${countValues.length + 1} OR group_description ILIKE $${countValues.length + 1})`);
         countValues.push(`%${search}%`);
     }
-
-    const countScope = tenantScope(countValues.length + 1);
-    countConditions.push(countScope.clause);
-    countValues.push(...countScope.params);
-
 
     if (countConditions.length > 0) {
         countText += ` WHERE ${countConditions.join(' AND ')}`;
@@ -4779,9 +4721,8 @@ service.getCommandGroups = async ({ page = 0, limit = 10, search = '' }) => {
 
 service.getCommandGroup = async (id) => {
     try {
-        const scope = tenantScope(2);
-        const text = `SELECT * FROM command_groups WHERE id = $1 AND ${scope.clause}`;
-        const values = [id, ...scope.params];
+        const text = `SELECT * FROM command_groups WHERE id = $1`;
+        const values = [id];
         const res = await query(text, values);
 
 
@@ -4837,10 +4778,8 @@ service.createCommandGroup = async (data) => {
             };
         }
 
-        // Check if group with same name already exists (within current tenant)
-        const checkScope = tenantScope(2);
-        const checkText = `SELECT id FROM command_groups WHERE group_name = $1 AND ${checkScope.clause}`;
-        const checkRes = await query(checkText, [group_name, ...checkScope.params]);
+        const checkText = `SELECT id FROM command_groups WHERE group_name = $1`;
+        const checkRes = await query(checkText, [group_name]);
 
 
         if (checkRes.rows.length > 0) {
@@ -4851,10 +4790,9 @@ service.createCommandGroup = async (data) => {
             };
         }
 
-        const tenantIdVal = tenantIdForWrite();
         const text = `INSERT INTO command_groups
-            (group_name, group_description, status, command_list, tenant_id)
-            VALUES ($1, $2, $3, $4, $5)
+            (group_name, group_description, status, command_list)
+            VALUES ($1, $2, $3, $4)
             RETURNING *`;
 
 
@@ -4862,8 +4800,7 @@ service.createCommandGroup = async (data) => {
             group_name,
             group_description || null,
             status !== undefined ? status : true,
-            JSON.stringify(command_list || []),
-            tenantIdVal
+            JSON.stringify(command_list || [])
         ];
 
 
@@ -4890,10 +4827,8 @@ service.createCommandGroup = async (data) => {
 
 service.updateCommandGroup = async (id, data) => {
     try {
-        // Check if group exists (within current tenant)
-        const existsScope = tenantScope(2);
-        const checkText = `SELECT id FROM command_groups WHERE id = $1 AND ${existsScope.clause}`;
-        const checkRes = await query(checkText, [id, ...existsScope.params]);
+        const checkText = `SELECT id FROM command_groups WHERE id = $1`;
+        const checkRes = await query(checkText, [id]);
 
 
         if (checkRes.rows.length === 0) {
@@ -4911,11 +4846,9 @@ service.updateCommandGroup = async (id, data) => {
             command_list
         } = data;
 
-        // Check if new group_name conflicts with existing group (excluding current group, scoped to tenant)
         if (group_name) {
-            const nameScope = tenantScope(3);
-            const nameCheckText = `SELECT id FROM command_groups WHERE group_name = $1 AND id != $2 AND ${nameScope.clause}`;
-            const nameCheckRes = await query(nameCheckText, [group_name, id, ...nameScope.params]);
+            const nameCheckText = `SELECT id FROM command_groups WHERE group_name = $1 AND id != $2`;
+            const nameCheckRes = await query(nameCheckText, [group_name, id]);
 
 
             if (nameCheckRes.rows.length > 0) {
@@ -4970,10 +4903,7 @@ service.updateCommandGroup = async (id, data) => {
         }
 
         values.push(id);
-        const updScope = tenantScope(paramIndex + 1);
-        const whereScope = updScope.clause === 'TRUE' ? '' : ` AND ${updScope.clause}`;
-        values.push(...updScope.params);
-        const text = `UPDATE command_groups SET ${updates.join(', ')} WHERE id = $${paramIndex}${whereScope} RETURNING *`;
+        const text = `UPDATE command_groups SET ${updates.join(', ')} WHERE id = $${paramIndex} RETURNING *`;
 
 
         const res = await query(text, values, { isWrite: true });
@@ -5000,9 +4930,8 @@ service.updateCommandGroup = async (id, data) => {
 service.deleteCommandGroup = async (id) => {
     try {
         // Get group name before delete so we can cascade-remove from acl_policy.command_groups
-        const getScope = tenantScope(2);
-        const getText = `SELECT id, group_name FROM command_groups WHERE id = $1 AND ${getScope.clause}`;
-        const getRes = await query(getText, [id, ...getScope.params]);
+        const getText = `SELECT id, group_name FROM command_groups WHERE id = $1`;
+        const getRes = await query(getText, [id]);
 
         if (getRes.rows.length === 0) {
             return {
@@ -5014,9 +4943,8 @@ service.deleteCommandGroup = async (id) => {
 
         const groupName = getRes.rows[0].group_name;
 
-        const delScope = tenantScope(2);
-        const text = `DELETE FROM command_groups WHERE id = $1 AND ${delScope.clause} RETURNING *`;
-        const values = [id, ...delScope.params];
+        const text = `DELETE FROM command_groups WHERE id = $1 RETURNING *`;
+        const values = [id];
         const res = await query(text, values, { isWrite: true });
 
         // Cascade: remove this group name from every acl_policy.command_groups array
@@ -5144,9 +5072,8 @@ const getPaginatedLogs = async ({
 
 service.createLoginLog = async (data) => {
     const { session_id, username, login_time, logout_time, status } = data;
-    const tenantId = await resolveTenantIdForUsername(username).catch(() => null);
-    const text = `INSERT INTO login_logs (session_id, username, login_time, logout_time, status, tenant_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`;
-    const values = [session_id, username, login_time || new Date(), logout_time, status, tenantId];
+    const text = `INSERT INTO login_logs (session_id, username, login_time, logout_time, status) VALUES ($1, $2, $3, $4, $5) RETURNING *`;
+    const values = [session_id, username, login_time || new Date(), logout_time, status];
     const res = await query(text, values, { isWrite: true });
     return {
         status: 201,
@@ -5173,12 +5100,6 @@ service.getLoginLogs = async ({ page, limit, search = '', interval }) => {
     if (interval) {
         conditions.push(`login_time >= NOW() - INTERVAL '${interval}'`);
     }
-
-    // Tenant scope (no-op when MULTITENANCY_ENFORCE=false or super-admin)
-    const scope = tenantScope(values.length + 1);
-    conditions.push(scope.clause);
-    values.push(...scope.params);
-
 
     // Combine conditions with WHERE
     if (conditions.length > 0) {
@@ -5208,11 +5129,6 @@ service.getLoginLogs = async ({ page, limit, search = '', interval }) => {
     if (interval) {
         countConditions.push(`login_time >= NOW() - INTERVAL '${interval}'`);
     }
-
-    const countScope = tenantScope(countValues.length + 1);
-    countConditions.push(countScope.clause);
-    countValues.push(...countScope.params);
-
 
     if (countConditions.length > 0) {
         countText += ` WHERE ${countConditions.join(' AND ')}`;
@@ -5255,22 +5171,13 @@ service.getLoginLogsByInterval = async ({ interval = '1d', search = '' }) => {
             conditions.push(`login_time >= NOW() - INTERVAL '${interval}'`);
         }
 
-        const scope = tenantScope(values.length + 1);
-        conditions.push(scope.clause);
-        values.push(...scope.params);
-
-
-        // Combine conditions with WHERE
         if (conditions.length > 0) {
             text += ` WHERE ${conditions.join(' AND ')}`;
         }
 
-
         text += ` ORDER BY login_time DESC`;
 
-
         const res = await query(text, values);
-
 
         return {
             status: 200,
@@ -5313,12 +5220,9 @@ service.getLoginLogById = async (id) => {
 
 service.getLoginLogsStats = async ({ interval }) => {
     try {
-        // Build WHERE clause for interval + tenant scope
-        const scope = tenantScope(1);
         const intervalClause = interval ? `login_time >= NOW() - INTERVAL '${interval}'` : null;
-        const baseConditions = [intervalClause, scope.clause].filter(Boolean);
-        const whereClause = baseConditions.length ? `WHERE ${baseConditions.join(' AND ')}` : '';
-        const baseValues = [...scope.params];
+        const whereClause = intervalClause ? `WHERE ${intervalClause}` : '';
+        const baseValues = [];
 
         // Get total logs count
         const totalQuery = `SELECT COUNT(*) as total FROM login_logs ${whereClause}`;
@@ -6508,16 +6412,11 @@ service.getThreatLogs = async ({ page = 0, limit = 10, search = '', interval = '
             values.push(`%${search}%`);
         }
 
-        const scope = tenantScope(values.length + 1);
-        conditions.push(scope.clause);
-        values.push(...scope.params);
-
         const text = `SELECT username, login_time, status, private_ip FROM login_logs WHERE ${conditions.join(' AND ')} ORDER BY login_time DESC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`;
         values.push(limit, offset);
 
         const res = await query(text, values);
 
-        // Count query re-computes the same conditions (without pagination) so tenant scope is stamped fresh.
         const countConditions = [
             "status IN ('blocked', 'active')",
             `login_time >= NOW() - INTERVAL '${intervalFilter}'`,
@@ -6527,9 +6426,6 @@ service.getThreatLogs = async ({ page = 0, limit = 10, search = '', interval = '
             countConditions.push(`(username ILIKE $${countValues.length + 1} OR status ILIKE $${countValues.length + 1} OR private_ip ILIKE $${countValues.length + 1})`);
             countValues.push(`%${search}%`);
         }
-        const countScope = tenantScope(countValues.length + 1);
-        countConditions.push(countScope.clause);
-        countValues.push(...countScope.params);
         const countText = `SELECT COUNT(*) FROM login_logs WHERE ${countConditions.join(' AND ')}`;
         const countRes = await query(countText, countValues);
         const totalRecords = parseInt(countRes.rows[0].count);
@@ -6563,10 +6459,9 @@ service.exportThreatLogs = async ({ interval = '1d' }) => {
     try {
         const allowedIntervals = ['1d', '7d', '30d'];
         const intervalFilter = allowedIntervals.includes(interval) ? interval : '1d';
-        const scope = tenantScope(1);
         const response = await query(
-            `SELECT login_time, username, status, private_ip FROM login_logs WHERE login_time >= NOW() - INTERVAL '${intervalFilter}' AND status IN ('blocked', 'active') AND ${scope.clause} ORDER BY login_time DESC`,
-            scope.params
+            `SELECT login_time, username, status, private_ip FROM login_logs WHERE login_time >= NOW() - INTERVAL '${intervalFilter}' AND status IN ('blocked', 'active') ORDER BY login_time DESC`,
+            []
         );
         return {
             status: 200,
@@ -7663,13 +7558,12 @@ service.createScript = async ({
         }
 
         // ✅ Insert script
-        const tenantIdVal = tenantIdForWrite();
         const scriptRes = await query(
             `INSERT INTO script_manager
-            (username, script_name, type, tags, description, script_content, tenant_id)
-            VALUES ($1,$2,$3,$4,$5,$6,$7)
+            (username, script_name, type, tags, description, script_content)
+            VALUES ($1,$2,$3,$4,$5,$6)
             RETURNING id`,
-            [username, script_name, type, tagsArray, description, script_content, tenantIdVal],
+            [username, script_name, type, tagsArray, description, script_content],
             { isWrite: true }
         );
 
@@ -7745,14 +7639,11 @@ service.updateScript = async ({
             }
         }
 
-        // ✅ Update script (tenant-scoped: protects against cross-tenant writes)
-        const updScope = tenantScope(8);
-        const whereScope = updScope.clause === 'TRUE' ? '' : ` AND ${updScope.clause}`;
         await query(
             `UPDATE script_manager
              SET username=$1, script_name=$2, type=$3, tags=$4, description=$5, script_content=$6
-             WHERE id=$7${whereScope}`,
-            [username, script_name, type, tagsArray, description, script_content, scriptId, ...updScope.params],
+             WHERE id=$7`,
+            [username, script_name, type, tagsArray, description, script_content, scriptId],
             { isWrite: true }
         );
 
@@ -7827,11 +7718,9 @@ service.scriptExecution = async ({
             };
         }
 
-        // ✅ Get script (tenant-scoped)
-        const getScope = tenantScope(2);
         const scriptRes = await query(
-            `SELECT script_content FROM script_manager WHERE id=$1 AND ${getScope.clause}`,
-            [scriptId, ...getScope.params]
+            `SELECT script_content FROM script_manager WHERE id=$1`,
+            [scriptId]
         );
 
         if (scriptRes.rowCount === 0) {
@@ -7939,10 +7828,9 @@ service.scriptDelete = async (id) => {
             }
         }
 
-        const delScope = tenantScope(2);
         const res = await query(
-            `DELETE FROM script_manager WHERE id = $1 AND ${delScope.clause}`,
-            [id, ...delScope.params],
+            `DELETE FROM script_manager WHERE id = $1`,
+            [id],
             { isWrite: true }
         );
 
@@ -8010,12 +7898,6 @@ service.getScriptHistory = async ({
             params.push(user);
             idx++;
         }
-
-        // Tenant scope against script_manager (via join alias sm)
-        const scope = tenantScope(idx, 'sm.tenant_id');
-        conditions.push(scope.clause);
-        params.push(...scope.params);
-        idx = scope.nextIndex;
 
         const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
@@ -8196,19 +8078,14 @@ service.getScript = async ({
 
 service.getDashboardStats = async () => {
     try {
-        // Single tenant_id bound once and reused via $1 across all sub-selects.
-        const scope = tenantScope(1);
-        const smClause = scope.clause === 'TRUE' ? 'TRUE' : 'sm.tenant_id = $1';
-        const directClause = scope.clause; // 'TRUE' or 'tenant_id = $1'
-
         const response = await query(
             `SELECT
-                (SELECT COUNT(*) FROM script_manager WHERE ${directClause}) AS total_scripts,
-                (SELECT COUNT(*) FROM script_execution se LEFT JOIN script_manager sm ON sm.id = se.script_id WHERE ${smClause}) AS total_runs,
-                (SELECT COUNT(*) FROM script_execution se LEFT JOIN script_manager sm ON sm.id = se.script_id WHERE se.status = 'success' AND ${smClause}) AS success_runs,
-                (SELECT COUNT(*) FROM script_execution se LEFT JOIN script_manager sm ON sm.id = se.script_id WHERE se.status = 'failed' AND ${smClause}) AS failed_runs,
-                (SELECT COUNT(DISTINCT se.asset_id) FROM script_execution se LEFT JOIN script_manager sm ON sm.id = se.script_id WHERE ${smClause}) AS total_assets`,
-            scope.params
+                (SELECT COUNT(*) FROM script_manager) AS total_scripts,
+                (SELECT COUNT(*) FROM script_execution) AS total_runs,
+                (SELECT COUNT(*) FROM script_execution WHERE status = 'success') AS success_runs,
+                (SELECT COUNT(*) FROM script_execution WHERE status = 'failed') AS failed_runs,
+                (SELECT COUNT(DISTINCT asset_id) FROM script_execution) AS total_assets`,
+            []
         );
 
         return {

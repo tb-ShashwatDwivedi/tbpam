@@ -10,12 +10,10 @@ const getActorFromRequest = (req) => ({
 
 commandRequestController.createRequest = async (req, res) => {
   try {
-    console.log(req.body)
     const result = await commandRequestService.createRequest(
       req.body,
       getActorFromRequest(req),
     );
-
     res.status(result.status).json(result);
   } catch (error) {
     console.error('[CommandRequest] createRequest error:', error.message);
@@ -25,8 +23,7 @@ commandRequestController.createRequest = async (req, res) => {
 
 commandRequestController.getMyRequests = async (req, res) => {
   try {
-    console.log(req.pam_current_user)
-    const username =req.pam_current_user?.username || 'unknown';
+    const username = req.query.username || req.pam_current_user?.username;
     if (!username || username === 'unknown') {
       return res.status(400).json({ success: false, message: 'username is required' });
     }
@@ -34,16 +31,6 @@ commandRequestController.getMyRequests = async (req, res) => {
     res.status(result.status).json(result);
   } catch (error) {
     console.error('[CommandRequest] getMyRequests error:', error.message);
-    res.status(500).json({ success: false, message: error.message });
-  }
-}
-
-commandRequestController.getAllRequests=async(req,res)=>{
-  try {
-    const result=await commandRequestService.getAllRequests();
-    res.status(result.status).json(result);
-  } catch (error) {
-    console.error('[CommandRequest] getAllRequests error:', error.message);
     res.status(500).json({ success: false, message: error.message });
   }
 }

@@ -375,58 +375,6 @@ USING created_at AT TIME ZONE 'Asia/Kolkata'`,
 
 `ALTER TABLE script_manager
 ALTER COLUMN created_at SET DEFAULT NOW()`,
-
-
-
-    // ─── Multitenancy (Plan 2) sidecar mapping tables ───────────────────────
-    // Map Guacamole entities to a tenant UUID without touching guacamole_* DDL.
-    // tenant_id has NO FK (tenants live in the gateway DB); gateway validation
-    // upstream guarantees no invalid UUID reaches TBPAM.
-    `CREATE TABLE IF NOT EXISTS tbpam_tenant_connection_map (
-        id SERIAL PRIMARY KEY,
-        tenant_id UUID NOT NULL,
-        connection_id INT NOT NULL REFERENCES guacamole_connection(connection_id) ON DELETE CASCADE,
-        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-        UNIQUE (connection_id)
-    );`,
-    `CREATE INDEX IF NOT EXISTS idx_ttcm_tenant ON tbpam_tenant_connection_map(tenant_id);`,
-
-    `CREATE TABLE IF NOT EXISTS tbpam_tenant_user_map (
-        id SERIAL PRIMARY KEY,
-        tenant_id UUID NOT NULL,
-        entity_id INT NOT NULL REFERENCES guacamole_entity(entity_id) ON DELETE CASCADE,
-        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-        UNIQUE (entity_id)
-    );`,
-    `CREATE INDEX IF NOT EXISTS idx_ttum_tenant ON tbpam_tenant_user_map(tenant_id);`,
-
-    `CREATE TABLE IF NOT EXISTS tbpam_tenant_user_group_map (
-        id SERIAL PRIMARY KEY,
-        tenant_id UUID NOT NULL,
-        user_group_id INT NOT NULL REFERENCES guacamole_user_group(user_group_id) ON DELETE CASCADE,
-        is_tenant_root BOOLEAN DEFAULT FALSE,
-        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-        UNIQUE (user_group_id)
-    );`,
-    `CREATE UNIQUE INDEX IF NOT EXISTS uq_ttugm_root_per_tenant
-        ON tbpam_tenant_user_group_map(tenant_id) WHERE is_tenant_root = TRUE;`,
-    `CREATE INDEX IF NOT EXISTS idx_ttugm_tenant ON tbpam_tenant_user_group_map(tenant_id);`,
-
-    `CREATE TABLE IF NOT EXISTS tbpam_tenant_connection_group_map (
-        id SERIAL PRIMARY KEY,
-        tenant_id UUID NOT NULL,
-        connection_group_id INT NOT NULL REFERENCES guacamole_connection_group(connection_group_id) ON DELETE CASCADE,
-        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-        UNIQUE (connection_group_id)
-    );`,
-    `CREATE INDEX IF NOT EXISTS idx_ttcgm_tenant ON tbpam_tenant_connection_group_map(tenant_id);`,
-
-    // Checkpoint table for resumable backfill (Plan 2 Task 10).
-    `CREATE TABLE IF NOT EXISTS tbpam_backfill_progress (
-        step_name TEXT PRIMARY KEY,
-        completed_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-        details JSONB DEFAULT '{}'::jsonb
-    );`,
 ];
 
 // Migrations to add new columns to existing tables
@@ -443,84 +391,63 @@ const migrations = [
     `CREATE INDEX IF NOT EXISTS idx_report_history_created_at ON report_history(created_at DESC);`,
     `CREATE INDEX IF NOT EXISTS idx_report_history_schedule_id ON report_history(schedule_id);`,
 
-    // ─── Multitenancy (Plan 2): nullable tenant_id on TBPAM-owned tables ──
-    // All additive + idempotent. Backfill + NOT NULL happens in Plan 2 Task 10
-    // and Plan 4 hardening respectively. tenant_id has NO FK (tenants live in
-    // the gateway DB).
-    `ALTER TABLE login_logs              ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
-    `CREATE INDEX IF NOT EXISTS idx_login_logs_tenant ON login_logs(tenant_id);`,
-
-    `ALTER TABLE live_monitoring_keys    ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
-    `CREATE INDEX IF NOT EXISTS idx_lmk_tenant ON live_monitoring_keys(tenant_id);`,
-
-    `ALTER TABLE command_groups          ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
-    `CREATE INDEX IF NOT EXISTS idx_cg_tenant ON command_groups(tenant_id);`,
-
-    `ALTER TABLE acl_policy              ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
-    `CREATE INDEX IF NOT EXISTS idx_acl_tenant ON acl_policy(tenant_id);`,
-
-    `ALTER TABLE command_logs            ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
-    `CREATE INDEX IF NOT EXISTS idx_cl_tenant ON command_logs(tenant_id);`,
-    `CREATE INDEX IF NOT EXISTS idx_cl_tenant_timestamp ON command_logs(tenant_id, timestamp DESC);`,
-
-    `ALTER TABLE syslog_configuration    ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
-    `CREATE INDEX IF NOT EXISTS idx_sc_tenant ON syslog_configuration(tenant_id);`,
-
-    `ALTER TABLE notification_settings   ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
-    `ALTER TABLE notification_rules      ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
-    `CREATE INDEX IF NOT EXISTS idx_nr_tenant ON notification_rules(tenant_id);`,
-    `ALTER TABLE notification_events     ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
-    `CREATE INDEX IF NOT EXISTS idx_ne_tenant ON notification_events(tenant_id);`,
-
-    `ALTER TABLE itsm_ticket_details     ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
-    `CREATE INDEX IF NOT EXISTS idx_itd_tenant ON itsm_ticket_details(tenant_id);`,
-    `ALTER TABLE itsm_permission_schedules ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
-    `CREATE INDEX IF NOT EXISTS idx_ips_tenant ON itsm_permission_schedules(tenant_id);`,
-
-    `ALTER TABLE account_discovery       ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
-
-    `ALTER TABLE report_schedules        ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
-    `CREATE INDEX IF NOT EXISTS idx_rs_tenant ON report_schedules(tenant_id);`,
-    `ALTER TABLE report_history          ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
-    `CREATE INDEX IF NOT EXISTS idx_rh_tenant ON report_history(tenant_id);`,
-
-    `ALTER TABLE script_manager          ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
-    `ALTER TABLE script_execution        ADD COLUMN IF NOT EXISTS tenant_id UUID;`,
-    `CREATE INDEX IF NOT EXISTS idx_se_tenant ON script_execution(tenant_id);`,
-
-    // ─── Unique-constraint swaps (Plan 2): allow per-tenant uniqueness ────
-    // notification_settings: drop global UNIQUE(provider_type), add two partial
-    //   uniques — one for legacy (tenant_id IS NULL) and one tenant-scoped.
+    // ─── Remove multitenancy schema (idempotent rollback) ─────────────────
+    `DROP INDEX IF EXISTS notification_settings_tenant_provider_uidx;`,
+    `DROP INDEX IF EXISTS notification_settings_legacy_provider_uidx;`,
+    `DROP INDEX IF EXISTS account_discovery_tenant_asset_user_uidx;`,
+    `DROP INDEX IF EXISTS account_discovery_legacy_asset_user_uidx;`,
+    `DROP INDEX IF EXISTS script_manager_tenant_name_uidx;`,
+    `DROP INDEX IF EXISTS script_manager_legacy_name_uidx;`,
     `DO $$
      BEGIN
-         IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'notification_settings_provider_type_key') THEN
-             ALTER TABLE notification_settings DROP CONSTRAINT notification_settings_provider_type_key;
+         IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'notification_settings_provider_type_key') THEN
+             ALTER TABLE notification_settings ADD CONSTRAINT notification_settings_provider_type_key UNIQUE (provider_type);
          END IF;
      END $$;`,
-    `CREATE UNIQUE INDEX IF NOT EXISTS notification_settings_legacy_provider_uidx
-        ON notification_settings(provider_type) WHERE tenant_id IS NULL;`,
-    `CREATE UNIQUE INDEX IF NOT EXISTS notification_settings_tenant_provider_uidx
-        ON notification_settings(tenant_id, provider_type) WHERE tenant_id IS NOT NULL;`,
-
-    // account_discovery: drop global UNIQUE(asset_ip, username), add tenant-scoped.
     `DO $$
      BEGIN
-         IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'account_discovery_asset_ip_username_key') THEN
-             ALTER TABLE account_discovery DROP CONSTRAINT account_discovery_asset_ip_username_key;
+         IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'account_discovery_asset_ip_username_key') THEN
+             ALTER TABLE account_discovery ADD CONSTRAINT account_discovery_asset_ip_username_key UNIQUE (asset_ip, username);
          END IF;
      END $$;`,
-    // Tenant-scoped uniqueness for tenant rows.
-    `CREATE UNIQUE INDEX IF NOT EXISTS account_discovery_tenant_asset_user_uidx
-        ON account_discovery(tenant_id, asset_ip, username) WHERE tenant_id IS NOT NULL;`,
-    // Legacy (pre-tenancy / dormant) uniqueness for rows without a tenant_id so ON CONFLICT still fires.
-    `CREATE UNIQUE INDEX IF NOT EXISTS account_discovery_legacy_asset_user_uidx
-        ON account_discovery(asset_ip, username) WHERE tenant_id IS NULL;`,
 
-    // script_manager: tenant-scoped UNIQUE(tenant_id, script_name) + legacy partial index.
-    `CREATE UNIQUE INDEX IF NOT EXISTS script_manager_tenant_name_uidx
-        ON script_manager(tenant_id, script_name) WHERE tenant_id IS NOT NULL;`,
-    `CREATE UNIQUE INDEX IF NOT EXISTS script_manager_legacy_name_uidx
-        ON script_manager(script_name) WHERE tenant_id IS NULL;`,
+    `DROP INDEX IF EXISTS idx_login_logs_tenant;`,
+    `DROP INDEX IF EXISTS idx_lmk_tenant;`,
+    `DROP INDEX IF EXISTS idx_cg_tenant;`,
+    `DROP INDEX IF EXISTS idx_acl_tenant;`,
+    `DROP INDEX IF EXISTS idx_cl_tenant;`,
+    `DROP INDEX IF EXISTS idx_cl_tenant_timestamp;`,
+    `DROP INDEX IF EXISTS idx_sc_tenant;`,
+    `DROP INDEX IF EXISTS idx_nr_tenant;`,
+    `DROP INDEX IF EXISTS idx_ne_tenant;`,
+    `DROP INDEX IF EXISTS idx_itd_tenant;`,
+    `DROP INDEX IF EXISTS idx_ips_tenant;`,
+    `DROP INDEX IF EXISTS idx_rs_tenant;`,
+    `DROP INDEX IF EXISTS idx_rh_tenant;`,
+    `DROP INDEX IF EXISTS idx_se_tenant;`,
+
+    `ALTER TABLE login_logs DROP COLUMN IF EXISTS tenant_id;`,
+    `ALTER TABLE live_monitoring_keys DROP COLUMN IF EXISTS tenant_id;`,
+    `ALTER TABLE command_groups DROP COLUMN IF EXISTS tenant_id;`,
+    `ALTER TABLE acl_policy DROP COLUMN IF EXISTS tenant_id;`,
+    `ALTER TABLE command_logs DROP COLUMN IF EXISTS tenant_id;`,
+    `ALTER TABLE syslog_configuration DROP COLUMN IF EXISTS tenant_id;`,
+    `ALTER TABLE notification_settings DROP COLUMN IF EXISTS tenant_id;`,
+    `ALTER TABLE notification_rules DROP COLUMN IF EXISTS tenant_id;`,
+    `ALTER TABLE notification_events DROP COLUMN IF EXISTS tenant_id;`,
+    `ALTER TABLE itsm_ticket_details DROP COLUMN IF EXISTS tenant_id;`,
+    `ALTER TABLE itsm_permission_schedules DROP COLUMN IF EXISTS tenant_id;`,
+    `ALTER TABLE account_discovery DROP COLUMN IF EXISTS tenant_id;`,
+    `ALTER TABLE report_schedules DROP COLUMN IF EXISTS tenant_id;`,
+    `ALTER TABLE report_history DROP COLUMN IF EXISTS tenant_id;`,
+    `ALTER TABLE script_manager DROP COLUMN IF EXISTS tenant_id;`,
+    `ALTER TABLE script_execution DROP COLUMN IF EXISTS tenant_id;`,
+
+    `DROP TABLE IF EXISTS tbpam_tenant_connection_map CASCADE;`,
+    `DROP TABLE IF EXISTS tbpam_tenant_user_map CASCADE;`,
+    `DROP TABLE IF EXISTS tbpam_tenant_user_group_map CASCADE;`,
+    `DROP TABLE IF EXISTS tbpam_tenant_connection_group_map CASCADE;`,
+    `DROP TABLE IF EXISTS tbpam_backfill_progress CASCADE;`,
 ];
 
 const __isPrimary = async (pool) => {

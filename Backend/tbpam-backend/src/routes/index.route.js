@@ -2,7 +2,6 @@ import express from "express";
 const router = express.Router();
 import { controller } from "../controllers/controller.js";
 import { authenticate } from "../middlewares/authenticate.js";
-import { tenantContext } from "../middlewares/tenantContext.js";
 import { apiKeyAuth } from "../middlewares/apiKeyAuth.js";
 import { notificationController } from "../controllers/notificationController.js";
 import { itsmController } from "../controllers/itsmController.js";
@@ -27,9 +26,6 @@ router.get('/chart_data', controller.getChartData);
 router.get("/account-discovery/stream", controller.streamAccountDiscovery);
 
 //login logs routes
-router.get("/login-logs", controller.getLoginLogs);
-router.get("/login-logs-stats", controller.getLoginLogsStats);
-router.get("/login-logs-by-interval", controller.getLoginLogsByInterval);
 // router.delete("/login-logs/:id", controller.deleteLoginLog);
 
 // API-key protected log APIs
@@ -40,9 +36,10 @@ router.get("/api-logs/hsm-events", apiKeyAuth, controller.getApiKeyHsmEventLogs)
 
 // protected routes
 router.use(authenticate);
-// Populate tenant request-scoped context from gateway-injected headers.
-// Dormant by default (MULTITENANCY_ENFORCE=false); Plan 3 flips it on.
-router.use(tenantContext);
+
+router.get("/login-logs", controller.getLoginLogs);
+router.get("/login-logs-stats", controller.getLoginLogsStats);
+router.get("/login-logs-by-interval", controller.getLoginLogsByInterval);
 
 router.delete("/logout", controller.logout)
 router.get("/activeConnections", controller.activeConnections);
@@ -247,7 +244,7 @@ router.delete("/asset-requests/:id", assetRequestController.deleteRequest);
 // Command access request routes
 router.post("/command-requests", commandRequestController.createRequest);
 router.get("/my-command-requests",commandRequestController.getMyRequests);
-router.get("/command/all-requests",commandRequestController.getAllRequests);
+
 // ITSM Ticket Permission routes
 router.post("/itsm/tickets", itsmController.createTicket);
 router.get("/itsm/tickets", itsmController.getTickets);
