@@ -35,11 +35,19 @@ import {
   LogsIcon,
   GitPullRequestArrowIcon,
   UserCheck2,
+  CommandIcon,
+  GitPullRequestIcon,
+  LogsIcon,
+  GitPullRequestArrowIcon,
+  UserCheck2,
 } from "lucide-react";
 
 import { Navigate } from "react-router-dom";
 import { lazy } from "react";
 import { ROLE, DEFAULT_REDIRECT, ADMIN_ROLES, AUDIT_ROLES, USER_ROLES, WORKBENCH_REQUEST_ROLES, SYSTEM_PERMISSIONS, PERMISSION_TYPES, normalizePamRoles } from './constants.js';
+import CommandRequest from "../components/AssetPolicies/CommandRequest/CommandRequest.jsx";
+import CommandAssetRequest from "../components/AssetPolicies/CommandRequest/CommandAssetRequest.jsx";
+import CommandRequestLogs from "../components/AssetPolicies/CommandRequest/CommandRequestLogs.jsx";
 import CommandRequest from "../components/AssetPolicies/CommandRequest/CommandRequest.jsx";
 import CommandAssetRequest from "../components/AssetPolicies/CommandRequest/CommandAssetRequest.jsx";
 import CommandRequestLogs from "../components/AssetPolicies/CommandRequest/CommandRequestLogs.jsx";
@@ -56,6 +64,8 @@ const Groups = lazy(() => import('../components/Groups/Groups'));
 const Assets = lazy(() => import('../components/Assets/Assets'));
 const AccountsAccordion = lazy(() => import('../components/Accounts/AccountsAccordion'));
 const AssetsPermission = lazy(() => import('../components/AssetPolicies/AssetsPermission'));
+const AclPolicyEdit = lazy(() => import('../components/Access/AclPolicyEdit.jsx'))
+const AclPolicyView = lazy(() => import('../components/Access/AclPolicyView.jsx'))
 const AclPolicyEdit = lazy(() => import('../components/Access/AclPolicyEdit.jsx'))
 const AclPolicyView = lazy(() => import('../components/Access/AclPolicyView.jsx'))
 const CommandACL = lazy(() => import('../components/AssetPolicies/Command'));
@@ -92,6 +102,7 @@ const RequestAccess = lazy(() => import('../components/RequestAccess/RequestAcce
 const MyAssetRequests = lazy(() => import('../components/RequestAccess/MyAssetRequests.jsx'))
 const AllAssetRequests = lazy(() => import('../components/RequestAccess/AllAssetRequests.jsx'))
 const defaultRedirect = (userRole) => {
+  console.log("userrole?", userRole);
   console.log("userrole?", userRole);
   if (userRole === ROLE.SUPER_ADMIN) {
     return DEFAULT_REDIRECT[ROLE.SUPER_ADMIN];
@@ -231,7 +242,9 @@ export const pamNavigation = [
       { id: 2, name: "Acl Policies", href: "/pam/acl-policies", icon: File, roles: ADMIN_ROLES },
       { id: 3, name: "command acl", href: "/pam/command-acl", icon: Command, roles: ADMIN_ROLES },
       { id: 4, name: "Command Request Logs", href: "/pam/command-request-logs", icon: LogsIcon, roles: ADMIN_ROLES },
+      { id: 4, name: "Command Request Logs", href: "/pam/command-request-logs", icon: LogsIcon, roles: ADMIN_ROLES },
     ],
+
 
   },
   {
@@ -304,7 +317,12 @@ export const pamNavigation = [
     id: 10,
     name: "Password Policies",
     href: "/pam/password",
+    id: 10,
+    name: "Password Policies",
+    href: "/pam/password",
     icon: Settings2,
+    roles: ADMIN_ROLES,
+    permissionType: PERMISSION_TYPES.ADMINISTER,
     roles: ADMIN_ROLES,
     permissionType: PERMISSION_TYPES.ADMINISTER,
   }
@@ -332,6 +350,22 @@ export const workbenchNavigation = [
     icon: ListChecks,
     permissionType: PERMISSION_TYPES.WORKBENCH,
   },
+  {
+    id: 13,
+    name: "Command Request",
+    href: "/pam/command-request",
+    icon: GitPullRequestArrowIcon,
+    permissionType: PERMISSION_TYPES.WORKBENCH,
+  },
+  {
+    id: 14,
+    name: "Command Asset Requests",
+    href: "/pam/command-asset-requests",
+    icon: GitPullRequestIcon,
+    permissionType: PERMISSION_TYPES.WORKBENCH,
+  },
+
+
   {
     id: 13,
     name: "Command Request",
@@ -392,9 +426,9 @@ export const pamNavigationRoutes = [
   { path: "/pam/activity/logs", element: <UserActivity />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/script-manager", element: <ScriptManager />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/password", element: <PasswordPolicies />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
-  { path: "/pam/command-request", element: <CommandRequest />, roles: WORKBENCH_REQUEST_ROLES, permissionType: PERMISSION_TYPES.WORKBENCH, workbenchRequestOnly: true },
-  { path: "/pam/command-asset-requests", element: <CommandAssetRequest />, roles: WORKBENCH_REQUEST_ROLES, permissionType: PERMISSION_TYPES.WORKBENCH, workbenchRequestOnly: true },
-  { path: "/pam/command-request-logs", element: <CommandRequestLogs />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+  { path: "/pam/command-request", element: <CommandRequest />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.AUDIT },
+  { path: "/pam/command-asset-requests", element: <CommandAssetRequest />, roles: USER_ROLES, permissionType: PERMISSION_TYPES.AUDIT },
+  { path: "/pam/command-request-logs", element: <CommandRequestLogs />, roles: USER_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
 ]
 
 

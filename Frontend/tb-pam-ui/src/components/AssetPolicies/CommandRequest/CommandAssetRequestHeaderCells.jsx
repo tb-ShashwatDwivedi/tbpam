@@ -52,15 +52,15 @@ export const CommandAssetRequestHeaderCells = (
         </p>
       ),
     },
-    // {
-    //   key: 'dates',
-    //   header: 'ACCESS PERIOD',
-    //   renderCell: ({ row }) => (
-    //     <span className="text-sm text-gray-700 dark:text-gray-300">
-    //       {formatRequestDate(row?.start_date)} — {formatRequestDate(row?.end_date)}
-    //     </span>
-    //   ),
-    // },
+    {
+      key: 'dates',
+      header: 'ACCESS PERIOD',
+      renderCell: ({ row }) => (
+        <span className="text-sm text-gray-700 dark:text-gray-300">
+          {formatRequestDate(row?.start_date)} — {formatRequestDate(row?.end_date)}
+        </span>
+      ),
+    },
     {
       key: 'priority',
       header: 'PRIORITY',
