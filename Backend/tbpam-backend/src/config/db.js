@@ -265,6 +265,7 @@ const tables = [
     `ALTER TABLE asset_requests ADD COLUMN IF NOT EXISTS comment TEXT;`,
     `ALTER TABLE asset_requests ADD COLUMN IF NOT EXISTS grant_executed BOOLEAN DEFAULT FALSE;`,
     `ALTER TABLE asset_requests ADD COLUMN IF NOT EXISTS revoke_executed BOOLEAN DEFAULT FALSE;`,
+    `ALTER TABLE asset_requests ADD COLUMN IF NOT EXISTS unblock_audit JSONB;`,
     `ALTER TABLE asset_requests
        ALTER COLUMN start_date TYPE DATE
        USING (CASE WHEN start_date IS NULL THEN NULL ELSE (start_date AT TIME ZONE 'Asia/Kolkata')::date END);`,

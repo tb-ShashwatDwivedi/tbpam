@@ -1,4 +1,5 @@
 import { query } from '../config/db.js';
+import { service } from './service.js';
 
 const VALID_PRIORITIES = ['low', 'medium', 'high'];
 const VALID_STATUSES = ['hold', 'pending', 'approved', 'rejected'];
@@ -52,6 +53,43 @@ const validateCommandRequestFields = (data) => {
   }
 
   return null;
+};
+
+const parseRequestId = (id) => {
+  const s = String(id).trim();
+  if (!/^\d+$/.test(s)) return null;
+  return parseInt(s, 10);
+};
+
+const STATUS_ACTION_MAP = {
+  approved: 'approved',
+  rejected: 'rejected',
+  hold: 'hold',
+  pending: 'pending',
+};
+
+const parseUnblockAudit = (raw) => {
+  if (!raw) return null;
+  if (typeof raw === 'object') return raw;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+};
+
+const rollbackApprovedAclChanges = async (request) => {
+  const unblockAudit = parseUnblockAudit(request.unblock_audit);
+  if (unblockAudit?.policiesModified?.length || unblockAudit?.groupsModified?.length) {
+    await service.rollbackCommandUnblock(unblockAudit);
+  }
+  const command = unblockAudit?.command || request.command;
+  const fileSections = unblockAudit?.fileSectionsPatched;
+  if (Array.isArray(fileSections) && fileSections.length > 0) {
+    await service.patchCommandsFromAclFileSections(fileSections, command, 'add');
+  } else {
+    await service.patchAssetSectionInAclFile(request.asset_id, command, 'add');
+  }
 };
 
 export const commandRequestService = {};
@@ -130,10 +168,290 @@ commandRequestService.createRequest = async (body, currentUser = {}) => {
   };
 };
 
+commandRequestService.editRequest = async (id, body, currentUser = {}) => {
+  const requestId = parseRequestId(id);
+  if (requestId == null) {
+    return { status: 404, success: false, message: 'Command request not found' };
+  }
 
-commandRequestService.getMyRequests=async (username)=>{
-  const result=await query(
-    `SELECT * FROM asset_requests WHERE username = $1 AND type = 'Command'`,
+  const existing = await query(
+    `SELECT * FROM asset_requests WHERE id = $1 AND type = 'Command'`,
+    [requestId],
+  );
+  if (!existing.rows.length) {
+    return { status: 404, success: false, message: 'Command request not found' };
+  }
+
+  const current = existing.rows[0];
+  const {
+    asset_id = current.asset_id,
+    asset_name = current.asset_name,
+    description = current.description,
+    command = current.command,
+    priority = current.priority,
+  } = body;
+
+  const commentValue =
+    body.comment !== undefined
+      ? body.comment === null || body.comment === ''
+        ? null
+        : String(body.comment)
+      : current.comment ?? null;
+
+  const commandValue = String(command).trim();
+  const materialChanged =
+    String(asset_id) !== String(current.asset_id) ||
+    asset_name !== current.asset_name ||
+    description !== current.description ||
+    commandValue !== String(current.command).trim() ||
+    priority !== current.priority;
+
+  const needsReapproval =
+    materialChanged && ['approved', 'rejected', 'hold'].includes(current.status);
+  const newStatus = needsReapproval ? 'pending' : current.status;
+
+  const validationError = validateCommandRequestFields({
+    asset_id,
+    asset_name,
+    description,
+    command,
+    priority,
+    status: newStatus,
+  });
+  if (validationError) {
+    return { status: 400, success: false, message: validationError };
+  }
+
+  if (current.status === 'approved' && newStatus === 'pending') {
+    try {
+      await rollbackApprovedAclChanges(current);
+    } catch (error) {
+      console.error('[CommandRequest] editRequest ACL rollback error:', error.message);
+      return {
+        status: 500,
+        success: false,
+        message: error.message || 'Failed to roll back ACL configuration',
+      };
+    }
+  }
+
+  const clearUnblockAudit = current.status === 'approved' && newStatus === 'pending';
+
+  const result = await query(
+    `UPDATE asset_requests
+     SET asset_id = $1,
+         asset_name = $2,
+         description = $3,
+         command = $4,
+         priority = $5,
+         status = $6,
+         comment = $7,
+         unblock_audit = $8,
+         updated_at = NOW()
+     WHERE id = $9 AND type = 'Command'
+     RETURNING *`,
+    [
+      String(asset_id),
+      asset_name,
+      description,
+      commandValue,
+      priority,
+      newStatus,
+      commentValue,
+      clearUnblockAudit ? null : current.unblock_audit ?? null,
+      requestId,
+    ],
+    { isWrite: true },
+  );
+
+  const updated = result.rows[0];
+  const logNote = needsReapproval
+    ? 'Request details changed; status reset to pending for re-approval'
+    : commentValue ?? 'Command request updated';
+
+  await insertWorkflowLog({
+    requestId,
+    previousStatus: current.status,
+    newStatus,
+    action: current.status !== newStatus ? 'status_change' : 'updated',
+    actedByUsername: currentUser.username || 'unknown',
+    actedByRole: currentUser.role || null,
+    comments: logNote,
+  });
+
+  return {
+    status: 200,
+    success: true,
+    message: needsReapproval
+      ? 'Command request updated and reset to pending for re-approval'
+      : 'Command request updated successfully',
+    data: updated,
+  };
+};
+
+commandRequestService.changeRequestStatus = async (id, body, currentUser = {}) => {
+  const { status: newStatus, comment, comments } = body;
+  const hasCommentKey = Object.prototype.hasOwnProperty.call(body, 'comment');
+  const rowComment = hasCommentKey
+    ? comment == null || comment === ''
+      ? null
+      : String(comment)
+    : undefined;
+
+  if (!newStatus) {
+    return { status: 400, success: false, message: 'status is required' };
+  }
+
+  if (!VALID_STATUSES.includes(newStatus)) {
+    return {
+      status: 400,
+      success: false,
+      message: 'status must be one of: hold, pending, approved, rejected',
+    };
+  }
+
+  const requestId = parseRequestId(id);
+  if (requestId == null) {
+    return { status: 404, success: false, message: 'Command request not found' };
+  }
+
+  const existing = await query(
+    `SELECT * FROM asset_requests WHERE id = $1 AND type = 'Command'`,
+    [requestId],
+  );
+  if (!existing.rows.length) {
+    return { status: 404, success: false, message: 'Command request not found' };
+  }
+
+  const current = existing.rows[0];
+  if (current.status === newStatus) {
+    return {
+      status: 200,
+      success: true,
+      message: `Request is already ${newStatus}`,
+      data: current,
+    };
+  }
+
+  let unblockAudit = parseUnblockAudit(current.unblock_audit);
+
+  try {
+    if (newStatus === 'approved') {
+      const unblockResult = await service.approveCommandUnblock({
+        username: current.username,
+        assetId: current.asset_id,
+        command: current.command,
+      });
+      if (!unblockResult.ok) {
+        return {
+          status: unblockResult.status || 400,
+          success: false,
+          message: unblockResult.message || 'This command is already approved for this user',
+        };
+      }
+      unblockAudit = unblockResult.audit;
+    } else if (current.status === 'approved') {
+      await rollbackApprovedAclChanges(current);
+      unblockAudit = null;
+    }
+  } catch (error) {
+    console.error('[CommandRequest] changeRequestStatus ACL error:', error.message);
+    return {
+      status: 500,
+      success: false,
+      message: error.message || 'Failed to update ACL configuration',
+    };
+  }
+
+  const result = hasCommentKey
+    ? await query(
+        `UPDATE asset_requests
+         SET status = $1,
+             comment = $2,
+             unblock_audit = $3,
+             updated_at = NOW()
+         WHERE id = $4 AND type = 'Command'
+         RETURNING *`,
+        [newStatus, rowComment, unblockAudit ? JSON.stringify(unblockAudit) : null, requestId],
+        { isWrite: true },
+      )
+    : await query(
+        `UPDATE asset_requests
+         SET status = $1,
+             unblock_audit = $2,
+             updated_at = NOW()
+         WHERE id = $3 AND type = 'Command'
+         RETURNING *`,
+        [newStatus, unblockAudit ? JSON.stringify(unblockAudit) : null, requestId],
+        { isWrite: true },
+      );
+
+  const actedByUsername = currentUser.username || 'unknown';
+  const actedByRole = currentUser.role || null;
+  const action = STATUS_ACTION_MAP[newStatus] || 'status_change';
+  const defaultComment = `Status changed from ${current.status} to ${newStatus}`;
+  const logText =
+    (comment != null && String(comment).trim() !== '' && String(comment)) ||
+    (comments != null && String(comments).trim() !== '' && String(comments)) ||
+    defaultComment;
+
+  await insertWorkflowLog({
+    requestId,
+    previousStatus: current.status,
+    newStatus,
+    action,
+    actedByUsername,
+    actedByRole,
+    comments: logText,
+  });
+
+  return {
+    status: 200,
+    success: true,
+    message: `Command request ${newStatus} successfully`,
+    data: result.rows[0],
+  };
+};
+
+commandRequestService.deleteRequest = async (id) => {
+  try {
+    const requestId = parseRequestId(id);
+    if (requestId == null) {
+      return { status: 404, success: false, message: 'Command request not found' };
+    }
+    const existing = await query(
+      `SELECT * FROM asset_requests WHERE id = $1 AND type = 'Command'`,
+      [requestId],
+    );
+    if (!existing.rows.length) {
+      return { status: 404, success: false, message: 'Command request not found' };
+    }
+    const result = await query(
+      `DELETE FROM asset_requests WHERE id = $1 AND type = 'Command'`,
+      [requestId],
+      { isWrite: true },
+    );
+    const deleted = result.rows[0];
+    return {
+      status: 200,
+      success: true,
+      message: 'Command request deleted successfully',
+      data: deleted,
+    };
+  } catch (error) {
+    console.error('[CommandRequest] deleteRequest error:', error);
+    return {
+      status: 500,
+      success: false,
+      message: error.message,
+    }
+  }
+};
+
+commandRequestService.getMyRequests = async (username) => {
+  console.log(username)
+  const result = await query(
+    `SELECT * FROM asset_requests WHERE username = $1 AND type = 'Command' ORDER BY created_at DESC`,
     [username],
   );
   return {
@@ -143,4 +461,21 @@ commandRequestService.getMyRequests=async (username)=>{
   };
 }
 
+commandRequestService.getAllRequests = async () => {
+  try {
+    const result = await query(`SELECT * FROM asset_requests WHERE type='Command' ORDER BY created_at DESC`)
+    return {
+      status: 200,
+      success: true,
+      data: result.rows,
+    }
+  } catch (error) {
+    console.error('[CommandRequest] getAllRequests error:', error.message);
+    return {
+      status: 500,
+      success: false,
+      message: error.message,
+    }
+  }
+};
 
