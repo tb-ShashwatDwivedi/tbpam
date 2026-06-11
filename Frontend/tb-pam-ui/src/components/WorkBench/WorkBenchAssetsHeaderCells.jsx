@@ -60,7 +60,7 @@ export const WorkBenchAssetsHeaderCells = (authToken) => {
 
         const config = await fetchConfig();
         const redirectUrl = `${config.BASE_URL}${encodedId}?token=${authToken}`;
-
+console.log("redirectUrl>>>>>",redirectUrl)
         toast.dismiss(toastId);
         toast.success("Redirecting…");
         window.open(redirectUrl, "_blank");

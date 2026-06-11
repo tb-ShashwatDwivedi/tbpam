@@ -106,8 +106,8 @@ const getInitialFormValues = () => ({
   ignoreCert: false,
   sftpHostname: "",
   sftpPort: "",
-  sftpUsername: "",
-  sftpPassword: "",
+  // sftpUsername: "",
+  // sftpPassword: "",
   dbType: "mysql",
   database: "",
   dbshellReadOnly: false,
@@ -158,8 +158,8 @@ const AssetsForm = ({
       ignoreCert: parameters["ignore-cert"] === "true",
       sftpHostname: parameters["sftp-hostname"] || "",
       sftpPort: parameters["sftp-port"] || "",
-      sftpUsername: parameters["sftp-username"] || "",
-      sftpPassword: parameters["sftp-password"] || "",
+      // sftpUsername: parameters["sftp-username"] || "",
+      // sftpPassword: parameters["sftp-password"] || "",
       dbType: parameters["db-type"] || "mysql",
       database: parameters.database || "",
       dbshellReadOnly: parameters["read-only"] === "true",
@@ -270,8 +270,8 @@ const AssetsForm = ({
           ...(formValues.enableSftp && {
             "sftp-hostname": formValues.sftpHostname,
             "sftp-port": formValues.sftpPort,
-            "sftp-username": formValues.sftpUsername,
-            "sftp-password": formValues.sftpPassword,
+            // "sftp-username": formValues.sftpUsername,
+            // "sftp-password": formValues.sftpPassword,
           }),
         },
       attributes,
@@ -493,14 +493,14 @@ const AssetsForm = ({
                     value={formValues.sftpPort}
                     onChange={(e) => handleChange("sftpPort", e.target.value)}
                   />
-                  <FormInput
+                  {/* <FormInput
                     label="SFTP Username"
                     value={formValues.sftpUsername}
                     onChange={(e) =>
                       handleChange("sftpUsername", e.target.value)
                     }
-                  />
-                  <FormInput
+                  /> */}
+                  {/* <FormInput
                     label="SFTP Password"
                     type="password"
                     value={formValues.sftpPassword}
@@ -510,7 +510,7 @@ const AssetsForm = ({
                     onChange={(e) =>
                       handleChange("sftpPassword", e.target.value)
                     }
-                  />
+                  /> */}
                 </>
               )}
             </>

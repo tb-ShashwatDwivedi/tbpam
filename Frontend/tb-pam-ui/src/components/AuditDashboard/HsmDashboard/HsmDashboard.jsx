@@ -1,72 +1,218 @@
+import { useEffect, useState } from 'react'
+import { Loader, api, getBackendAPI } from '@tb/cybersio-platform-shared'
 import HsmCards from './HsmCards'
 import HsmActivitiesCard from './HsmActivitiesCard'
+import { PAM_BACKEND_API } from '../../../constants/pam_backend_api'
 
-const dummyHsmEvents = [
+const formatLabel = (key) =>
+    key
+        .replace(/_/g, ' ')
+        .replace(/\b\w/g, (char) => char.toUpperCase())
 
-    {
-        id: 1,
-        event_type: 'hsm_events',
-        message: 'Password rotation successful',
-        context: { ip: '192.168.0.183' },
-        created_at: '2026-03-23T16:27:27.874+05:30',
-    },
-    {
-        id: 2,
-        event_type: 'hsm_events',
-        message: 'Password rotation successful',
-        context: { ip: '192.168.0.183' },
-        created_at: '2026-03-23T17:24:54.060+05:30',
-    },
-    {
-        id: 3,
-        event_type: 'hsm_events',
-        message: 'Password rotation failure',
-        context: { ip: '192.168.0.201' },
-        created_at: '2026-03-23T18:15:22.100+05:30',
-    },
-    {
-        id: 4,
-        event_type: 'hsm_events',
-        message: 'Called glass break solution',
-        context: { ip: '192.168.0.105' },
-        created_at: '2026-03-23T14:42:11.333+05:30',
-    },
-]
+const mapBreakdown = (obj = {}) =>
+    Object.fromEntries(
+        Object.entries(obj).map(([key, value]) => [formatLabel(key), value])
+    )
+
+const defaultMetrics = {
+    total_managed_credentials: 0,
+    total_managed_credentials_by_mount: {},
+    rotation_today: 0,
+    rotation_today_breakdown: {},
+    escrow_entries: 0,
+    escrow_entries_by_mount: {},
+    break_glass_credentials: 0,
+    break_glass_events_today: 0,
+    break_glass_ready: false,
+    break_glass_by_mount: {},
+}
+
+const getApiErrorMessage = (error, fallback) => {
+    const msg = error?.response?.data?.message ?? error?.message
+    if (typeof msg === 'string') return msg
+    if (msg?.errors?.length) return msg.errors.join(', ')
+    return fallback
+}
+
+const buildAuthHeaders = () => {
+    const token = localStorage.getItem('access_token')
+    return {
+        'Content-Type': 'application/json',
+        ...(token ? { access_token: token } : {}),
+    }
+}
+
+const fetchHsmMetricsFromParts = async (baseUrl) => {
+    const headers = buildAuthHeaders()
+    const [managed, rotation, escrow, breakGlass] = await Promise.all([
+        api.get(`${baseUrl}${PAM_BACKEND_API.HSM_TOTAL_MANAGED_CREDENTIALS}`, { headers }),
+        api.get(`${baseUrl}${PAM_BACKEND_API.HSM_ROTATION_TODAY}`, { headers }),
+        api.get(`${baseUrl}${PAM_BACKEND_API.HSM_ESCROW_ENTRIES}`, { headers }),
+        api.get(`${baseUrl}${PAM_BACKEND_API.HSM_BREAK_GLASS_READINESS}`, { headers }),
+    ])
+
+    const managedData = managed.data?.data
+    const rotationData = rotation.data?.data
+    const escrowData = escrow.data?.data
+    const breakGlassData = breakGlass.data?.data
+
+    return {
+        total_managed_credentials: managedData?.total_managed_credentials ?? 0,
+        total_managed_credentials_by_mount: managedData?.by_mount ?? {},
+        rotation_today: rotationData?.rotation_today ?? 0,
+        rotation_today_breakdown: {
+            successful: rotationData?.successful ?? 0,
+            failed: rotationData?.failed ?? 0,
+        },
+        escrow_entries: escrowData?.escrow_entries ?? 0,
+        escrow_entries_by_mount: escrowData?.by_mount ?? {},
+        break_glass_credentials: breakGlassData?.break_glass_credentials ?? 0,
+        break_glass_events_today: breakGlassData?.break_glass_events_today ?? 0,
+        break_glass_ready: breakGlassData?.ready ?? false,
+        break_glass_by_mount: breakGlassData?.by_mount ?? {},
+    }
+}
+
+const fetchHsmMetrics = async () => {
+    const backendUrl = await getBackendAPI()
+    if (!backendUrl) {
+        throw new Error('Backend URL is not configured')
+    }
+
+    const baseUrl = `${backendUrl.replace(/\/$/, '')}`
+    const headers = buildAuthHeaders()
+
+    try {
+        const response = await api.get(
+            `${baseUrl}${PAM_BACKEND_API.HSM_DASHBOARD_METRICS}`,
+            { headers }
+        )
+
+        if (response.data?.success && response.data?.data) {
+            return response.data.data
+        }
+
+        throw new Error(
+            getApiErrorMessage(
+                { response: { data: response.data } },
+                'Failed to fetch HSM dashboard metrics'
+            )
+        )
+    } catch (error) {
+        const errorText = getApiErrorMessage(error, '')
+        const isVaultRouteConflict =
+            error?.response?.status === 404 ||
+            errorText.includes('metadata/') ||
+            errorText.includes('route entry not found')
+
+        if (!isVaultRouteConflict) {
+            throw error
+        }
+
+        return fetchHsmMetricsFromParts(baseUrl)
+    }
+}
 
 const HsmDashboard = () => {
-    const dummydata = {
-        "sshkeys": 20,
-        "rootaccounts": "admin",
-        "database": 100,
-        "api keys": 40,
-        "service accounts": 200,
-        "policy compliance": 800,
-        "rootaccounts": "super",
+    const [metrics, setMetrics] = useState(defaultMetrics)
+    const [loading, setLoading] = useState(true)
+    const [error, setError] = useState(null)
 
+    useEffect(() => {
+        const loadMetrics = async () => {
+            try {
+                setLoading(true)
+                setError(null)
+                const data = await fetchHsmMetrics()
+                setMetrics({ ...defaultMetrics, ...data })
+            } catch (err) {
+                console.error('Error fetching HSM dashboard metrics:', err)
+                setError(
+                    getApiErrorMessage(
+                        err,
+                        'Failed to load HSM dashboard metrics. Please try again later.'
+                    )
+                )
+            } finally {
+                setLoading(false)
+            }
+        }
 
+        loadMetrics()
+    }, [])
+
+    if (loading) {
+        return <Loader />
+    }
+
+    if (error) {
+        return (
+            <div className="text-red-500 text-center py-8">
+                {error}
+            </div>
+        )
+    }
+
+    const breakGlassItems = {
+        Credentials: metrics.break_glass_credentials,
+        'Events Today': metrics.break_glass_events_today,
+        Status: metrics.break_glass_ready ? 'Ready' : 'Not Ready',
+        ...mapBreakdown(metrics.break_glass_by_mount),
     }
 
     return (
         <div className="flex flex-col flex-wrap gap-4">
-            <div className='flex w-full gap-4'>
-                <HsmCards title={"Total Managed Credentials"} value={1847} />
-                <HsmCards title={"Rotation Today"} value={1847} icon='rotation' />
-                <HsmCards title={"EsCrow Enteries in HSM"} value={1847} icon="shield" />
-                <HsmCards title={"Break-glass Readiness"} value={1847} icon="danger" />
-            </div>
-            <div className='mt-2 flex gap-4 w-full justify-between'>
+            <div className="flex w-full gap-4">
                 <HsmCards
-                    className="w-1/2"
                     title="Total Managed Credentials"
-                    value={1847}
-                    items={dummydata}
+                    value={metrics.total_managed_credentials}
                 />
-                <HsmCards className="w-1/2" title={"Rotation Today"} value={1847} items={dummydata} icon='rotation' />
+                <HsmCards
+                    title="Rotation Today"
+                    value={metrics.rotation_today}
+                    icon="rotation"
+                />
+                <HsmCards
+                    title="EsCrow Entries in HSM"
+                    value={metrics.escrow_entries}
+                    icon="shield"
+                />
+                <HsmCards
+                    title="Break-glass Readiness"
+                    value={metrics.break_glass_ready ? 'Ready' : 'Not Ready'}
+                    icon="danger"
+                />
+            </div>
+            <div className="mt-2 grid grid-cols-1 lg:grid-cols-2 gap-4 w-full">
+                <HsmCards
+                    title="Total Managed Credentials"
+                    value={metrics.total_managed_credentials}
+                    items={mapBreakdown(metrics.total_managed_credentials_by_mount)}
+                />
+                <HsmCards
+                    title="Rotation Today"
+                    value={metrics.rotation_today}
+                    items={mapBreakdown(metrics.rotation_today_breakdown)}
+                    icon="rotation"
+                />
+                <HsmCards
+                    title="EsCrow Entries in HSM"
+                    value={metrics.escrow_entries}
+                    items={mapBreakdown(metrics.escrow_entries_by_mount)}
+                    icon="shield"
+                />
+                <HsmCards
+                    title="Break-glass Readiness"
+                    value={metrics.break_glass_ready ? 'Ready' : 'Not Ready'}
+                    items={breakGlassItems}
+                    icon="danger"
+                />
             </div>
             <div className="mt-4 w-full">
-                <HsmActivitiesCard events={dummyHsmEvents} />
+                <HsmActivitiesCard />
             </div>
         </div>
-    );
-};
+    )
+}
+
 export default HsmDashboard

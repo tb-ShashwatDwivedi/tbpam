@@ -69,7 +69,7 @@ export const PAM_BACKEND_API = {
     CREATE_COMMAND_GROUP: `/v1/tbpam/command_group`,
     COMMAND_GROUPS: `/v1/tbpam/command-groups`,
     DELETE_COMMAND_GROUP: (command_group_id) => `/v1/tbpam/command-groups/${command_group_id}`,
-    EDIT_COMMAND_GROUP: (command_group_id) => `/v1/tbpam/command-groups/${command_group_id}`,   
+    EDIT_COMMAND_GROUP: (command_group_id) => `/v1/tbpam/command-groups/${command_group_id}`,
     WORKBENCHASSET: `/v1/tbpam/tree`,
     WORKBENCH: `/v1/tbpam/workbench/assets`,
     USER_PERMISSIONS: (user) => `/v1/tbpam/users/permission/${user}`,
@@ -79,6 +79,8 @@ export const PAM_BACKEND_API = {
     HISTORY_CONNECTIONS: `/v1/tbpam/historyConnections`,
     EXPORT_HISTORY_CONNECTIONS: `/v1/tbpam/history-connections-export`,
     CHART_DATA: `/v1/tbpam/dashboard-cards`,
+    CONNECTION_TRENDS_BY_PROTOCOL: `/v1/tbpam/dashboard/connection-trends-by-protocol`,
+    LOGIN_ATTEMPTS_WEEKLY: `/v1/tbpam/dashboard/login-attempts-weekly`,
 
     CREATE_CONNECTION: `/v1/tbpam/connections`,
     SEARCH_CONNECTIONS: (page, limit, search = "") =>
@@ -141,6 +143,8 @@ export const PAM_BACKEND_API = {
     SFTP_FILE_LOGS_STATS: `/v1/tbpam/sftp-file-logs/stats`,
     EXPORT_SFTP: `/v1/tbpam/sftp-export`,
     DISCOVER_ACCOUNTS: `/v1/tbpam/account-discovery/accounts`,
+    EXECUTION_HISTORY: `/v1/tbpam/account-discovery/execution-history`,
+    HSM_DASHBOARD_METRICS: `/v1/tbpam/vault/hsm-dashboard-metrics`,
     NOTIFICATION_HSM_EVENTS: `/v1/tbpam/notifications/events/hsm_events`,
     NOTIFICATION_ADMIN_EVENTS: `/v1/tbpam/notifications/events/admin_activity`,
     ASSET_STREAM_EVENTS: `/v1/tbpam/account-discovery/stream`,
@@ -154,13 +158,13 @@ export const PAM_BACKEND_API = {
     REPORTS_SCHEDULE_TOGGLE: (id) => `/v1/tbpam/reports/schedules/${id}/toggle`,
 
     // Scripts
-    CREATE_SCRIPT:`/v1/tbpam/script/create`,
-    GET_SCRIPT:`/v1/tbpam/script`,
-    UPDATE_SCRIPT:(id)=>`/v1/tbpam/script/update/${id}`,
-    DELETE_SCRIPT:(id)=>`/v1/tbpam/script/delete/${id}`,
-    SCRIPT_DASH:`/v1/tbpam/script/dashboard`,
-    SCRIPT_HISTORY:`/v1/tbpam/script/history`,
-    RUN_SCRIPT:(id)=>`/v1/tbpam/script/run/${id}`,
+    CREATE_SCRIPT: `/v1/tbpam/script/create`,
+    GET_SCRIPT: `/v1/tbpam/script`,
+    UPDATE_SCRIPT: (id) => `/v1/tbpam/script/update/${id}`,
+    DELETE_SCRIPT: (id) => `/v1/tbpam/script/delete/${id}`,
+    SCRIPT_DASH: `/v1/tbpam/script/dashboard`,
+    SCRIPT_HISTORY: `/v1/tbpam/script/history`,
+    RUN_SCRIPT: (id) => `/v1/tbpam/script/run/${id}`,
     PASSWORD_POLICY: `/v1/tbpam/password`,
     PASSWORD_POLICY_SAVE: `/v1/tbpam/password/save`,
 
@@ -169,6 +173,11 @@ export const PAM_BACKEND_API = {
     ASSET_REQUESTS_MINE_ENDPOINT: `/v1/tbpam/asset-requests/mine`,
     ASSET_REQUESTS_MINE: (page = 0, limit = 100, search = '', status = '', priority = '') =>
         `/v1/tbpam/asset-requests/mine?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}&status=${encodeURIComponent(status)}&priority=${encodeURIComponent(priority)}`,
+    ASSET_REQUESTS_COMMAND: `/v1/tbpam/my-command-requests`,
+    CREATE_ASSET_REQUESTS_COMMAND: `/v1/tbpam/command-requests/`,
+    COMMAND_REQUEST_STATUS: (id) => `/v1/tbpam/command-requests/${id}/status`,
+    COMMAND_REQUEST_DELETE: (id) => `/v1/tbpam/command-requests/${id}`,
+    COMMAND_REQUEST_EDIT: (id) => `/v1/tbpam/edit/command-requests/${id}`,
     ASSET_REQUESTS_STATS: `/v1/tbpam/asset-requests/stats`,
     ASSET_REQUESTS_LIST: (page = 0, limit = 10, search = '', status = '', priority = '', username = '') =>
         `/v1/tbpam/asset-requests?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}&status=${encodeURIComponent(status)}&priority=${encodeURIComponent(priority)}&username=${encodeURIComponent(username)}`,
@@ -179,6 +188,7 @@ export const PAM_BACKEND_API = {
     ASSET_REQUEST_ASSETS_ENDPOINT: `/v1/tbpam/workbench/assets`,
     ASSET_REQUEST_ASSETS: (page = 0, limit = 10, search = '') =>
         `/v1/tbpam/workbench/assets?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`,
+    COMMAND_REQUEST_LOGS_ENDPOINT: `/v1/tbpam/command/all-requests`,
     ASSET_REQUEST_LOGS_ENDPOINT: `/v1/tbpam/asset-requests/logs`,
     ASSET_REQUEST_LOGS: (page = 0, limit = 10, search = '', requestId = '', status = '') =>
         `/v1/tbpam/asset-requests/logs?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}&request_id=${encodeURIComponent(requestId)}&status=${encodeURIComponent(status)}`,

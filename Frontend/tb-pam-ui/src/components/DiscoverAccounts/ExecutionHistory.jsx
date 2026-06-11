@@ -1,76 +1,10 @@
 import React, { useState } from "react";
 import { Table, DebouncedSearchBox } from "@tb/cybersio-platform-shared";
-import ConfirmDialog from "../../utils/delete_table_item";
+import { PAM_BACKEND_API } from "../../constants/pam_backend_api";
 import { ExecutionHistoryHeaderCells } from "./ExecutionHistoryHeaderCells";
-
-const dummyData = [
-  {
-    id: 1,
-    task: "admin",
-    triggerMode: "Server-1",
-    dateStart: "2026-03-19",
-    dateFinnished: "2026-03-19",
-    status: "Success",
-  },
-  {
-    id: 2,
-    task: "admin",
-    triggerMode: "Server-1",
-    dateStart: "2026-03-19",
-    dateFinnished: "2026-03-19",
-    status: "Success",
-  },
-  {
-    id: 3,
-    task: "admin",
-    triggerMode: "Server-1",
-    dateStart: "2026-03-19",
-    dateFinnished: "2026-03-19",
-    status: "Success",
-  },
-  {
-    id: 4,
-    task: "admin",
-    triggerMode: "Server-1",
-    dateStart: "2026-03-19",
-    dateFinnished: "2026-03-19",
-    status: "Success",
-  },
-  {
-    id: 5,
-    task: "admin",
-    triggerMode: "Server-1",
-    dateStart: "2026-03-19",
-    dateFinnished: "2026-03-19",
-    status: "Success",
-  },
-];
 
 const ExecutionHistory = () => {
   const [searchQuery, setSearchQuery] = useState("");
-  const [data, setData] = useState(dummyData);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [pendingDelete, setPendingDelete] = useState(null);
-
-  const onDeleteClick = (id) => {
-    setPendingDelete(id);
-    setDeleteDialogOpen(true);
-  };
-
-  const confirmDelete = () => {
-    setData((prev) => prev.filter((item) => item.id !== pendingDelete));
-    setDeleteDialogOpen(false);
-    setPendingDelete(null);
-  };
-
-  // 🔍 search filter
-  const filteredData = data.filter((item) =>
-    Object.values(item)
-      .join(" ")
-      .toLowerCase()
-      .includes(searchQuery
-        .toLowerCase())
-  );
 
   return (
     <>
@@ -92,20 +26,14 @@ const ExecutionHistory = () => {
         </div>
       </div>
 
-      <ConfirmDialog
-        open={deleteDialogOpen}
-        title="Delete Record"
-        message="Are you sure you want to delete?"
-        onConfirm={confirmDelete}
-        onCancel={() => setDeleteDialogOpen(false)}
-      />
-
       <Table
-        data={filteredData}   // ✅ using local data instead of API
-        columns={ExecutionHistoryHeaderCells(onDeleteClick)}
-        pagination
-        max={5}
+        apiEndpoint={PAM_BACKEND_API.EXECUTION_HISTORY}
+        columns={ExecutionHistoryHeaderCells()}
+        pagination={true}
+        max={10}
+        searchQuery={searchQuery}
         showColumnSelector={false}
+        emptyMessage="No execution history found"
       />
     </>
   );

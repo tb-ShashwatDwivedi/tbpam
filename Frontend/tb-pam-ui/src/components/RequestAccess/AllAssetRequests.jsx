@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DebouncedSearchBox, Table } from '@tb/cybersio-platform-shared';
 import { RefreshCw } from 'lucide-react';
-import { getApiData } from '../../utils/api_new';
+import toast from 'react-hot-toast';
+import { getApiData, deleteApiData } from '../../utils/api_new';
 import { PAM_BACKEND_API } from '../../constants/pam_backend_api';
 import { statusLabel, statusBadgeClass } from '../../utils/requestAccessUtils';
 import {
@@ -10,6 +11,7 @@ import {
 } from './RequestStatsCards';
 import { RequestListHeaderCells } from './RequestListHeaderCells';
 import AssetRequestReviewModal from './AssetRequestReviewModal';
+import ConfirmDialog from '../../utils/delete_table_item';
 
 const AllAssetRequests = () => {
   const [requestStats, setRequestStats] = useState({
@@ -25,6 +27,9 @@ const AllAssetRequests = () => {
   const [reloadKey, setReloadKey] = useState(0);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewRequest, setReviewRequest] = useState(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteRequest, setDeleteRequest] = useState(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
 
   const fetchStats = useCallback(async () => {
     setStatsLoading(true);
@@ -50,6 +55,8 @@ const AllAssetRequests = () => {
     fetchStats();
   }, [fetchStats]);
 
+  const refresh = () => setReloadKey((k) => k + 1);
+
   const tableExtraParams = useMemo(
     () => ({
       status: statusFilter === REQUEST_STATUS_FILTER_ALL ? '' : statusFilter,
@@ -62,9 +69,35 @@ const AllAssetRequests = () => {
       RequestListHeaderCells(statusLabel, statusBadgeClass, (row) => {
         setReviewRequest(row);
         setReviewOpen(true);
+      }, {
+        deleteAllStatuses: true,
+        onDelete: (row) => {
+          setDeleteRequest(row);
+          setDeleteOpen(true);
+        },
       }),
     []
   );
+
+  const handleConfirmDelete = async () => {
+    if (!deleteRequest?.id) return;
+    setDeleteLoading(true);
+    try {
+      const res = await deleteApiData(PAM_BACKEND_API.ASSET_REQUEST_BY_ID(deleteRequest.id));
+      if (res?.success === false) {
+        throw new Error(res?.message || 'Failed to cancel request');
+      }
+      toast.success(res?.message || 'Request cancelled');
+      setDeleteOpen(false);
+      setDeleteRequest(null);
+      refresh();
+    } catch (err) {
+      console.error('Delete asset request error:', err);
+      toast.error(err?.response?.data?.message || err?.message || 'Failed to cancel request');
+    } finally {
+      setDeleteLoading(false);
+    }
+  };
 
   return (
     <>
@@ -77,7 +110,7 @@ const AllAssetRequests = () => {
         </div>
         <button
           type="button"
-          onClick={() => setReloadKey((k) => k + 1)}
+          onClick={refresh}
           className="btn btn-secondary inline-flex items-center gap-2"
           disabled={statsLoading}
         >
@@ -112,7 +145,19 @@ const AllAssetRequests = () => {
         }}
         request={reviewRequest}
         canApprove={true}
-        onSuccess={() => setReloadKey((k) => k + 1)}
+        onSuccess={refresh}
+      />
+
+      <ConfirmDialog
+        open={deleteOpen}
+        title="Cancel request"
+        message={`Cancel access request #${deleteRequest?.id} for ${deleteRequest?.asset_name}?`}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => {
+          if (deleteLoading) return;
+          setDeleteOpen(false);
+          setDeleteRequest(null);
+        }}
       />
     </>
   );

@@ -141,7 +141,7 @@ const Reports = () => {
     const username = localStorage.getItem('username') || 'system';
     await postApiData(PAM_BACKEND_API.REPORTS_GENERATE, { ...payload, generated_by: username });
     fetchStats();
- 
+
   };
 
   const handleSaveSchedule = async (data) => {
@@ -334,12 +334,12 @@ const Reports = () => {
             <div>
               <div className="flex flex-col sm:flex-row gap-3 p-4 border-b border-gray-200 dark:border-gray-700">
                 <div className="relative flex-1">
-                <DebouncedSearchBox setSearchQuery={setSearchQuery} placeholder="Search Schedule Reports..." />
+                  <DebouncedSearchBox setSearchQuery={setSearchQuery} placeholder="Search Schedule Reports..." />
                 </div>
-              
+
               </div>
-<>
-<Table
+              <>
+                <Table
                   apiEndpoint={PAM_BACKEND_API.REPORTS_HISTORY}
                   showColumnSelector={false}
                   max={10}
@@ -349,7 +349,7 @@ const Reports = () => {
                   searchQuery={searchQuery}
                   refreshTrigger={reload}
                 />
-</>
+              </>
             </div>
           )}
         </div>

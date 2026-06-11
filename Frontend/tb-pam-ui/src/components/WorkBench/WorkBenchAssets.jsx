@@ -5,7 +5,7 @@ import { PAM_BACKEND_API } from "../../constants/pam_backend_api";
 
 const WorkBenchAssets = () => {
   const [searchQuery, setSearchQuery] = useState("");
-  const accessToken = localStorage.getItem("access_token");
+  const accessToken = localStorage.getItem("pam_token");
 
   return (
     <>

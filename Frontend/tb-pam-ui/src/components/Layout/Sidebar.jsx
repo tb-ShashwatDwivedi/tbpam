@@ -30,12 +30,12 @@ const Indent = ({ depth }) => {
       <div className="flex flex-col">
         <button
           onClick={() => setOpen((prev) => !prev)}
-          className="group flex items-center px-2 py-2 text-sm font-medium rounded-md transition-all duration-200 relative text-gray-300 dark:text-gray-400 hover:bg-gray-700 dark:hover:bg-gray-800 hover:text-white border-l-4 border-transparent"
+          className="group flex items-center px-2 py-2 text-sm font-medium rounded-md transition-all duration-200 relative text-gray-400/80 dark:text-gray-500 hover:bg-gray-800/60 dark:hover:bg-gray-800/80 hover:text-white border-l-[3px] border-transparent"
         >
           {!isCollapsed && <Indent depth={depth} />}
           {item.icon && (
             <item.icon
-              className={`flex-shrink-0 h-5 w-5 ${isCollapsed ? 'mx-auto' : 'mr-3'}`}
+              className={`flex-shrink-0 h-5 w-5 opacity-55 group-hover:opacity-90 transition-opacity ${isCollapsed ? 'mx-auto' : 'mr-3'}`}
               aria-hidden="true"
             />
           )}
@@ -67,29 +67,35 @@ const Indent = ({ depth }) => {
       key={item.id}
       to={item.href}
       className={({ isActive }) =>
-        `group flex items-center px-2 py-2 text-sm font-medium rounded-md transition-all duration-200 relative ${
+        `group flex items-center px-2 py-2 text-sm font-medium rounded-md transition-all duration-200 relative border-l-[3px] ${
           isActive
-            ? 'bg-gradient-to-r from-blue-500/20 to-blue-600/10 dark:from-blue-500/25 dark:to-blue-600/15 text-white border-l-4 border-blue-500 shadow-lg shadow-blue-500/20'
-            : 'text-gray-300 dark:text-gray-400 hover:bg-gray-700 dark:hover:bg-gray-800 hover:text-white hover:border-l-2 hover:border-blue-400/50'
-        } border-l-4 border-transparent`
+            ? 'bg-gradient-to-r from-blue-500/20 via-blue-500/10 to-transparent text-white border-blue-500 shadow-sm shadow-blue-500/10'
+            : 'text-gray-400/85 dark:text-gray-500 hover:bg-gray-800/50 dark:hover:bg-gray-800/70 hover:text-white border-transparent hover:border-blue-400/40'
+        }`
       }
       title={isCollapsed ? item.name : ''}
     >
-      {!isCollapsed && <Indent depth={depth} />}
-      {item.icon && (
-        <item.icon
-          className={`flex-shrink-0 h-5 w-5 ${isCollapsed ? 'mx-auto' : 'mr-3'}`}
-          aria-hidden="true"
-        />
-      )}
-      {!isCollapsed && (
-        <span className="transition-opacity duration-300 truncate">{item.name}</span>
-      )}
+      {({ isActive }) => (
+        <>
+          {!isCollapsed && <Indent depth={depth} />}
+          {item.icon && (
+            <item.icon
+              className={`flex-shrink-0 h-5 w-5 transition-opacity ${
+                isCollapsed ? "mx-auto" : "mr-3"
+              } ${isActive ? "opacity-100" : "opacity-55 group-hover:opacity-90"}`}
+              aria-hidden="true"
+            />
+          )}
+          {!isCollapsed && (
+            <span className="transition-opacity duration-300 truncate">{item.name}</span>
+          )}
 
-      {isCollapsed && (
-        <div className="absolute left-full ml-2 px-2 py-1 bg-gray-800 text-white text-sm rounded-md opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-50">
-          {item.name}
-        </div>
+          {isCollapsed && (
+            <div className="absolute left-full ml-2 px-2 py-1 bg-gray-800 text-white text-sm rounded-md opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-50">
+              {item.name}
+            </div>
+          )}
+        </>
       )}
     </NavLink>
   );
@@ -103,7 +109,7 @@ export default function Sidebar({toolName=null, navigation}) {
 
   return (
     <div className={`flex flex-col h-full bg-gray-900 dark:bg-gray-950 transition-all duration-300 ease-in-out ${
-      isCollapsed ? 'w-16' : 'w-64'
+      isCollapsed ? 'w-16' : 'w-60'
     }`}>
       {/* Header with Clickable Logo */}
       {toolName && (

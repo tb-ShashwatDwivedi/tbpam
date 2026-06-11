@@ -54,10 +54,10 @@ export const HostHeaderCells = ({setIsOpen, setIsEdit, setHostId, onDeleteClick,
       renderCell: (row) => {return <span>{row?.row?.protocol}</span>},
     },
     {
-      key: "identifier",
-      header: "identifier",
+      key: "ip  ",
+      header: "ip",
       flex: 1,
-      renderCell: (row) => row?.row?.identifier,
+      renderCell: (row) => row?.row?.ip,
     },
    
     {

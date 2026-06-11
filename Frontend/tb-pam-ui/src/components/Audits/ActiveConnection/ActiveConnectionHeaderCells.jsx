@@ -4,6 +4,42 @@ import { getApiData } from "../../../utils/api_new";
 import { PAM_BACKEND_API } from "../../../constants/pam_backend_api";
 import { fetchConfig } from '@tb/cybersio-platform-shared';
 
+const clearGuacAuthTokenFromStorage = (storage, contextLabel) => {
+  if (!storage) return false;
+  const before = storage.getItem("GUAC_AUTH_TOKEN");
+  if (before) {
+    storage.removeItem("GUAC_AUTH_TOKEN");
+    const after = storage.getItem("GUAC_AUTH_TOKEN");
+    const cleared = !after;
+    console.info(
+      `[ActiveConnection] ${contextLabel}: GUAC_AUTH_TOKEN ${cleared ? "cleared" : "not cleared"}`,
+    );
+    return cleared;
+  }
+  console.info(`[ActiveConnection] ${contextLabel}: GUAC_AUTH_TOKEN not present`);
+  return true;
+};
+
+const tryClearGuacAuthToken = (popupWindow, iframeElement) => {
+  // Always clear in popup context first.
+  try {
+    clearGuacAuthTokenFromStorage(popupWindow?.localStorage, "popup");
+  } catch (error) {
+    console.warn("[ActiveConnection] popup localStorage access blocked:", error);
+  }
+
+  // Try iframe storage too. This works only if iframe is same-origin.
+  try {
+    const iframeStorage = iframeElement?.contentWindow?.localStorage;
+    clearGuacAuthTokenFromStorage(iframeStorage, "iframe");
+  } catch (error) {
+    console.warn(
+      "[ActiveConnection] iframe localStorage not accessible (likely cross-origin):",
+      error,
+    );
+  }
+};
+
 const encodeGuacamoleIdentifierCompatible = (connectionId, type, authProvider) => {
   const parts = [connectionId, type, authProvider];
   const identifier = parts.join("\0");
@@ -85,7 +121,6 @@ export const ActiveConnectionHeaderCells = (onDeleteClick) => {
       // 1. Get live monitoring key
       const liveRes = await getApiData(PAM_BACKEND_API.LIVE_MONITORING(row.identifier));
       const liveKey = liveRes?.data?.monitoring_key;
-      const authToken = localStorage.getItem("access_token");
 
       if (!liveKey) {
         toast.dismiss(toastId);
@@ -102,7 +137,7 @@ export const ActiveConnectionHeaderCells = (onDeleteClick) => {
 
         const config = await fetchConfig();
         const redirectUrl = `${config.BASE_URL}?key=${liveKey}`;
-        console.log(redirectUrl)
+        console.log("redirecturl>>>>>",redirectUrl)
 
         toast.dismiss(toastId);
         toast.success("Opening connection...");
@@ -151,6 +186,14 @@ export const ActiveConnectionHeaderCells = (onDeleteClick) => {
   </body>
 </html>`);
         popup.document.close();
+        const iframe = popup.document.getElementById("guac-frame");
+        const handleIframeLoad = () => {
+          tryClearGuacAuthToken(popup, iframe);
+        };
+
+        // Attempt once immediately for same-origin popups and once after iframe load.
+        tryClearGuacAuthToken(popup, iframe);
+        iframe?.addEventListener("load", handleIframeLoad);
 
       } else {
         toast.dismiss(toastId);

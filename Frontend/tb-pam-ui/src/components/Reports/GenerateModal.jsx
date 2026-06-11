@@ -3,6 +3,26 @@ import { X, Play, Mail, Plus, Trash2, FileText, Loader2 } from 'lucide-react';
 
 const inputCls = 'w-full rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
 const labelCls = 'block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1.5 uppercase tracking-wide';
+const EMAIL_REGEX = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+
+const getTableForReportType = (id) => {
+  switch (id) {
+    case 'audit':
+      return 'login_logs';
+    case 'password':
+      return 'password_logs';
+    case 'session':
+      return 'session_logs';
+    default:
+      return '';
+  }
+};
+
+const getInvalidRecipients = (recipients) =>
+  recipients
+    .map((r) => r.trim())
+    .filter((r) => r.length > 0)
+    .filter((r) => !EMAIL_REGEX.test(r));
 
 const GenerateModal = ({ isOpen, onClose, reportType, onGenerate }) => {
   const [format, setFormat] = useState('PDF');
@@ -14,39 +34,47 @@ const GenerateModal = ({ isOpen, onClose, reportType, onGenerate }) => {
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(false);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    setTable(getTableForReportType(reportType?.id));
+    setError(null);
+    setSuccess(false);
+    setRecipients(['']);
+  }, [reportType, isOpen]);
+
   if (!isOpen) return null;
-console.log(reportType)
+
   const addRecipient = () => setRecipients(prev => [...prev, '']);
   const removeRecipient = (i) => setRecipients(prev => prev.filter((_, idx) => idx !== i));
-  const updateRecipient = (i, val) => setRecipients(prev => prev.map((r, idx) => idx === i ? val : r));
+  const updateRecipient = (i, val) => {
+    setError(null);
+    setRecipients(prev => prev.map((r, idx) => idx === i ? val : r));
+  };
 
-  useEffect(() => {
-    switch (reportType?.id) {
-      case "audit":
-        setTable("login_logs");
-        break;
-      case "password":
-        setTable("password_logs");
-        break;
-      case "session":
-        setTable("session_logs");
-        break;
-      default:
-        setTable("");
-    }
-  }, [reportType]);
-
-  console.log(table)
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError(null);
+
+    const resolvedTable = table || getTableForReportType(reportType?.id);
+    const filledRecipients = recipients.map((r) => r.trim()).filter(Boolean);
+    const invalidRecipients = getInvalidRecipients(recipients);
+
+    if (invalidRecipients.length > 0) {
+      setError(
+        invalidRecipients.length === 1
+          ? `Invalid email: ${invalidRecipients[0]}`
+          : 'One or more recipient emails are invalid.'
+      );
+      return;
+    }
+
     setLoading(true);
     const payload = {
       type: reportType?.id,
       format,
       dateRange,
-      table,
-      emailDistribution: emailEnabled ? recipients.filter(Boolean) : [],
+      table: resolvedTable,
+      emailDistribution: emailEnabled ? filledRecipients : [],
     };
     try {
       if (onGenerate) await onGenerate(payload);
@@ -132,12 +160,16 @@ console.log(reportType)
 
             {emailEnabled && (
               <div className="space-y-2 pt-1">
-                <p className="text-xs text-gray-500 dark:text-gray-400">Report will be automatically sent to these email addresses on completion.</p>
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  Optional — leave blank to generate without email. Enter valid addresses to receive the report on completion.
+                </p>
                 {recipients.map((r, i) => (
                   <div key={i} className="flex gap-2">
                     <input
-                      type="email"
-                      placeholder="recipient@company.com"
+                      type="text"
+                      inputMode="email"
+                      autoComplete="email"
+                      placeholder="recipient@company.com (optional)"
                       value={r}
                       onChange={e => updateRecipient(i, e.target.value)}
                       className={`${inputCls} flex-1`}
@@ -180,8 +212,9 @@ console.log(reportType)
               Cancel
             </button>
             <button
+              type="button"
               onClick={handleSubmit}
-              disabled={loading || !table}
+              disabled={loading}
               className="flex items-center gap-2 px-4 py-2 text-sm rounded-md bg-blue-600 hover:bg-blue-700 text-white font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
