@@ -1,5 +1,6 @@
 import { query } from '../config/db.js';
 import { service } from './service.js';
+import { service } from './service.js';
 
 const VALID_PRIORITIES = ['low', 'medium', 'high'];
 const VALID_STATUSES = ['hold', 'pending', 'approved', 'rejected'];
@@ -65,13 +66,6 @@ const parseRequestId = (id) => {
   return parseInt(s, 10);
 };
 
-/** Guacamole connection_id — used in ACL keys connection:ip:user:asset_id and asset:asset_id */
-const parseAssetId = (assetId) => {
-  const s = String(assetId ?? '').trim();
-  if (!/^\d+$/.test(s)) return null;
-  return s;
-};
-
 const STATUS_ACTION_MAP = {
   approved: 'approved',
   rejected: 'rejected',
@@ -89,8 +83,18 @@ const parseUnblockAudit = (raw) => {
   }
 };
 
-const syncAclAfterRequestChange = async () => {
-  await service.syncAclAfterCommandRequestChange();
+const rollbackApprovedAclChanges = async (request) => {
+  const unblockAudit = parseUnblockAudit(request.unblock_audit);
+  if (unblockAudit?.policiesModified?.length || unblockAudit?.groupsModified?.length) {
+    await service.rollbackCommandUnblock(unblockAudit);
+  }
+  const command = unblockAudit?.command || request.command;
+  const fileSections = unblockAudit?.fileSectionsPatched;
+  if (Array.isArray(fileSections) && fileSections.length > 0) {
+    await service.patchCommandsFromAclFileSections(fileSections, command, 'add');
+  } else {
+    await service.patchAssetSectionInAclFile(request.asset_id, command, 'add');
+  }
 };
 
 export const commandRequestService = {};
@@ -224,9 +228,20 @@ commandRequestService.editRequest = async (id, body, currentUser = {}) => {
     return { status: 400, success: false, message: validationError };
   }
 
+  if (current.status === 'approved' && newStatus === 'pending') {
+    try {
+      await rollbackApprovedAclChanges(current);
+    } catch (error) {
+      console.error('[CommandRequest] editRequest ACL rollback error:', error.message);
+      return {
+        status: 500,
+        success: false,
+        message: error.message || 'Failed to roll back ACL configuration',
+      };
+    }
+  }
+
   const clearUnblockAudit = current.status === 'approved' && newStatus === 'pending';
-  const needsAclSync = current.status === 'approved' && newStatus === 'pending';
-  const assetIdValue = parseAssetId(asset_id);
 
   const result = await query(
     `UPDATE asset_requests
@@ -242,7 +257,7 @@ commandRequestService.editRequest = async (id, body, currentUser = {}) => {
      WHERE id = $9 AND type = 'Command'
      RETURNING *`,
     [
-      assetIdValue,
+      String(asset_id),
       asset_name,
       description,
       commandValue,
@@ -269,19 +284,6 @@ commandRequestService.editRequest = async (id, body, currentUser = {}) => {
     actedByRole: currentUser.role || null,
     comments: logNote,
   });
-
-  if (needsAclSync) {
-    try {
-      await syncAclAfterRequestChange();
-    } catch (error) {
-      console.error('[CommandRequest] editRequest ACL sync error:', error.message);
-      return {
-        status: 500,
-        success: false,
-        message: error.message || 'Failed to sync ACL configuration',
-      };
-    }
-  }
 
   return {
     status: 200,
@@ -338,33 +340,33 @@ commandRequestService.changeRequestStatus = async (id, body, currentUser = {}) =
   }
 
   let unblockAudit = parseUnblockAudit(current.unblock_audit);
-  const needsAclSync = newStatus === 'approved' || current.status === 'approved';
 
-  if (newStatus === 'approved') {
-    const approveAssetId = parseAssetId(current.asset_id);
-    if (!approveAssetId) {
-      return {
-        status: 400,
-        success: false,
-        message: 'Request asset_id must be a numeric Guacamole connection ID',
-      };
+  try {
+    if (newStatus === 'approved') {
+      const unblockResult = await service.approveCommandUnblock({
+        username: current.username,
+        assetId: current.asset_id,
+        command: current.command,
+      });
+      if (!unblockResult.ok) {
+        return {
+          status: unblockResult.status || 400,
+          success: false,
+          message: unblockResult.message || 'This command is already approved for this user',
+        };
+      }
+      unblockAudit = unblockResult.audit;
+    } else if (current.status === 'approved') {
+      await rollbackApprovedAclChanges(current);
+      unblockAudit = null;
     }
-    const unblockResult = await service.approveCommandUnblock({
-      username: current.username,
-      assetId: approveAssetId,
-      command: current.command,
-      requestId,
-    });
-    if (!unblockResult.ok) {
-      return {
-        status: unblockResult.status || 400,
-        success: false,
-        message: unblockResult.message || 'This command is already approved for this user',
-      };
-    }
-    unblockAudit = unblockResult.audit;
-  } else if (current.status === 'approved') {
-    unblockAudit = null;
+  } catch (error) {
+    console.error('[CommandRequest] changeRequestStatus ACL error:', error.message);
+    return {
+      status: 500,
+      success: false,
+      message: error.message || 'Failed to update ACL configuration',
+    };
   }
 
   const result = hasCommentKey
@@ -409,19 +411,6 @@ commandRequestService.changeRequestStatus = async (id, body, currentUser = {}) =
     comments: logText,
   });
 
-  if (needsAclSync) {
-    try {
-      await syncAclAfterRequestChange();
-    } catch (error) {
-      console.error('[CommandRequest] changeRequestStatus ACL sync error:', error.message);
-      return {
-        status: 500,
-        success: false,
-        message: error.message || 'Failed to sync ACL configuration',
-      };
-    }
-  }
-
   return {
     status: 200,
     success: true,
@@ -443,25 +432,12 @@ commandRequestService.deleteRequest = async (id) => {
     if (!existing.rows.length) {
       return { status: 404, success: false, message: 'Command request not found' };
     }
-    const wasApproved = existing.rows[0].status === 'approved';
     const result = await query(
-      `DELETE FROM asset_requests WHERE id = $1 AND type = 'Command' RETURNING *`,
+      `DELETE FROM asset_requests WHERE id = $1 AND type = 'Command'`,
       [requestId],
       { isWrite: true },
     );
     const deleted = result.rows[0];
-    if (wasApproved) {
-      try {
-        await syncAclAfterRequestChange();
-      } catch (error) {
-        console.error('[CommandRequest] deleteRequest ACL sync error:', error.message);
-        return {
-          status: 500,
-          success: false,
-          message: error.message || 'Failed to sync ACL configuration',
-        };
-      }
-    }
     return {
       status: 200,
       success: true,
@@ -491,6 +467,23 @@ commandRequestService.getMyRequests = async (username) => {
   };
 }
 
+commandRequestService.getAllRequests = async () => {
+  try {
+    const result = await query(`SELECT * FROM asset_requests WHERE type='Command' ORDER BY created_at DESC`)
+    return {
+      status: 200,
+      success: true,
+      data: result.rows,
+    }
+  } catch (error) {
+    console.error('[CommandRequest] getAllRequests error:', error.message);
+    return {
+      status: 500,
+      success: false,
+      message: error.message,
+    }
+  }
+};
 commandRequestService.getAllRequests = async () => {
   try {
     const result = await query(`SELECT * FROM asset_requests WHERE type='Command' ORDER BY created_at DESC`)
