@@ -24,6 +24,8 @@ import SSH from "ssh2-promise";
 import { v4 as uuidv4 } from "uuid";
 
 import { syncUserWithCybersio } from "./cybersioSyncService.js";
+import { getAdminToken } from "./itsmService.js";
+import { normalizeClientIp } from "../helpers/ipUtils.js";
 
 // services
 export const service = {}
@@ -46,6 +48,7 @@ const logAdminActivity = (base, snapshots = {}) => {
 
 // getAuthToken
 service.getAuthToken = async ({ url, form_data, source_ip }) => {
+    source_ip = normalizeClientIp(source_ip);
     console.log("-------------source_ip--------------", source_ip);
 
     if (!source_ip) {
@@ -942,8 +945,6 @@ service.createUser = async (data, token, currentUser) => {
     const transformedData = applyTimeOffsetToParams(data);
     const result = await postHelperFunction({ url: BACKEND_API.GET_USERS, data: transformedData, token });
 
-    console.log("------------result in create user service --------------------", result);
-
     if (result?.status === 200 || result?.status === 201) {
         logAdminActivity({
             action: 'CREATE_USER',
@@ -955,6 +956,12 @@ service.createUser = async (data, token, currentUser) => {
         }, { before: null, after: transformedData });
     }
     return result;
+}
+
+// createUserWithAdminToken — service-to-service; uses TBPAM_CORE_API_ADMIN_* env credentials
+service.createUserWithAdminToken = async (data, currentUser) => {
+    const token = await getAdminToken();
+    return service.createUser(data, token, currentUser);
 }
 
 // Adds 5 hours 30 minutes (IST offset) to a HHMM time string, wrapping around midnight
@@ -1070,14 +1077,6 @@ service.updateUser = async (id, data, token, currentUser) => {
     const beforeRes = await getHelperFunction({ url: BACKEND_API.USER_DETAIL(id), token }).catch(() => null);
     const before = beforeRes?.data ?? null;
     const result = await putHelperFunction({ url: BACKEND_API.UPDATE_USER(id), data: transformedData, token });
-    console.log("------------result in update user service --------------------", result);
-
-    // if (result.success === 400){
-    //     return {
-    //         status : 400 , 
-    //         message : result.message,
-    //     }
-    // }
 
     if (result?.status === 200 || result?.status === 204) {
         const after = result?.data ?? notificationService.mergeActivitySnapshot(before, transformedData);
@@ -1091,6 +1090,12 @@ service.updateUser = async (id, data, token, currentUser) => {
         }, { before, after });
     }
     return result;
+}
+
+// updateUserWithAdminToken — service-to-service; uses TBPAM_CORE_API_ADMIN_* env credentials
+service.updateUserWithAdminToken = async (id, data, currentUser) => {
+    const token = await getAdminToken();
+    return service.updateUser(id, data, token, currentUser);
 }
 
 // deleteUser

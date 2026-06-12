@@ -348,7 +348,7 @@ CREATE TABLE IF NOT EXISTS report_history (
     `CREATE TABLE IF NOT EXISTS script_access_assets (
     id SERIAL PRIMARY KEY,
     script_id INT REFERENCES script_manager(id) ON DELETE CASCADE,
-    asset_id INT REFERENCES guacamole_connection_parameter(connection_id) ON DELETE CASCADE
+    asset_id INT REFERENCES guacamole_connection(connection_id) ON DELETE CASCADE
 );`,
 
     `CREATE TABLE IF NOT EXISTS script_execution (

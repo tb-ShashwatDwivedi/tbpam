@@ -34,6 +34,9 @@ router.get("/api-logs/admin-events", apiKeyAuth, controller.getApiKeyAdminEventL
 router.get("/api-logs/session-history", apiKeyAuth, controller.getApiKeySessionHistoryLogs);
 router.get("/api-logs/hsm-events", apiKeyAuth, controller.getApiKeyHsmEventLogs);
 
+// Service-to-service: create user uses TBPAM_CORE_API_ADMIN_* env token internally
+
+
 // protected routes
 router.use(authenticate);
 
@@ -60,10 +63,10 @@ router.get("/tree", controller.tree);
 //users route
 router.get("/users", controller.users);
 router.post("/users", controller.createUser);
+router.put("/users/:id", controller.updateUser);
 router.get("/users/:id", controller.getUser);
 router.get("/users/:id/permissions", controller.getUserPermissions);
 router.get("/users/:id/effective-permissions", controller.getUserEffectivePermissions);
-router.put("/users/:id", controller.updateUser);
 router.delete("/users/:id", controller.deleteUser);
 
 router.get("/groups", controller.groups);

@@ -10,6 +10,7 @@ import {
 } from "../constants/backend_api.js";
 import { X_API_KEY } from "../constants/constant.js";
 import { query } from "../config/db.js";
+import { normalizeClientIp } from "./ipUtils.js";
 import https from "https";
 
 const guacamoleHttpsAgent = new https.Agent({
@@ -66,11 +67,12 @@ export const getCurrentUser = async (token) => {
 
 export const getAuthToken = async ({url, form_data, source_ip, raw_response=false}) =>{
     try {
+        const clientIp = normalizeClientIp(source_ip);
         const api_url = `${TBPAM_BASE_URL}${url}`;
         const urlEncodedData = new URLSearchParams(form_data).toString();
-        // console.log("------------source_ip--------------------", source_ip);
+        // console.log("------------source_ip--------------------", clientIp);
         const headers = {
-            'X-Forwarded-For': source_ip
+            'X-Forwarded-For': clientIp
         };
         
         const agent = new https.Agent({
@@ -99,7 +101,7 @@ export const getAuthToken = async ({url, form_data, source_ip, raw_response=fals
                         response.data.authToken,
                         loginUsername,
                         'active',
-                        source_ip,
+                        clientIp,
                         null, // public_ip - can be added later
                         null, // location - can be added later
                     ],
@@ -152,7 +154,7 @@ export const getAuthToken = async ({url, form_data, source_ip, raw_response=fals
                     null, // No session_id for failed logins
                     username,
                     loginStatus,
-                    source_ip,
+                    clientIp,
                     null, // public_ip - can be added later
                     null, // location - can be added later
                 ],

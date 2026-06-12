@@ -286,6 +286,22 @@ controller.createUser = async (req, res) => {
     }
 }
 
+controller.createUserWithAdminToken = async (req, res) => {
+    try {
+        const currentUser = {
+            username: process.env.TBPAM_CORE_API_ADMIN_USER || 'guacadmin',
+            source_ip: req.headers['x-forwarded-for'] || req.ip || req.connection?.remoteAddress || 'unknown',
+        };
+        const response = await service.createUserWithAdminToken(req.body, currentUser);
+        if (response.success === 400) {
+            return res.status(400).json({ message: response.message });
+        }
+        res.status(response.status || 200).json(response);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+}
+
 controller.getUser = async (req, res) => {
     try {
         const id = req.params.id;
@@ -321,12 +337,25 @@ controller.updateUser = async (req, res) => {
         const id = req.params.id;
         const data = req.body;
         const response = await service.updateUser(id, data, req.pam_auth_token, req.pam_current_user);
-
-        // console.log("------------response in update user controller --------------------", response);
-
-
-
         if (response.success === 400){
+            return res.status(400).json({ message: response.message });
+        }
+        res.status(response.status || 200).json(response);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+}
+
+controller.updateUserWithAdminToken = async (req, res) => {
+    try {
+        const id = req.params.id;
+        const data = req.body;
+        const currentUser = {
+            username: process.env.TBPAM_CORE_API_ADMIN_USER || 'guacadmin',
+            source_ip: req.headers['x-forwarded-for'] || req.ip || req.connection?.remoteAddress || 'unknown',
+        };
+        const response = await service.updateUserWithAdminToken(id, data, currentUser);
+        if (response.success === 400) {
             return res.status(400).json({ message: response.message });
         }
         res.status(response.status || 200).json(response);
