@@ -5,7 +5,6 @@ WORKDIR /app
 
 # Copy the dist directory containing bundle files
 COPY dist/ ./dist/
-COPY data/ ./data/
 # COPY certificate.pem /opt/certificate.pem
 # COPY key.pem /opt/key.pem
 # Expose the port
