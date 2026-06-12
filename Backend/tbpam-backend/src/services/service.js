@@ -5720,6 +5720,18 @@ const resolveDeviceIpFromMap = (deviceId, deviceIpMap) => {
     return deviceIpMap[key] || deviceIpMap[Number(key)] || null;
 };
 
+const resolveAssetIdSegment = (deviceId) => String(deviceId).trim();
+
+const buildConnectionSectionKey = (ip, user, deviceId) => {
+    const assetId = resolveAssetIdSegment(deviceId);
+    const ipTrim = String(ip).trim();
+    const userTrim = user != null ? String(user).trim() : '';
+    if (userTrim) {
+        return `connection:${ipTrim}:${userTrim}:${assetId}`;
+    }
+    return `connection:${ipTrim}:${assetId}`;
+};
+
 const normalizeDeviceIdsForQuery = (deviceIds) =>
     normalizeJsonArrayInput(deviceIds)
         .map((id) => parseInt(id, 10))
@@ -5861,12 +5873,28 @@ service.isCommandBlockedForUser = async ({ username, assetId, command, excludeRe
     const ips = Number.isFinite(deviceIdNum)
         ? await service.resolveDeviceIdsToConnectionIps([deviceIdNum])
         : [];
+    const assetIdSegment = resolveAssetIdSegment(assetTrim);
 
     for (const ip of ips) {
-        const withUser = `connection:${ip}:${userTrim}`;
+        const withUserAndAsset = buildConnectionSectionKey(ip, userTrim, assetTrim);
+        const withUserLegacy = `connection:${ip}:${userTrim}`;
         const withoutUser = `connection:${ip}`;
-        if (sections[withUser] && blacklistContains(sections[withUser].blacklist, commandTrim)) {
-            fileSections.push(withUser);
+        const withoutUserAndAsset = `connection:${ip}:${assetIdSegment}`;
+
+        if (
+            sections[withUserAndAsset]
+            && blacklistContains(sections[withUserAndAsset].blacklist, commandTrim)
+        ) {
+            fileSections.push(withUserAndAsset);
+        }
+        if (
+            sections[withUserLegacy]
+            && blacklistContains(sections[withUserLegacy].blacklist, commandTrim)
+        ) {
+            fileSections.push(withUserLegacy);
+        }
+        if (sections[withoutUserAndAsset] && blacklistContains(sections[withoutUserAndAsset].blacklist, commandTrim)) {
+            fileSections.push(withoutUserAndAsset);
         }
         if (sections[withoutUser] && blacklistContains(sections[withoutUser].blacklist, commandTrim)) {
             fileSections.push(withoutUser);
@@ -6327,114 +6355,39 @@ service.getAclConfigFromDb = async () => {
         const blacklist = Array.from(commands).join(',');
         const blockedMessage = policy.blocked_message || policy.custom_deny_message || '\\r\\n*** Command blocked ***\\r\\n';
 
-        // Source of truth for targets: devices (→ IPs) and users. Empty devices → no IPs → no file entries for this policy.
-        const resolvedFromDevices = devices
-            .map((id) => resolveDeviceIpFromMap(id, deviceIpMap))
-            .filter(Boolean);
-        const ips = devices.length === 0
-            ? []
-            : (resolvedFromDevices.length > 0 ? resolvedFromDevices : connectionIps);
-
-        // Register all keys this policy targets (so we remove their section from file when blacklist becomes empty)
-        if (ips.length === 0 && devices.length > 0) {
-            devices.forEach(deviceId => {
-                const ip = resolveDeviceIpFromMap(deviceId, deviceIpMap);
-                if (ip) {
-                    if (users.length > 0) {
-                        users.forEach(user => {
-                            const u = (user && String(user).trim()) || '';
-                            if (u) allManagedKeys.add(`${ip}:${u}`);
-                        });
-                    } else {
-                        allManagedKeys.add(ip);
-                    }
-                }
-            });
-        } else if (ips.length > 0) {
-            ips.forEach(ip => {
-                if (users.length > 0) {
-                    users.forEach(user => {
-                        const u = (user && String(user).trim()) || '';
-                        if (u) allManagedKeys.add(`${ip}:${u}`);
-                    });
-                } else {
-                    allManagedKeys.add(ip);
-                }
-            });
-        }
-
         if (!blacklist) continue;
 
         const rawCmdArray = Array.from(commands);
 
-        if (ips.length === 0 && devices.length === 0) {
+        if (devices.length === 0) {
             globalBlacklists.push({ blacklist, blockedMessage });
             continue;
         }
 
-        const applyForDeviceUser = (deviceId, user, ip) => {
-            const u = user != null ? String(user).trim() : '';
-            const effective = applyGrantFilter(rawCmdArray, u, deviceId, approvedGrants);
-            if (ip && u) {
-                appendCommandsToAclSection(
-                    aclSections,
-                    `connection:${ip}:${u}`,
-                    effective,
-                    blockedMessage,
-                );
-            } else if (ip && !u) {
-                appendCommandsToAclSection(aclSections, `connection:${ip}`, effective, blockedMessage);
-            }
-            accumulateAssetCommands(assetSectionAccum, deviceId, effective, blockedMessage);
-        };
+        devices.forEach((deviceId) => {
+            const ip = resolveDeviceIpFromMap(deviceId, deviceIpMap)
+                || (connectionIps.length === 1 ? String(connectionIps[0]).trim() : null);
+            const assetIdSegment = resolveAssetIdSegment(deviceId);
 
-        if (ips.length === 0) {
-            devices.forEach((deviceId) => {
-                const ip = resolveDeviceIpFromMap(deviceId, deviceIpMap);
-                if (users.length > 0) {
-                    users.forEach((user) => applyForDeviceUser(deviceId, user, ip));
-                } else if (ip) {
-                    applyForDeviceUser(deviceId, '', ip);
-                }
-            });
-            continue;
-        }
-
-        for (const ip of ips) {
             if (users.length > 0) {
                 users.forEach((user) => {
                     const u = user != null ? String(user).trim() : '';
                     if (!u) return;
-                    const effectiveSet = new Set();
-                    devices.forEach((deviceId) => {
-                        applyGrantFilter(rawCmdArray, u, deviceId, approvedGrants).forEach((c) =>
-                            effectiveSet.add(c),
-                        );
-                    });
-                    appendCommandsToAclSection(
-                        aclSections,
-                        `connection:${ip}:${u}`,
-                        Array.from(effectiveSet),
-                        blockedMessage,
-                    );
-                });
-            } else {
-                devices.forEach((deviceId) => {
-                    const effective = applyGrantFilter(rawCmdArray, '', deviceId, approvedGrants);
-                    appendCommandsToAclSection(aclSections, `connection:${ip}`, effective, blockedMessage);
-                });
-            }
-        }
-
-        devices.forEach((deviceId) => {
-            if (users.length > 0) {
-                users.forEach((user) => {
-                    const u = user != null ? String(user).trim() : '';
                     const effective = applyGrantFilter(rawCmdArray, u, deviceId, approvedGrants);
+                    if (ip) {
+                        const sectionKey = buildConnectionSectionKey(ip, u, deviceId);
+                        appendCommandsToAclSection(aclSections, sectionKey, effective, blockedMessage);
+                        allManagedKeys.add(`${ip}:${u}:${assetIdSegment}`);
+                    }
                     accumulateAssetCommands(assetSectionAccum, deviceId, effective, blockedMessage);
                 });
             } else {
                 const effective = applyGrantFilter(rawCmdArray, '', deviceId, approvedGrants);
+                if (ip) {
+                    const sectionKey = buildConnectionSectionKey(ip, '', deviceId);
+                    appendCommandsToAclSection(aclSections, sectionKey, effective, blockedMessage);
+                    allManagedKeys.add(`${ip}:${assetIdSegment}`);
+                }
                 accumulateAssetCommands(assetSectionAccum, deviceId, effective, blockedMessage);
             }
         });
