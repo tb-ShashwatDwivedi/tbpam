@@ -376,6 +376,15 @@ USING created_at AT TIME ZONE 'Asia/Kolkata'`,
 
 `ALTER TABLE script_manager
 ALTER COLUMN created_at SET DEFAULT NOW()`,
+
+` CREATE TABLE IF NOT EXISTS ad_configuration (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    ad_config JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+) `
+
 ];
 
 // Migrations to add new columns to existing tables

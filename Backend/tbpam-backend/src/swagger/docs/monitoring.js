@@ -25,6 +25,11 @@ export const monitoringSwaggerDocs = {
       description: 'Syslog configuration persisted by the backend and applied over SSH.',
     },
     {
+      name: 'AD Configuration',
+      description:
+        'Active Directory / LDAP configuration persisted by the backend and applied to guacamole.properties over SSH.',
+    },
+    {
       name: 'Command Monitoring',
       description:
         'Command monitoring, command groups, ACL policies, and command-log reporting.',
@@ -52,6 +57,52 @@ export const monitoringSwaggerDocs = {
         host: { type: 'string', example: '192.168.1.20' },
         port: { type: 'integer', example: 514 },
         format: { type: 'string', example: 'rfc5424' },
+      },
+    },
+    AdConfigurationRequest: {
+      type: 'object',
+      required: ['name', 'ad_config'],
+      properties: {
+        name: { type: 'string', example: 'tech-bridge-ad' },
+        ad_config: {
+          type: 'object',
+          required: [
+            'ldapHostname',
+            'ldapPort',
+            'ldapEncryptionMethod',
+            'ldapSearchBindDn',
+            'ldapSearchBindPassword',
+            'ldapUserBaseDn',
+            'ldapUsernameAttribute',
+            'ldapUserSearchScope',
+            'ldapUserSearchFilter',
+            'ldapGroupBaseDn',
+            'ldapGroupSearchFilter',
+            'ldapGroupNameAttribute',
+            'ldapMemberAttribute',
+          ],
+          properties: {
+            ldapHostname: { type: 'string', example: '192.168.0.146' },
+            ldapPort: { type: 'integer', example: 389 },
+            ldapEncryptionMethod: { type: 'string', example: 'none' },
+            ldapSearchBindDn: {
+              type: 'string',
+              example: 'CN=tbnac,CN=Users,DC=tech-bridge,DC=biz',
+            },
+            ldapSearchBindPassword: { type: 'string', example: '********' },
+            ldapUserBaseDn: { type: 'string', example: 'DC=tech-bridge,DC=biz' },
+            ldapUsernameAttribute: { type: 'string', example: 'sAMAccountName' },
+            ldapUserSearchScope: { type: 'string', example: 'subtree' },
+            ldapUserSearchFilter: { type: 'string', example: '(objectClass=user)' },
+            ldapGroupBaseDn: {
+              type: 'string',
+              example: 'CN=Builtin,DC=tech-bridge,DC=biz',
+            },
+            ldapGroupSearchFilter: { type: 'string', example: '(objectClass=group)' },
+            ldapGroupNameAttribute: { type: 'string', example: 'cn' },
+            ldapMemberAttribute: { type: 'string', example: 'member' },
+          },
+        },
       },
     },
     CommandGroupRequest: {
@@ -287,6 +338,79 @@ export const monitoringSwaggerDocs = {
             { $ref: '#/components/schemas/FreeFormObject' },
           ),
           404: openApiJsonResponse('No syslog configuration exists'),
+        },
+      },
+    },
+    '/ad-configuration': {
+      post: {
+        tags: ['AD Configuration'],
+        summary: 'Create AD configuration and apply to Guacamole',
+        description:
+          'Persists LDAP settings and updates guacamole.properties on the remote host over SSH, then restarts guacd and tomcat9.',
+        security: tbpamTokenSecurity,
+        requestBody: openApiRequestBody(
+          '#/components/schemas/AdConfigurationRequest',
+          'AD / LDAP configuration.',
+        ),
+        responses: {
+          201: openApiJsonResponse(
+            'AD configuration created and applied successfully',
+            { $ref: '#/components/schemas/FreeFormObject' },
+          ),
+          400: openApiJsonResponse('AD configuration request is invalid'),
+        },
+      },
+      get: {
+        tags: ['AD Configuration'],
+        summary: 'List all saved AD configurations',
+        security: tbpamTokenSecurity,
+        responses: {
+          200: openApiJsonResponse(
+            'AD configurations fetched successfully',
+            { $ref: '#/components/schemas/FreeFormObject' },
+          ),
+        },
+      },
+    },
+    '/ad-configuration/{id}': {
+      get: {
+        tags: ['AD Configuration'],
+        summary: 'Fetch a saved AD configuration by id',
+        security: tbpamTokenSecurity,
+        parameters: [openApiPathParameter('id', 'AD configuration id')],
+        responses: {
+          200: openApiJsonResponse(
+            'AD configuration fetched successfully',
+            { $ref: '#/components/schemas/FreeFormObject' },
+          ),
+          404: openApiJsonResponse('AD configuration not found'),
+        },
+      },
+      put: {
+        tags: ['AD Configuration'],
+        summary: 'Update AD configuration and apply to Guacamole',
+        security: tbpamTokenSecurity,
+        parameters: [openApiPathParameter('id', 'AD configuration id')],
+        requestBody: openApiRequestBody(
+          '#/components/schemas/AdConfigurationRequest',
+          'Updated AD / LDAP configuration.',
+        ),
+        responses: {
+          200: openApiJsonResponse(
+            'AD configuration updated and applied successfully',
+            { $ref: '#/components/schemas/FreeFormObject' },
+          ),
+          404: openApiJsonResponse('AD configuration not found'),
+        },
+      },
+      delete: {
+        tags: ['AD Configuration'],
+        summary: 'Delete a saved AD configuration',
+        security: tbpamTokenSecurity,
+        parameters: [openApiPathParameter('id', 'AD configuration id')],
+        responses: {
+          200: openApiJsonResponse('AD configuration deleted successfully'),
+          404: openApiJsonResponse('AD configuration not found'),
         },
       },
     },

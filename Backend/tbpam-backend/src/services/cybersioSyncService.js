@@ -24,6 +24,7 @@ const authHeaders = (token) => ({
  */
 const cybersioGetUserByUsername = async (username) => {
     const url = `${CYBERSIO_BASE_URL}/api/auth/users/by-username/${encodeURIComponent(username)}`;
+    console.log("----------------url--------------------", url);
     const response = await cybersioClient.get(url, { timeout: 15000 });
     return response.data;
 };
@@ -144,6 +145,7 @@ export const syncUserWithCybersio = async (username, password) => {
         return toSyncResult(lookupResult);
     } catch (lookupError) {
         if (!isUserNotFoundError(lookupError)) {
+            console.log("----------------lookupError--------------------", lookupError);
             const lookupErrMsg = extractErrorMessage(lookupError);
             console.warn(`[CybersioSync] Cybersio lookup for "${username}" failed: ${lookupErrMsg}`);
             return { cybersioToken: null, cybersioUser: null, synced: false };

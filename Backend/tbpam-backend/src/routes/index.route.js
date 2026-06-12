@@ -10,6 +10,7 @@ import { startItsmScheduler } from "../services/itsmService.js";
 import { startReportScheduler } from "../services/service.js";
 import { registerSwaggerRoutes } from "../swagger/router.js";
 import { commandRequestController } from "../controllers/commandRequestController.js";
+import { adConfigurationController } from "../controllers/adConfigurationController.js";
 // Start ITSM permission scheduler on boot
 startItsmScheduler();
 startReportScheduler();
@@ -149,6 +150,13 @@ router.delete("/vault/:secret/:path", controller.deleteSecretMetadata);
 // Syslog routes
 router.post("/syslog/configure", controller.configureSyslog);
 router.get("/syslog/configuration", controller.getSyslogConfiguration);
+
+// AD Configuration routes
+router.post("/ad-configuration", adConfigurationController.createAdConfiguration);
+router.get("/ad-configuration", adConfigurationController.getAdConfigurations);
+router.get("/ad-configuration/:id", adConfigurationController.getAdConfigurationById);
+router.put("/ad-configuration/:id", adConfigurationController.updateAdConfiguration);
+router.delete("/ad-configuration/:id", adConfigurationController.deleteAdConfiguration);
 
 // Command Monitoring routes
 router.get("/command-monitoring/get-data", controller.getCommandMonitoringData);

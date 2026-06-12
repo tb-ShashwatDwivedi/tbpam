@@ -162,7 +162,7 @@ export const getAuthToken = async ({url, form_data, source_ip, raw_response=fals
             );
             
         } catch (logError) {
-            console.error('------------ERROR LOGGING FAILED LOGIN--------------------', logError.message);
+            console.error('------------ERROR LOGGING FAILED LOGIN--------------------', logError);
         }
         
         return {
