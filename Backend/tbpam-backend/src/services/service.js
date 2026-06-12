@@ -5689,6 +5689,54 @@ const normalizeCommandGroupNames = (val) =>
         })
         .filter(Boolean);
 
+const grantKey = (username, assetId) =>
+    `${String(username).trim()}:${String(assetId).trim()}`;
+
+const applyGrantFilter = (commands, username, assetId, grantsMap) => {
+    const granted = grantsMap.get(grantKey(username, assetId));
+    if (!granted || granted.size === 0) return commands;
+    return commands.filter((c) => !granted.has(String(c).trim()));
+};
+
+const appendCommandsToAclSection = (aclSections, sectionName, commands, blockedMessage) => {
+    if (!commands.length) return;
+    if (!aclSections[sectionName]) {
+        aclSections[sectionName] = { blacklist: [], blockedMessage };
+    }
+    aclSections[sectionName].blacklist.push(...commands);
+};
+
+const accumulateAssetCommands = (assetSectionAccum, deviceId, commands, blockedMessage) => {
+    if (!commands.length) return;
+    const key = `asset:${String(deviceId).trim()}`;
+    if (!assetSectionAccum[key]) {
+        assetSectionAccum[key] = { commands: new Set(), blockedMessage };
+    }
+    commands.forEach((c) => assetSectionAccum[key].commands.add(c));
+};
+
+service.getApprovedCommandGrants = async (excludeRequestId = null) => {
+    const res = await query(
+        `SELECT id, username, asset_id, command
+         FROM asset_requests
+         WHERE type = 'Command' AND status = 'approved'`,
+        [],
+        { isWrite: true },
+    );
+    const map = new Map();
+    res.rows.forEach((row) => {
+        if (excludeRequestId != null && row.id === excludeRequestId) return;
+        const username = row.username && String(row.username).trim();
+        const assetId = row.asset_id != null ? String(row.asset_id).trim() : '';
+        const command = row.command && String(row.command).trim();
+        if (!username || !assetId || !command) return;
+        const key = grantKey(username, assetId);
+        if (!map.has(key)) map.set(key, new Set());
+        map.get(key).add(command);
+    });
+    return map;
+};
+
 const modifyBlacklistCsv = (blacklistCsv, command, action) => {
     const commandTrim = String(command).trim();
     const cmds = String(blacklistCsv || '')
@@ -5736,7 +5784,7 @@ service.readAclFileSections = async () => {
     }
 };
 
-service.isCommandBlockedForUser = async ({ username, assetId, command }) => {
+service.isCommandBlockedForUser = async ({ username, assetId, command, excludeRequestId = null }) => {
     const commandTrim = String(command).trim();
     const userTrim = String(username).trim();
     const assetTrim = String(assetId).trim();
@@ -5746,7 +5794,9 @@ service.isCommandBlockedForUser = async ({ username, assetId, command }) => {
         assetId: assetTrim,
         command: commandTrim,
     });
-    const blockedInDb = dbMatches.length > 0;
+    const approvedGrants = await service.getApprovedCommandGrants(excludeRequestId);
+    const granted = approvedGrants.get(grantKey(userTrim, assetTrim));
+    const blockedInDb = dbMatches.length > 0 && !(granted && granted.has(commandTrim));
 
     const fileSections = [];
     let sections = {};
@@ -5777,7 +5827,8 @@ service.isCommandBlockedForUser = async ({ username, assetId, command }) => {
         }
     }
 
-    const blockedInFile = fileSections.length > 0;
+    const isGranted = granted && granted.has(commandTrim);
+    const blockedInFile = !isGranted && fileSections.length > 0;
 
     return {
         blocked: blockedInDb || blockedInFile,
@@ -5824,12 +5875,13 @@ service.patchCommandsFromAclFileSections = async (sectionNames, command, action)
     return { ok: true, patched };
 };
 
-service.approveCommandUnblock = async ({ username, assetId, command }) => {
+service.approveCommandUnblock = async ({ username, assetId, command, requestId = null }) => {
     const commandTrim = String(command).trim();
     const check = await service.isCommandBlockedForUser({
         username,
         assetId,
         command: commandTrim,
+        excludeRequestId: requestId,
     });
 
     if (!check.blocked) {
@@ -5840,39 +5892,19 @@ service.approveCommandUnblock = async ({ username, assetId, command }) => {
         };
     }
 
-    let policiesModified = [];
-    if (check.blockedInDb) {
-        const dbResult = await service.unblockCommandForApproval({
-            username,
-            assetId,
-            command: commandTrim,
-        });
-        policiesModified = dbResult.policiesModified || [];
-    }
-
-    // DB blocks are handled via acl_policy user removal + updateAclConfigFile.
-    // Only patch the file directly when the block exists only in the file (not in DB).
-    const fileSectionsToPatch = !check.blockedInDb ? check.fileSections : [];
-
-    let fileSectionsPatched = [];
-    if (fileSectionsToPatch.length > 0) {
-        const fileResult = await service.patchCommandsFromAclFileSections(
-            fileSectionsToPatch,
-            commandTrim,
-            'remove',
-        );
-        fileSectionsPatched = fileResult.patched || [];
-    }
-
     return {
         ok: true,
         audit: {
-            policiesModified,
-            groupsModified: [],
-            fileSectionsPatched,
+            grantBased: true,
             command: commandTrim,
+            username: String(username).trim(),
+            assetId: String(assetId).trim(),
         },
     };
+};
+
+service.syncAclAfterCommandRequestChange = async () => {
+    await service.updateAclConfigFile();
 };
 
 service.findPoliciesBlockingCommand = async ({ username, assetId, command }) => {
@@ -6191,7 +6223,9 @@ service.getAclConfigFromDb = async () => {
         commandGroupsMap[groupKey] = parseJsonArrayField(row.command_list);
     });
 
+    const approvedGrants = await service.getApprovedCommandGrants();
     const aclSections = {};
+    const assetSectionAccum = {};
     const globalBlacklists = [];
     // All (IP or IP:user) keys targeted by any active policy — used to remove sections from file when last command group is deleted
     const allManagedKeys = new Set();
@@ -6256,54 +6290,84 @@ service.getAclConfigFromDb = async () => {
 
         if (!blacklist) continue;
 
+        const rawCmdArray = Array.from(commands);
+
         if (ips.length === 0 && devices.length === 0) {
             globalBlacklists.push({ blacklist, blockedMessage });
             continue;
         }
+
+        const applyForDeviceUser = (deviceId, user, ip) => {
+            const u = user != null ? String(user).trim() : '';
+            const effective = applyGrantFilter(rawCmdArray, u, deviceId, approvedGrants);
+            if (ip && u) {
+                appendCommandsToAclSection(
+                    aclSections,
+                    `connection:${ip}:${u}`,
+                    effective,
+                    blockedMessage,
+                );
+            } else if (ip && !u) {
+                appendCommandsToAclSection(aclSections, `connection:${ip}`, effective, blockedMessage);
+            }
+            accumulateAssetCommands(assetSectionAccum, deviceId, effective, blockedMessage);
+        };
+
         if (ips.length === 0) {
-            devices.forEach(deviceId => {
+            devices.forEach((deviceId) => {
                 const ip = resolveDeviceIpFromMap(deviceId, deviceIpMap);
-                if (ip) {
-                    if (users.length > 0) {
-                        users.forEach(user => {
-                            const u = (user && String(user).trim()) || '';
-                            if (!u) return;
-                            const sectionName = `connection:${ip}:${u}`;
-                            if (!aclSections[sectionName]) aclSections[sectionName] = { blacklist: [], blockedMessage };
-                            aclSections[sectionName].blacklist.push(...blacklist.split(','));
-                        });
-                    } else {
-                        const sectionName = `connection:${ip}`;
-                        if (!aclSections[sectionName]) aclSections[sectionName] = { blacklist: [], blockedMessage };
-                        aclSections[sectionName].blacklist.push(...blacklist.split(','));
-                    }
+                if (users.length > 0) {
+                    users.forEach((user) => applyForDeviceUser(deviceId, user, ip));
+                } else if (ip) {
+                    applyForDeviceUser(deviceId, '', ip);
                 }
-                const assetSection = `asset:${String(deviceId).trim()}`;
-                if (!aclSections[assetSection]) aclSections[assetSection] = { blacklist: [], blockedMessage };
-                aclSections[assetSection].blacklist.push(...blacklist.split(','));
             });
             continue;
         }
+
         for (const ip of ips) {
             if (users.length > 0) {
-                users.forEach(user => {
-                    const u = (user && String(user).trim()) || '';
+                users.forEach((user) => {
+                    const u = user != null ? String(user).trim() : '';
                     if (!u) return;
-                    const sectionName = `connection:${ip}:${u}`;
-                    if (!aclSections[sectionName]) aclSections[sectionName] = { blacklist: [], blockedMessage };
-                    aclSections[sectionName].blacklist.push(...blacklist.split(','));
+                    const effectiveSet = new Set();
+                    devices.forEach((deviceId) => {
+                        applyGrantFilter(rawCmdArray, u, deviceId, approvedGrants).forEach((c) =>
+                            effectiveSet.add(c),
+                        );
+                    });
+                    appendCommandsToAclSection(
+                        aclSections,
+                        `connection:${ip}:${u}`,
+                        Array.from(effectiveSet),
+                        blockedMessage,
+                    );
                 });
             } else {
-                const sectionName = `connection:${ip}`;
-                if (!aclSections[sectionName]) aclSections[sectionName] = { blacklist: [], blockedMessage };
-                aclSections[sectionName].blacklist.push(...blacklist.split(','));
+                devices.forEach((deviceId) => {
+                    const effective = applyGrantFilter(rawCmdArray, '', deviceId, approvedGrants);
+                    appendCommandsToAclSection(aclSections, `connection:${ip}`, effective, blockedMessage);
+                });
             }
         }
+
         devices.forEach((deviceId) => {
-            const assetSection = `asset:${String(deviceId).trim()}`;
-            if (!aclSections[assetSection]) aclSections[assetSection] = { blacklist: [], blockedMessage };
-            aclSections[assetSection].blacklist.push(...blacklist.split(','));
+            if (users.length > 0) {
+                users.forEach((user) => {
+                    const u = user != null ? String(user).trim() : '';
+                    const effective = applyGrantFilter(rawCmdArray, u, deviceId, approvedGrants);
+                    accumulateAssetCommands(assetSectionAccum, deviceId, effective, blockedMessage);
+                });
+            } else {
+                const effective = applyGrantFilter(rawCmdArray, '', deviceId, approvedGrants);
+                accumulateAssetCommands(assetSectionAccum, deviceId, effective, blockedMessage);
+            }
         });
+    }
+
+    for (const [assetKey, data] of Object.entries(assetSectionAccum)) {
+        const cmds = Array.from(data.commands);
+        appendCommandsToAclSection(aclSections, assetKey, cmds, data.blockedMessage);
     }
 
     const newSections = {};

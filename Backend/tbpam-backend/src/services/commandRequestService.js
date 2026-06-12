@@ -78,18 +78,8 @@ const parseUnblockAudit = (raw) => {
   }
 };
 
-const rollbackApprovedAclChanges = async (request) => {
-  const unblockAudit = parseUnblockAudit(request.unblock_audit);
-  if (unblockAudit?.policiesModified?.length || unblockAudit?.groupsModified?.length) {
-    await service.rollbackCommandUnblock(unblockAudit);
-  }
-  const command = unblockAudit?.command || request.command;
-  const fileSections = unblockAudit?.fileSectionsPatched;
-  if (Array.isArray(fileSections) && fileSections.length > 0) {
-    await service.patchCommandsFromAclFileSections(fileSections, command, 'add');
-  } else {
-    await service.patchAssetSectionInAclFile(request.asset_id, command, 'add');
-  }
+const syncAclAfterRequestChange = async () => {
+  await service.syncAclAfterCommandRequestChange();
 };
 
 export const commandRequestService = {};
@@ -222,20 +212,8 @@ commandRequestService.editRequest = async (id, body, currentUser = {}) => {
     return { status: 400, success: false, message: validationError };
   }
 
-  if (current.status === 'approved' && newStatus === 'pending') {
-    try {
-      await rollbackApprovedAclChanges(current);
-    } catch (error) {
-      console.error('[CommandRequest] editRequest ACL rollback error:', error.message);
-      return {
-        status: 500,
-        success: false,
-        message: error.message || 'Failed to roll back ACL configuration',
-      };
-    }
-  }
-
   const clearUnblockAudit = current.status === 'approved' && newStatus === 'pending';
+  const needsAclSync = current.status === 'approved' && newStatus === 'pending';
 
   const result = await query(
     `UPDATE asset_requests
@@ -278,6 +256,19 @@ commandRequestService.editRequest = async (id, body, currentUser = {}) => {
     actedByRole: currentUser.role || null,
     comments: logNote,
   });
+
+  if (needsAclSync) {
+    try {
+      await syncAclAfterRequestChange();
+    } catch (error) {
+      console.error('[CommandRequest] editRequest ACL sync error:', error.message);
+      return {
+        status: 500,
+        success: false,
+        message: error.message || 'Failed to sync ACL configuration',
+      };
+    }
+  }
 
   return {
     status: 200,
@@ -334,33 +325,25 @@ commandRequestService.changeRequestStatus = async (id, body, currentUser = {}) =
   }
 
   let unblockAudit = parseUnblockAudit(current.unblock_audit);
+  const needsAclSync = newStatus === 'approved' || current.status === 'approved';
 
-  try {
-    if (newStatus === 'approved') {
-      const unblockResult = await service.approveCommandUnblock({
-        username: current.username,
-        assetId: current.asset_id,
-        command: current.command,
-      });
-      if (!unblockResult.ok) {
-        return {
-          status: unblockResult.status || 400,
-          success: false,
-          message: unblockResult.message || 'This command is already approved for this user',
-        };
-      }
-      unblockAudit = unblockResult.audit;
-    } else if (current.status === 'approved') {
-      await rollbackApprovedAclChanges(current);
-      unblockAudit = null;
+  if (newStatus === 'approved') {
+    const unblockResult = await service.approveCommandUnblock({
+      username: current.username,
+      assetId: current.asset_id,
+      command: current.command,
+      requestId,
+    });
+    if (!unblockResult.ok) {
+      return {
+        status: unblockResult.status || 400,
+        success: false,
+        message: unblockResult.message || 'This command is already approved for this user',
+      };
     }
-  } catch (error) {
-    console.error('[CommandRequest] changeRequestStatus ACL error:', error.message);
-    return {
-      status: 500,
-      success: false,
-      message: error.message || 'Failed to update ACL configuration',
-    };
+    unblockAudit = unblockResult.audit;
+  } else if (current.status === 'approved') {
+    unblockAudit = null;
   }
 
   const result = hasCommentKey
@@ -405,6 +388,19 @@ commandRequestService.changeRequestStatus = async (id, body, currentUser = {}) =
     comments: logText,
   });
 
+  if (needsAclSync) {
+    try {
+      await syncAclAfterRequestChange();
+    } catch (error) {
+      console.error('[CommandRequest] changeRequestStatus ACL sync error:', error.message);
+      return {
+        status: 500,
+        success: false,
+        message: error.message || 'Failed to sync ACL configuration',
+      };
+    }
+  }
+
   return {
     status: 200,
     success: true,
@@ -426,12 +422,25 @@ commandRequestService.deleteRequest = async (id) => {
     if (!existing.rows.length) {
       return { status: 404, success: false, message: 'Command request not found' };
     }
+    const wasApproved = existing.rows[0].status === 'approved';
     const result = await query(
-      `DELETE FROM asset_requests WHERE id = $1 AND type = 'Command'`,
+      `DELETE FROM asset_requests WHERE id = $1 AND type = 'Command' RETURNING *`,
       [requestId],
       { isWrite: true },
     );
     const deleted = result.rows[0];
+    if (wasApproved) {
+      try {
+        await syncAclAfterRequestChange();
+      } catch (error) {
+        console.error('[CommandRequest] deleteRequest ACL sync error:', error.message);
+        return {
+          status: 500,
+          success: false,
+          message: error.message || 'Failed to sync ACL configuration',
+        };
+      }
+    }
     return {
       status: 200,
       success: true,

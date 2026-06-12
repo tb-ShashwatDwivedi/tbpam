@@ -392,10 +392,12 @@ export const pamNavigationRoutes = [
   { path: "/pam/activity/logs", element: <UserActivity />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/script-manager", element: <ScriptManager />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/password", element: <PasswordPolicies />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
-  { path: "/pam/command-request", element: <CommandRequest />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.AUDIT },
-  { path: "/pam/command-asset-requests", element: <CommandAssetRequest />, roles: USER_ROLES, permissionType: PERMISSION_TYPES.AUDIT },
-  { path: "/pam/command-request-logs", element: <CommandRequestLogs />, roles: USER_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+  { path: "/pam/command-request", element: <CommandRequest />, roles: WORKBENCH_REQUEST_ROLES, permissionType: PERMISSION_TYPES.WORKBENCH, workbenchRequestOnly: true },
+  { path: "/pam/command-asset-requests", element: <CommandAssetRequest />, roles: WORKBENCH_REQUEST_ROLES, permissionType: PERMISSION_TYPES.WORKBENCH, workbenchRequestOnly: true },
+  { path: "/pam/command-request-logs", element: <CommandRequestLogs />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
 ]
+
+
 
 export const filterNavigationByPermissions = (systemPermissions = []) => {
   const hasAudit = systemPermissions.includes(SYSTEM_PERMISSIONS.AUDIT);

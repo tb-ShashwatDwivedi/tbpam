@@ -15,7 +15,7 @@ const HistoryConnection = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [exportDays, setExportDays] = useState("1d");
   const [exportFormat, setExportFormat] = useState(EXPORT_FORMATS.CSV);
-  const accessToken = localStorage.getItem("access_token");
+  const accessToken = localStorage.getItem("pam_token");
 
   const handleExport = () => {
     exportLogs(PAM_BACKEND_API.EXPORT_HISTORY_CONNECTIONS, {
