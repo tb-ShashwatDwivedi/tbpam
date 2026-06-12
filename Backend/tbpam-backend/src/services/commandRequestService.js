@@ -40,6 +40,10 @@ const validateCommandRequestFields = (data) => {
     return 'asset_id, asset_name, description, command, priority and status are required';
   }
 
+  if (parseAssetId(asset_id) == null) {
+    return 'asset_id must be a numeric Guacamole connection ID';
+  }
+
   if (typeof command !== 'string' || !command.trim()) {
     return 'command must be a non-empty string';
   }
@@ -59,6 +63,13 @@ const parseRequestId = (id) => {
   const s = String(id).trim();
   if (!/^\d+$/.test(s)) return null;
   return parseInt(s, 10);
+};
+
+/** Guacamole connection_id — used in ACL keys connection:ip:user:asset_id and asset:asset_id */
+const parseAssetId = (assetId) => {
+  const s = String(assetId ?? '').trim();
+  if (!/^\d+$/.test(s)) return null;
+  return s;
 };
 
 const STATUS_ACTION_MAP = {
@@ -116,6 +127,7 @@ commandRequestService.createRequest = async (body, currentUser = {}) => {
   const actedByUsername = currentUser.username || requestUsername || 'unknown';
   const actedByRole = currentUser.role || requestRole || null;
   const commandValue = String(command).trim();
+  const assetIdValue = parseAssetId(asset_id);
 
   const result = await query(
     `INSERT INTO asset_requests
@@ -123,7 +135,7 @@ commandRequestService.createRequest = async (body, currentUser = {}) => {
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
      RETURNING *`,
     [
-      String(asset_id),
+      assetIdValue,
       asset_name,
       description,
       requestUsername,
@@ -214,6 +226,7 @@ commandRequestService.editRequest = async (id, body, currentUser = {}) => {
 
   const clearUnblockAudit = current.status === 'approved' && newStatus === 'pending';
   const needsAclSync = current.status === 'approved' && newStatus === 'pending';
+  const assetIdValue = parseAssetId(asset_id);
 
   const result = await query(
     `UPDATE asset_requests
@@ -229,7 +242,7 @@ commandRequestService.editRequest = async (id, body, currentUser = {}) => {
      WHERE id = $9 AND type = 'Command'
      RETURNING *`,
     [
-      String(asset_id),
+      assetIdValue,
       asset_name,
       description,
       commandValue,
@@ -328,9 +341,17 @@ commandRequestService.changeRequestStatus = async (id, body, currentUser = {}) =
   const needsAclSync = newStatus === 'approved' || current.status === 'approved';
 
   if (newStatus === 'approved') {
+    const approveAssetId = parseAssetId(current.asset_id);
+    if (!approveAssetId) {
+      return {
+        status: 400,
+        success: false,
+        message: 'Request asset_id must be a numeric Guacamole connection ID',
+      };
+    }
     const unblockResult = await service.approveCommandUnblock({
       username: current.username,
-      assetId: current.asset_id,
+      assetId: approveAssetId,
       command: current.command,
       requestId,
     });
