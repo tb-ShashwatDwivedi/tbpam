@@ -107,6 +107,8 @@ export const PAM_BACKEND_API = {
     CREATE_SECRET_ENGINE: `/v1/tbpam/vault/secret-engine`,
     SYSLOG_CONFIGURE: `/v1/tbpam/syslog/configure`,
     SYSLOG_CONFIGURATION: `/v1/tbpam/syslog/configuration`,
+    AD_CONFIGURATION: `/v1/tbpam/ad-configuration`,
+    AD_CONFIGURATION_BY_ID: (id) => `/v1/tbpam/ad-configuration/${id}`,
     EMAIL_SETUP: `/v1/tbpam/notifications/email-setup`,
     SECRET_ENGINE: `/v1/tbpam/vault/secret-engine`,
     CREATE_SECRET_ENGINE: (engine_name) => `/v1/tbpam/vault/secret-engine/${engine_name}`,

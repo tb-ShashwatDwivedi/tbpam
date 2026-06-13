@@ -1,74 +1,95 @@
-import React, { useState } from "react";
-import { Table, DebouncedSearchBox } from "@tb/cybersio-platform-shared";
+import React, { useCallback, useEffect, useState } from "react";
+import { Table, Loader, Modal } from "@tb/cybersio-platform-shared";
+import toast from "react-hot-toast";
 import ConfirmDialog from "../../utils/delete_table_item";
 import { DomainHeaderCells } from "./DomainHeaderCells";
-
-const dummyData = [
-  {
-    id: 1,
-    identifier: "admin",
-    workgroup: "Server-1",
-    adfqdn: "SSH",
-    adipv4:"true",
-    domainjoined: "2026-03-19 10:30",
-  },
-  {
-    id: 2,
-    identifier: "admin",
-    workgroup: "Server-1",
-    adfqdn: "SSH",
-    adipv4:"true",
-    domainjoined: "2026-03-19 10:30",
-  },
-  {
-    id: 3,
-    identifier: "admin",
-    workgroup: "Server-1",
-    adfqdn: "SSH",
-    adipv4:"true",
-    domainjoined: "2026-03-19 10:30",
-  },
-  {
-    id: 4,
-    identifier: "admin",
-    workgroup: "Server-1",
-    adfqdn: "SSH",
-    adipv4:"true",
-    domainjoined: "2026-03-19 10:30",
-  },
-  {
-    id: 5,
-    identifier: "admin",
-    workgroup: "Server-1",
-    adfqdn: "SSH",
-    adipv4:"true",
-    domainjoined: "2026-03-19 10:30",
-  },
-];
+import CreateAdConfiguration from "./CreateAdConfiguration";
+import { deleteApiData, getApiData } from "../../utils/api_new";
+import { PAM_BACKEND_API } from "../../constants/pam_backend_api";
 
 const Domain = () => {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [data, setData] = useState(dummyData);
+  const [configs, setConfigs] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editId, setEditId] = useState(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(null);
 
-  const onDeleteClick = (id) => {
-    setPendingDelete(id);
+  const fetchConfigurations = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError("");
+      const response = await getApiData(PAM_BACKEND_API.AD_CONFIGURATION);
+      const rows = Array.isArray(response?.data) ? response.data : [];
+      setConfigs(rows);
+    } catch (err) {
+      console.error("Fetch AD configurations failed:", err);
+      const message =
+        err?.response?.data?.message ||
+        "Failed to load AD configurations. Please try again later.";
+      setError(message);
+      setConfigs([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchConfigurations();
+  }, [fetchConfigurations, reloadKey]);
+
+  const openCreateModal = () => {
+    setEditId(null);
+    setIsFormOpen(true);
+  };
+
+  const openEditModal = (row) => {
+    if (!row?.id) return;
+    setEditId(row.id);
+    setIsFormOpen(true);
+  };
+
+  const closeFormModal = () => {
+    setIsFormOpen(false);
+    setEditId(null);
+  };
+
+  const onDeleteClick = (id, name) => {
+    setPendingDelete({ id, name });
     setDeleteDialogOpen(true);
   };
 
-  const confirmDelete = () => {
-    setData((prev) => prev.filter((item) => item.id !== pendingDelete));
-    setDeleteDialogOpen(false);
-    setPendingDelete(null);
+  const confirmDelete = async () => {
+    if (!pendingDelete?.id) return;
+
+    try {
+      const response = await deleteApiData(
+        PAM_BACKEND_API.AD_CONFIGURATION_BY_ID(pendingDelete.id),
+      );
+      toast.success(
+        response?.message || "AD configuration deleted successfully",
+      );
+      setReloadKey((key) => key + 1);
+      setDeleteDialogOpen(false);
+      setPendingDelete(null);
+    } catch (err) {
+      console.error("Delete AD configuration failed:", err);
+      toast.error(
+        err?.response?.data?.message ||
+          "Failed to delete AD configuration",
+      );
+    }
   };
 
-  const filteredData = data.filter((item) =>
-    Object.values(item)
-      .join(" ")
-      .toLowerCase()
-      .includes(searchQuery.toLowerCase())
-  );
+  const handleFormSuccess = () => {
+    setReloadKey((key) => key + 1);
+    closeFormModal();
+  };
+
+  const hasConfig = configs.length > 0;
+  const existingConfig = configs[0] ?? null;
 
   return (
     <>
@@ -78,32 +99,79 @@ const Domain = () => {
             Domain
           </h1>
           <p className="text-gray-500 dark:text-gray-400">
-            Manage Domain Details
+            Manage Active Directory integration for Guacamole
           </p>
         </div>
 
-        <div className="w-80">
-          <DebouncedSearchBox
-            setSearchQuery={setSearchQuery}
-            placeholder="Search..."
-          />
+        <div className="flex items-center gap-3">
+          {!loading && (
+            hasConfig ? (
+              <button
+                type="button"
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium whitespace-nowrap"
+                onClick={() => openEditModal(existingConfig)}
+              >
+                Edit
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium whitespace-nowrap"
+                onClick={openCreateModal}
+              >
+                Add Domain
+              </button>
+            )
+          )}
         </div>
       </div>
 
+      {loading ? (
+        <div className="flex justify-center py-12">
+          <Loader />
+        </div>
+      ) : error ? (
+        <div className="text-red-500 text-center py-8 text-sm">{error}</div>
+      ) : configs.length === 0 ? (
+        <div className="text-center py-12 text-sm text-gray-500 dark:text-gray-400 bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700">
+          No AD configurations found.
+        </div>
+      ) : (
+        <Table
+          data={configs}
+          columns={DomainHeaderCells(onDeleteClick)}
+          pagination
+          max={10}
+          showColumnSelector={false}
+        />
+      )}
+
+      <Modal
+        isOpen={isFormOpen}
+        onClose={closeFormModal}
+        title={editId ? "Edit AD Configuration" : "Add AD Configuration"}
+        size="lg"
+      >
+        <CreateAdConfiguration
+          key={editId ?? "create"}
+          editId={editId}
+          onSuccess={handleFormSuccess}
+        />
+      </Modal>
+
       <ConfirmDialog
         open={deleteDialogOpen}
-        title="Delete Record"
-        message="Are you sure you want to delete?"
+        title="Delete AD Configuration"
+        message={
+          pendingDelete?.name
+            ? `Are you sure you want to delete "${pendingDelete.name}"? This removes the database record only and does not revert guacamole.properties.`
+            : "Are you sure you want to delete this AD configuration?"
+        }
         onConfirm={confirmDelete}
-        onCancel={() => setDeleteDialogOpen(false)}
-      />
-
-      <Table
-        data={filteredData}   // ✅ using local data instead of API
-        columns={DomainHeaderCells(onDeleteClick)}
-        pagination
-        max={5}
-        showColumnSelector={false}
+        onCancel={() => {
+          setDeleteDialogOpen(false);
+          setPendingDelete(null);
+        }}
       />
     </>
   );
