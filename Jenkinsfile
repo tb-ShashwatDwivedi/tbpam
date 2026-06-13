@@ -75,6 +75,7 @@ pipeline {
         stage('Checkout') {
             steps {
                 script {
+                    deleteDir()
                     checkout scm
                     echo "✅ Repository checked out successfully"
                     
@@ -90,6 +91,18 @@ pipeline {
                         echo ""
                     """
                 }
+            }
+        }
+
+        stage('Git Info') {
+            steps {
+                sh '''
+                pwd
+                git status
+                git branch
+                git log --oneline -5
+                git rev-parse HEAD
+                '''
             }
         }
         
