@@ -98,7 +98,6 @@ export const PAM_BACKEND_API = {
     UPDATE_ACL_POLICIES: (name) => `/v1/tbpam/vault/acl-policies/${name}`,
     DELETE_ACL_POLICIES: (policy_name) => `/v1/tbpam/vault/acl-policies/${policy_name}`,
     DELETE_ACL_POLICY: (policy_name) => `/v1/tbpam/acl-policies/${policy_name}`,
-
     DELETE_AUTHENTICATION_METHODS: (type) => `/v1/tbpam/vault/authentication-method/${type}`,
     ACL_POLICIES: `/v1/tbpam/vault/acl-policies`,
     CREATE_ACL_POLICIES: (name) => `/v1/tbpam/vault/acl-policies/${name}`,

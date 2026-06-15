@@ -3,14 +3,10 @@ import { formatRequestDate } from '../../utils/requestAccessUtils';
 
 const canShowDelete = (row, deleteAllStatuses) =>
   deleteAllStatuses ? Boolean(row?.id) : row?.status === 'pending';
-const canShowDelete = (row, deleteAllStatuses) =>
-  deleteAllStatuses ? Boolean(row?.id) : row?.status === 'pending';
 
 export const RequestListHeaderCells = (
   statusLabel,
   statusBadgeClass,
-  onReview,
-  { showOwnerActions = false, onEdit, onDelete, deleteAllStatuses = false } = {}
   { showOwnerActions = false, onEdit, onDelete, deleteAllStatuses = false } = {}
 ) => [
     {

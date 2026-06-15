@@ -30,27 +30,16 @@ import {
   ClipboardList,
   KeySquare,
   ListChecks,
-  CommandIcon,
   GitPullRequestIcon,
   LogsIcon,
   GitPullRequestArrowIcon,
   UserCheck2,
   CommandIcon,
-  GitPullRequestIcon,
-  LogsIcon,
-  GitPullRequestArrowIcon,
-  UserCheck2,
 } from "lucide-react";
 
 import { Navigate } from "react-router-dom";
 import { lazy } from "react";
 import { ROLE, DEFAULT_REDIRECT, ADMIN_ROLES, AUDIT_ROLES, USER_ROLES, WORKBENCH_REQUEST_ROLES, SYSTEM_PERMISSIONS, PERMISSION_TYPES, normalizePamRoles } from './constants.js';
-import CommandRequest from "../components/AssetPolicies/CommandRequest/CommandRequest.jsx";
-import CommandAssetRequest from "../components/AssetPolicies/CommandRequest/CommandAssetRequest.jsx";
-import CommandRequestLogs from "../components/AssetPolicies/CommandRequest/CommandRequestLogs.jsx";
-import CommandRequest from "../components/AssetPolicies/CommandRequest/CommandRequest.jsx";
-import CommandAssetRequest from "../components/AssetPolicies/CommandRequest/CommandAssetRequest.jsx";
-import CommandRequestLogs from "../components/AssetPolicies/CommandRequest/CommandRequestLogs.jsx";
 
 const isWorkbenchRequestRoleGuard = (allowedRoles) =>
   Array.isArray(allowedRoles)
@@ -66,9 +55,7 @@ const AccountsAccordion = lazy(() => import('../components/Accounts/AccountsAcco
 const AssetsPermission = lazy(() => import('../components/AssetPolicies/AssetsPermission'));
 const AclPolicyEdit = lazy(() => import('../components/Access/AclPolicyEdit.jsx'))
 const AclPolicyView = lazy(() => import('../components/Access/AclPolicyView.jsx'))
-const AclPolicyEdit = lazy(() => import('../components/Access/AclPolicyEdit.jsx'))
-const AclPolicyView = lazy(() => import('../components/Access/AclPolicyView.jsx'))
-const CommandACL = lazy(() => import('../components/AssetPolicies/Command'));
+const CommandACL = lazy(() => import('../components/AssetPolicies/Command'))
 const SessionList = lazy(() => import('../components/Audits/SessionAudit/SessionList'));
 const AuditCommand = lazy(() => import('../components/Audits/SessionAudit/AuditCommand'));
 const FileTransfer = lazy(() => import('../components/Audits/SessionAudit/FileTransfer'));
@@ -101,6 +88,9 @@ const PasswordPolicies = lazy(() => import('../components/PasswordPolicies/Passw
 const RequestAccess = lazy(() => import('../components/RequestAccess/RequestAccess.jsx'))
 const MyAssetRequests = lazy(() => import('../components/RequestAccess/MyAssetRequests.jsx'))
 const AllAssetRequests = lazy(() => import('../components/RequestAccess/AllAssetRequests.jsx'))
+const CommandRequest = lazy(() => import('../components/AssetPolicies/CommandRequest/CommandRequest.jsx'));
+const CommandAssetRequest = lazy(() => import('../components/AssetPolicies/CommandRequest/CommandAssetRequest.jsx'));
+const CommandRequestLogs = lazy(() => import('../components/AssetPolicies/CommandRequest/CommandRequestLogs.jsx'));
 const defaultRedirect = (userRole) => {
   console.log("userrole?", userRole);
   console.log("userrole?", userRole);
@@ -241,7 +231,6 @@ export const pamNavigation = [
       { id: 1, name: "Access", href: "/pam/access", icon: FileLock, roles: ADMIN_ROLES },
       { id: 2, name: "Acl Policies", href: "/pam/acl-policies", icon: File, roles: ADMIN_ROLES },
       { id: 3, name: "command acl", href: "/pam/command-acl", icon: Command, roles: ADMIN_ROLES },
-      { id: 4, name: "Command Request Logs", href: "/pam/command-request-logs", icon: LogsIcon, roles: ADMIN_ROLES },
       { id: 4, name: "Command Request Logs", href: "/pam/command-request-logs", icon: LogsIcon, roles: ADMIN_ROLES },
     ],
 
