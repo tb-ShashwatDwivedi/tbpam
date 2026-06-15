@@ -354,23 +354,6 @@ export const workbenchNavigation = [
     permissionType: PERMISSION_TYPES.WORKBENCH,
   },
 
-
-  {
-    id: 13,
-    name: "Command Request",
-    href: "/pam/command-request",
-    icon: GitPullRequestArrowIcon,
-    permissionType: PERMISSION_TYPES.WORKBENCH,
-  },
-  {
-    id: 14,
-    name: "Command Asset Requests",
-    href: "/pam/command-asset-requests",
-    icon: GitPullRequestIcon,
-    permissionType: PERMISSION_TYPES.WORKBENCH,
-  },
-
-
 ];
 
 export const pamNavigationRoutes = [

@@ -7,7 +7,6 @@ import { PAM_BACKEND_API } from '../../../constants/pam_backend_api';
 import {
   statusLabel,
   statusBadgeClass,
-  formatRequestDate,
   formatRequestDateTime,
 } from '../../../utils/requestAccessUtils';
 
@@ -102,7 +101,7 @@ const CommandRequestReviewModal = ({
           </span>
           <span className="text-xs text-gray-500 dark:text-gray-400 capitalize">
             Priority: {request.priority}
-          </span>
+          </span>          
         </div>
 
         <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/40 p-4 space-y-3">

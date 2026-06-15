@@ -28,8 +28,8 @@ const UserActivity = () => {
       />
       {/* ✅ Modal */}
       {isOpen && selectedRow && (
-        <div className="fixed inset-0 text-black dark:text-white flex items-center justify-center z-50">
-          <div className="text-black dark:text-white dark:bg-slate-900 border-1 border-slate-200 bg-slate-200 rounded-xl p-6 w-[500px] shadow-xl">
+        <div className="fixed inset-0 text-black dark:text-white flex items-center justify-center z-50 ">
+          <div className="text-black dark:text-white dark:bg-slate-900 border-1 border-slate-200 bg-slate-200 rounded-xl p-6 w-[500px] shadow-xl border-1 border-black dark:border-white shadow-md  ">
             <h2 className="text-lg font-semibold mb-4">Activity Details</h2>
             <div className="space-y-2 text-sm">
               <p><b>Event Type:</b> {selectedRow.event_type}</p>
