@@ -1,6 +1,5 @@
 import { query } from '../config/db.js';
 import { service } from './service.js';
-import { service } from './service.js';
 
 const VALID_PRIORITIES = ['low', 'medium', 'high'];
 const VALID_STATUSES = ['hold', 'pending', 'approved', 'rejected'];
@@ -509,21 +508,3 @@ commandRequestService.getAllRequests = async () => {
     }
   }
 };
-commandRequestService.getAllRequests = async () => {
-  try {
-    const result = await query(`SELECT * FROM asset_requests WHERE type='Command' ORDER BY created_at DESC`)
-    return {
-      status: 200,
-      success: true,
-      data: result.rows,
-    }
-  } catch (error) {
-    console.error('[CommandRequest] getAllRequests error:', error.message);
-    return {
-      status: 500,
-      success: false,
-      message: error.message,
-    }
-  }
-};
-
