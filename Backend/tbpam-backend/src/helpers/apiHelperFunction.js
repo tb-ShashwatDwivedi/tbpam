@@ -66,8 +66,8 @@ export const getCurrentUser = async (token) => {
 };
 
 export const getAuthToken = async ({url, form_data, source_ip, raw_response=false}) =>{
+    const clientIp = normalizeClientIp(source_ip);
     try {
-        const clientIp = normalizeClientIp(source_ip);
         const api_url = `${TBPAM_BASE_URL}${url}`;
         const urlEncodedData = new URLSearchParams(form_data).toString();
         // console.log("------------source_ip--------------------", clientIp);
