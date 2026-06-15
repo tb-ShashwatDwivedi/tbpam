@@ -23,7 +23,7 @@ import { log } from "console";
 import SSH from "ssh2-promise";
 import { v4 as uuidv4 } from "uuid";
 
-import { syncUserWithCybersio } from "./cybersioSyncService.js";
+import { syncUserWithCybersio, updateCybersioUserPassword } from "./cybersioSyncService.js";
 import { getAdminToken } from "./itsmService.js";
 import { normalizeClientIp } from "../helpers/ipUtils.js";
 
@@ -1088,6 +1088,15 @@ service.updateUser = async (id, data, token, currentUser) => {
             performed_at: new Date().toISOString(),
             source_ip: currentUser?.source_ip || 'unknown'
         }, { before, after });
+
+        if (Object.prototype.hasOwnProperty.call(data, 'password') && data.password) {
+            const username = data.username || before?.username || id;
+            try {
+                await updateCybersioUserPassword(username, data.password);
+            } catch (syncError) {
+                console.error('[CybersioSync] Unexpected error during password sync:', syncError);
+            }
+        }
     }
     return result;
 }
@@ -5610,16 +5619,36 @@ service.authModeSwitching = async (data) => {
                 message: 'Auth mode switched successfully'
             };
         } else {
+            const checkParams = `
+                SELECT connection_id, parameter_name
+                FROM guacamole_connection_parameter
+                WHERE connection_id = ANY($1)
+                AND parameter_name IN ('username', 'password')
+            `;
+            const res_check = await query(checkParams, [connection_id]);
+
+            if (res_check.rows.length === 0) {
+                return {
+                    status: 200,
+                    success: true,
+                    message: 'already in static mode'
+                };
+            }
+
             const username = '';
             const password = '';
             const text_username = `UPDATE guacamole_connection_parameter SET parameter_value = '${username}' where connection_id = ANY($1) AND parameter_name = 'username' RETURNING *`;
             const values_username = [connection_id];
             const res_username = await query(text_username, values_username, { isWrite: true });
 
+          
+
             const text_password = `UPDATE guacamole_connection_parameter SET parameter_value = '${password}' where connection_id = ANY($1) AND parameter_name = 'password' RETURNING *`;
             const values_password = [connection_id];
             const res_password = await query(text_password, values_password, { isWrite: true });
 
+          
+           
             if (res_username.rows.length === 0 || res_password.rows.length === 0) {
                 return {
                     status: 400,
@@ -5634,7 +5663,7 @@ service.authModeSwitching = async (data) => {
             };
         }
     } catch (error) {
-        console.error('Error switching auth mode:', error);
+       
         return {
             status: 500,
             success: false,
@@ -6375,7 +6404,7 @@ service.updateAclConfigFile = async () => {
             const readResult = await executeSSHCommand(conn, `cat ${aclFilePath} 2>/dev/null || echo ""`);
             const existingContent = readResult.stdout;
             const existingSections = service.parseAclFile(existingContent);
-            console.log('Existing sections:', Object.keys(existingSections));
+            // console.log('Existing sections:', Object.keys(existingSections));
 
             // Connection + asset sections come from DB (newSections). Users + devices are the source of truth.
             const sectionsToWrite = { ...newSections };
@@ -6385,7 +6414,7 @@ service.updateAclConfigFile = async () => {
                 }
                 if (!(sectionName in sectionsToWrite)) {
                     sectionsToWrite[sectionName] = sectionData;
-                    console.log(`Preserving existing non-managed section [${sectionName}]`);
+                    // console.log(`Preserving existing non-managed section [${sectionName}]`);
                 }
             }
             newContent = service.generateAclFileContent(sectionsToWrite);

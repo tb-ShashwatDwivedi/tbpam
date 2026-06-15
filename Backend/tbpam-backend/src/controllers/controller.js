@@ -42,6 +42,7 @@ controller.getAuthToken = async (req, res) => {
 controller.logout = async (req, res) => {
     try {
         const response = await service.logout(req.pam_auth_token);
+        console.log("-------------logout response-------", response);
         res.status(response.status || 200).json(response);
     } catch (error) {
         res.status(500).json({ message: error.message });

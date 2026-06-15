@@ -123,6 +123,29 @@ const isUserNotFoundError = (error) =>
     extractErrorMessage(error).toLowerCase().includes('not found');
 
 /**
+ * Update a Cybersio user's password by TBPAM username.
+ * PUT /api/auth/users/by-username/:username
+ */
+export const updateCybersioUserPassword = async (username, password) => {
+    if (!username || !password) {
+        return { synced: false };
+    }
+
+    try {
+        const url = `${CYBERSIO_BASE_URL}/api/auth/users/by-username/${encodeURIComponent(username)}`;
+        console.log("----------------url--------------------", url);
+        await cybersioClient.put(url, { password }, { timeout: 30000 });
+        console.log(`[CybersioSync] Password updated for user "${username}"`);
+        return { synced: true };
+    } catch (error) {
+        console.warn(
+            `[CybersioSync] Failed to update password for "${username}": ${extractErrorMessage(error)}`
+        );
+        return { synced: false };
+    }
+};
+
+/**
  * Syncs a TBPAM-authenticated user with Cybersio.
  *
  * Flow:
