@@ -3881,7 +3881,6 @@ function parseCommandsFromLog(logContent) {
 service.getCommonAclPolicies = async ({ page = 0, limit = 10, search = '' }) => {
     const offset = page * limit;
     let text = `SELECT * FROM acl_policy`;
-    let text = `SELECT * FROM acl_policy`;
     const values = [];
     const conditions = [];
 
@@ -4049,11 +4048,6 @@ service.createCommandAclPolicy = async (data) => {
             .map((u) => String(u).trim())
             .filter(Boolean);
         const commandGroupsArr = normalizeCommandGroupNames(command_groups);
-        const deviceList = normalizeDeviceIdsForQuery(devices);
-        const usersArr = normalizeJsonArrayInput(users)
-            .map((u) => String(u).trim())
-            .filter(Boolean);
-        const commandGroupsArr = normalizeCommandGroupNames(command_groups);
         const connectionIps = deviceList.length > 0
             ? await service.resolveDeviceIdsToConnectionIps(deviceList)
             : [];
@@ -4075,9 +4069,6 @@ service.createCommandAclPolicy = async (data) => {
             stop_evaluation_on_match || false,
             custom_deny_message || null,
             msg || null,
-            JSON.stringify(usersArr),
-            JSON.stringify(deviceList),
-            JSON.stringify(commandGroupsArr),
             JSON.stringify(usersArr),
             JSON.stringify(deviceList),
             JSON.stringify(commandGroupsArr),
@@ -4204,20 +4195,7 @@ service.updateCommandAclPolicy = async (id, data) => {
             const usersArr = normalizeJsonArrayInput(users)
                 .map((u) => String(u).trim())
                 .filter(Boolean);
-            const usersArr = normalizeJsonArrayInput(users)
-                .map((u) => String(u).trim())
-                .filter(Boolean);
             updates.push(`users = $${paramIndex++}`);
-            values.push(JSON.stringify(usersArr));
-
-            if (devices === undefined && beforePolicy) {
-                const deviceList = normalizeDeviceIdsForQuery(beforePolicy.devices);
-                if (deviceList.length > 0) {
-                    const connectionIps = await service.resolveDeviceIdsToConnectionIps(deviceList);
-                    updates.push(`connection_ips = $${paramIndex++}`);
-                    values.push(JSON.stringify(connectionIps));
-                }
-            }
             values.push(JSON.stringify(usersArr));
 
             if (devices === undefined && beforePolicy) {
@@ -4231,9 +4209,7 @@ service.updateCommandAclPolicy = async (id, data) => {
         }
         if (devices !== undefined) {
             const deviceList = normalizeDeviceIdsForQuery(devices);
-            const deviceList = normalizeDeviceIdsForQuery(devices);
             updates.push(`devices = $${paramIndex++}`);
-            values.push(JSON.stringify(deviceList));
             values.push(JSON.stringify(deviceList));
             const connectionIps = deviceList.length > 0
                 ? await service.resolveDeviceIdsToConnectionIps(deviceList)
@@ -4243,18 +4219,7 @@ service.updateCommandAclPolicy = async (id, data) => {
         }
         if (command_groups !== undefined) {
             const commandGroupsArr = normalizeCommandGroupNames(command_groups);
-            const commandGroupsArr = normalizeCommandGroupNames(command_groups);
             updates.push(`command_groups = $${paramIndex++}`);
-            values.push(JSON.stringify(commandGroupsArr));
-
-            if (devices === undefined && beforePolicy) {
-                const deviceList = normalizeDeviceIdsForQuery(beforePolicy.devices);
-                if (deviceList.length > 0) {
-                    const connectionIps = await service.resolveDeviceIdsToConnectionIps(deviceList);
-                    updates.push(`connection_ips = $${paramIndex++}`);
-                    values.push(JSON.stringify(connectionIps));
-                }
-            }
             values.push(JSON.stringify(commandGroupsArr));
 
             if (devices === undefined && beforePolicy) {
@@ -4284,17 +4249,6 @@ service.updateCommandAclPolicy = async (id, data) => {
 
         const res = await query(text, values, { isWrite: true });
 
-        try {
-            await service.updateAclConfigFile();
-        } catch (syncError) {
-            console.error('ACL policy saved but file sync failed:', syncError.message);
-            return {
-                status: 500,
-                success: false,
-                message: `ACL policy updated in database but failed to sync command-acl.conf: ${syncError.message}`,
-                data: res.rows[0],
-            };
-        }
         try {
             await service.updateAclConfigFile();
         } catch (syncError) {
@@ -6237,18 +6191,13 @@ service.patchAssetSectionInAclFile = async (assetId, command, action) => {
 service.resolveDeviceIdsToConnectionIps = async (deviceIds) => {
     const ids = normalizeDeviceIdsForQuery(deviceIds);
     if (ids.length === 0) {
-    const ids = normalizeDeviceIdsForQuery(deviceIds);
-    if (ids.length === 0) {
         return [];
     }
     const text = `
         SELECT connection_id, parameter_value as hostname
         FROM guacamole_connection_parameter
         WHERE parameter_name = 'hostname' AND connection_id = ANY($1::int[])
-        WHERE parameter_name = 'hostname' AND connection_id = ANY($1::int[])
     `;
-    const res = await query(text, [ids], { isWrite: true });
-    return res.rows.map((row) => row.hostname).filter(Boolean);
     const res = await query(text, [ids], { isWrite: true });
     return res.rows.map((row) => row.hostname).filter(Boolean);
 };
@@ -6264,7 +6213,6 @@ service.getAclConfigFromDb = async () => {
         ORDER BY priority ASC
     `;
     const policiesRes = await query(policiesQuery, [], { isWrite: true });
-    const policiesRes = await query(policiesQuery, [], { isWrite: true });
     const policies = policiesRes.rows;
 
     if (policies.length === 0) {
@@ -6273,8 +6221,6 @@ service.getAclConfigFromDb = async () => {
 
     // Resolve device IDs to IPs for policies that don't have connection_ips set (or need refresh)
     const allDeviceIds = new Set();
-    policies.forEach((policy) => {
-        parseJsonArrayField(policy.devices).forEach((id) => allDeviceIds.add(String(id)));
     policies.forEach((policy) => {
         parseJsonArrayField(policy.devices).forEach((id) => allDeviceIds.add(String(id)));
     });
@@ -6290,11 +6236,6 @@ service.getAclConfigFromDb = async () => {
             if (row.connection_id != null && row.hostname) {
                 deviceIpMap[String(row.connection_id)] = row.hostname;
             }
-        const deviceIpRes = await query(deviceIpQuery, [], { isWrite: true });
-        deviceIpRes.rows.forEach((row) => {
-            if (row.connection_id != null && row.hostname) {
-                deviceIpMap[String(row.connection_id)] = row.hostname;
-            }
         });
     }
 
@@ -6303,7 +6244,6 @@ service.getAclConfigFromDb = async () => {
         FROM command_groups
         WHERE status = true
     `;
-    const commandGroupsRes = await query(commandGroupsQuery, [], { isWrite: true });
     const commandGroupsRes = await query(commandGroupsQuery, [], { isWrite: true });
     const commandGroupsMap = {};
     commandGroupsRes.rows.forEach((row) => {
@@ -6314,7 +6254,6 @@ service.getAclConfigFromDb = async () => {
     const approvedGrants = await service.getApprovedCommandGrants();
     const aclSections = {};
     const assetSectionAccum = {};
-    const assetSectionAccum = {};
     const globalBlacklists = [];
     // All (IP or IP:user) keys targeted by any active policy — used to remove sections from file when last command group is deleted
     const allManagedKeys = new Set();
@@ -6324,23 +6263,9 @@ service.getAclConfigFromDb = async () => {
         const connectionIps = parseJsonArrayField(policy.connection_ips);
         const users = parseJsonArrayField(policy.users);
         const commandGroups = normalizeCommandGroupNames(policy.command_groups);
-        const devices = parseJsonArrayField(policy.devices);
-        const connectionIps = parseJsonArrayField(policy.connection_ips);
-        const users = parseJsonArrayField(policy.users);
-        const commandGroups = normalizeCommandGroupNames(policy.command_groups);
 
         const commands = new Set();
         for (const groupName of commandGroups) {
-            const cmdList = commandGroupsMap[groupName];
-            if (!cmdList) {
-                console.warn(
-                    `ACL policy "${policy.policy_name}": command group "${groupName}" not found or inactive`,
-                );
-                continue;
-            }
-            cmdList.forEach((cmd) => {
-                if (cmd && String(cmd).trim()) commands.add(String(cmd).trim());
-            });
             const cmdList = commandGroupsMap[groupName];
             if (!cmdList) {
                 console.warn(
@@ -6453,16 +6378,13 @@ service.updateAclConfigFile = async () => {
             console.log('Existing sections:', Object.keys(existingSections));
 
             // Connection + asset sections come from DB (newSections). Users + devices are the source of truth.
-            // Connection + asset sections come from DB (newSections). Users + devices are the source of truth.
             const sectionsToWrite = { ...newSections };
             for (const [sectionName, sectionData] of Object.entries(existingSections)) {
-                if (sectionName.startsWith('connection:') || sectionName.startsWith('asset:')) {
                 if (sectionName.startsWith('connection:') || sectionName.startsWith('asset:')) {
                     continue;
                 }
                 if (!(sectionName in sectionsToWrite)) {
                     sectionsToWrite[sectionName] = sectionData;
-                    console.log(`Preserving existing non-managed section [${sectionName}]`);
                     console.log(`Preserving existing non-managed section [${sectionName}]`);
                 }
             }
