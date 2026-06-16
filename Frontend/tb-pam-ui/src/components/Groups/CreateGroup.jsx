@@ -13,6 +13,23 @@ import SystemActionsSelector from "./SystemActionsSelector";
 
 const LIMIT = 20;
 
+const sanitizeLeadingLetterOnly = (value) => {
+  if (!value) return value;
+  return value.replace(/^[^a-zA-Z]+/, "");
+};
+
+const getFirstLastLetterError = (value, fieldLabel) => {
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  if (!trimmed) return null;
+  if (!/^[a-zA-Z]/.test(trimmed)) {
+    return `${fieldLabel} must start with a letter`;
+  }
+  if (!/[a-zA-Z]$/.test(trimmed)) {
+    return `${fieldLabel} cannot end with a number or special character`;
+  }
+  return null;
+};
+
 const CreateGroup = ({
   isOpen,
   setIsOpen,
@@ -534,9 +551,22 @@ const CreateGroup = ({
             label="Group Name"
             value={formValues.name}
             disabled={editGroup}
-            onChange={(e) =>
-              setFormValues({ ...formValues, name: e.target.value })
-            }
+            onChange={(e) => {
+              const name = sanitizeLeadingLetterOnly(e.target.value);
+              setFormValues({ ...formValues, name });
+              setErrors((prev) => {
+                if (!prev?.name) return prev;
+                const next = { ...prev };
+                delete next.name;
+                return next;
+              });
+            }}
+            onBlur={(e) => {
+              const msg = getFirstLastLetterError(e.target.value, "Group Name");
+              if (msg) {
+                setErrors((prev) => ({ ...prev, name: msg }));
+              }
+            }}
             required
           />
 
