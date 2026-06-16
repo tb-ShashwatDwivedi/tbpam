@@ -35,8 +35,10 @@ const CreateGroup = ({
   setIsOpen,
   setEditGroup,
   onSuccess,
+  onClose,
   editGroup,
   groupDetails,
+  isLoading = false,
 }) => {
   const [processing, setProcessing] = useState(false);
   const [errors, setErrors] = useState({});
@@ -504,8 +506,7 @@ const CreateGroup = ({
         editGroup ? "Group updated successfully" : "Group created successfully"
       );
       onSuccess?.();
-      setIsOpen(false);
-      resetForm();
+      handleClose();
     }   catch (error) {
       const backendMsg =
         error?.response?.data?.message?.message ??
@@ -530,7 +531,16 @@ const CreateGroup = ({
       memberUsers: [],
     });
     setErrors({});
-    setEditGroup(false);
+    setEditGroup?.(false);
+  };
+
+  const handleClose = () => {
+    resetForm();
+    if (onClose) {
+      onClose();
+      return;
+    }
+    setIsOpen(false);
   };
 
   /* ---------------- UI ---------------- */
@@ -538,12 +548,9 @@ const CreateGroup = ({
     <Modal
       title={editGroup ? "Edit Group" : "Create Group"}
       isOpen={isOpen}
-      onClose={() => {
-        setIsOpen(false);
-        resetForm();
-      }}
+      onClose={handleClose}
     >
-      {processing ? (
+      {processing || isLoading ? (
         <Loader />
       ) : (
         <div className="space-y-4">
@@ -632,10 +639,7 @@ const CreateGroup = ({
           <div className="flex justify-end gap-2 pt-2">
             <button
               className="btn btn-secondary"
-              onClick={() => {
-                resetForm();
-                setIsOpen(false);
-              }}
+              onClick={handleClose}
             >
               Cancel
             </button>

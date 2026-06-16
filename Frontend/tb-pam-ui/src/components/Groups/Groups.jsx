@@ -22,6 +22,25 @@ const Groups = () => {
     setPendingDelete(id)
   }
 
+  const openCreateModal = () => {
+    setGroupId(null)
+    setEditGroup(false)
+    setIsOpen(true)
+  }
+
+  const openEditModal = (id) => {
+    if (!id) return
+    setGroupId(id)
+    setEditGroup(true)
+    setIsOpen(true)
+  }
+
+  const closeModal = () => {
+    setIsOpen(false)
+    setEditGroup(false)
+    setGroupId(null)
+  }
+
   const confirmDelete = () => {
     if (!pendingDelete) return
     handleDeleteRow(pendingDelete,PAM_BACKEND_API.DELETE_GROUP(pendingDelete), {
@@ -47,7 +66,7 @@ const Groups = () => {
           <div className="w-80">
             <DebouncedSearchBox setSearchQuery={setSearchQuery} placeholder="Search Groups..." />
           </div>
-          <button onClick={() => setIsOpen(true) } className='table-buttons'>
+          <button onClick={openCreateModal} className='table-buttons'>
             Create
           </button>
         </div>
@@ -57,21 +76,22 @@ const Groups = () => {
         <CreateGroup
           isOpen={isOpen}
           setIsOpen={setIsOpen}
-          setEditGroup={setEditGroup}  // Add this prop
-    editGroup={false}  
-          onSuccess={() => {
-            setReload(!reload)
-          }}
+          setEditGroup={setEditGroup}
+          editGroup={false}
+          onClose={closeModal}
+          onSuccess={() => setReload((prev) => !prev)}
         />
       )}
 
       {isOpen && editGroup && (
         <EditGroup
+          key={group_id}
           isOpen={isOpen}
           setIsOpen={setIsOpen}
           group_id={group_id}
           editGroup={editGroup}
           setEditGroup={setEditGroup}
+          onClose={closeModal}
           setReload={setReload}
           reload={reload}
         />
@@ -93,7 +113,7 @@ const Groups = () => {
         showColumnSelector={false}
         max={12}
         key={reload}  
-        columns={GroupHeaderCells(setIsOpen,setGroupId, setEditGroup, onDeleteClick)}
+        columns={GroupHeaderCells(openEditModal, onDeleteClick)}
         pagination={true}
         className='mt-4'
         searchQuery={searchQuery}

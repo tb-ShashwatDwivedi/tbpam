@@ -1,12 +1,6 @@
 import { Trash2, Edit } from "lucide-react"
 
-export const GroupHeaderCells = (
-  setIsOpen,
-  setGroupId,
-  setEditGroup,
-  onDeleteClick
-) => {
-
+export const GroupHeaderCells = (openEditModal, onDeleteClick) => {
   return [
     {
       key: "name",
@@ -32,23 +26,17 @@ export const GroupHeaderCells = (
       header: "Actions",
       flex: 1,
       renderCell: (row) => (
-        <div className="flex gap-2">
+        <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
           <Edit
             className="edit-table-icons"
-            onClick={() => {
-              setIsOpen(true)
-              setEditGroup(true)
-              setGroupId(row?.row?.identifier)
-            }}
+            onClick={() => openEditModal(row?.row?.identifier)}
           />
           <Trash2
             className="delete-table-icons"
-            onClick={() =>
-              onDeleteClick(row?.row?.identifier)
-            }
+            onClick={() => onDeleteClick(row?.row?.identifier)}
           />
         </div>
-      )
+      ),
     }
   ]
 }
