@@ -69,10 +69,11 @@ const MyAssetRequests = () => {
 
   const columns = useMemo(
     () =>
-      RequestListHeaderCells(statusLabel, statusBadgeClass, (row) => {
-        setReviewRequest(row);
-        setReviewOpen(true);
-      }, {
+      RequestListHeaderCells(statusLabel, statusBadgeClass, {
+        onReview: (row) => {
+          setReviewRequest(row);
+          setReviewOpen(true);
+        },
         showOwnerActions: true,
         onEdit: (row) => {
           setEditRequest(row);

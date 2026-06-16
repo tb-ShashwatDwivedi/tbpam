@@ -66,10 +66,11 @@ const AllAssetRequests = () => {
 
   const columns = useMemo(
     () =>
-      RequestListHeaderCells(statusLabel, statusBadgeClass, (row) => {
-        setReviewRequest(row);
-        setReviewOpen(true);
-      }, {
+      RequestListHeaderCells(statusLabel, statusBadgeClass, {
+        onReview: (row) => {
+          setReviewRequest(row);
+          setReviewOpen(true);
+        },
         deleteAllStatuses: true,
         onDelete: (row) => {
           setDeleteRequest(row);

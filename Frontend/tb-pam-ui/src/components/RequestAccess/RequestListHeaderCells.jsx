@@ -7,7 +7,7 @@ const canShowDelete = (row, deleteAllStatuses) =>
 export const RequestListHeaderCells = (
   statusLabel,
   statusBadgeClass,
-  { showOwnerActions = false, onEdit, onDelete, deleteAllStatuses = false } = {}
+  { showOwnerActions = false, onReview, onEdit, onDelete, deleteAllStatuses = false } = {}
 ) => [
     {
       key: 'id',
