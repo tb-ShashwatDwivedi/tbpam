@@ -188,7 +188,7 @@ router.get("/threat/logs/export",controller.exportThreatLogs)
 
 // SFTP File Transfer Logs routes
 router.get("/sftp-file-logs", controller.getSftpFileLogs);
-router.get("/sftp-file-logs/stats", controller.getSftpFileLogStats);
+router.get("/sftp-file-logs/stats", controller.getSftpFileLogStats); 
 
 //AUTH MODE SWITCHING 
 router.post("/auth-mode-switching", controller.authModeSwitching);

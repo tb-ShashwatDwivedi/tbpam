@@ -1,4 +1,5 @@
 import * as yup from "yup";
+import { nameField, usernameField, editUsernameField } from "./fieldSchemas";
 
 /**
  * ===============================
@@ -6,13 +7,7 @@ import * as yup from "yup";
  * ===============================
  */
 export const createUserValidationSchema = yup.object().shape({
-  username: yup
-    .string()
-    .transform((value, originalValue) =>
-      typeof originalValue === "string" ? originalValue.trim() : originalValue
-    )
-    .trim()
-    .required("Username is required"),
+  username: usernameField,
 
   // password: yup
   //   .string()
@@ -23,13 +18,7 @@ export const createUserValidationSchema = yup.object().shape({
   //   ),
 
   attributes: yup.object().shape({
-    "guac-full-name": yup
-      .string()
-      .transform((value, originalValue) =>
-        typeof originalValue === "string" ? originalValue.trim() : originalValue
-      )
-      .trim()
-      .required("Name is required"),
+    "guac-full-name": nameField,
 
     "guac-email-address": yup
       .string()
@@ -57,13 +46,7 @@ export const createUserValidationSchema = yup.object().shape({
  * ===============================
  */
 export const editUserValidationSchema = yup.object().shape({
-  username: yup
-    .string()
-    .transform((value, originalValue) =>
-      typeof originalValue === "string" ? originalValue.trim() : originalValue
-    )
-    .trim()
-    .required("Username is required"),
+  username: editUsernameField,
 
   // password: yup
   //   .string()
@@ -80,13 +63,7 @@ export const editUserValidationSchema = yup.object().shape({
   //   ),
 
   attributes: yup.object().shape({
-    "guac-full-name": yup
-      .string()
-      .transform((value, originalValue) =>
-        typeof originalValue === "string" ? originalValue.trim() : originalValue
-      )
-      .trim()
-      .required("Name is required"),
+    "guac-full-name": nameField,
 
     "guac-email-address": yup
       .string()

@@ -29,19 +29,27 @@ export const usernameField = yup
   .transform(trimString)
   .trim()
   .required('Username is required')
+  .matches(/^[a-zA-Z]/, 'Username must start with a letter')
   .matches(
-    /^[^\d].*$/,
-    'Username is required'
+    /[a-zA-Z]$/,
+    'Username cannot end with a number or special character'
   );
+
+export const editUsernameField = yup
+  .string()
+  .transform(trimString)
+  .trim()
+  .required('Username is required');
 
 export const nameField = yup
   .string()
   .transform(trimString)
   .trim()
   .required('Name is required')
+  .matches(/^[a-zA-Z]/, 'Name must start with a letter')
   .matches(
-    /^[^\d].*$/,
-    'Name is required'
+    /[a-zA-Z]$/,
+    'Name cannot end with a number or special character'
   );
 
 export const phoneField = yup

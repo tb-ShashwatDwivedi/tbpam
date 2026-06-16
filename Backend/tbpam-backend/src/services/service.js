@@ -4057,9 +4057,30 @@ service.createCommandAclPolicy = async (data) => {
             .map((u) => String(u).trim())
             .filter(Boolean);
         const commandGroupsArr = normalizeCommandGroupNames(command_groups);
-        const connectionIps = deviceList.length > 0
-            ? await service.resolveDeviceIdsToConnectionIps(deviceList)
-            : [];
+
+        if (!deviceList.length) {
+            return {
+                status: 400,
+                success: false,
+                message: 'At least one device (Guacamole connection ID) is required',
+            };
+        }
+        if (!usersArr.length) {
+            return {
+                status: 400,
+                success: false,
+                message: 'At least one user is required',
+            };
+        }
+        if (!commandGroupsArr.length) {
+            return {
+                status: 400,
+                success: false,
+                message: 'At least one command group is required',
+            };
+        }
+
+        const connectionIps = await service.resolveOrderedConnectionIps(deviceList);
 
         const text = `INSERT INTO acl_policy 
             (policy_name, description, protocol, priority, default_action, status, 
@@ -4087,8 +4108,18 @@ service.createCommandAclPolicy = async (data) => {
 
         const res = await query(text, values, { isWrite: true });
 
-        // Always sync ACL file from DB after any policy creation
-        await service.updateAclConfigFile();
+        try {
+            await service.invalidateApprovedGrantsForPolicyScope(res.rows[0]);
+            await service.updateAclConfigFile();
+        } catch (syncError) {
+            console.error('ACL policy saved but file sync failed:', syncError.message);
+            return {
+                status: 500,
+                success: false,
+                message: `ACL policy created in database but failed to sync command-acl.conf: ${syncError.message}`,
+                data: res.rows[0],
+            };
+        }
 
         logAdminActivity({
             action: 'CREATE_ACL_POLICY',
@@ -4200,41 +4231,60 @@ service.updateCommandAclPolicy = async (id, data) => {
             updates.push(`blocked_message = $${paramIndex++}`);
             values.push(blocked_message);
         }
+        if (devices !== undefined) {
+            const deviceList = normalizeDeviceIdsForQuery(devices);
+            if (!deviceList.length) {
+                return {
+                    status: 400,
+                    success: false,
+                    message: 'At least one device (Guacamole connection ID) is required',
+                };
+            }
+            updates.push(`devices = $${paramIndex++}`);
+            values.push(JSON.stringify(deviceList));
+            const connectionIps = await service.resolveOrderedConnectionIps(deviceList);
+            updates.push(`connection_ips = $${paramIndex++}`);
+            values.push(JSON.stringify(connectionIps));
+        }
         if (users !== undefined) {
             const usersArr = normalizeJsonArrayInput(users)
                 .map((u) => String(u).trim())
                 .filter(Boolean);
+            if (!usersArr.length) {
+                return {
+                    status: 400,
+                    success: false,
+                    message: 'At least one user is required',
+                };
+            }
             updates.push(`users = $${paramIndex++}`);
             values.push(JSON.stringify(usersArr));
 
             if (devices === undefined && beforePolicy) {
                 const deviceList = normalizeDeviceIdsForQuery(beforePolicy.devices);
                 if (deviceList.length > 0) {
-                    const connectionIps = await service.resolveDeviceIdsToConnectionIps(deviceList);
+                    const connectionIps = await service.resolveOrderedConnectionIps(deviceList);
                     updates.push(`connection_ips = $${paramIndex++}`);
                     values.push(JSON.stringify(connectionIps));
                 }
             }
         }
-        if (devices !== undefined) {
-            const deviceList = normalizeDeviceIdsForQuery(devices);
-            updates.push(`devices = $${paramIndex++}`);
-            values.push(JSON.stringify(deviceList));
-            const connectionIps = deviceList.length > 0
-                ? await service.resolveDeviceIdsToConnectionIps(deviceList)
-                : [];
-            updates.push(`connection_ips = $${paramIndex++}`);
-            values.push(JSON.stringify(connectionIps));
-        }
         if (command_groups !== undefined) {
             const commandGroupsArr = normalizeCommandGroupNames(command_groups);
+            if (!commandGroupsArr.length) {
+                return {
+                    status: 400,
+                    success: false,
+                    message: 'At least one command group is required',
+                };
+            }
             updates.push(`command_groups = $${paramIndex++}`);
             values.push(JSON.stringify(commandGroupsArr));
 
             if (devices === undefined && beforePolicy) {
                 const deviceList = normalizeDeviceIdsForQuery(beforePolicy.devices);
                 if (deviceList.length > 0) {
-                    const connectionIps = await service.resolveDeviceIdsToConnectionIps(deviceList);
+                    const connectionIps = await service.resolveOrderedConnectionIps(deviceList);
                     updates.push(`connection_ips = $${paramIndex++}`);
                     values.push(JSON.stringify(connectionIps));
                 }
@@ -4257,8 +4307,10 @@ service.updateCommandAclPolicy = async (id, data) => {
 
 
         const res = await query(text, values, { isWrite: true });
+        const savedPolicy = res.rows[0];
 
         try {
+            await service.invalidateApprovedGrantsForPolicyScope(savedPolicy);
             await service.updateAclConfigFile();
         } catch (syncError) {
             console.error('ACL policy saved but file sync failed:', syncError.message);
@@ -4874,7 +4926,7 @@ service.createCommandGroup = async (data) => {
 
 service.updateCommandGroup = async (id, data) => {
     try {
-        const checkText = `SELECT id FROM command_groups WHERE id = $1`;
+        const checkText = `SELECT id, group_name, command_list FROM command_groups WHERE id = $1`;
         const checkRes = await query(checkText, [id]);
 
 
@@ -4885,6 +4937,12 @@ service.updateCommandGroup = async (id, data) => {
                 message: "Command group not found"
             };
         }
+
+        const beforeRow = checkRes.rows[0];
+        const previousCommandList = parseJsonArrayField(beforeRow.command_list)
+            .map((c) => String(c).trim())
+            .filter(Boolean);
+        const groupNameBefore = String(beforeRow.group_name).trim();
 
         const {
             group_name,
@@ -4954,6 +5012,18 @@ service.updateCommandGroup = async (id, data) => {
 
 
         const res = await query(text, values, { isWrite: true });
+
+        const updatedRow = res.rows[0];
+        const newCommandList = parseJsonArrayField(updatedRow.command_list)
+            .map((c) => String(c).trim())
+            .filter(Boolean);
+        const groupNameAfter = String(updatedRow.group_name).trim();
+        const previousSet = new Set(previousCommandList);
+        const addedCommands = newCommandList.filter((c) => !previousSet.has(c));
+
+        if (addedCommands.length > 0) {
+            await service.invalidateApprovedGrantsForGroupCommands(groupNameAfter, addedCommands);
+        }
 
         // Regenerate ACL config so policies referencing this group pick up the new command list
         await service.updateAclConfigFile();
@@ -5717,8 +5787,31 @@ const buildConnectionSectionKey = (ip, user, deviceId) => {
 
 const normalizeDeviceIdsForQuery = (deviceIds) =>
     normalizeJsonArrayInput(deviceIds)
-        .map((id) => parseInt(id, 10))
+        .map((id) => {
+            if (id && typeof id === 'object') {
+                const raw = id.connection_id ?? id.identifier ?? id.id ?? id.value;
+                return parseInt(raw, 10);
+            }
+            return parseInt(id, 10);
+        })
         .filter((n) => !Number.isNaN(n));
+
+const resolveIpForPolicyDevice = (deviceId, deviceIndex, deviceIpMap, connectionIps) => {
+    const fromMap = resolveDeviceIpFromMap(deviceId, deviceIpMap);
+    if (fromMap) return fromMap;
+
+    const ips = parseJsonArrayField(connectionIps);
+    if (ips.length > 0) {
+        const atIndex = ips[deviceIndex];
+        if (atIndex != null && String(atIndex).trim()) {
+            return String(atIndex).trim();
+        }
+        if (ips.length === 1 && ips[0] != null && String(ips[0]).trim()) {
+            return String(ips[0]).trim();
+        }
+    }
+    return null;
+};
 
 const normalizeCommandGroupNames = (val) =>
     normalizeJsonArrayInput(val)
@@ -5745,15 +5838,6 @@ const appendCommandsToAclSection = (aclSections, sectionName, commands, blockedM
         aclSections[sectionName] = { blacklist: [], blockedMessage };
     }
     aclSections[sectionName].blacklist.push(...commands);
-};
-
-const accumulateAssetCommands = (assetSectionAccum, deviceId, commands, blockedMessage) => {
-    if (!commands.length) return;
-    const key = `asset:${String(deviceId).trim()}`;
-    if (!assetSectionAccum[key]) {
-        assetSectionAccum[key] = { commands: new Set(), blockedMessage };
-    }
-    commands.forEach((c) => assetSectionAccum[key].commands.add(c));
 };
 
 service.getApprovedCommandGrants = async (excludeRequestId = null) => {
@@ -5825,7 +5909,13 @@ service.readAclFileSections = async () => {
     }
 };
 
-service.isCommandBlockedForUser = async ({ username, assetId, command, excludeRequestId = null }) => {
+service.isCommandBlockedForUser = async ({
+    username,
+    assetId,
+    command,
+    excludeRequestId = null,
+    forApproval = false,
+}) => {
     const commandTrim = String(command).trim();
     const userTrim = String(username).trim();
     const assetTrim = String(assetId).trim();
@@ -5837,7 +5927,6 @@ service.isCommandBlockedForUser = async ({ username, assetId, command, excludeRe
     });
     const approvedGrants = await service.getApprovedCommandGrants(excludeRequestId);
     const granted = approvedGrants.get(grantKey(userTrim, assetTrim));
-    const blockedInDb = dbMatches.length > 0 && !(granted && granted.has(commandTrim));
 
     const fileSections = [];
     let sections = {};
@@ -5845,11 +5934,6 @@ service.isCommandBlockedForUser = async ({ username, assetId, command, excludeRe
         sections = await service.readAclFileSections();
     } catch (error) {
         console.warn('ACL file read failed during block check:', error.message);
-    }
-
-    const assetKey = `asset:${assetTrim}`;
-    if (sections[assetKey] && blacklistContains(sections[assetKey].blacklist, commandTrim)) {
-        fileSections.push(assetKey);
     }
 
     const deviceIdNum = Number(assetTrim);
@@ -5884,6 +5968,19 @@ service.isCommandBlockedForUser = async ({ username, assetId, command, excludeRe
         }
     }
 
+    if (forApproval) {
+        const blockedInDb = dbMatches.length > 0;
+        const blockedInFile = fileSections.length > 0;
+        return {
+            blocked: blockedInDb || blockedInFile,
+            blockedInDb,
+            blockedInFile,
+            dbMatches,
+            fileSections,
+        };
+    }
+
+    const blockedInDb = dbMatches.length > 0 && !(granted && granted.has(commandTrim));
     const isGranted = granted && granted.has(commandTrim);
     const blockedInFile = !isGranted && fileSections.length > 0;
 
@@ -5934,31 +6031,257 @@ service.patchCommandsFromAclFileSections = async (sectionNames, command, action)
 
 service.approveCommandUnblock = async ({ username, assetId, command, requestId = null }) => {
     const commandTrim = String(command).trim();
+    const userTrim = String(username).trim();
+    const assetTrim = String(assetId).trim();
+
     const check = await service.isCommandBlockedForUser({
-        username,
-        assetId,
+        username: userTrim,
+        assetId: assetTrim,
         command: commandTrim,
         excludeRequestId: requestId,
+        forApproval: true,
     });
 
     if (!check.blocked) {
         return {
             ok: false,
             status: 400,
-            message: 'This command is already approved for this user',
+            message: 'This command is not blocked for this user on this asset',
         };
     }
+
+    await service.supersedePriorApprovedCommandRequests({
+        username: userTrim,
+        assetId: assetTrim,
+        command: commandTrim,
+        exceptRequestId: requestId,
+    });
 
     return {
         ok: true,
         audit: {
             grantBased: true,
             command: commandTrim,
-            username: String(username).trim(),
-            assetId: String(assetId).trim(),
+            username: userTrim,
+            assetId: assetTrim,
         },
     };
 };
+
+/** Reset approved grants when commands are re-added to a command group (command groups stay authoritative). */
+service.invalidateApprovedGrantsForGroupCommands = async (groupName, addedCommands) => {
+    const groupKey = String(groupName).trim();
+    const commands = (addedCommands || [])
+        .map((c) => String(c).trim())
+        .filter(Boolean);
+    if (!groupKey || commands.length === 0) {
+        return { invalidated: 0 };
+    }
+
+    const policiesRes = await query(
+        `SELECT users, devices, command_groups
+         FROM acl_policy
+         WHERE protocol = 'SSH' AND status = true`,
+        [],
+        { isWrite: true },
+    );
+
+    let invalidated = 0;
+    for (const policy of policiesRes.rows) {
+        const policyGroups = normalizeCommandGroupNames(policy.command_groups);
+        if (!policyGroups.includes(groupKey)) continue;
+
+        const users = parseJsonArrayField(policy.users);
+        const devices = parseJsonArrayField(policy.devices);
+
+        for (const user of users) {
+            const userTrim = user != null ? String(user).trim() : '';
+            if (!userTrim) continue;
+            for (const device of devices) {
+                const assetTrim = device != null ? String(device).trim() : '';
+                if (!assetTrim) continue;
+                for (const cmd of commands) {
+                    const res = await query(
+                        `UPDATE asset_requests
+                         SET status = 'pending',
+                             unblock_audit = NULL,
+                             updated_at = NOW()
+                         WHERE type = 'Command'
+                           AND status = 'approved'
+                           AND username = $1
+                           AND asset_id = $2
+                           AND command = $3
+                         RETURNING id`,
+                        [userTrim, assetTrim, cmd],
+                        { isWrite: true },
+                    );
+                    invalidated += res.rows.length;
+                    await service.consolidateCommandRequestsForTriple({
+                        username: userTrim,
+                        assetId: assetTrim,
+                        command: cmd,
+                    });
+                }
+            }
+        }
+    }
+
+    return { invalidated };
+};
+
+const resolveCommandsForGroupNames = async (groupNames) => {
+    const names = normalizeCommandGroupNames(groupNames);
+    if (!names.length) {
+        return [];
+    }
+    const res = await query(
+        `SELECT command_list
+         FROM command_groups
+         WHERE status = true AND group_name = ANY($1::text[])`,
+        [names],
+        { isWrite: true },
+    );
+    const commands = new Set();
+    res.rows.forEach((row) => {
+        parseJsonArrayField(row.command_list).forEach((cmd) => {
+            if (cmd && String(cmd).trim()) {
+                commands.add(String(cmd).trim());
+            }
+        });
+    });
+    return Array.from(commands);
+};
+
+const normalizePolicyUsers = (users) =>
+    normalizeJsonArrayInput(users)
+        .map((u) => String(u).trim())
+        .filter(Boolean);
+
+const normalizePolicyDevices = (devices) =>
+    normalizeDeviceIdsForQuery(devices).map((id) => String(id));
+
+/**
+ * When an ACL policy is saved, command-request approvals for that policy scope
+ * are cleared so the policy blacklist is written back to command-acl.conf.
+ */
+service.invalidateApprovedGrantsForPolicyScope = async (policy) => {
+    if (!policy) {
+        return { invalidated: 0 };
+    }
+
+    const usersArr = normalizePolicyUsers(policy.users);
+    const deviceList = normalizePolicyDevices(policy.devices);
+    const commands = await resolveCommandsForGroupNames(policy.command_groups);
+
+    if (!usersArr.length || !deviceList.length || !commands.length) {
+        return { invalidated: 0 };
+    }
+
+    let invalidated = 0;
+    for (const user of usersArr) {
+        for (const deviceId of deviceList) {
+            for (const cmd of commands) {
+                const res = await query(
+                    `UPDATE asset_requests
+                     SET status = 'pending',
+                         unblock_audit = NULL,
+                         updated_at = NOW()
+                     WHERE type = 'Command'
+                       AND status = 'approved'
+                       AND username = $1
+                       AND asset_id = $2
+                       AND command = $3
+                     RETURNING id`,
+                    [user, deviceId, cmd],
+                    { isWrite: true },
+                );
+                invalidated += res.rows.length;
+                await service.consolidateCommandRequestsForTriple({
+                    username: user,
+                    assetId: deviceId,
+                    command: cmd,
+                });
+            }
+        }
+    }
+
+    if (invalidated > 0) {
+        console.log(
+            `Invalidated ${invalidated} approved command grant(s) — ACL policy save re-applies blocks`,
+        );
+    }
+
+    return { invalidated };
+};
+
+/** Keep one command request per user+asset+command; reject duplicate rows. */
+service.consolidateCommandRequestsForTriple = async ({
+    username,
+    assetId,
+    command,
+    keepRequestId = null,
+}) => {
+    const userTrim = String(username).trim();
+    const assetTrim = String(assetId).trim();
+    const commandTrim = String(command).trim();
+
+    let keepId = keepRequestId;
+    if (keepId == null) {
+        const keepRes = await query(
+            `SELECT id FROM asset_requests
+             WHERE type = 'Command'
+               AND username = $1
+               AND asset_id = $2
+               AND command = $3
+             ORDER BY
+               CASE status
+                 WHEN 'approved' THEN 0
+                 WHEN 'pending' THEN 1
+                 WHEN 'hold' THEN 2
+                 ELSE 3
+               END,
+               id ASC
+             LIMIT 1`,
+            [userTrim, assetTrim, commandTrim],
+            { isWrite: true },
+        );
+        keepId = keepRes.rows[0]?.id ?? null;
+    }
+    if (keepId == null) {
+        return { superseded: 0 };
+    }
+
+    const res = await query(
+        `UPDATE asset_requests
+         SET status = 'rejected',
+             unblock_audit = NULL,
+             updated_at = NOW()
+         WHERE type = 'Command'
+           AND username = $1
+           AND asset_id = $2
+           AND command = $3
+           AND id <> $4
+           AND status IN ('pending', 'hold', 'approved')
+         RETURNING id`,
+        [userTrim, assetTrim, commandTrim, keepId],
+        { isWrite: true },
+    );
+
+    return { superseded: res.rows.length };
+};
+
+/** Reject duplicate requests when the same user+asset+command is approved again. */
+service.supersedePriorApprovedCommandRequests = async ({
+    username,
+    assetId,
+    command,
+    exceptRequestId = null,
+}) => service.consolidateCommandRequestsForTriple({
+    username,
+    assetId,
+    command,
+    keepRequestId: exceptRequestId,
+});
 
 service.syncAclAfterCommandRequestChange = async () => {
     await service.updateAclConfigFile();
@@ -6201,26 +6524,11 @@ service.writeAclFileContent = async (newContent) => {
     }
 };
 
-service.patchAssetSectionInAclFile = async (assetId, command, action) => {
-    const sectionName = `asset:${String(assetId).trim()}`;
-    const result = await service.patchCommandsFromAclFileSections(
-        [sectionName],
-        command,
-        action,
-    );
-    return {
-        ok: true,
-        message: result.patched?.length
-            ? `Patched ${sectionName} in ACL file`
-            : `No ${sectionName} section in ACL file`,
-    };
-};
-
-// Resolve Guacamole connection IDs (device IDs) to hostname/IP from DB
-service.resolveDeviceIdsToConnectionIps = async (deviceIds) => {
+// Resolve connection_id → hostname map (Guacamole connection_parameter.hostname)
+service.resolveDeviceIdIpMap = async (deviceIds) => {
     const ids = normalizeDeviceIdsForQuery(deviceIds);
     if (ids.length === 0) {
-        return [];
+        return {};
     }
     const text = `
         SELECT connection_id, parameter_value as hostname
@@ -6228,12 +6536,33 @@ service.resolveDeviceIdsToConnectionIps = async (deviceIds) => {
         WHERE parameter_name = 'hostname' AND connection_id = ANY($1::int[])
     `;
     const res = await query(text, [ids], { isWrite: true });
-    return res.rows.map((row) => row.hostname).filter(Boolean);
+    const map = {};
+    res.rows.forEach((row) => {
+        if (row.connection_id != null && row.hostname) {
+            map[String(row.connection_id)] = String(row.hostname).trim();
+        }
+    });
+    return map;
 };
 
-// Build full ACL config (blacklists + blocked message per section) from DB only.
-// Source of truth: users + devices (and resolved IPs). Entries are created/updated/removed based on
-// the current policy users and devices — remove a user or device and that (IP, user) or IP entry is gone from the file.
+/** Hostnames in the same order as deviceIds (null when hostname missing). */
+service.resolveOrderedConnectionIps = async (deviceIds) => {
+    const ids = normalizeDeviceIdsForQuery(deviceIds);
+    if (ids.length === 0) {
+        return [];
+    }
+    const map = await service.resolveDeviceIdIpMap(ids);
+    return ids.map((id) => map[String(id)] || null);
+};
+
+// Resolve Guacamole connection IDs (device IDs) to hostname/IP from DB
+service.resolveDeviceIdsToConnectionIps = async (deviceIds) => {
+    const ordered = await service.resolveOrderedConnectionIps(deviceIds);
+    return ordered.filter(Boolean);
+};
+
+// Build ACL config from DB: connection:{ip}:{user}:{connection_id} sections only (no asset: sections).
+// Source of truth: users + devices (and resolved IPs). Remove a user or device and that entry is gone from the file.
 service.getAclConfigFromDb = async () => {
     const policiesQuery = `
         SELECT id, policy_name, default_action, custom_deny_message, blocked_message, devices, users, command_groups, connection_ips
@@ -6282,7 +6611,6 @@ service.getAclConfigFromDb = async () => {
 
     const approvedGrants = await service.getApprovedCommandGrants();
     const aclSections = {};
-    const assetSectionAccum = {};
     const globalBlacklists = [];
     // All (IP or IP:user) keys targeted by any active policy — used to remove sections from file when last command group is deleted
     const allManagedKeys = new Set();
@@ -6318,10 +6646,21 @@ service.getAclConfigFromDb = async () => {
             continue;
         }
 
-        devices.forEach((deviceId) => {
-            const ip = resolveDeviceIpFromMap(deviceId, deviceIpMap)
-                || (connectionIps.length === 1 ? String(connectionIps[0]).trim() : null);
+        devices.forEach((deviceId, deviceIndex) => {
+            const ip = resolveIpForPolicyDevice(
+                deviceId,
+                deviceIndex,
+                deviceIpMap,
+                connectionIps,
+            );
             const assetIdSegment = resolveAssetIdSegment(deviceId);
+
+            if (!ip) {
+                console.warn(
+                    `ACL policy "${policy.policy_name}": no hostname for device ${deviceId} — `
+                    + 'add hostname in Guacamole connection settings',
+                );
+            }
 
             if (users.length > 0) {
                 users.forEach((user) => {
@@ -6329,11 +6668,16 @@ service.getAclConfigFromDb = async () => {
                     if (!u) return;
                     const effective = applyGrantFilter(rawCmdArray, u, deviceId, approvedGrants);
                     if (ip) {
+                        if (effective.length === 0 && rawCmdArray.length > 0) {
+                            console.warn(
+                                `ACL policy "${policy.policy_name}": all commands still granted for `
+                                + `${u} on device ${deviceId} — no connection section written`,
+                            );
+                        }
                         const sectionKey = buildConnectionSectionKey(ip, u, deviceId);
                         appendCommandsToAclSection(aclSections, sectionKey, effective, blockedMessage);
                         allManagedKeys.add(`${ip}:${u}:${assetIdSegment}`);
                     }
-                    accumulateAssetCommands(assetSectionAccum, deviceId, effective, blockedMessage);
                 });
             } else {
                 const effective = applyGrantFilter(rawCmdArray, '', deviceId, approvedGrants);
@@ -6342,14 +6686,8 @@ service.getAclConfigFromDb = async () => {
                     appendCommandsToAclSection(aclSections, sectionKey, effective, blockedMessage);
                     allManagedKeys.add(`${ip}:${assetIdSegment}`);
                 }
-                accumulateAssetCommands(assetSectionAccum, deviceId, effective, blockedMessage);
             }
         });
-    }
-
-    for (const [assetKey, data] of Object.entries(assetSectionAccum)) {
-        const cmds = Array.from(data.commands);
-        appendCommandsToAclSection(aclSections, assetKey, cmds, data.blockedMessage);
     }
 
     const newSections = {};
@@ -6406,7 +6744,7 @@ service.updateAclConfigFile = async () => {
             const existingSections = service.parseAclFile(existingContent);
             // console.log('Existing sections:', Object.keys(existingSections));
 
-            // Connection + asset sections come from DB (newSections). Users + devices are the source of truth.
+            // Connection sections come from DB (newSections). Legacy asset: sections are dropped on sync.
             const sectionsToWrite = { ...newSections };
             for (const [sectionName, sectionData] of Object.entries(existingSections)) {
                 if (sectionName.startsWith('connection:') || sectionName.startsWith('asset:')) {

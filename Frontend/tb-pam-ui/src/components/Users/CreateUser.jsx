@@ -19,6 +19,30 @@ import AdditionalLoginRestrictions from "./AdditionalLogRestriction";
 
 const formatTime = (time) => time.replace(":", "");
 
+const sanitizeLeadingLetterOnly = (value) => {
+  if (!value) return value;
+  return value.replace(/^[^a-zA-Z]+/, "");
+};
+
+const getFirstLastLetterError = (value, fieldLabel) => {
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  if (!trimmed) return null;
+  if (!/^[a-zA-Z]/.test(trimmed)) {
+    return `${fieldLabel} must start with a letter`;
+  }
+  if (!/[a-zA-Z]$/.test(trimmed)) {
+    return `${fieldLabel} cannot end with a number or special character`;
+  }
+  return null;
+};
+
+const clearFieldError = (errors, field) => {
+  if (!errors[field]) return errors;
+  const next = { ...errors };
+  delete next[field];
+  return next;
+};
+
 const formatDateForInput = (dateString) => {
   if (!dateString) return null;
   const date = new Date(dateString);
@@ -320,9 +344,22 @@ const CreateUser = ({
             label="Name"
             value={formValues.name}
             required
-            onChange={(e) =>
-              setFormValues({ ...formValues, name: e.target.value })
-            }
+            onChange={(e) => {
+              const name = sanitizeLeadingLetterOnly(e.target.value);
+              setFormValues({ ...formValues, name });
+              setErrors((prev) =>
+                clearFieldError(prev, "attributes.guac-full-name")
+              );
+            }}
+            onBlur={(e) => {
+              const msg = getFirstLastLetterError(e.target.value, "Name");
+              if (msg) {
+                setErrors((prev) => ({
+                  ...prev,
+                  "attributes.guac-full-name": msg,
+                }));
+              }
+            }}
           />
 
           <span className="text-red-500 text-sm">
@@ -334,12 +371,17 @@ const CreateUser = ({
             value={formValues.username}
             disabled={editUser}
             required
-            onChange={(e) =>
-              setFormValues({
-                ...formValues,
-                username: e.target.value,
-              })
-            }
+            onChange={(e) => {
+              const username = sanitizeLeadingLetterOnly(e.target.value);
+              setFormValues({ ...formValues, username });
+              setErrors((prev) => clearFieldError(prev, "username"));
+            }}
+            onBlur={(e) => {
+              const msg = getFirstLastLetterError(e.target.value, "Username");
+              if (msg) {
+                setErrors((prev) => ({ ...prev, username: msg }));
+              }
+            }}
           />
           <span className="text-red-500 text-sm">
             {errors?.['username']}

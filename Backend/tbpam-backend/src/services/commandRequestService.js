@@ -65,7 +65,7 @@ const parseRequestId = (id) => {
   return parseInt(s, 10);
 };
 
-/** Guacamole connection_id — used in ACL keys connection:ip:user:asset_id and asset:asset_id */
+/** Guacamole connection_id — used in ACL keys connection:ip:user:asset_id */
 const parseAssetId = (assetId) => {
   const s = String(assetId ?? '').trim();
   if (!/^\d+$/.test(s)) return null;
@@ -91,6 +91,46 @@ const parseUnblockAudit = (raw) => {
 
 const syncAclAfterRequestChange = async () => {
   await service.syncAclAfterCommandRequestChange();
+};
+
+/** One visible row per user + asset + command in list APIs. */
+const COMMAND_REQUEST_LIST_SQL = `
+  SELECT ar.*
+  FROM asset_requests ar
+  WHERE ar.type = 'Command'
+    AND (
+      ar.status <> 'rejected'
+      OR NOT EXISTS (
+        SELECT 1 FROM asset_requests active
+        WHERE active.type = 'Command'
+          AND active.username = ar.username
+          AND active.asset_id = ar.asset_id
+          AND active.command = ar.command
+          AND active.id <> ar.id
+          AND active.status IN ('approved', 'pending', 'hold')
+      )
+    )
+`;
+
+const findCanonicalCommandRequest = async (username, assetId, command) => {
+  const result = await query(
+    `SELECT * FROM asset_requests
+     WHERE type = 'Command'
+       AND username = $1
+       AND asset_id = $2
+       AND command = $3
+     ORDER BY
+       CASE status
+         WHEN 'approved' THEN 0
+         WHEN 'pending' THEN 1
+         WHEN 'hold' THEN 2
+         ELSE 3
+       END,
+       id ASC
+     LIMIT 1`,
+    [username, assetId, command],
+  );
+  return result.rows[0] ?? null;
 };
 
 export const commandRequestService = {};
@@ -129,6 +169,64 @@ commandRequestService.createRequest = async (body, currentUser = {}) => {
   const commandValue = String(command).trim();
   const assetIdValue = parseAssetId(asset_id);
 
+  const existing = await findCanonicalCommandRequest(
+    requestUsername,
+    assetIdValue,
+    commandValue,
+  );
+
+  if (existing) {
+    if (existing.status === 'approved') {
+      return {
+        status: 200,
+        success: true,
+        message: 'This command is already approved for this asset',
+        data: existing,
+      };
+    }
+
+    const commentValue = comment != null && comment !== '' ? String(comment) : null;
+    const result = await query(
+      `UPDATE asset_requests
+       SET asset_name = $1,
+           description = $2,
+           priority = $3,
+           status = 'pending',
+           comment = $4,
+           unblock_audit = NULL,
+           updated_at = NOW()
+       WHERE id = $5 AND type = 'Command'
+       RETURNING *`,
+      [asset_name, description, priority, commentValue, existing.id],
+      { isWrite: true },
+    );
+
+    await service.consolidateCommandRequestsForTriple({
+      username: requestUsername,
+      assetId: assetIdValue,
+      command: commandValue,
+      keepRequestId: existing.id,
+    });
+
+    const request = result.rows[0];
+    await insertWorkflowLog({
+      requestId: request.id,
+      previousStatus: existing.status,
+      newStatus: 'pending',
+      action: 'reopened',
+      actedByUsername,
+      actedByRole,
+      comments: 'Command request re-opened for approval',
+    });
+
+    return {
+      status: 200,
+      success: true,
+      message: 'Command request updated',
+      data: request,
+    };
+  }
+
   const result = await query(
     `INSERT INTO asset_requests
        (asset_id, asset_name, description, username, role, type, command, start_date, end_date, priority, status, comment)
@@ -152,6 +250,13 @@ commandRequestService.createRequest = async (body, currentUser = {}) => {
   );
 
   const request = result.rows[0];
+  await service.consolidateCommandRequestsForTriple({
+    username: requestUsername,
+    assetId: assetIdValue,
+    command: commandValue,
+    keepRequestId: request.id,
+  });
+
   await insertWorkflowLog({
     requestId: request.id,
     previousStatus: null,
@@ -359,7 +464,7 @@ commandRequestService.changeRequestStatus = async (id, body, currentUser = {}) =
       return {
         status: unblockResult.status || 400,
         success: false,
-        message: unblockResult.message || 'This command is already approved for this user',
+        message: unblockResult.message || 'This command is not blocked for this user on this asset',
       };
     }
     unblockAudit = unblockResult.audit;
@@ -408,6 +513,15 @@ commandRequestService.changeRequestStatus = async (id, body, currentUser = {}) =
     actedByRole,
     comments: logText,
   });
+
+  if (newStatus === 'approved') {
+    await service.consolidateCommandRequestsForTriple({
+      username: current.username,
+      assetId: current.asset_id,
+      command: current.command,
+      keepRequestId: requestId,
+    });
+  }
 
   if (needsAclSync) {
     try {
@@ -479,9 +593,10 @@ commandRequestService.deleteRequest = async (id) => {
 };
 
 commandRequestService.getMyRequests = async (username) => {
-  console.log(username)
   const result = await query(
-    `SELECT * FROM asset_requests WHERE username = $1 AND type = 'Command' ORDER BY created_at DESC`,
+    `${COMMAND_REQUEST_LIST_SQL}
+     AND ar.username = $1
+     ORDER BY ar.updated_at DESC`,
     [username],
   );
   return {
@@ -489,11 +604,14 @@ commandRequestService.getMyRequests = async (username) => {
     success: true,
     data: result.rows,
   };
-}
+};
 
 commandRequestService.getAllRequests = async () => {
   try {
-    const result = await query(`SELECT * FROM asset_requests WHERE type='Command' ORDER BY created_at DESC`)
+    const result = await query(
+      `${COMMAND_REQUEST_LIST_SQL}
+       ORDER BY ar.updated_at DESC`,
+    );
     return {
       status: 200,
       success: true,
