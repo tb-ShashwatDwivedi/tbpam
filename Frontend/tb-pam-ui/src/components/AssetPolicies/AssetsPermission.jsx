@@ -47,7 +47,7 @@ const CreateAssetPermission = ({ setReload }) => {
       const raw = res?.data;
       const list = Array.isArray(raw) ? raw : Object.values(raw || {});
       const mapped = list.map((u) => {
-        const fullName = u?.attributes?.["guac-full-name"];
+        const fullName = u?.username;
         return {
           label: fullName ?? u.username ?? String(u.id ?? ""),
           value: u.username ?? String(u.id ?? ""),

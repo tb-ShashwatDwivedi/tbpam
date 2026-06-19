@@ -353,7 +353,6 @@ export const workbenchNavigation = [
     icon: GitPullRequestIcon,
     permissionType: PERMISSION_TYPES.WORKBENCH,
   },
-
 ];
 
 export const pamNavigationRoutes = [

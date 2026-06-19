@@ -138,7 +138,6 @@ const CreateUser = ({
     password: "",
     organization: "",
     date_expired: "",
-    enable_totp: false,
     // role: "user",
     // secret_key_generated: false,
     // authentication_device_confirmed: false,
@@ -176,12 +175,6 @@ const CreateUser = ({
         date_expired: formatDateForInput(attrs["valid-until"]),
         // role: attrs["guac-organization-role"] || "user",
 
-        // ✅ FIXED mapping
-        enable_totp: attrs["guac-totp-disabled"] === "true" ? true : false,
-
-        // secret_key_generated: attrs["guac-totp-key-generated"] === "true" ? true : false,
-        // authentication_device_confirmed:
-        //   attrs["guac-totp-key-confirmed"] === "true" ? true : false,
       });
 
       const allowedTimes = parseTimeRestrictions(attrs["guac-restrict-time-allowed"]);
@@ -205,7 +198,6 @@ const CreateUser = ({
         organization: "",
         system_roles: "",
         date_expired: "",
-        enable_totp: "",
         // role: "user",
       });
       setLoginRestrictions({
@@ -227,7 +219,6 @@ const CreateUser = ({
       timezone: "Indian/Antananarivo",
       "valid-from": "",
       "guac-organization": formValues.organization,
-      "guac-totp-disabled": formValues.enable_totp,
       // "guac-organization-role": formValues.role,
     };
 
@@ -257,18 +248,6 @@ const CreateUser = ({
     attributes["guac-restrict-hosts-allowed"] = allowedHosts.length > 0 ? allowedHosts.join(",") : "";
     attributes["guac-restrict-hosts-denied"] = deniedHosts.length > 0 ? deniedHosts.join(",") : "";
 
-
-    // if (formValues.enable_totp) {
-    //   attributes["guac-totp-key-generated"] =
-    //     formValues.secret_key_generated;
-    //   attributes["guac-totp-key-confirmed"] =
-    //     formValues.authentication_device_confirmed;
-    // }
-    //  else {
-    //   // ✅ send empty when disabled
-    //   attributes["guac-totp-key-generated"] = "";
-    //   attributes["guac-totp-key-confirmed"] = "";
-    // }
 
     if (formValues.date_expired) {
       attributes["valid-until"] = formatDateForBackend(
@@ -448,62 +427,6 @@ const CreateUser = ({
             }
           />
 
-          {/* ✅ DISABLE TOTP */}
-          <label className="flex gap-2">
-            Disable TOTP
-            <input
-              type="checkbox"
-              checked={formValues.enable_totp}
-              onChange={(e) =>
-                setFormValues({
-                  ...formValues,
-                  enable_totp: e.target.checked,
-
-                  // reset when disabling
-                  ...(e.target.checked === false && {
-                    secret_key_generated: false,
-                    authentication_device_confirmed: false,
-                  }),
-                })
-              }
-            />
-          </label>
-
-          {/* ✅ SHOW ONLY WHEN ENABLED */}
-          {/* {!formValues.enable_totp && (
-            <>
-              <label className="flex gap-2">
-                Secret Key Generated
-                <input
-                  type="checkbox"
-                  checked={formValues.secret_key_generated}
-                  onChange={(e) =>
-                    setFormValues({
-                      ...formValues,
-                      secret_key_generated: e.target.checked,
-                    })
-                  }
-                />
-              </label>
-
-              <label className="flex gap-2">
-                Authentication Device Confirmed
-                <input
-                  type="checkbox"
-                  checked={
-                    formValues.authentication_device_confirmed
-                  }
-                  onChange={(e) =>
-                    setFormValues({
-                      ...formValues,
-                      authentication_device_confirmed:
-                        e.target.checked,
-                    })
-                  }
-                />
-              </label>
-            </>
-          )} */}
 
           <AdditionalLoginRestrictions
             value={loginRestrictions}

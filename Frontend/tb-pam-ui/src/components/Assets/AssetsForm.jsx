@@ -113,7 +113,8 @@ const getInitialFormValues = () => ({
   dbshellReadOnly: false,
   dbshellDisableCopy: false,
   dbshellDisablePaste: false,
-  directory: ""
+  directory: "",
+  enableRecording: false,
 });
 
 const getInitialLoginRestrictions = () => ({
@@ -165,7 +166,8 @@ const AssetsForm = ({
       dbshellReadOnly: parameters["read-only"] === "true",
       dbshellDisableCopy: parameters["disable-copy"] === "true",
       dbshellDisablePaste: parameters["disable-paste"] === "true",
-      directory: parameters["sftp-root-directory"] || ""
+      directory: parameters["sftp-root-directory"] || "",
+      enableRecording: Boolean(parameters["recording-path"]),
     });
 
     // Parse and set login restrictions from backend format
@@ -231,10 +233,12 @@ const AssetsForm = ({
 
     const isDbshell = formValues.protocol === "dbshell";
 
-    const recordingParams = {
-      "recording-path": "/var/lib/guacamole/recordings",
-      "recording-name": "${HISTORY_UUID}",
-    };
+    const recordingParams = formValues.enableRecording
+      ? {
+          "recording-path": "/var/lib/guacamole/recordings",
+          "recording-name": "${HISTORY_UUID}",
+        }
+      : {};
 
     const buildDbshellParameters = () => ({
       "db-type": formValues.dbType || "mysql",
@@ -261,7 +265,7 @@ const AssetsForm = ({
           port: formValues.port,
           username: formValues.username,
           password: formValues.password,
-          "sftp-root-directory":formValues.directory,
+          "sftp-root-directory": formValues.directory,
           "enable-sftp": formValues.enableSftp ? "true" : "false",
           ...recordingParams,
           ...(formValues.protocol === "rdp" && {
@@ -415,6 +419,17 @@ const AssetsForm = ({
             showPasswordToggle
             showPassword={showPassword}
             onTogglePassword={() => setShowPassword((prev) => !prev)}
+          />
+          <FormRadio
+            label="Enable Recording"
+            options={[
+              { label: "Yes", value: "true" },
+              { label: "No", value: "false" },
+            ]}
+            value={formValues.enableRecording ? "true" : "false"}
+            onChange={(e) =>
+              handleChange("enableRecording", e.target.value === "true")
+            }
           />
 
           {formValues.protocol === "dbshell" && (

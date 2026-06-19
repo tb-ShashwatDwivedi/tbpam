@@ -98,7 +98,6 @@ const assignDefaultRoleToUser = async (username, authToken) => {
     try {
         const roleId = await cybersioGetDefaultRoleId(authToken);
         await cybersioMapExternalUserRole(username, roleId, authToken);
-        console.log(`[CybersioSync] Assigned tbpamadmin role (${roleId}) to user "${username}"`);
     } catch (error) {
         console.warn(
             `[CybersioSync] Failed to assign default role to "${username}": ${extractErrorMessage(error)}`
@@ -133,9 +132,7 @@ export const updateCybersioUserPassword = async (username, password) => {
 
     try {
         const url = `${CYBERSIO_BASE_URL}/api/auth/users/by-username/${encodeURIComponent(username)}`;
-        console.log("----------------url--------------------", url);
         await cybersioClient.put(url, { password }, { timeout: 30000 });
-        console.log(`[CybersioSync] Password updated for user "${username}"`);
         return { synced: true };
     } catch (error) {
         console.warn(
@@ -180,7 +177,6 @@ export const syncUserWithCybersio = async (username, password) => {
     try {
         const registerResult = await cybersioRegisterApi(username, password);
         const authToken = registerResult?.token || null;
-        console.log(`[CybersioSync] User "${username}" created in Cybersio`);
 
         await assignDefaultRoleToUser(username, authToken);
 
@@ -191,7 +187,6 @@ export const syncUserWithCybersio = async (username, password) => {
 
         const isAlreadyExists = registerErrMsg.toLowerCase().includes('already exists') ||
             registerErrMsg.toLowerCase().includes('duplicate');
-
         if (isAlreadyExists) {
             try {
                 const lookupResult = await cybersioGetUserByUsername(username);

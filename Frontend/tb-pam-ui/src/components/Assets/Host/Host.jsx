@@ -31,6 +31,7 @@ const Host = () => {
       return next;
     });
   }, []);
+  
 
   const onSelectAll = useCallback(() => {
     if (!currentPageRows.length) return;

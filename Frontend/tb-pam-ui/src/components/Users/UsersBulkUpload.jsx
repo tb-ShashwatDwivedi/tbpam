@@ -59,7 +59,6 @@ const buildSubmitPayload = (row) => {
     timezone: "Indian/Antananarivo",
     "valid-from": "",
     "guac-organization": (row.organization || "").trim(),
-    "guac-totp-disabled": parseBool(row.disable_totp),
     "guac-restrict-time-allowed": "",
     "guac-restrict-time-denied": "",
     "guac-restrict-hosts-allowed": "",
@@ -79,9 +78,9 @@ const buildSubmitPayload = (row) => {
   };
 };
 
-const SAMPLE_CSV = `name,username,email,password,organization,date_expired,disable_totp
-John Doe,john.doe,john.doe@example.com,SecurePass1!,Engineering,2026-12-31,false
-Jane Smith,jane.smith,jane.smith@example.com,SecurePass2!,Operations,,false`;
+const SAMPLE_CSV = `name,username,email,password,organization,date_expired
+John Doe,john.doe,john.doe@example.com,SecurePass1!,Engineering,2026-12-31
+Jane Smith,jane.smith,jane.smith@example.com,SecurePass2!,Operations,`;
 
 const REQUIRED_COLUMNS = ["name", "username", "email", "password"];
 
@@ -237,7 +236,7 @@ const UsersBulkUpload = ({ isOpen, onClose, onSuccess }) => {
         <div className="space-y-4">
           <div className="text-sm text-gray-600 dark:text-slate-400">
             Required columns: {REQUIRED_COLUMNS.join(", ")}. Optional: organization, date_expired
-            (YYYY-MM-DD), disable_totp (true/false).
+            (YYYY-MM-DD).
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3">
