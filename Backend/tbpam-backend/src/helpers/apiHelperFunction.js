@@ -37,6 +37,30 @@ export const validatePamSessionToken = async (token) => {
 };
 
 /**
+ * Resolve an existing Guacamole session token via POST /api/tokens.
+ * Returns auth metadata such as dataSource and availableDataSources.
+ * @param {string} token - Guacamole auth token
+ * @returns {Promise<object|null>}
+ */
+export const resolvePamTokenInfo = async (token) => {
+    if (!token) return null;
+    try {
+        const apiUrl = `${TBPAM_BASE_URL}${BACKEND_API.GET_TOKENS}`;
+        const urlEncodedData = new URLSearchParams({ token }).toString();
+        const response = await axios.post(apiUrl, urlEncodedData, {
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            httpsAgent: guacamoleHttpsAgent,
+            withCredentials: true,
+            timeout: 15000,
+        });
+        return response.status === 200 ? response.data : null;
+    } catch (error) {
+        console.warn('[resolvePamTokenInfo] Failed to resolve token info:', error.message);
+        return null;
+    }
+};
+
+/**
  * Get current user information from Guacamole self endpoint
  * @param {string} token - Guacamole auth token
  * @returns {Promise<object>} - User info { username, disabled, attributes, lastActive }

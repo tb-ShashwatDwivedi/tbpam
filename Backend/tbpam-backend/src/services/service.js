@@ -1,4 +1,4 @@
-import { getHelperFunction, pathcHelperFunction, vaultPostHelperFunction, vaultGetHelperFunction, vaultPutHelperFunction, vaultDeleteHelperFunction, vaultPostJsonHelperFunction, logLogout } from "../helpers/apiHelperFunction.js";
+import { getHelperFunction, pathcHelperFunction, vaultPostHelperFunction, vaultGetHelperFunction, vaultPutHelperFunction, vaultDeleteHelperFunction, vaultPostJsonHelperFunction, logLogout, resolvePamTokenInfo } from "../helpers/apiHelperFunction.js";
 import { BACKEND_API, JIRA_BASE_URL, JIRA_USERNAME, JIRA_AUTH_TOKEN, JIRA_API } from "../constants/backend_api.js";
 import {
     postHelperFunction,
@@ -857,14 +857,17 @@ service.users = async ({ token, page = 0, limit = 10, search = '' }) => {
     // LDAP API returns an error for non-LDAP tokens, so ignore non-200 responses.
     const mergedUsersMap = new Map();
 
-    [...postgresUsersArray, ...ldapUsersArray].forEach((user) => {
+    const mergeUser = (user, datasource) => {
         if (!user || typeof user !== "object") return;
         const username = user.username || user.name;
         if (!username) return;
 
         const existingUser = mergedUsersMap.get(username) || {};
-        mergedUsersMap.set(username, { ...existingUser, ...user });
-    });
+        mergedUsersMap.set(username, { ...existingUser, ...user, datasource });
+    };
+
+    postgresUsersArray.forEach((user) => mergeUser(user, "postgres"));
+    ldapUsersArray.forEach((user) => mergeUser(user, "ldap"));
 
     const usersArray = Array.from(mergedUsersMap.values());
 
@@ -1024,7 +1027,26 @@ const applyReverseTimeOffsetToParams = (data) => {
     return { ...data, attributes: attrs };
 };
 
+const normalizeGuacamoleUsersList = (data) => {
+    if (Array.isArray(data)) return data;
+    if (data && typeof data === 'object') return Object.values(data);
+    return [];
+};
+
+const findGuacamoleUserById = (users, id) => {
+    const normalizedId = String(id ?? '').toLowerCase();
+    if (!normalizedId) return null;
+
+    return users.find((user) => {
+        if (!user || typeof user !== 'object') return false;
+        const candidates = [user.username, user.name, user.identifier];
+        return candidates.some((value) => value != null && String(value).toLowerCase() === normalizedId);
+    }) || null;
+};
+
 service.getUser = async (id, token) => {
+    const tokenInfo = await resolvePamTokenInfo(token);
+    const dataSource = tokenInfo?.dataSource;
 
     const user_detail_res = await getHelperFunction({ url: BACKEND_API.USER_DETAIL(id), token });
     const user_permissions = await getHelperFunction({ url: BACKEND_API.USER_PERMISSIONS(id), token });
@@ -1048,6 +1070,19 @@ service.getUser = async (id, token) => {
     });
 
     let user_detail_data = user_detail_res?.data;
+
+    if (dataSource === 'ldap') {
+        const ldapUsersData = await getHelperFunction({ url: BACKEND_API.GET_LDAP_USERS, token });
+        if (ldapUsersData?.status === 200) {
+            const ldapUser = findGuacamoleUserById(normalizeGuacamoleUsersList(ldapUsersData.data), id);
+            if (ldapUser) {
+                user_detail_data = user_detail_data
+                    ? { ...user_detail_data, ...ldapUser }
+                    : ldapUser;
+            }
+        }
+    }
+
     if (user_detail_data) {
         user_detail_data = applyReverseTimeOffsetToParams(user_detail_data);
     }
@@ -1066,7 +1101,8 @@ service.getUser = async (id, token) => {
             user_permissions: user_permissions?.data,
             user_user_groups: user_user_groups?.data,
             user_effective_connections: user_effective_connections,
-
+            dataSource: dataSource || null,
+            availableDataSources: tokenInfo?.availableDataSources || null,
         }
     }
 }
