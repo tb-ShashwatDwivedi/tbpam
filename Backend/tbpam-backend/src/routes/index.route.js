@@ -25,6 +25,7 @@ router.get("/health",(req,res)=>{return res.status(200).json({status:200,message
 router.get("/getAuthToken", controller.getAuthToken);
 router.get('/chart_data', controller.getChartData);
 router.get("/account-discovery/stream", controller.streamAccountDiscovery);
+router.get("/current_Assets", controller.currentAssets)
 
 //login logs routes
 // router.delete("/login-logs/:id", controller.deleteLoginLog);

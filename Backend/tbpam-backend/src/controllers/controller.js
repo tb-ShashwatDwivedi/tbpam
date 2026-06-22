@@ -2196,6 +2196,15 @@ controller.getScript = async (req, res) => {
     }
 }
 
+controller.currentAssets = async (req, res) => {
+    try {
+        const response = await service.getCurrentAssets();
+        res.status(response.status || 200).json(response);
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 controller.scriptDashboard = async (req, res) => {
     try {
         const response = await service.getDashboardStats();

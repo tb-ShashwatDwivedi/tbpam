@@ -9002,6 +9002,27 @@ service.getScript = async ({
     }
 };
 
+service.getCurrentAssets = async () => {
+    try {
+        const response = await query(script.CURRENT_ASSETS, []);
+        const current_asset = parseInt(response.rows[0]?.current_asset || '0', 10);
+
+        return {
+            status: 200,
+            success: true,
+            message: 'Current assets count fetched successfully',
+            data: { current_asset },
+        };
+    } catch (error) {
+        console.error('Error fetching current assets count:', error);
+        return {
+            status: 500,
+            success: false,
+            message: `Failed to fetch current assets count: ${error.message}`,
+        };
+    }
+};
+
 service.getDashboardStats = async () => {
     try {
         const response = await query(

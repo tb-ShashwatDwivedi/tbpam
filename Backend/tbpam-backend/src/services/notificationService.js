@@ -16,7 +16,7 @@ const axiosInstance = axios.create({
 
 export const notificationService = {};
 
-/**
+/** 
  * Configure SMTP email provider credentials via the Notification Engine
  */
 notificationService.setupEmailProvider = async (config) => {

@@ -5,6 +5,7 @@
 export const script = {
     TOTAL_USERS: `SELECT COUNT(*) FROM guacamole_user`,
     TOTAL_CONNECTIONS: `SELECT COUNT(*) FROM guacamole_connection`,
+    CURRENT_ASSETS: `SELECT COUNT(connection_name) AS current_asset FROM guacamole_connection`,
     TOTAL_ACTIVE_CONNECTIONS: `SELECT COUNT(*) FROM guacamole_connection WHERE disabled = false AND expired = false`,
     
     /** $1 = text[] of connection_name values; LEFT JOIN surfaces missing hostname rows */
