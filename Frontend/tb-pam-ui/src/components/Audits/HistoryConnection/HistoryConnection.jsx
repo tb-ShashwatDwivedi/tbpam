@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Table, DebouncedSearchBox, Card } from "@tb/cybersio-platform-shared";
 import { Download } from "lucide-react";
 import { HistoryConnectionHeaderCells } from "./HistoryConnectionHeaderCells";
@@ -15,7 +15,13 @@ const HistoryConnection = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [exportDays, setExportDays] = useState("1d");
   const [exportFormat, setExportFormat] = useState(EXPORT_FORMATS.CSV);
+  const [reloadKey, setReloadKey] = useState(0);
   const accessToken = localStorage.getItem("pam_token");
+
+  const tableExtraParams = useMemo(
+    () => ({ interval: exportDays }),
+    [exportDays]
+  );
 
   const handleExport = () => {
     exportLogs(PAM_BACKEND_API.EXPORT_HISTORY_CONNECTIONS, {
@@ -47,32 +53,18 @@ const HistoryConnection = () => {
           />
         </div>
         <div className="flex flex-wrap items-center gap-3 justify-end">
-          {/* <div className="flex items-center gap-1">
-            <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
-              Filter
-            </span>
-            <select
-              value={dayFilter}
-              onChange={(e) => setDayFilter(e.target.value)}
-              className="block w-32 rounded-md border border-gray-300 bg-gray-50 px-3 py-2 text-sm text-gray-700 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-slate-900 dark:text-gray-200"
-              aria-label="Filter by days"
-            >
-              {DAY_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div> */}
           <div className="flex items-center gap-1">
             <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
-              Export range
+              Time range
             </span>
             <select
               value={exportDays}
-              onChange={(e) => setExportDays(e.target.value)}
+              onChange={(e) => {
+                setExportDays(e.target.value);
+                setReloadKey((k) => k + 1);
+              }}
               className="block w-32 rounded-md border border-gray-300 bg-gray-50 px-3 py-2 text-sm text-gray-700 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-slate-900 dark:text-gray-200"
-              aria-label="Export range"
+              aria-label="Time range"
             >
               {DAY_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -108,8 +100,8 @@ const HistoryConnection = () => {
 
       <Table
         apiEndpoint={PAM_BACKEND_API.HISTORY_CONNECTIONS}
-        extraParams={{ interval: exportDays }}
-
+        extraParams={tableExtraParams}
+        refreshTrigger={reloadKey}
         showColumnSelector={false}
         max={10}
         pagination={true}

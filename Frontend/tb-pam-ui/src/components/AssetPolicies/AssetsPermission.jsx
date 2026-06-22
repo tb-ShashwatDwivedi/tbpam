@@ -13,7 +13,6 @@ const LIMIT = 20;
 const CreateAssetPermission = ({ setReload }) => {
   const [processing, setProcessing] = useState(false);
   const hasLoadedUserData = useRef(false);
-
   /* ================= FORM ================= */
   const [formValues, setFormValues] = useState({
     user: "",
