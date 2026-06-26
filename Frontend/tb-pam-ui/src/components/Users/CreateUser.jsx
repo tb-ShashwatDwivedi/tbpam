@@ -249,11 +249,9 @@ const CreateUser = ({
     attributes["guac-restrict-hosts-denied"] = deniedHosts.length > 0 ? deniedHosts.join(",") : "";
 
 
-    if (formValues.date_expired) {
-      attributes["valid-until"] = formatDateForBackend(
-        formValues.date_expired
-      );
-    }
+    attributes["valid-until"] = formValues.date_expired
+      ? formatDateForBackend(formValues.date_expired)
+      : "";
 
     const submitData = {
       username: formValues.username.trim(),

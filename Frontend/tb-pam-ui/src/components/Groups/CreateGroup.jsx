@@ -210,13 +210,25 @@ const CreateGroup = ({
     }
   };
 
+  const currentGroupIdentifier = useMemo(() => {
+    if (!editGroup) return "";
+    return (groupDetails?.group_detail?.identifier || formValues.name || "").trim();
+  }, [editGroup, groupDetails, formValues.name]);
+
   const groupOptionsWithSelected = useMemo(() => {
     const selected = formValues.memberGroups || [];
     const missing = selected.filter(
       (s) => !groupOptions.some((o) => String(o.value) === String(s.value))
     );
-    return [...missing, ...groupOptions];
-  }, [formValues.memberGroups, groupOptions]);
+    const all = [...missing, ...groupOptions];
+
+    if (!currentGroupIdentifier) return all;
+
+    return all.filter(
+      (option) =>
+        String(option.value).toLowerCase() !== currentGroupIdentifier.toLowerCase()
+    );
+  }, [formValues.memberGroups, groupOptions, currentGroupIdentifier]);
 
   const userOptionsWithSelected = useMemo(() => {
     const selected = formValues.memberUsers || [];
@@ -599,7 +611,7 @@ const CreateGroup = ({
               setFormValues({ ...formValues, connectionPermissions: val || [] })
             }
             searchable
-            infiniteScroll
+            infiniteScrollx
             loading={loadingConnections}
             hasMore={hasMoreConnections}
             onSearch={setConnectionSearch}
