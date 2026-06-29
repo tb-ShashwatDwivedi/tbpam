@@ -7,7 +7,7 @@ import { service } from './service.js';
 const VALID_PRIORITIES = ['low', 'medium', 'high'];
 const VALID_STATUSES = ['hold', 'pending', 'approved', 'rejected'];
 const USER_DELETABLE_STATUSES = ['pending', 'hold', 'rejected'];
-const VALID_TYPES = ['Asset', 'Command'];
+const ASSET_REQUEST_TYPE = 'Asset';
 
 /** User-facing errors: never show "Guacamole" / "guacadmin" in API responses. */
 const formatTbpamMessage = (text) => {
@@ -17,17 +17,13 @@ const formatTbpamMessage = (text) => {
         .replace(/guacadmin/gi, 'tbpam');
 };
 
-const buildListQuery = ({ username, type, status, priority, search, page, limit }) => {
-    const conditions = [];
-    const values = [];
+const buildListQuery = ({ username, status, priority, search, page, limit }) => {
+    const conditions = [`ar.type = $1`];
+    const values = [ASSET_REQUEST_TYPE];
 
     if (username) {
         conditions.push(`ar.username = $${values.length + 1}`);
         values.push(username);
-    }
-    if (type) {
-        conditions.push(`ar.type = $${values.length + 1}`);
-        values.push(type);
     }
     if (status) {
         conditions.push(`ar.status = $${values.length + 1}`);
@@ -116,7 +112,6 @@ assetRequestService.createRequest = async (body, currentUser = {}) => {
         description,
         username,
         role,
-        type = 'Asset',
         command,
         start_date,
         end_date,
@@ -140,11 +135,12 @@ assetRequestService.createRequest = async (body, currentUser = {}) => {
         return { status: 400, success: false, message: validationError };
     }
 
-    if (!VALID_TYPES.includes(type)) {
-        return { status: 400, success: false, message: 'type must be Asset or Command' };
-    }
-    if (type === 'Command' && command != null && command !== '' && typeof command !== 'string') {
-        return { status: 400, success: false, message: 'command must be a string when provided' };
+    if (body.type === 'Command') {
+        return {
+            status: 400,
+            success: false,
+            message: 'Command requests must be created via POST /command-requests',
+        };
     }
 
     const storedDates = resolveStoredAccessDates(start_date, end_date);
@@ -168,7 +164,7 @@ assetRequestService.createRequest = async (body, currentUser = {}) => {
             description,
             requestUsername,
             requestRole,
-            type,
+            ASSET_REQUEST_TYPE,
             command ?? null,
             storedDates.start,
             storedDates.end,
@@ -193,10 +189,9 @@ assetRequestService.createRequest = async (body, currentUser = {}) => {
     return { status: 201, success: true, message: 'Asset request created successfully', data: request };
 };
 
-assetRequestService.getRequests = async ({ username, type, status, priority, search = '', page = 0, limit = 10 }) => {
+assetRequestService.getRequests = async ({ username, status, priority, search = '', page = 0, limit = 10 }) => {
     const { whereClause, values, limit: lim, offset } = buildListQuery({
         username,
-        type,
         status,
         priority,
         search,
@@ -242,7 +237,9 @@ assetRequestService.getRequestStats = async () => {
             COUNT(*) FILTER (WHERE status = 'approved')::int AS approved,
             COUNT(*) FILTER (WHERE status = 'rejected')::int AS rejected,
             COUNT(*) FILTER (WHERE status = 'hold')::int AS hold
-         FROM asset_requests`
+         FROM asset_requests
+         WHERE type = $1`,
+        [ASSET_REQUEST_TYPE]
     );
 
     const row = statsRes.rows[0] || {
@@ -278,7 +275,10 @@ assetRequestService.getRequestById = async (id) => {
     if (requestId == null) {
         return { status: 404, success: false, message: 'Asset request not found' };
     }
-    const result = await query(`SELECT * FROM asset_requests WHERE id = $1`, [requestId]);
+    const result = await query(
+        `SELECT * FROM asset_requests WHERE id = $1 AND type = $2`,
+        [requestId, ASSET_REQUEST_TYPE],
+    );
     if (!result.rows.length) {
         return { status: 404, success: false, message: 'Asset request not found' };
     }
@@ -290,7 +290,10 @@ assetRequestService.updateRequest = async (id, body, currentUser = {}, token) =>
     if (requestId == null) {
         return { status: 404, success: false, message: 'Asset request not found' };
     }
-    const existing = await query(`SELECT * FROM asset_requests WHERE id = $1`, [requestId]);
+    const existing = await query(
+        `SELECT * FROM asset_requests WHERE id = $1 AND type = $2`,
+        [requestId, ASSET_REQUEST_TYPE],
+    );
     if (!existing.rows.length) {
         return { status: 404, success: false, message: 'Asset request not found' };
     }
@@ -302,7 +305,6 @@ assetRequestService.updateRequest = async (id, body, currentUser = {}, token) =>
         description = current.description,
         username = current.username,
         role = current.role,
-        type = current.type,
         command = current.command,
         start_date = current.start_date,
         end_date = current.end_date,
@@ -310,8 +312,12 @@ assetRequestService.updateRequest = async (id, body, currentUser = {}, token) =>
         comments,
     } = body;
 
-    if (!VALID_TYPES.includes(type)) {
-        return { status: 400, success: false, message: 'type must be Asset or Command' };
+    if (body.type === 'Command') {
+        return {
+            status: 400,
+            success: false,
+            message: 'Command requests must be updated via PUT /edit/command-requests/:id',
+        };
     }
 
     const commentValue =
@@ -384,7 +390,7 @@ assetRequestService.updateRequest = async (id, body, currentUser = {}, token) =>
              grant_executed = $13,
              revoke_executed = $14,
              updated_at = NOW()
-         WHERE id = $15
+         WHERE id = $15 AND type = $16
          RETURNING *`,
         [
             String(asset_id),
@@ -392,7 +398,7 @@ assetRequestService.updateRequest = async (id, body, currentUser = {}, token) =>
             description,
             username,
             role,
-            type,
+            ASSET_REQUEST_TYPE,
             command ?? null,
             storedDates.start,
             storedDates.end,
@@ -402,9 +408,14 @@ assetRequestService.updateRequest = async (id, body, currentUser = {}, token) =>
             grantExecuted,
             revokeExecuted,
             requestId,
+            ASSET_REQUEST_TYPE,
         ],
         { isWrite: true }
     );
+
+    if (!result.rows.length) {
+        return { status: 404, success: false, message: 'Asset request not found' };
+    }
 
     const updated = result.rows[0];
     const actedByUsername = currentUser.username || 'unknown';
@@ -449,7 +460,10 @@ assetRequestService.deleteRequest = async (id, currentUser = {}, token) => {
         return { status: 404, success: false, message: 'Asset request not found' };
     }
 
-    const existing = await query(`SELECT * FROM asset_requests WHERE id = $1`, [requestId]);
+    const existing = await query(
+        `SELECT * FROM asset_requests WHERE id = $1 AND type = $2`,
+        [requestId, ASSET_REQUEST_TYPE],
+    );
     if (!existing.rows.length) {
         return { status: 404, success: false, message: 'Asset request not found' };
     }
@@ -475,10 +489,7 @@ assetRequestService.deleteRequest = async (id, currentUser = {}, token) => {
                 message: 'You can only delete requests that are pending, on hold, or rejected',
             };
         }
-    } else if (
-        row.type === 'Asset' &&
-        (row.status === 'approved' || row.grant_executed === true)
-    ) {
+    } else if (row.status === 'approved' || row.grant_executed === true) {
         const removeResult = await revokeConnectionPermissionForRequest({
             username: row.username,
             assetId: row.asset_id,
@@ -495,7 +506,11 @@ assetRequestService.deleteRequest = async (id, currentUser = {}, token) => {
         }
     }
 
-    await query(`DELETE FROM asset_requests WHERE id = $1`, [requestId], { isWrite: true });
+    await query(
+        `DELETE FROM asset_requests WHERE id = $1 AND type = $2`,
+        [requestId, ASSET_REQUEST_TYPE],
+        { isWrite: true },
+    );
 
     return {
         status: 200,
@@ -588,7 +603,10 @@ assetRequestService.changeRequestStatus = async (id, newStatus, currentUser = {}
         return { status: 404, success: false, message: 'Asset request not found' };
     }
 
-    const existing = await query(`SELECT * FROM asset_requests WHERE id = $1`, [requestId]);
+    const existing = await query(
+        `SELECT * FROM asset_requests WHERE id = $1 AND type = $2`,
+        [requestId, ASSET_REQUEST_TYPE],
+    );
     if (!existing.rows.length) {
         return { status: 404, success: false, message: 'Asset request not found' };
     }
@@ -647,9 +665,9 @@ assetRequestService.changeRequestStatus = async (id, newStatus, currentUser = {}
                    grant_executed = $3,
                    revoke_executed = $4,
                    updated_at = NOW()
-               WHERE id = $5
+               WHERE id = $5 AND type = $6
                RETURNING *`,
-              [newStatus, rowComment, grantExecuted, revokeExecuted, requestId],
+              [newStatus, rowComment, grantExecuted, revokeExecuted, requestId, ASSET_REQUEST_TYPE],
               { isWrite: true }
           )
         : await query(
@@ -658,9 +676,9 @@ assetRequestService.changeRequestStatus = async (id, newStatus, currentUser = {}
                    grant_executed = $2,
                    revoke_executed = $3,
                    updated_at = NOW()
-               WHERE id = $4
+               WHERE id = $4 AND type = $5
                RETURNING *`,
-              [newStatus, grantExecuted, revokeExecuted, requestId],
+              [newStatus, grantExecuted, revokeExecuted, requestId, ASSET_REQUEST_TYPE],
               { isWrite: true }
           );
 
@@ -699,8 +717,8 @@ assetRequestService.getWorkflowLogs = async ({
     page = 0,
     limit = 10,
 }) => {
-    const conditions = [`ar.type = 'Asset'`];
-    const values = [];
+    const conditions = [`ar.type = $1`];
+    const values = [ASSET_REQUEST_TYPE];
 
     if (request_id) {
         conditions.push(`l.request_id = $${values.length + 1}`);
