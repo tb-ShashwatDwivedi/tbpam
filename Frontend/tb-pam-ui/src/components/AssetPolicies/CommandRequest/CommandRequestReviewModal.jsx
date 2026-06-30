@@ -36,23 +36,23 @@ const CommandRequestReviewModal = ({
       return;
     }
     setComment(request.comment || '');
-    fetchLogs(request.id);
+    // fetchLogs(request.id);
   }, [isOpen, request?.id]);
 
-  const fetchLogs = async (requestId) => {
-    setLogsLoading(true);
-    try {
-      const res = await getApiData(
-        PAM_BACKEND_API.ASSET_REQUEST_LOGS(0, 20, '', String(requestId), '')
-      );
-      setLogs(Array.isArray(res?.data) ? res.data : []);
-    } catch (err) {
-      console.error('Command request workflow logs fetch error:', err);
-      setLogs([]);
-    } finally {
-      setLogsLoading(false);
-    }
-  };
+  // const fetchLogs = async (requestId) => {
+  //   setLogsLoading(true);
+  //   try {
+  //     const res = await getApiData(
+  //       PAM_BACKEND_API.ASSET_REQUEST_LOGS(0, 20, '', String(requestId), '')
+  //     );
+  //     setLogs(Array.isArray(res?.data) ? res.data : []);
+  //   } catch (err) {
+  //     console.error('Command request workflow logs fetch error:', err);
+  //     setLogs([]);
+  //   } finally {
+  //     setLogsLoading(false);
+  //   }
+  // };
 
   const changeStatus = async (newStatus) => {
     if (!request?.id) return;
@@ -155,7 +155,7 @@ const CommandRequestReviewModal = ({
             </div>
           </div>
         )}
-
+{/* 
         <div>
           <div className="flex items-center gap-2 mb-3">
             <History className="h-4 w-4 text-gray-500" />
@@ -194,9 +194,9 @@ const CommandRequestReviewModal = ({
               ))}
             </div>
           )}
-        </div>
+        </div> */}
 
-        <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-gray-200 dark:border-gray-700">
+        <div className="flex flex-wrap justify-end gap-2 pt-2">
           <button type="button" className="btn btn-secondary" onClick={onClose} disabled={loading}>
             Close
           </button>

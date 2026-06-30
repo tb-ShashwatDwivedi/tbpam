@@ -95,8 +95,23 @@ const syncAclAfterRequestChange = async () => {
 
 /** One visible row per user + asset + command in list APIs. */
 const COMMAND_REQUEST_LIST_SQL = `
-  SELECT ar.*
+  SELECT
+    ar.*,
+    CASE WHEN ar.status = 'approved' THEN approval.acted_by_username END AS approved_by,
+    CASE WHEN ar.status = 'approved' THEN approval.acted_by_role END AS approved_by_role,
+    CASE WHEN ar.status = 'approved' THEN approval.approved_at END AS approved_at
   FROM asset_requests ar
+  LEFT JOIN LATERAL (
+    SELECT
+      l.acted_by_username,
+      l.acted_by_role,
+      l.created_at AS approved_at
+    FROM asset_request_workflow_logs l
+    WHERE l.request_id = ar.id
+      AND l.new_status = 'approved'
+    ORDER BY l.created_at DESC
+    LIMIT 1
+  ) approval ON TRUE
   WHERE ar.type = 'Command'
     AND (
       ar.status <> 'rejected'
