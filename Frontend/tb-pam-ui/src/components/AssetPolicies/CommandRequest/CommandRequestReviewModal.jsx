@@ -109,6 +109,8 @@ const CommandRequestReviewModal = ({
           <DetailRow label="Requested by" value={request.username} />
           <DetailRow label="Command" value={request.command} />
           <DetailRow label="Type" value={request.type} />
+          <DetailRow label="Approved by" value={request.approved_by} />
+          
           <div>
             <dt className="text-gray-500 dark:text-gray-400 text-sm mb-1">Justification</dt>
             <dd className="text-sm text-gray-900 dark:text-gray-100">{request.description || '—'}</dd>
