@@ -87,6 +87,7 @@ export const PAM_BACKEND_API = {
         `/v1/tbpam/connections?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`,
     LOGS_DASHBOARD: `/v1/tbpam/dashboard-kpi`,
     CONNECTION_VAULT: (id, protocol) => `/v1/tbpam/connection/vault/${id}?protocol=${protocol}`,
+    RESOLVE_CORE_URL: `/v1/tbpam/resolve-core-url`,
     EXPORT_FILE_TRANSFER_LOGS: `/v1/tbpam/file-transfers/download`,
     EXPORT_LOGIN_LOGS: `/v1/tbpam/login-logs/download`,
     EXPORT_OPERATE_LOGS: `/v1/tbpam/audits/operate-logs/download`,

@@ -39,6 +39,7 @@ const CommandRequestReviewModal = ({
     // fetchLogs(request.id);
   }, [isOpen, request?.id]);
 
+
   // const fetchLogs = async (requestId) => {
   //   setLogsLoading(true);
   //   try {
@@ -101,7 +102,7 @@ const CommandRequestReviewModal = ({
           </span>
           <span className="text-xs text-gray-500 dark:text-gray-400 capitalize">
             Priority: {request.priority}
-          </span>          
+          </span>
         </div>
 
         <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/40 p-4 space-y-3">
@@ -110,7 +111,7 @@ const CommandRequestReviewModal = ({
           <DetailRow label="Command" value={request.command} />
           <DetailRow label="Type" value={request.type} />
           <DetailRow label="Approved by" value={request.approved_by} />
-          
+
           <div>
             <dt className="text-gray-500 dark:text-gray-400 text-sm mb-1">Justification</dt>
             <dd className="text-sm text-gray-900 dark:text-gray-100">{request.description || '—'}</dd>
@@ -157,7 +158,7 @@ const CommandRequestReviewModal = ({
             </div>
           </div>
         )}
-{/* 
+        {/* 
         <div>
           <div className="flex items-center gap-2 mb-3">
             <History className="h-4 w-4 text-gray-500" />

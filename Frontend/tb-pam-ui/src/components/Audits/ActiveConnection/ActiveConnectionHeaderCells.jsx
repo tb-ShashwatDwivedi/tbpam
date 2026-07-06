@@ -2,7 +2,7 @@ import { Trash2, ArrowUpRight } from "lucide-react";
 import toast from "react-hot-toast";
 import { getApiData } from "../../../utils/api_new";
 import { PAM_BACKEND_API } from "../../../constants/pam_backend_api";
-import { fetchConfig } from '@tb/cybersio-platform-shared';
+import { resolveCoreUrl } from "../../../utils/resolveCoreUrl";
 
 const clearGuacAuthTokenFromStorage = (storage, contextLabel) => {
   if (!storage) return false;
@@ -135,9 +135,8 @@ export const ActiveConnectionHeaderCells = (onDeleteClick) => {
       if (res?.success === true) {
         encodeGuacamoleIdentifierCompatible(row.identifier, "c", "postgresql");
 
-        const config = await fetchConfig();
-        const redirectUrl = `${config.BASE_URL}?key=${liveKey}`;
-        console.log("redirecturl>>>>>",redirectUrl)
+        const { coreUrl } = await resolveCoreUrl();
+        const redirectUrl = `${coreUrl}?key=${liveKey}`;
 
         toast.dismiss(toastId);
         toast.success("Opening connection...");

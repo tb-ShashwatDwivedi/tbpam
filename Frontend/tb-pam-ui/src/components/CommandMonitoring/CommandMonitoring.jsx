@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Table, DebouncedSearchBox, Card } from "@tb/cybersio-platform-shared";
 import { Download } from "lucide-react";
 import { CommandMonitoringHeaderCells } from "./CommandMonitoringHeaderCells.jsx";
@@ -15,6 +15,12 @@ const CommandMonitoring = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [exportDays, setExportDays] = useState("1d");
   const [exportFormat, setExportFormat] = useState(EXPORT_FORMATS.CSV);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const tableExtraParams = useMemo(
+    () => ({ interval: exportDays, type: "normal" }),
+    [exportDays]
+  );
 
   const handleExport = () => {
     exportLogs(PAM_BACKEND_API.EXPORT_COMMAND_AUDIT_LOGS, {
@@ -50,13 +56,16 @@ const CommandMonitoring = () => {
           
           <div className="flex items-center gap-1" >
             <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
-              Export range
+              Time range
             </span>
             <select
               value={exportDays}
-              onChange={(e) => setExportDays(e.target.value)}
+              onChange={(e) => {
+                setExportDays(e.target.value);
+                setReloadKey((k) => k + 1);
+              }}
               className="block w-32 rounded-md border border-gray-300 bg-gray-50 px-3 py-2 text-sm text-gray-700 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-slate-900 dark:text-gray-200"
-              aria-label="Export range"
+              aria-label="Time range"
             >
               {DAY_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -92,7 +101,8 @@ const CommandMonitoring = () => {
 
       <Table
         apiEndpoint={PAM_BACKEND_API.COMMAND_AUDIT_LOGS}
-        extraParams={{ interval: exportDays,type: "normal" }}
+        extraParams={tableExtraParams}
+        refreshTrigger={reloadKey}
         responseDataKey="logs"
         columns={CommandMonitoringHeaderCells()}
         showColumnSelector={false}

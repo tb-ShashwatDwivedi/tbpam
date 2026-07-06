@@ -1,5 +1,5 @@
 import { ArrowUpRight } from "lucide-react";
-import { fetchConfig } from "@tb/cybersio-platform-shared";
+import { resolveCoreUrl } from "../../utils/resolveCoreUrl";
 import { getApiData } from "../../utils/api_new";
 import { PAM_BACKEND_API } from "../../constants/pam_backend_api";
 import toast from "react-hot-toast";
@@ -58,9 +58,8 @@ export const WorkBenchAssetsHeaderCells = (authToken) => {
           "postgresql"
         );
 
-        const config = await fetchConfig();
-        const redirectUrl = `${config.BASE_URL}${encodedId}?token=${authToken}`;
-console.log("redirectUrl>>>>>",redirectUrl)
+        const { coreUrl } = await resolveCoreUrl();
+        const redirectUrl = `${coreUrl}${encodedId}?token=${authToken}`;
         toast.dismiss(toastId);
         toast.success("Redirecting…");
         window.open(redirectUrl, "_blank");

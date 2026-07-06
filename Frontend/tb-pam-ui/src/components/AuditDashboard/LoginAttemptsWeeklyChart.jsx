@@ -1,8 +1,9 @@
 import { useMemo } from "react";
 import {
   Area,
-  AreaChart,
   CartesianGrid,
+  ComposedChart,
+  Line,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -28,22 +29,25 @@ import {
 const LoginAttemptsTooltip = ({ active, payload, label, isDark }) => {
   if (!active || !payload?.length) return null;
 
-  const successful = payload.find((p) => p.dataKey === "successful")?.value ?? 0;
-  const failed = payload.find((p) => p.dataKey === "failed")?.value ?? 0;
-  const dayTotal = successful + failed;
-  const rate = dayTotal ? ((successful / dayTotal) * 100).toFixed(1) : "0.0";
+  const linePayload = payload.filter((item) => item.name === "Successful" || item.name === "Failed");
+  const tooltipItems = linePayload.length ? linePayload : payload;
+
+  const successful = tooltipItems.find((p) => p.dataKey === "successful")?.value ?? 0;
+  const failed = tooltipItems.find((p) => p.dataKey === "failed")?.value ?? 0;
+  const total = successful + failed;
+  const rate = total ? ((successful / total) * 100).toFixed(1) : "0.0";
 
   return (
     <DashboardChartTooltip
       active={active}
-      payload={payload}
+      payload={tooltipItems}
       label={label}
       isDark={isDark}
       footer={
         <p className="text-[10px] text-gray-500 dark:text-slate-400">
-          Success rate: <span className="font-semibold text-emerald-500">{rate}%</span>
+          Total: <span className="font-semibold text-gray-700 dark:text-slate-200">{total}</span>
           {" · "}
-          Total: <span className="font-semibold text-gray-700 dark:text-slate-200">{dayTotal}</span>
+          Success rate: <span className="font-semibold text-emerald-500">{rate}%</span>
         </p>
       }
     />
@@ -96,22 +100,31 @@ const LoginAttemptsWeeklyChart = ({ series = [], period = "7d" }) => {
         badge={formatPeriodBadge(period)}
         extra={
           summary.peakDay.total > 0 ? (
-            <span className="rounded-md border border-blue-500/25 bg-blue-500/10 px-2 py-0.5 text-[10px] font-medium text-blue-600 dark:text-blue-400">
+            <span className="rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">
               Peak: {summary.peakDay.day}
             </span>
           ) : null
         }
       />
 
-    
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        <ChartSummaryPill label="Successful" value={summary.successful} tone="success" />
+        <ChartSummaryPill label="Failed" value={summary.failed} tone="danger" />
+        <ChartSummaryPill label="Success rate" value={`${summary.successRate}%`} />
+      </div>
 
-      <ChartPlotSurface className="mt-3 h-56">
+      <div className="mt-3 flex flex-wrap items-center gap-4">
+        <ChartLegendDot color={DASHBOARD_CHART.loginSuccess} label="Successful" />
+        <ChartLegendDot color={DASHBOARD_CHART.loginFailed} label="Failed" />
+      </div>
+
+      <ChartPlotSurface className="mt-2 h-52">
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={chartData} margin={{ top: 12, right: 12, left: -12, bottom: 0 }}>
+          <ComposedChart data={chartData} margin={{ top: 12, right: 12, left: -12, bottom: 0 }}>
             <ChartGradientDefs
               gradients={[
-                { id: "loginSuccess", from: DASHBOARD_CHART.loginSuccess, to: DASHBOARD_CHART.loginSuccess },
-                { id: "loginFailed", from: DASHBOARD_CHART.loginFailed, to: DASHBOARD_CHART.loginFailed },
+                { id: "loginSuccessFill", from: DASHBOARD_CHART.loginSuccess, to: DASHBOARD_CHART.loginSuccess, toOpacity: 0.05 },
+                { id: "loginFailedFill", from: DASHBOARD_CHART.loginFailed, to: DASHBOARD_CHART.loginFailed, toOpacity: 0.05 },
               ]}
             />
             <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
@@ -135,24 +148,38 @@ const LoginAttemptsWeeklyChart = ({ series = [], period = "7d" }) => {
             <Area
               type="monotone"
               dataKey="successful"
-              name="Successful"
-              stackId="logins"
-              stroke={DASHBOARD_CHART.loginSuccess}
-              strokeWidth={2}
-              fill="url(#loginSuccess)"
-              activeDot={{ r: 5, strokeWidth: 0, fill: DASHBOARD_CHART.loginSuccess }}
+              fill="url(#loginSuccessFill)"
+              stroke="none"
+              isAnimationActive={false}
+              tooltipType="none"
             />
             <Area
               type="monotone"
               dataKey="failed"
-              name="Failed"
-              stackId="logins"
-              stroke={DASHBOARD_CHART.loginFailed}
-              strokeWidth={2}
-              fill="url(#loginFailed)"
-              activeDot={{ r: 5, strokeWidth: 0, fill: DASHBOARD_CHART.loginFailed }}
+              fill="url(#loginFailedFill)"
+              stroke="none"
+              isAnimationActive={false}
+              tooltipType="none"
             />
-          </AreaChart>
+            <Line
+              type="monotone"
+              dataKey="successful"
+              name="Successful"           
+              stroke={DASHBOARD_CHART.loginSuccess}
+              strokeWidth={2.5}
+              dot={{ r: 3, strokeWidth: 2, stroke: isDark ? "#0b0e14" : "#fff", fill: DASHBOARD_CHART.loginSuccess }}
+              activeDot={{ r: 5, strokeWidth: 2, stroke: isDark ? "#0b0e14" : "#fff", fill: DASHBOARD_CHART.loginSuccess }}
+            />
+            <Line
+              type="monotone"
+              dataKey="failed"
+              name="Failed"
+              stroke={DASHBOARD_CHART.loginFailed}
+              strokeWidth={2.5}
+              dot={{ r: 3, strokeWidth: 2, stroke: isDark ? "#0b0e14" : "#fff", fill: DASHBOARD_CHART.loginFailed }}
+              activeDot={{ r: 5, strokeWidth: 2, stroke: isDark ? "#0b0e14" : "#fff", fill: DASHBOARD_CHART.loginFailed }}
+            />
+          </ComposedChart>
         </ResponsiveContainer>
       </ChartPlotSurface>
     </DashboardCard>

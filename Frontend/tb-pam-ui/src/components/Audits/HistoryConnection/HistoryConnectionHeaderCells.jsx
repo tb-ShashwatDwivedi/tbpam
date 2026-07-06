@@ -1,5 +1,5 @@
 import { ArrowUpRight } from "lucide-react";
-import { fetchConfig } from "@tb/cybersio-platform-shared";
+import { resolveCoreUrl } from "../../../utils/resolveCoreUrl";
 // Function to encode Guacamole identifier
 const encodeGuacamoleIdentifierCompatible = (connectionId, type, authProvider) => {
   // Build identifier with null bytes
@@ -56,9 +56,9 @@ export const HistoryConnectionHeaderCells = (authToken) => {
 
       // Build the redirect URL with entire authToken object as JSON
 
-      const config = await fetchConfig();
-      console.log("baseUrl:", config.BASE_VIDEO_URL);
-      const redirectUrl = `${config.BASE_VIDEO_URL}/${connectionId}/${logId}?token=${authToken}`;
+      const { recordingUrl } = await resolveCoreUrl();
+      console.log(recordingUrl)
+      const redirectUrl = `${recordingUrl}/${connectionId}/${logId}?token=${authToken}`;
       window.open(redirectUrl, "_blank");
     } catch (error) {
       console.error("Error generating redirect URL:", error);
