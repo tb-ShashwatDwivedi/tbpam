@@ -31,6 +31,13 @@ const tables = [
       public_ip VARCHAR(255),
       location JSONB DEFAULT '{}'::jsonb
     );`,
+    `CREATE TABLE IF NOT EXISTS tbpam_core_registry (
+      id SERIAL PRIMARY KEY,
+      session_id VARCHAR(255) NOT NULL UNIQUE,
+      core_url VARCHAR(512) NOT NULL,
+      core_id VARCHAR(64),
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    );`,
     `CREATE TABLE IF NOT EXISTS live_monitoring_keys (
       id SERIAL PRIMARY KEY,
       session_id VARCHAR(255) NOT NULL UNIQUE,
@@ -437,6 +444,13 @@ const migrations = [
       private_ip VARCHAR(255),
       public_ip VARCHAR(255),
       location JSONB DEFAULT '{}'::jsonb
+    );`,
+    `CREATE TABLE IF NOT EXISTS tbpam_core_registry (
+      id SERIAL PRIMARY KEY,
+      session_id VARCHAR(255) NOT NULL UNIQUE,
+      core_url VARCHAR(512) NOT NULL,
+      core_id VARCHAR(64),
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
     );`,
     `CREATE TABLE IF NOT EXISTS live_monitoring_keys (
       id SERIAL PRIMARY KEY,

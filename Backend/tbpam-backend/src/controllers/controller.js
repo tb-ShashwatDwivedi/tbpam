@@ -39,6 +39,30 @@ controller.getAuthToken = async (req, res) => {
     }
 }
 
+controller.resolveCoreUrl = async (req, res) => {
+    try {
+        const token =
+            req.query.token
+            || req.headers['tbpam_token']
+            || req.headers['pam_token']
+            || req.headers['Guacamole-Token'];
+
+        const response = await service.resolveCoreUrl(token);
+        res.status(response.status || 200).json(response);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+}
+
+controller.listCores = async (req, res) => {
+    try {
+        const response = await service.listCores();
+        res.status(response.status || 200).json(response);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+}
+
 controller.logout = async (req, res) => {
     try {
         const response = await service.logout(req.pam_auth_token);

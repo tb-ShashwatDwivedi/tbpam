@@ -26,6 +26,12 @@ import { v4 as uuidv4 } from "uuid";
 import { syncUserWithCybersio, updateCybersioUserPassword } from "./cybersioSyncService.js";
 import { getAdminToken } from "./itsmService.js";
 import { normalizeClientIp } from "../helpers/ipUtils.js";
+import {
+    resolveCoreUrlByToken,
+    listConfiguredCores,
+    removeCoreToken,
+} from "./coreTokenService.js";
+import { buildCoreClientUrl, buildRecordingUrl } from "../helpers/coreUrlBuilder.js";
 
 // services
 export const service = {}
@@ -114,6 +120,45 @@ service.getAuthToken = async ({ url, form_data, source_ip }) => {
     return result;
 }
 
+/**
+ * Resolve which Guacamole core issued a session token.
+ */
+service.resolveCoreUrl = async (token) => {
+    if (!token) {
+        return {
+            success: false,
+            status: 400,
+            message: 'Token is required',
+        };
+    }
+
+    const resolved = await resolveCoreUrlByToken(token);
+    if (!resolved) {
+        return {
+            success: false,
+            status: 404,
+            message: 'No active core session found for the provided token',
+        };
+    }
+
+    return {
+        success: true,
+        status: 200,
+        coreUrl: buildCoreClientUrl(resolved.coreUrl),
+        recording_url: buildRecordingUrl(resolved.coreUrl),
+        coreId: resolved.coreId,
+        coreBaseUrl: resolved.coreUrl,
+    };
+};
+
+/**
+ * List configured Guacamole core base URLs.
+ */
+service.listCores = async () => ({
+    success: true,
+    status: 200,
+    cores: listConfiguredCores(),
+});
 
 
 service.logout = async (token) => {
@@ -123,6 +168,7 @@ service.logout = async (token) => {
     // Log the logout in database
     if (response.status === 204 || response.status === 200) {
         await logLogout(token, 'logged_out');
+        await removeCoreToken(token);
     }
 
     return response;

@@ -1,7 +1,6 @@
 import axios from "axios";
 import {
     TBPAM_BASE_URL,
-    TBPAM_SESSION_VALIDATE_BASE_URL,
     TBPAM_VAULT_BASE_URL,
     X_API_KEY_TOKEN,
     HASHICORP_VAULT_BASE_URL,
@@ -11,6 +10,12 @@ import {
 import { X_API_KEY } from "../constants/constant.js";
 import { query } from "../config/db.js";
 import { normalizeClientIp } from "./ipUtils.js";
+import { getCoreLoginOrder, getDefaultCoreUrl } from "../config/coreUrls.js";
+import {
+    registerCoreToken,
+    resolveCoreUrlByToken,
+    removeCoreToken,
+} from "../services/coreTokenService.js";
 import https from "https";
 
 const guacamoleHttpsAgent = new https.Agent({
@@ -19,20 +24,52 @@ const guacamoleHttpsAgent = new https.Agent({
 });
 
 /**
+ * Resolve the Guacamole core base URL for a token (or default core when absent).
+ */
+export const resolveBaseUrlForToken = async (token) => {
+    if (!token) {
+        return getDefaultCoreUrl() || TBPAM_BASE_URL;
+    }
+
+    const resolved = await resolveCoreUrlByToken(token);
+    return resolved?.coreUrl || getDefaultCoreUrl() || TBPAM_BASE_URL;
+};
+
+/**
  * Validate a Guacamole session token via HEAD /api/session/.
- * @returns {Promise<{ valid: boolean, status: number }>}
+ * @returns {Promise<{ valid: boolean, status: number, coreUrl?: string, coreId?: string|null }>}
  */
 export const validatePamSessionToken = async (token) => {
-    const apiUrl = `${TBPAM_SESSION_VALIDATE_BASE_URL}${BACKEND_API.SESSION_VALIDATE}`;
+    const resolved = await resolveCoreUrlByToken(token);
+    if (!resolved?.coreUrl) {
+        return { valid: false, status: 401 };
+    }
+
+    const apiUrl = `${resolved.coreUrl}${BACKEND_API.SESSION_VALIDATE}`;
     const response = await axios.head(apiUrl, {
         headers: { 'Guacamole-Token': token },
         httpsAgent: guacamoleHttpsAgent,
         timeout: 15000,
         validateStatus: () => true,
     });
+
+    if (response.status !== 204) {
+        if (response.status === 401 || response.status === 403) {
+            await removeCoreToken(token);
+        }
+        return {
+            valid: false,
+            status: response.status,
+            coreUrl: resolved.coreUrl,
+            coreId: resolved.coreId,
+        };
+    }
+
     return {
-        valid: response.status === 204,
+        valid: true,
         status: response.status,
+        coreUrl: resolved.coreUrl,
+        coreId: resolved.coreId,
     };
 };
 
@@ -44,8 +81,10 @@ export const validatePamSessionToken = async (token) => {
  */
 export const resolvePamTokenInfo = async (token) => {
     if (!token) return null;
+
+    const baseUrl = await resolveBaseUrlForToken(token);
     try {
-        const apiUrl = `${TBPAM_BASE_URL}${BACKEND_API.GET_TOKENS}`;
+        const apiUrl = `${baseUrl}${BACKEND_API.GET_TOKENS}`;
         const urlEncodedData = new URLSearchParams({ token }).toString();
         const response = await axios.post(apiUrl, urlEncodedData, {
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -91,110 +130,131 @@ export const getCurrentUser = async (token) => {
 
 export const getAuthToken = async ({url, form_data, source_ip, raw_response=false}) =>{
     const clientIp = normalizeClientIp(source_ip);
-    try {
-        const api_url = `${TBPAM_BASE_URL}${url}`;
-        const urlEncodedData = new URLSearchParams(form_data).toString();
-        // console.log("------------source_ip--------------------", clientIp);
-        const headers = {
-            'X-Forwarded-For': clientIp
-        };
-        
-        const agent = new https.Agent({
-            rejectUnauthorized: false,
-            requestCert: false,
-        });
+    const existingToken = form_data?.token;
+    const coresToTry = existingToken
+        ? await (async () => {
+            const resolved = await resolveCoreUrlByToken(existingToken);
+            return resolved
+                ? getCoreLoginOrder({ id: resolved.coreId, url: resolved.coreUrl })
+                : getCoreLoginOrder();
+        })()
+        : getCoreLoginOrder();
 
-        const response = await axios.post(api_url, urlEncodedData, {
-            httpsAgent: agent,
-            withCredentials: true,
-            headers
-        });
-        //totp authentication is being handled in catch block
-   
-        // Log successful login to database
-        if (response.status === 200 && response.data.authToken) {
-            try {
-                const loginUsername = response.data.username;
-                const insertLoginLogQuery = `
-                    INSERT INTO login_logs (session_id, username, login_time, status, private_ip, public_ip, location)
-                    VALUES ($1, $2, NOW(), $3, $4, $5, $6)
-                `;
-                await query(
-                    insertLoginLogQuery,
-                    [
-                        response.data.authToken,
-                        loginUsername,
-                        'active',
-                        clientIp,
-                        null, // public_ip - can be added later
-                        null, // location - can be added later
-                    ],
-                    { isWrite: true }
-                );
-               
-            } catch (logError) {
-                console.error('------------ERROR LOGGING LOGIN--------------------', logError.message);
-                // Don't fail the login if logging fails
-            }
-        }
-        
-        
-       
-        
-        return response.data
+    let lastError = null;
 
-    } catch (error) {
-        // console.log("error>>>>>>>>>>>" ,error.response.data)
-        // if the error is of type INSUFFICIENT_CREDENTIALS, return the error message and data
-        if(error?.response?.data?.type === "INSUFFICIENT_CREDENTIALS") {
-            return {
-                success: false,
-                message: error?.response?.data?.message || error.message,
-                data: error?.response?.data
-            }
-        }
-        // Log failed/blocked login attempts
+    for (const core of coresToTry) {
         try {
-            const username = form_data?.username || 'unknown';
-            let loginStatus = 'failed';
-            let errorMessage = error?.response?.data?.message || error.message;
-            
-            // Determine status based on error response
-            if (error?.response?.status === 403) {
-                loginStatus = 'failed';
-            } else if (error?.response?.status === 429) {
-                loginStatus = 'rate_limited';
-            } else if (error?.response?.status === 401) {
-                loginStatus = 'invalid_credentials';
+            const api_url = `${core.url}${url}`;
+            const urlEncodedData = new URLSearchParams(form_data).toString();
+            const headers = {
+                'X-Forwarded-For': clientIp
+            };
+
+            const agent = new https.Agent({
+                rejectUnauthorized: false,
+                requestCert: false,
+            });
+
+            const response = await axios.post(api_url, urlEncodedData, {
+                httpsAgent: agent,
+                withCredentials: true,
+                headers
+            });
+
+            if (response.status === 200 && response.data.authToken) {
+                await registerCoreToken(
+                    response.data.authToken,
+                    core.url,
+                    core.id,
+                );
+
+                try {
+                    const loginUsername = response.data.username;
+                    const insertLoginLogQuery = `
+                        INSERT INTO login_logs (session_id, username, login_time, status, private_ip, public_ip, location)
+                        VALUES ($1, $2, NOW(), $3, $4, $5, $6)
+                    `;
+                    await query(
+                        insertLoginLogQuery,
+                        [
+                            response.data.authToken,
+                            loginUsername,
+                            'active',
+                            clientIp,
+                            null,
+                            null,
+                        ],
+                        { isWrite: true }
+                    );
+                } catch (logError) {
+                    console.error('------------ERROR LOGGING LOGIN--------------------', logError.message);
+                }
+
+                return {
+                    ...response.data,
+                    coreUrl: core.url,
+                    coreId: core.id,
+                };
             }
-            
-            const insertFailedLoginLogQuery = `
-                INSERT INTO login_logs (session_id, username, login_time, status, private_ip, public_ip, location)
-                VALUES ($1, $2, NOW(), $3, $4, $5, $6)
-            `;
-            await query(
-                insertFailedLoginLogQuery,
-                [
-                    null, // No session_id for failed logins
-                    username,
-                    loginStatus,
-                    clientIp,
-                    null, // public_ip - can be added later
-                    null, // location - can be added later
-                ],
-                { isWrite: true }
+
+            return response.data;
+        } catch (error) {
+            lastError = error;
+
+            if (error?.response?.data?.type === 'INSUFFICIENT_CREDENTIALS') {
+                return {
+                    success: false,
+                    message: error?.response?.data?.message || error.message,
+                    data: error?.response?.data
+                };
+            }
+
+            console.warn(
+                `[getAuthToken] Login failed on core "${core.id}" (${core.url}):`,
+                error?.response?.data?.message || error.message,
             );
-            
-        } catch (logError) {
-            console.error('------------ERROR LOGGING FAILED LOGIN--------------------', logError);
-        }
-        
-        return {
-            success: false,
-            message: error?.response?.data?.message || error.message,
-            data: null
         }
     }
+
+    const error = lastError;
+    try {
+        const username = form_data?.username || 'unknown';
+        let loginStatus = 'failed';
+        
+        if (error?.response?.status === 403) {
+            loginStatus = 'failed';
+        } else if (error?.response?.status === 429) {
+            loginStatus = 'rate_limited';
+        } else if (error?.response?.status === 401) {
+            loginStatus = 'invalid_credentials';
+        }
+        
+        const insertFailedLoginLogQuery = `
+            INSERT INTO login_logs (session_id, username, login_time, status, private_ip, public_ip, location)
+            VALUES ($1, $2, NOW(), $3, $4, $5, $6)
+        `;
+        await query(
+            insertFailedLoginLogQuery,
+            [
+                null,
+                username,
+                loginStatus,
+                clientIp,
+                null,
+                null,
+            ],
+            { isWrite: true }
+        );
+        
+    } catch (logError) {
+        console.error('------------ERROR LOGGING FAILED LOGIN--------------------', logError);
+    }
+    
+    return {
+        success: false,
+        message: error?.response?.data?.message || error?.message || 'Authentication failed on all cores',
+        data: null
+    };
 }
 
 /**
@@ -285,7 +345,8 @@ export const vaultPostHelperFunction = async ({url, data, raw_response=false}) =
 export const getHelperFunction = async ({url, token, raw_response=false}) =>{
     try {
 
-        const api_url = `${TBPAM_BASE_URL}${url}`;
+        const baseUrl = await resolveBaseUrlForToken(token);
+        const api_url = `${baseUrl}${url}`;
 
         // console.log("------------API_URL--------------------", api_url);
         
@@ -323,7 +384,8 @@ export const getHelperFunction = async ({url, token, raw_response=false}) =>{
 export const postHelperFunction = async ({url, data, token, raw_response=false}) => {
     try {
         console.log("------------data--------------------", data);
-        const api_url = `${TBPAM_BASE_URL}${url}`;
+        const baseUrl = await resolveBaseUrlForToken(token);
+        const api_url = `${baseUrl}${url}`;
 
         const agent = new https.Agent({
             rejectUnauthorized: false,
@@ -360,7 +422,8 @@ catch (error) {
 export const putHelperFunction = async ({url, data, token, raw_response=false}) => {
     try {
 
-        const api_url = `${TBPAM_BASE_URL}${url}`;
+        const baseUrl = await resolveBaseUrlForToken(token);
+        const api_url = `${baseUrl}${url}`;
 
         const agent = new https.Agent({
             rejectUnauthorized: false,
@@ -394,7 +457,8 @@ export const putHelperFunction = async ({url, data, token, raw_response=false}) 
 export const deleteHelperFunction = async ({url, token, raw_response=false}) => {
     try {
 
-        const api_url = `${TBPAM_BASE_URL}${url}`;
+        const baseUrl = await resolveBaseUrlForToken(token);
+        const api_url = `${baseUrl}${url}`;
 
         const agent = new https.Agent({
             rejectUnauthorized: false,
@@ -428,7 +492,8 @@ export const deleteHelperFunction = async ({url, token, raw_response=false}) => 
 
 export const pathcHelperFunction = async ({url, data, token, raw_response=false}) => {
     try {
-        const api_url = `${TBPAM_BASE_URL}${url}`;
+        const baseUrl = await resolveBaseUrlForToken(token);
+        const api_url = `${baseUrl}${url}`;
 
         const agent = new https.Agent({
             rejectUnauthorized: false,

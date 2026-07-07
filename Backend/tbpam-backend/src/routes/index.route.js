@@ -23,6 +23,8 @@ router.get("/health",(req,res)=>{return res.status(200).json({status:200,message
 
 // public routes
 router.get("/getAuthToken", controller.getAuthToken);
+router.get("/resolve-core-url", controller.resolveCoreUrl);
+router.get("/cores", controller.listCores);
 router.get('/chart_data', controller.getChartData);
 router.get("/account-discovery/stream", controller.streamAccountDiscovery);
 router.get("/current_Assets", controller.currentAssets)

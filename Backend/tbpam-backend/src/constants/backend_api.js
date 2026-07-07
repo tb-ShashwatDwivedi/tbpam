@@ -1,7 +1,42 @@
 export const TBPAM_BASE_URL = process.env.TBPAM_BASE_URL || 'https://192.168.0.184';
 
-/** Base URL for Guacamole session HEAD validation (defaults to TBPAM_BASE_URL). */
-export const TBPAM_SESSION_VALIDATE_BASE_URL = process.env.TBPAM_BASE_URL ;
+/**
+ * Normalize .env string values: trim whitespace and strip surrounding quotes.
+ */
+const parseEnvString = (value, defaultValue) => {
+    if (value == null || value === '') {
+        return defaultValue;
+    }
+
+    let normalized = String(value).trim();
+    if (
+        (normalized.startsWith("'") && normalized.endsWith("'"))
+        || (normalized.startsWith('"') && normalized.endsWith('"'))
+    ) {
+        normalized = normalized.slice(1, -1).trim();
+    }
+
+    return normalized || defaultValue;
+};
+
+/**
+ * Comma-separated or JSON list of Guacamole core base URLs.
+ * Example: http://core1:8080/tbPAM,http://core2:8080/tbPAM
+ * Falls back to TBPAM_BASE_URL when unset (see src/config/coreUrls.js).
+ */
+export const TBPAM_CORE_URLS = process.env.TBPAM_CORE_URLS || '';
+
+/** Hash-route suffix appended to the core base URL for client sessions (from DB). */
+export const TBPAM_CORE_CLIENT_PATH = parseEnvString(
+    process.env.TBPAM_CORE_CLIENT_PATH,
+    '/#/client/',
+);
+
+/** Hash-route suffix appended to the same core base URL for recording settings. */
+export const TBPAM_RECORDING_PATH = parseEnvString(
+    process.env.TBPAM_RECORDING_PATH,
+    '/#/settings/postgresql/recording/',
+);
 
 export const JIRA_BASE_URL = process.env.JIRA_BASE_URL || 'https://techbridgesprints.atlassian.net';
 export const JIRA_USERNAME = process.env.JIRA_USERNAME || 'shashwat.dwivedi@tech-bridge.biz';
