@@ -201,4 +201,367 @@ PAM_GRAPH_ACCESS_GOVERNANCE_ANALYTICS: `
     ORDER BY approval_status ASC
 `,
 
+// ═══════════════════════════════════════════════════════════════════════════
+// Privileged Session Anomaly Detection (Analytics module)
+//
+// The FRS entities privileged_users / target_servers / user_server_access /
+// sessions are projected at query time from Guacamole tables joined with the
+// tbPAM enrichment tables (user_profiles, server_profiles, session_metrics).
+// Only `anomalies` and `anomaly_config` are physical, writable tables.
+// TOTP confirmed attribute written by the tbPAM auth extension:
+// 'tbpam-totp-key-confirmed' = 'true'.
+// ═══════════════════════════════════════════════════════════════════════════
+
+// ── privileged_users projection ──────────────────────────────────────────────
+ANALYTICS_LIST_PRIVILEGED_USERS: `
+    SELECT
+        gu.user_id                          AS id,
+        ge.name                             AS username,
+        gu.full_name                        AS display_name,
+        gu.email_address                    AS email,
+        up.role                             AS role,
+        COALESCE(up.clearance_level, 1)     AS clearance_level,
+        COALESCE(
+            up.status,
+            CASE
+                WHEN gu.disabled THEN 'locked'
+                WHEN gu.expired  THEN 'suspended'
+                ELSE 'active'
+            END
+        )                                   AS status,
+        EXISTS (
+            SELECT 1 FROM guacamole_user_attribute ua
+            WHERE ua.user_id = gu.user_id
+              AND ua.attribute_name = 'tbpam-totp-key-confirmed'
+              AND ua.attribute_value = 'true'
+        )                                   AS mfa_enabled,
+        (
+            SELECT MAX(uh.start_date)
+            FROM guacamole_user_history uh
+            WHERE uh.user_id = gu.user_id
+        )                                   AS last_login_at
+    FROM guacamole_user gu
+    JOIN guacamole_entity ge
+        ON ge.entity_id = gu.entity_id AND ge.type = 'USER'
+    LEFT JOIN user_profiles up
+        ON up.guac_user_id = gu.user_id
+`,
+
+ANALYTICS_GET_PRIVILEGED_USER_BY_ID: `
+    SELECT
+        gu.user_id                          AS id,
+        ge.name                             AS username,
+        gu.full_name                        AS display_name,
+        gu.email_address                    AS email,
+        up.role                             AS role,
+        COALESCE(up.clearance_level, 1)     AS clearance_level,
+        COALESCE(
+            up.status,
+            CASE
+                WHEN gu.disabled THEN 'locked'
+                WHEN gu.expired  THEN 'suspended'
+                ELSE 'active'
+            END
+        )                                   AS status,
+        EXISTS (
+            SELECT 1 FROM guacamole_user_attribute ua
+            WHERE ua.user_id = gu.user_id
+              AND ua.attribute_name = 'tbpam-totp-key-confirmed'
+              AND ua.attribute_value = 'true'
+        )                                   AS mfa_enabled,
+        (
+            SELECT MAX(uh.start_date)
+            FROM guacamole_user_history uh
+            WHERE uh.user_id = gu.user_id
+        )                                   AS last_login_at
+    FROM guacamole_user gu
+    JOIN guacamole_entity ge
+        ON ge.entity_id = gu.entity_id AND ge.type = 'USER'
+    LEFT JOIN user_profiles up
+        ON up.guac_user_id = gu.user_id
+    WHERE gu.user_id = $1
+`,
+
+ANALYTICS_UPSERT_USER_PROFILE: `
+    INSERT INTO user_profiles (guac_user_id, clearance_level, role, status, updated_at)
+    VALUES ($1, COALESCE($2, 1), $3, COALESCE($4, 'active'), now())
+    ON CONFLICT (guac_user_id) DO UPDATE SET
+        clearance_level = COALESCE($2, user_profiles.clearance_level),
+        role            = COALESCE($3, user_profiles.role),
+        status          = COALESCE($4, user_profiles.status),
+        updated_at      = now()
+    RETURNING *
+`,
+
+ANALYTICS_SET_USER_STATUS: `
+    INSERT INTO user_profiles (guac_user_id, status, updated_at)
+    VALUES ($1, $2, now())
+    ON CONFLICT (guac_user_id) DO UPDATE SET
+        status = $2, updated_at = now()
+    RETURNING *
+`,
+
+// ── target_servers projection ────────────────────────────────────────────────
+ANALYTICS_LIST_TARGET_SERVERS: `
+    SELECT
+        gc.connection_id                    AS id,
+        gc.connection_name                  AS hostname,
+        hp.parameter_value                  AS ip_address,
+        gc.protocol                         AS protocol,
+        COALESCE(sp.environment, 'production') AS environment,
+        COALESCE(sp.criticality, 'medium')  AS criticality,
+        sp.os                               AS os,
+        sp.owner_team                       AS owner_team
+    FROM guacamole_connection gc
+    LEFT JOIN guacamole_connection_parameter hp
+        ON hp.connection_id = gc.connection_id AND hp.parameter_name = 'hostname'
+    LEFT JOIN server_profiles sp
+        ON sp.connection_id = gc.connection_id
+`,
+
+ANALYTICS_GET_TARGET_SERVER_BY_ID: `
+    SELECT
+        gc.connection_id                    AS id,
+        gc.connection_name                  AS hostname,
+        hp.parameter_value                  AS ip_address,
+        gc.protocol                         AS protocol,
+        COALESCE(sp.environment, 'production') AS environment,
+        COALESCE(sp.criticality, 'medium')  AS criticality,
+        sp.os                               AS os,
+        sp.owner_team                       AS owner_team
+    FROM guacamole_connection gc
+    LEFT JOIN guacamole_connection_parameter hp
+        ON hp.connection_id = gc.connection_id AND hp.parameter_name = 'hostname'
+    LEFT JOIN server_profiles sp
+        ON sp.connection_id = gc.connection_id
+    WHERE gc.connection_id = $1
+`,
+
+ANALYTICS_UPSERT_SERVER_PROFILE: `
+    INSERT INTO server_profiles (connection_id, environment, criticality, os, owner_team, updated_at)
+    VALUES ($1, COALESCE($2, 'production'), COALESCE($3, 'medium'), $4, $5, now())
+    ON CONFLICT (connection_id) DO UPDATE SET
+        environment = COALESCE($2, server_profiles.environment),
+        criticality = COALESCE($3, server_profiles.criticality),
+        os          = COALESCE($4, server_profiles.os),
+        owner_team  = COALESCE($5, server_profiles.owner_team),
+        updated_at  = now()
+    RETURNING *
+`,
+
+// ── user_server_access projection (direct grants) ────────────────────────────
+ANALYTICS_LIST_USER_SERVER_ACCESS: `
+    SELECT
+        (gcp.entity_id::text || ':' || gcp.connection_id::text) AS id,
+        gu.user_id          AS user_id,
+        ge.name             AS username,
+        gcp.connection_id   AS server_id,
+        gc.connection_name  AS hostname
+    FROM guacamole_connection_permission gcp
+    JOIN guacamole_entity ge
+        ON ge.entity_id = gcp.entity_id AND ge.type = 'USER'
+    JOIN guacamole_user gu
+        ON gu.entity_id = ge.entity_id
+    JOIN guacamole_connection gc
+        ON gc.connection_id = gcp.connection_id
+    WHERE gcp.permission = 'READ'
+`,
+
+ANALYTICS_LIST_ACCESS_FOR_USER: `
+    SELECT
+        (gcp.entity_id::text || ':' || gcp.connection_id::text) AS id,
+        gu.user_id          AS user_id,
+        ge.name             AS username,
+        gcp.connection_id   AS server_id,
+        gc.connection_name  AS hostname
+    FROM guacamole_connection_permission gcp
+    JOIN guacamole_entity ge
+        ON ge.entity_id = gcp.entity_id AND ge.type = 'USER'
+    JOIN guacamole_user gu
+        ON gu.entity_id = ge.entity_id
+    JOIN guacamole_connection gc
+        ON gc.connection_id = gcp.connection_id
+    WHERE gcp.permission = 'READ' AND gu.user_id = $1
+`,
+
+ANALYTICS_HAS_ACCESS: `
+    SELECT 1
+    FROM guacamole_connection_permission gcp
+    JOIN guacamole_user gu ON gu.entity_id = gcp.entity_id
+    WHERE gu.user_id = $1 AND gcp.connection_id = $2 AND gcp.permission = 'READ'
+    LIMIT 1
+`,
+
+// ── sessions projection (from history + session_metrics) ──────────────────────
+ANALYTICS_LIST_SESSIONS: `
+    SELECT
+        h.history_id                        AS id,
+        h.user_id                           AS user_id,
+        h.username                          AS username,
+        h.connection_id                     AS server_id,
+        h.connection_name                   AS server_name,
+        gc.protocol                         AS protocol,
+        h.remote_host                       AS source_ip,
+        h.start_date                        AS started_at,
+        h.end_date                          AS ended_at,
+        CASE WHEN h.end_date IS NULL THEN 'active' ELSE 'completed' END AS status,
+        GREATEST(0, EXTRACT(EPOCH FROM (COALESCE(h.end_date, now()) - h.start_date))::int) AS duration_seconds,
+        COALESCE(sm.risk_score, 0)          AS risk_score,
+        COALESCE(sm.reconnect_count, 0)     AS reconnect_count,
+        sm.source_device                    AS source_device
+    FROM guacamole_connection_history h
+    LEFT JOIN guacamole_connection gc
+        ON gc.connection_id = h.connection_id
+    LEFT JOIN session_metrics sm
+        ON sm.session_id = h.history_id::text
+`,
+
+ANALYTICS_SESSIONS_COUNT_BASE: `
+    SELECT COUNT(*)::int AS total
+    FROM guacamole_connection_history h
+    LEFT JOIN guacamole_connection gc ON gc.connection_id = h.connection_id
+`,
+
+ANALYTICS_RECORD_RECONNECT: `
+    INSERT INTO session_metrics (session_id, reconnect_count, updated_at)
+    VALUES ($1, 1, now())
+    ON CONFLICT (session_id) DO UPDATE SET
+        reconnect_count = session_metrics.reconnect_count + 1,
+        updated_at = now()
+    RETURNING *
+`,
+
+// ── Dashboard KPI helpers ────────────────────────────────────────────────────
+ANALYTICS_KPI_ACTIVE_SESSIONS: `
+    SELECT COUNT(*)::int AS count
+    FROM guacamole_connection_history WHERE end_date IS NULL
+`,
+ANALYTICS_KPI_ACTIVE_USERS: `
+    SELECT COUNT(*)::int AS count
+    FROM guacamole_user WHERE disabled = false AND expired = false
+`,
+ANALYTICS_KPI_TOTAL_SERVERS: `SELECT COUNT(*)::int AS count FROM guacamole_connection`,
+ANALYTICS_KPI_TOTAL_USERS: `SELECT COUNT(*)::int AS count FROM guacamole_user`,
+ANALYTICS_KPI_MFA_ENABLED_USERS: `
+    SELECT COUNT(DISTINCT ua.user_id)::int AS count
+    FROM guacamole_user_attribute ua
+    WHERE ua.attribute_name = 'tbpam-totp-key-confirmed'
+      AND ua.attribute_value = 'true'
+`,
+ANALYTICS_KPI_AVG_ACTIVE_RISK: `
+    SELECT COALESCE(ROUND(AVG(sm.risk_score)), 0)::int AS avg_risk
+    FROM guacamole_connection_history h
+    JOIN session_metrics sm ON sm.session_id = h.history_id::text
+    WHERE h.end_date IS NULL
+`,
+ANALYTICS_KPI_OPEN_ANOMALIES: `SELECT COUNT(*)::int AS count FROM anomalies WHERE status = 'open'`,
+ANALYTICS_KPI_CRITICAL_ANOMALIES: `
+    SELECT COUNT(*)::int AS count FROM anomalies
+    WHERE status = 'open' AND severity = 'critical'
+`,
+ANALYTICS_CHART_ANOMALIES_BY_TYPE: `
+    SELECT type, COUNT(*)::int AS count FROM anomalies GROUP BY type
+`,
+ANALYTICS_CHART_ANOMALIES_BY_SEVERITY: `
+    SELECT severity, COUNT(*)::int AS count FROM anomalies GROUP BY severity
+`,
+ANALYTICS_CHART_SESSIONS_HOURLY_24H: `
+    SELECT
+        EXTRACT(EPOCH FROM date_trunc('hour', start_date))::bigint AS hour_epoch,
+        COUNT(*)::int AS count
+    FROM guacamole_connection_history
+    WHERE start_date >= now() - INTERVAL '24 hours'
+    GROUP BY 1 ORDER BY 1 ASC
+`,
+ANALYTICS_RECENT_ANOMALIES: `
+    SELECT * FROM anomalies ORDER BY detected_at DESC LIMIT $1
+`,
+
+// ── Detector queries (thresholds bound at call time) ─────────────────────────
+ANALYTICS_DET_SESSION_DURATION_EXCEEDED: `
+    SELECT h.history_id, h.user_id, h.username, h.connection_id,
+           ROUND(EXTRACT(EPOCH FROM (now() - h.start_date)) / 60)::int AS observed_minutes
+    FROM guacamole_connection_history h
+    WHERE h.end_date IS NULL
+      AND EXTRACT(EPOCH FROM (now() - h.start_date)) / 60 > $1
+`,
+ANALYTICS_DET_MULTIPLE_CONCURRENT_SESSIONS: `
+    SELECT h.user_id, MIN(h.username) AS username, COUNT(*)::int AS observed
+    FROM guacamole_connection_history h
+    WHERE h.end_date IS NULL AND h.user_id IS NOT NULL
+    GROUP BY h.user_id
+    HAVING COUNT(*) > $1
+`,
+ANALYTICS_DET_UNAUTHORIZED_SERVER_ACCESS: `
+    SELECT h.history_id, h.user_id, h.username, h.connection_id
+    FROM guacamole_connection_history h
+    WHERE h.end_date IS NULL
+      AND h.user_id IS NOT NULL
+      AND NOT EXISTS (
+          SELECT 1 FROM guacamole_connection_permission gcp
+          JOIN guacamole_user gu ON gu.entity_id = gcp.entity_id
+          WHERE gu.user_id = h.user_id
+            AND gcp.connection_id = h.connection_id
+            AND gcp.permission = 'READ'
+      )
+      AND NOT EXISTS (
+          SELECT 1
+          FROM guacamole_user gu
+          JOIN guacamole_user_group_member ugm ON ugm.member_entity_id = gu.entity_id
+          JOIN guacamole_user_group ug ON ug.user_group_id = ugm.user_group_id
+          JOIN guacamole_connection_permission gcp2 ON gcp2.entity_id = ug.entity_id
+          WHERE gu.user_id = h.user_id
+            AND gcp2.connection_id = h.connection_id
+            AND gcp2.permission = 'READ'
+      )
+`,
+ANALYTICS_DET_FREQUENT_RECONNECTS: `
+    SELECT h.user_id, MIN(h.username) AS username, h.connection_id,
+           COUNT(*)::int AS observed
+    FROM guacamole_connection_history h
+    WHERE h.start_date >= now() - ($2::int * INTERVAL '1 minute')
+      AND h.user_id IS NOT NULL
+    GROUP BY h.user_id, h.connection_id
+    HAVING COUNT(*) > $1
+`,
+ANALYTICS_DET_UNUSUAL_VOLUME: `
+    SELECT h.user_id, MIN(h.username) AS username, COUNT(*)::int AS observed
+    FROM guacamole_connection_history h
+    WHERE h.start_date >= now() - ($2::int * INTERVAL '1 minute')
+      AND h.user_id IS NOT NULL
+    GROUP BY h.user_id
+    HAVING COUNT(*) > $1
+`,
+
+ANALYTICS_INSERT_ANOMALY: `
+    INSERT INTO anomalies
+        (type, severity, status, description, recommended_action,
+         user_id, username, session_id, connection_id, metadata, fingerprint, detected_at)
+    VALUES ($1, $2, 'open', $3, $4, $5, $6, $7, $8, $9::jsonb, $10, now())
+    ON CONFLICT (fingerprint) DO NOTHING
+    RETURNING *
+`,
+
+ANALYTICS_RECOMPUTE_SESSION_RISK: `
+    INSERT INTO session_metrics (session_id, connection_id, username, risk_score, updated_at)
+    SELECT
+        $1::varchar,
+        $2::integer,
+        $3::varchar,
+        LEAST(100, COALESCE(SUM(
+            CASE a.severity
+                WHEN 'critical' THEN 40
+                WHEN 'high'     THEN 25
+                WHEN 'medium'   THEN 10
+                WHEN 'low'      THEN 5
+                ELSE 0
+            END), 0))::int,
+        now()
+    FROM anomalies a
+    WHERE a.session_id = $1::varchar AND a.status = 'open'
+    ON CONFLICT (session_id) DO UPDATE SET
+        risk_score = EXCLUDED.risk_score,
+        updated_at = now()
+`,
+
 }
