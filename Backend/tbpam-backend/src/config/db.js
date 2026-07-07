@@ -58,7 +58,7 @@ const tables = [
       updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
     );`,
 
-   `
+    `
    CREATE TABLE IF NOT EXISTS acl_policy (
     id SERIAL PRIMARY KEY,
     policy_name VARCHAR(255) NOT NULL UNIQUE,
@@ -375,21 +375,21 @@ CREATE TABLE IF NOT EXISTS report_history (
     executed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );`,
 
-`ALTER TABLE script_execution
+    `ALTER TABLE script_execution
 ALTER COLUMN executed_at TYPE TIMESTAMPTZ
 USING executed_at AT TIME ZONE 'Asia/Kolkata'`,
 
-`ALTER TABLE script_execution
+    `ALTER TABLE script_execution
 ALTER COLUMN executed_at SET DEFAULT NOW()`,
 
-`ALTER TABLE script_manager
+    `ALTER TABLE script_manager
 ALTER COLUMN created_at TYPE TIMESTAMPTZ
 USING created_at AT TIME ZONE 'Asia/Kolkata'`,
 
-`ALTER TABLE script_manager
+    `ALTER TABLE script_manager
 ALTER COLUMN created_at SET DEFAULT NOW()`,
 
-` CREATE TABLE IF NOT EXISTS ad_configuration (
+    ` CREATE TABLE IF NOT EXISTS ad_configuration (
     id SERIAL PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
     ad_config JSONB NOT NULL DEFAULT '{}'::jsonb,
@@ -419,7 +419,138 @@ ALTER COLUMN created_at SET DEFAULT NOW()`,
     `CREATE INDEX IF NOT EXISTS sftp_log_connection_name ON guacamole_sftp_file_log USING btree (connection_name);`,
     `CREATE INDEX IF NOT EXISTS sftp_log_logged_at ON guacamole_sftp_file_log USING btree (created_at);`,
     `CREATE INDEX IF NOT EXISTS sftp_log_transfer_type ON guacamole_sftp_file_log USING btree (transfer_type);`,
-    `CREATE INDEX IF NOT EXISTS sftp_log_username ON guacamole_sftp_file_log USING btree (username);`
+    `CREATE INDEX IF NOT EXISTS sftp_log_username ON guacamole_sftp_file_log USING btree (username);`,
+
+    // ─── Privileged Session Anomaly Detection ──────────────────────────────────
+    // The UI team's Supabase mock defined 6 tables. Four of them already exist as
+    // real tbPAM/Guacamole data and must NOT be duplicated (they would drift from
+    // Guacamole). They are mapped in the service layer to the UI's field names:
+    //   privileged_users   -> guacamole_user + guacamole_entity + user_profiles (clearance)
+    //   target_servers     -> guacamole_connection (+ 'hostname' parameter)
+    //   user_server_access -> guacamole_connection_permission (+ group grants)
+    //   sessions           -> guacamole_connection_history (end_date IS NULL = active)
+    // Only the two genuinely-new tables below are physical. RLS / anon policies
+    // from the Supabase mock are intentionally omitted (tbPAM uses app-level auth).
+    // Column names are aligned to the UI contract: type / label / auto_action.
+ `CREATE TABLE IF NOT EXISTS anomaly_config (
+  type                 varchar(64) PRIMARY KEY
+                         CHECK (type IN (
+                           'session_duration_exceeded',
+                           'multiple_concurrent_sessions',
+                           'unauthorized_server_access',
+                           'frequent_session_reconnects',
+                           'unusual_session_volume')),
+  label                varchar(128) NOT NULL,
+  description          text,
+  detection_note       text,
+  enabled              boolean NOT NULL DEFAULT true,
+  threshold_value      numeric NOT NULL DEFAULT 0,
+  threshold_unit       varchar(20) NOT NULL DEFAULT 'count', -- attempts|sessions|minutes|count
+  time_window_minutes  integer,                              -- null when not applicable
+  uses_time_window     boolean NOT NULL DEFAULT false,       -- drives UI field visibility
+  severity             varchar(20) NOT NULL DEFAULT 'medium'
+                         CHECK (severity IN ('low','medium','high','critical')),
+  auto_action          varchar(20) NOT NULL DEFAULT 'alert_only'
+                         CHECK (auto_action IN
+                           ('alert_only','require_mfa','block_connection',
+                            'terminate_session','suspend_account')),
+  -- factory defaults for the UI "Reset" button
+  default_threshold    numeric,
+  default_time_window  integer,
+  default_severity     varchar(20)
+                         CHECK (default_severity IN ('low','medium','high','critical')),
+  default_action       varchar(20)
+                         CHECK (default_action IN
+                           ('alert_only','require_mfa','block_connection',
+                            'terminate_session','suspend_account')),
+  updated_at           timestamptz NOT NULL DEFAULT now()
+);`,
+
+`CREATE TABLE IF NOT EXISTS anomalies (
+  id                 bigserial PRIMARY KEY,
+  type               varchar(64) NOT NULL REFERENCES anomaly_config(type),
+  severity           varchar(20) NOT NULL
+                       CHECK (severity IN ('low','medium','high','critical')),
+  status             varchar(20) NOT NULL DEFAULT 'open'
+                       CHECK (status IN ('open','acknowledged','resolved','action_taken')),
+  description        text NOT NULL DEFAULT '',
+  recommended_action text,
+  user_id            integer,                   -- guacamole_user.user_id
+  username           varchar(255),
+  session_id         varchar(255),              -- guac history_id / connection_session_id
+  connection_id      integer,                   -- guacamole_connection.connection_id (target server)
+  action_taken       varchar(20)                -- what auto_action actually did
+                       CHECK (action_taken IN
+                         ('alert_only','require_mfa','block_connection',
+                          'terminate_session','suspend_account')),
+  detected_at        timestamptz NOT NULL DEFAULT now(),
+  resolved_at        timestamptz,
+  metadata           jsonb NOT NULL DEFAULT '{}',
+  fingerprint        varchar(255) UNIQUE        -- dedupe: type:user:conn:window
+);
+CREATE INDEX IF NOT EXISTS idx_anomalies_status        ON anomalies(status);
+CREATE INDEX IF NOT EXISTS idx_anomalies_type_status   ON anomalies(type, status);
+CREATE INDEX IF NOT EXISTS idx_anomalies_user_status   ON anomalies(user_id, status);
+CREATE INDEX IF NOT EXISTS idx_anomalies_severity      ON anomalies(severity);
+CREATE INDEX IF NOT EXISTS idx_anomalies_detected_at   ON anomalies(detected_at DESC);
+`,
+
+`CREATE TABLE IF NOT EXISTS kpi_snapshots (
+  id           bigserial PRIMARY KEY,
+  metric_name  varchar(64) NOT NULL,
+  metric_value numeric NOT NULL,
+  captured_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_kpi_snapshots_metric_time
+  ON kpi_snapshots(metric_name, captured_at DESC);`,
+
+    // ─── Enrichment tables ──────────────────────────────────────────────────────
+    // The UI mock's privileged_users / target_servers / sessions carry fields that
+    // Guacamole has nowhere to store. Rather than duplicate Guacamole (users,
+    // connections, history), these tables hold ONLY the extra attributes, keyed by
+    // the Guacamole IDs. The service layer joins them onto live Guacamole data to
+    // produce the UI's shapes. Full duplicate tables (privileged_users,
+    // user_server_access, sessions) are intentionally NOT created.
+
+    // Enrichment for privileged_users: role/status/clearance not present in Guacamole.
+`CREATE TABLE IF NOT EXISTS user_profiles (
+  guac_user_id    integer PRIMARY KEY REFERENCES guacamole_user(user_id) ON DELETE CASCADE,
+  clearance_level smallint NOT NULL DEFAULT 1
+                    CHECK (clearance_level BETWEEN 1 AND 5),
+  role            varchar(64),                      -- DBA | SysAdmin | NetworkAdmin | DevOps
+  status          varchar(20) DEFAULT 'active'
+                    CHECK (status IN ('active','suspended','locked')),
+  updated_at      timestamptz DEFAULT now()
+);`,
+
+    // Enrichment for target_servers: criticality/environment/owner_team keyed by connection.
+`CREATE TABLE IF NOT EXISTS server_profiles (
+  connection_id integer PRIMARY KEY REFERENCES guacamole_connection(connection_id) ON DELETE CASCADE,
+  environment   varchar(20) DEFAULT 'production'
+                  CHECK (environment IN ('production','staging','development')),
+  criticality   varchar(20) DEFAULT 'medium'
+                  CHECK (criticality IN ('low','medium','high','critical')),
+  os            varchar(64),
+  owner_team    varchar(128),
+  updated_at    timestamptz DEFAULT now()
+);`,
+
+    // Enrichment for sessions: risk_score/reconnect_count/source_device are computed
+    // per privileged session and have no home in guacamole_connection_history.
+    // Keyed by the session identifier used across command_logs / live monitoring.
+`CREATE TABLE IF NOT EXISTS session_metrics (
+  session_id      varchar(255) PRIMARY KEY,        -- connection_session_id / history ref
+  connection_id   integer,                          -- guacamole_connection.connection_id
+  username        varchar(255),
+  risk_score      smallint NOT NULL DEFAULT 0
+                    CHECK (risk_score BETWEEN 0 AND 100),
+  reconnect_count integer NOT NULL DEFAULT 0,
+  source_device   varchar(255),
+  updated_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_session_metrics_connection ON session_metrics(connection_id);
+CREATE INDEX IF NOT EXISTS idx_session_metrics_username   ON session_metrics(username);
+CREATE INDEX IF NOT EXISTS idx_session_metrics_risk       ON session_metrics(risk_score DESC);`,
 
 ];
 
@@ -1056,6 +1187,98 @@ const migrations = [
     `DROP TABLE IF EXISTS tbpam_tenant_user_group_map CASCADE;`,
     `DROP TABLE IF EXISTS tbpam_tenant_connection_group_map CASCADE;`,
     `DROP TABLE IF EXISTS tbpam_backfill_progress CASCADE;`,
+
+    // ─── anomaly_config / anomalies: align interim schema to the UI contract ─────
+    // Renames columns for any dev DB that created the earlier interim version
+    // (detector/display_name/automated_action -> type/label/auto_action, etc.).
+    `DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_name='anomaly_config' AND column_name='detector') THEN
+    ALTER TABLE anomaly_config RENAME COLUMN detector TO type;
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_name='anomaly_config' AND column_name='display_name') THEN
+    ALTER TABLE anomaly_config RENAME COLUMN display_name TO label;
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_name='anomaly_config' AND column_name='automated_action') THEN
+    ALTER TABLE anomaly_config RENAME COLUMN automated_action TO auto_action;
+  END IF;
+END $$;`,
+    // Relax NOT NULL on the reset-default columns (interim version had them NOT NULL).
+    `ALTER TABLE anomaly_config ALTER COLUMN default_threshold DROP NOT NULL;`,
+    `ALTER TABLE anomaly_config ALTER COLUMN default_severity  DROP NOT NULL;`,
+    `ALTER TABLE anomaly_config ALTER COLUMN default_action    DROP NOT NULL;`,
+    `ALTER TABLE anomaly_config ADD COLUMN IF NOT EXISTS description text;`,
+    `ALTER TABLE anomaly_config ADD COLUMN IF NOT EXISTS detection_note text;`,
+    `ALTER TABLE anomaly_config ADD COLUMN IF NOT EXISTS uses_time_window boolean NOT NULL DEFAULT false;`,
+
+    `DO $$
+BEGIN
+  -- consolidate redundant detector FK column into the single 'type' column
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_name='anomalies' AND column_name='detector') THEN
+    ALTER TABLE anomalies DROP COLUMN detector;
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_name='anomalies' AND column_name='detail') THEN
+    ALTER TABLE anomalies RENAME COLUMN detail TO metadata;
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_name='anomalies' AND column_name='session_ref') THEN
+    ALTER TABLE anomalies RENAME COLUMN session_ref TO session_id;
+  END IF;
+END $$;`,
+    `ALTER TABLE anomalies ADD COLUMN IF NOT EXISTS description text NOT NULL DEFAULT '';`,
+    `ALTER TABLE anomalies ADD COLUMN IF NOT EXISTS recommended_action text;`,
+
+    // Enrichment columns added after user_profiles was first created (clearance-only).
+    `ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS role varchar(64);`,
+    `ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS status varchar(20) DEFAULT 'active';`,
+
+    // ─── Seed the five anomaly detectors (values match the Detection UI) ─────────
+    `INSERT INTO anomaly_config
+       (type, label, description, detection_note, enabled,
+        threshold_value, threshold_unit, time_window_minutes, uses_time_window,
+        severity, auto_action,
+        default_threshold, default_time_window, default_severity, default_action)
+     VALUES
+       ('frequent_session_reconnects', 'Frequent Reconnects',
+        'A user repeatedly disconnects and reconnects privileged sessions within a short time period. This may indicate an attempt to bypass monitoring or unstable connectivity.',
+        'Count reconnect attempts within a defined time window and compare with thresholds.',
+        true, 5, 'attempts', 30, true,
+        'medium', 'alert_only',
+        5, 30, 'medium', 'alert_only'),
+
+       ('multiple_concurrent_sessions', 'Concurrent Sessions',
+        'A privileged account is used to open multiple active sessions at the same time from one or multiple devices.',
+        'Monitor concurrent sessions for the same privileged account across endpoints and jump servers.',
+        true, 3, 'sessions', NULL, false,
+        'high', 'require_mfa',
+        3, NULL, 'high', 'require_mfa'),
+
+       ('session_duration_exceeded', 'Duration Exceeded',
+        'A privileged session remains active much longer than the user''s usual session duration or beyond the organization''s policy.',
+        'Compare current session duration with historical averages or configured maximum session timeout.',
+        true, 120, 'minutes', NULL, false,
+        'high', 'terminate_session',
+        120, NULL, 'high', 'terminate_session'),
+
+       ('unauthorized_server_access', 'Unauthorized Access',
+        'A privileged user attempts to access servers or systems that are not assigned through role-based access policies.',
+        'Validate target server against assigned assets, roles, and access policies before session establishment.',
+        true, 1, 'count', NULL, false,
+        'critical', 'block_connection',
+        1, NULL, 'critical', 'block_connection'),
+
+       ('unusual_session_volume', 'Unusual Volume',
+        'The number of privileged sessions initiated by a user is significantly higher than their normal daily or weekly activity.',
+        'Analyze historical session patterns and compare against current activity using configurable thresholds or behavioral analytics.',
+        true, 8, 'sessions', 1440, true,
+        'medium', 'alert_only',
+        8, 1440, 'medium', 'alert_only')
+     ON CONFLICT (type) DO NOTHING;`,
 ];
 
 const __isPrimary = async (pool) => {

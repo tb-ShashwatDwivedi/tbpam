@@ -11,9 +11,13 @@ import { startReportScheduler } from "../services/service.js";
 import { registerSwaggerRoutes } from "../swagger/router.js";
 import { commandRequestController } from "../controllers/commandRequestController.js";
 import { adConfigurationController } from "../controllers/adConfigurationController.js";
+import { analyticsController } from "../controllers/analytics.controller.js";
+import { startAnalyticsScheduler } from "../services/analytics.service.js";
 // Start ITSM permission scheduler on boot
 startItsmScheduler();
 startReportScheduler();
+// Start privileged-session anomaly detection scheduler on boot
+startAnalyticsScheduler();
 
 registerSwaggerRoutes(router);
 router.get("/health",(req,res)=>{return res.status(200).json({status:200,message:"Data fetched successfully",data:{
@@ -281,5 +285,44 @@ router.get("/script/dashboard",controller.scriptDashboard);
 // Password Policies
 router.put("/password/save",controller.saveScript)
 router.get("/password",controller.getPasswordPolicy)
+
+// ── Privileged Session Anomaly Detection ─────────────────────────────────────
+// Dashboard overview (FR-DASH-01/02)
+router.get("/security/dashboard/overview", analyticsController.overview);
+
+// Privileged users (FR-USER-01/02/03) — projected over Guacamole + user_profiles
+router.get("/security/users", analyticsController.listUsers);
+router.get("/security/users/:id", analyticsController.getUser);
+router.get("/security/users/:id/access", analyticsController.listAccessForUser);
+router.patch("/security/users/:id", analyticsController.updateUser);
+router.patch("/security/users/:id/status", analyticsController.setUserStatus);
+
+// Target servers (FR-SRV-01/02) — projected over guacamole_connection + server_profiles
+router.get("/security/servers", analyticsController.listServers);
+router.get("/security/servers/:id", analyticsController.getServer);
+router.patch("/security/servers/:id", analyticsController.updateServer);
+
+// Access matrix (FR-ACC-01) — projected over guacamole_connection_permission
+router.get("/security/access", analyticsController.listAccess);
+
+// Sessions (FR-SES-04/05/06) — projected over guacamole_connection_history + session_metrics
+router.get("/security/sessions", analyticsController.listSessions);
+router.get("/security/sessions/active", analyticsController.listActiveSessions);
+router.get("/security/sessions/:id", analyticsController.getSession);
+router.post("/security/sessions/:id/reconnect", analyticsController.reconnectSession);
+
+// Anomalies triage (FR-TRI-01..04, FR-ANOM-01)
+router.get("/security/anomalies", analyticsController.listAnomalies);
+router.get("/security/anomalies/stats", analyticsController.anomalyStats);
+router.post("/security/anomalies/evaluate", analyticsController.evaluateAnomalies);
+router.get("/security/anomalies/:id", analyticsController.getAnomaly);
+router.patch("/security/anomalies/:id", analyticsController.updateAnomaly);
+router.post("/security/anomalies/:id/actions", analyticsController.anomalyAction);
+
+// Anomaly configuration (FR-CFG-01/02/03) — :type is the config primary key
+router.get("/security/anomaly-config", analyticsController.listAnomalyConfig);
+router.patch("/security/anomaly-config/:type", analyticsController.updateAnomalyConfig);
+router.post("/security/anomaly-config/:type/reset", analyticsController.resetAnomalyConfig);
+router.get("/security/anomaly-config/:type", analyticsController.getAnomalyConfig);
 
 export default router;
