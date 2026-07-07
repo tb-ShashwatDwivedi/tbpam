@@ -1,5 +1,6 @@
 import { ArrowUpRight } from "lucide-react";
 import { resolveCoreUrl } from "../../../utils/resolveCoreUrl";
+import { object } from "yup";
 // Function to encode Guacamole identifier
 const encodeGuacamoleIdentifierCompatible = (connectionId, type, authProvider) => {
   // Build identifier with null bytes
