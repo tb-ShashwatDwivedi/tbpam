@@ -22,6 +22,9 @@ describe('Swagger integration', () => {
     expect(spec.paths['/asset-requests']).toBeDefined();
     expect(spec.paths['/itsm/tickets']).toBeDefined();
     expect(spec.paths['/script']).toBeDefined();
+    expect(spec.paths['/security/dashboard/overview']).toBeDefined();
+    expect(spec.paths['/security/anomalies']).toBeDefined();
+    expect(spec.paths['/security/anomaly-config/{type}']).toBeDefined();
 
     expect(spec.paths['/users']).toBeUndefined();
     expect(spec.paths['/groups']).toBeUndefined();
