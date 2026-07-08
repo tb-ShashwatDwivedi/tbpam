@@ -3,6 +3,7 @@ import { baseSchemas, baseSecuritySchemes } from './common.js';
 import { monitoringSwaggerDocs } from './docs/monitoring.js';
 import { notificationsSwaggerDocs } from './docs/notifications.js';
 import { operationsSwaggerDocs } from './docs/operations.js';
+import { securitySwaggerDocs } from './docs/security.js';
 import { systemSwaggerDocs } from './docs/system.js';
 
 const swaggerSections = [
@@ -10,6 +11,7 @@ const swaggerSections = [
   monitoringSwaggerDocs,
   notificationsSwaggerDocs,
   operationsSwaggerDocs,
+  securitySwaggerDocs,
 ];
 
 const uniqueTagsByName = (tags) => {
