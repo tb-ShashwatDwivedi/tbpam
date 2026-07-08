@@ -26,6 +26,7 @@ export const openApiRequestBody = (
   schemaRefOrSchema,
   description,
   required = true,
+  example = undefined,
 ) => ({
   required,
   description,
@@ -34,6 +35,7 @@ export const openApiRequestBody = (
       schema: typeof schemaRefOrSchema === 'string'
         ? { $ref: schemaRefOrSchema }
         : schemaRefOrSchema,
+      ...(example !== undefined ? { example } : {}),
     },
   },
 });
@@ -41,7 +43,7 @@ export const openApiRequestBody = (
 export const openApiJsonResponse = (
   description,
   dataSchema = null,
-  { paginated = false, contentType = 'application/json' } = {},
+  { paginated = false, contentType = 'application/json', example = undefined } = {},
 ) => ({
   description,
   content: {
@@ -60,6 +62,7 @@ export const openApiJsonResponse = (
           },
         ],
       },
+      ...(example !== undefined ? { example } : {}),
     },
   },
 });
