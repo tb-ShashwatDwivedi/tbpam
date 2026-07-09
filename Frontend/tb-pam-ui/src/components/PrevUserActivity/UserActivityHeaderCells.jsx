@@ -17,7 +17,7 @@ const actionBadgeClass = (action = "") => {
 const formatActionLabel = (action) =>
   action ? String(action).replace(/_/g, " ") : "—";
 
-export const UserActivityHeaderCells = (onView) => {
+export const UserActivityHeaderCells = (onView) => { 
   return [
     {
       key: "user",

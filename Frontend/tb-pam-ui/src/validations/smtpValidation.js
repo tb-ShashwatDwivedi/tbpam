@@ -2,7 +2,7 @@ import * as yup from "yup";
 
 const emailRegex = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 
-const SMTP_PROVIDERS = ["gmail", "refiffmail", "other"];
+const SMTP_PROVIDERS = ["gmail", "refiffmail", "other", "Outlook", "Yahoo", "Zoho"];
 
 export const smtpValidationSchema = yup.object().shape({
   smtp_provider: yup
