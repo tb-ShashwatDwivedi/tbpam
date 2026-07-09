@@ -196,4 +196,9 @@ export const PAM_BACKEND_API = {
         `/v1/tbpam/asset-requests/logs?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}&request_id=${encodeURIComponent(requestId)}&status=${encodeURIComponent(status)}`,
     WORKBENCH_ASSETS: (page = 0, limit = 10, search = '') =>
         `/v1/tbpam/workbench/assets?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`,
+
+    // Anomaly configuration
+    ANOMALY_CONFIG_LIST: `/v1/tbpam/security/anomaly-config`,
+    ANOMALY_CONFIG_BY_TYPE: (type) => `/v1/tbpam/security/anomaly-config/${encodeURIComponent(type)}`,
+    ANOMALY_CONFIG_RESET: (type) => `/v1/tbpam/security/anomaly-config/${encodeURIComponent(type)}/reset`,
 }

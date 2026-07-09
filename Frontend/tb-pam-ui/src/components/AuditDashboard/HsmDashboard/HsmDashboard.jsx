@@ -3,17 +3,17 @@ import { Loader, api, getBackendAPI } from '@tb/cybersio-platform-shared'
 import HsmCards from './HsmCards'
 import HsmActivitiesCard from './HsmActivitiesCard'
 import { PAM_BACKEND_API } from '../../../constants/pam_backend_api'
-
+ 
 const formatLabel = (key) =>
     key
         .replace(/_/g, ' ')
         .replace(/\b\w/g, (char) => char.toUpperCase())
-
+ 
 const mapBreakdown = (obj = {}) =>
     Object.fromEntries(
         Object.entries(obj).map(([key, value]) => [formatLabel(key), value])
     )
-
+ 
 const defaultMetrics = {
     total_managed_credentials: 0,
     total_managed_credentials_by_mount: {},
@@ -26,14 +26,14 @@ const defaultMetrics = {
     break_glass_ready: false,
     break_glass_by_mount: {},
 }
-
+ 
 const getApiErrorMessage = (error, fallback) => {
     const msg = error?.response?.data?.message ?? error?.message
     if (typeof msg === 'string') return msg
     if (msg?.errors?.length) return msg.errors.join(', ')
     return fallback
 }
-
+ 
 const buildAuthHeaders = () => {
     const token = localStorage.getItem('access_token')
     return {
@@ -41,7 +41,7 @@ const buildAuthHeaders = () => {
         ...(token ? { access_token: token } : {}),
     }
 }
-
+ 
 const fetchHsmMetricsFromParts = async (baseUrl) => {
     const headers = buildAuthHeaders()
     const [managed, rotation, escrow, breakGlass] = await Promise.all([
@@ -50,12 +50,12 @@ const fetchHsmMetricsFromParts = async (baseUrl) => {
         api.get(`${baseUrl}${PAM_BACKEND_API.HSM_ESCROW_ENTRIES}`, { headers }),
         api.get(`${baseUrl}${PAM_BACKEND_API.HSM_BREAK_GLASS_READINESS}`, { headers }),
     ])
-
+ 
     const managedData = managed.data?.data
     const rotationData = rotation.data?.data
     const escrowData = escrow.data?.data
     const breakGlassData = breakGlass.data?.data
-
+ 
     return {
         total_managed_credentials: managedData?.total_managed_credentials ?? 0,
         total_managed_credentials_by_mount: managedData?.by_mount ?? {},
@@ -65,33 +65,33 @@ const fetchHsmMetricsFromParts = async (baseUrl) => {
             failed: rotationData?.failed ?? 0,
         },
         escrow_entries: escrowData?.escrow_entries ?? 0,
-        escrow_entries_by_mount: escrowData?.by_mount ?? {},
+        escrow_entries_by_mount: escrowData?.by_entry ?? escrowData?.by_mount ?? {},
         break_glass_credentials: breakGlassData?.break_glass_credentials ?? 0,
         break_glass_events_today: breakGlassData?.break_glass_events_today ?? 0,
         break_glass_ready: breakGlassData?.ready ?? false,
-        break_glass_by_mount: breakGlassData?.by_mount ?? {},
+        break_glass_by_mount: breakGlassData?.by_slot ?? breakGlassData?.by_mount ?? {},
     }
 }
-
+ 
 const fetchHsmMetrics = async () => {
     const backendUrl = await getBackendAPI()
     if (!backendUrl) {
         throw new Error('Backend URL is not configured')
     }
-
+ 
     const baseUrl = `${backendUrl.replace(/\/$/, '')}`
     const headers = buildAuthHeaders()
-
+ 
     try {
         const response = await api.get(
             `${baseUrl}${PAM_BACKEND_API.HSM_DASHBOARD_METRICS}`,
             { headers }
         )
-
+ 
         if (response.data?.success && response.data?.data) {
             return response.data.data
         }
-
+ 
         throw new Error(
             getApiErrorMessage(
                 { response: { data: response.data } },
@@ -104,20 +104,20 @@ const fetchHsmMetrics = async () => {
             error?.response?.status === 404 ||
             errorText.includes('metadata/') ||
             errorText.includes('route entry not found')
-
+ 
         if (!isVaultRouteConflict) {
             throw error
         }
-
+ 
         return fetchHsmMetricsFromParts(baseUrl)
     }
 }
-
+ 
 const HsmDashboard = () => {
     const [metrics, setMetrics] = useState(defaultMetrics)
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState(null)
-
+ 
     useEffect(() => {
         const loadMetrics = async () => {
             try {
@@ -137,14 +137,14 @@ const HsmDashboard = () => {
                 setLoading(false)
             }
         }
-
+ 
         loadMetrics()
     }, [])
-
+ 
     if (loading) {
         return <Loader />
     }
-
+ 
     if (error) {
         return (
             <div className="text-red-500 text-center py-8">
@@ -152,14 +152,14 @@ const HsmDashboard = () => {
             </div>
         )
     }
-
+ 
     const breakGlassItems = {
         Credentials: metrics.break_glass_credentials,
         'Events Today': metrics.break_glass_events_today,
         Status: metrics.break_glass_ready ? 'Ready' : 'Not Ready',
         ...mapBreakdown(metrics.break_glass_by_mount),
     }
-
+ 
     return (
         <div className="flex flex-col flex-wrap gap-4">
             <div className="flex w-full gap-4">
@@ -214,5 +214,5 @@ const HsmDashboard = () => {
         </div>
     )
 }
-
+ 
 export default HsmDashboard

@@ -35,6 +35,7 @@ import {
   GitPullRequestArrowIcon,
   UserCheck2,
   CommandIcon,
+  ShieldAlert,
 } from "lucide-react";
 
 import { Navigate } from "react-router-dom";
@@ -91,6 +92,7 @@ const AllAssetRequests = lazy(() => import('../components/RequestAccess/AllAsset
 const CommandRequest = lazy(() => import('../components/AssetPolicies/CommandRequest/CommandRequest.jsx'));
 const CommandAssetRequest = lazy(() => import('../components/AssetPolicies/CommandRequest/CommandAssetRequest.jsx'));
 const CommandRequestLogs = lazy(() => import('../components/AssetPolicies/CommandRequest/CommandRequestLogs.jsx'));
+const AnomalyConfiguration = lazy(() => import('../components/Anomalies/Configuration/AnomalyConfiguration.jsx'));
 const defaultRedirect = (userRole) => {
   console.log("userrole?", userRole);
   console.log("userrole?", userRole);
@@ -303,6 +305,17 @@ export const pamNavigation = [
     ]
   },
   {
+    id: 12,
+    name: "Anomalies",
+    keyparameter: "Anomalies",
+    icon: ShieldAlert,
+    roles: ADMIN_ROLES,
+    permissionType: PERMISSION_TYPES.ADMINISTER,
+    childList: [
+      { id: 1, name: "Configuration", href: "/pam/anomalies/configuration", icon: ShieldAlert, roles: ADMIN_ROLES },
+    ],
+  },
+  {
     id: 10,
     name: "Password Policies",
     href: "/pam/password",
@@ -400,6 +413,7 @@ export const pamNavigationRoutes = [
   { path: "/pam/command-request", element: <CommandRequest />, roles: WORKBENCH_REQUEST_ROLES, permissionType: PERMISSION_TYPES.WORKBENCH, workbenchRequestOnly: true },
   { path: "/pam/command-asset-requests", element: <CommandAssetRequest />, roles: WORKBENCH_REQUEST_ROLES, permissionType: PERMISSION_TYPES.WORKBENCH, workbenchRequestOnly: true },
   { path: "/pam/command-request-logs", element: <CommandRequestLogs />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+  { path: "/pam/anomalies/configuration", element: <AnomalyConfiguration />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
 ]
 
 

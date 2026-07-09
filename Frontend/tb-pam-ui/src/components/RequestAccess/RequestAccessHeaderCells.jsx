@@ -10,7 +10,7 @@ export const RequestAccessHeaderCells = (requestByAssetId, onRequestAccess) => [
       const initials = (assetRow.name || 'A').slice(0, 2).toUpperCase();
       return (
         <div className="flex items-center gap-3 py-1">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-blue-600 text-xs font-bold text-white">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-blue-600 text-xs font-bold text-white">
             {initials}
           </div>
           <div>
@@ -66,11 +66,10 @@ export const RequestAccessHeaderCells = (requestByAssetId, onRequestAccess) => [
               protocol: assetRow.protocol,
             });
           }}
-          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
-            canRequest
+          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${canRequest
               ? 'bg-blue-600 text-white hover:bg-blue-700'
               : 'bg-gray-200 text-gray-500 cursor-not-allowed dark:bg-gray-800 dark:text-gray-500'
-          }`}
+            }`}
         >
           <Send className="h-4 w-4" />
           Request Access
