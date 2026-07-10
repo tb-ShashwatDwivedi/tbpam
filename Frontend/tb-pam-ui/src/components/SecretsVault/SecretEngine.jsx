@@ -45,11 +45,10 @@ const fetchEngines = async () => {
     const response = await getApiData(PAM_BACKEND_API.SECRET_ENGINE)
     const result = response.data
 
-    console.log('API Response:', result)
 
     if (result?.data && typeof result.data === 'object') {
       const enginesList = Object.entries(result.data)
-        .filter(([key]) => key.endsWith('/'))
+        .filter(([key]) =>( key.endsWith('/') && key !== 'cubbyhole/'))  
         .map(([key, engine]) => ({
           path: key,
           accessor: engine.accessor,
