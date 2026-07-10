@@ -2444,9 +2444,6 @@ const VAULT_RESPONSE_META_KEYS = new Set([
     'mount_type',
 ]);
 
-const ESCROW_PATH_PATTERN = /escrow/i;
-const BREAK_GLASS_PATH_PATTERN = /break[-_]?glass|glass[-_]?break/i;
-
 const collectSecretEngineMounts = (secretEnginePayload = {}) => {
     const merged = { ...secretEnginePayload };
     if (secretEnginePayload?.data && typeof secretEnginePayload.data === 'object') {
@@ -2513,40 +2510,89 @@ const countKvSecretsRecursive = async (mount, path = '') => {
     return count;
 };
 
-const classifyKvPath = (mount, path = '') => {
-    const fullPath = path ? `${mount}/${path}` : mount;
+const getVaultVmSshConfig = () => {
+    const host = process.env.VAULT_VM_HOST;
+    const username = process.env.VAULT_VM_USERNAME;
+    const password = process.env.VAULT_VM_PASSWORD;
+
+    if (!host || !username || !password) {
+        throw new Error(
+            'VAULT_VM_HOST, VAULT_VM_USERNAME, and VAULT_VM_PASSWORD must be configured',
+        );
+    }
+
     return {
-        isEscrow: ESCROW_PATH_PATTERN.test(fullPath),
-        isBreakGlass: BREAK_GLASS_PATH_PATTERN.test(fullPath),
+        host,
+        port: Number(process.env.VAULT_VM_PORT) || 22,
+        username,
+        password,
+        readyTimeout: 20000,
     };
 };
 
-const scanKvMountCredentials = async (mount) => {
-    const walk = async (path = '') => {
-        const { folders, secrets } = await listKvKeysAtPath(mount, path);
-        let total = secrets.length;
-        let escrow = 0;
-        let breakGlass = 0;
+const runVaultVmCommand = async (command) => {
+    const conn = await createSSHConnection(getVaultVmSshConfig());
 
-        for (const secretName of secrets) {
-            const secretPath = path ? `${path}/${secretName}` : secretName;
-            const { isEscrow, isBreakGlass } = classifyKvPath(mount, secretPath);
-            if (isEscrow) escrow += 1;
-            if (isBreakGlass) breakGlass += 1;
+    try {
+        const result = await executeSSHCommand(conn, command);
+        return result;
+    } finally {
+        conn.end();
+    }
+};
+
+const parseSoftHsmSlots = (stdout = '') => {
+    const slots = [];
+    const blocks = stdout.split(/^Slot /m).slice(1);
+
+    for (const block of blocks) {
+        const slotId = block.match(/^(\S+)/)?.[1] || null;
+        const tokenPresentMatch = block.match(/Token present:\s*(yes|no)/i);
+        const initializedMatch = block.match(/Initialized:\s*(yes|no)/i);
+        const labelMatch = block.match(/Label:\s*(.*)$/m);
+
+        slots.push({
+            slot_id: slotId,
+            token_present: tokenPresentMatch?.[1]?.toLowerCase() === 'yes',
+            initialized: initializedMatch?.[1]?.toLowerCase() === 'yes',
+            label: (labelMatch?.[1] || '').trim(),
+        });
+    }
+
+    return slots;
+};
+
+const parseEscrowDirectoryEntries = (stdout = '') => {
+    const entries = [];
+
+    for (const line of stdout.split('\n')) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('total ')) continue;
+
+        // Prefer directory entries from `ls -la` (skip `.` / `..`).
+        const match = trimmed.match(
+            /^d[rwx-]{9}\s+\d+\s+\S+\s+\S+\s+\d+\s+\S+\s+\S+\s+\S+\s+(.+)$/,
+        );
+        if (!match) continue;
+
+        const name = match[1].trim();
+        if (!name || name === '.' || name === '..') continue;
+        entries.push(name);
+    }
+
+    // Fallback: plain `ls -1` style listing if `-la` parsing found nothing.
+    if (entries.length === 0) {
+        for (const line of stdout.split('\n')) {
+            const name = line.trim();
+            if (!name || name === '.' || name === '..' || name.startsWith('total ')) {
+                continue;
+            }
+            if (name.includes(' ')) continue;
+            entries.push(name);
         }
+    }
 
-        for (const folder of folders) {
-            const nextPath = path ? `${path}/${folder}` : folder;
-            const child = await walk(nextPath);
-            total += child.total;
-            escrow += child.escrow;
-            breakGlass += child.breakGlass;
-        }
-
-        return { total, escrow, breakGlass };
-    };
-
-    return walk('');
+    return entries;
 };
 
 service.getTotalManagedCredentials = async () => {
@@ -2633,33 +2679,38 @@ service.getRotationToday = async () => {
 
 service.getEscrowEntries = async () => {
     try {
-        const secretEnginesResponse = await service.getSecretEngine();
-        if (secretEnginesResponse?.status !== 200) {
+        const { code, stdout, stderr } = await runVaultVmCommand(
+            'ls -la /opt/escrow/ 2>/dev/null || ls -la /opt/escrow 2>/dev/null',
+        );
+
+        if (code !== 0) {
+            const detail = (stderr || stdout || '').trim();
             return {
-                status: secretEnginesResponse?.status || 500,
+                status: 500,
                 success: false,
-                message: 'Failed to list Vault secret engines',
+                message: detail
+                    ? `Failed to list escrow directory: ${detail}`
+                    : 'Failed to list escrow directory on vault VM',
                 data: null,
             };
         }
 
-        const kvMounts = extractKvMountNames(secretEnginesResponse);
-        const byMount = {};
-        let total = 0;
-
-        await Promise.all(kvMounts.map(async (mount) => {
-            const { escrow } = await scanKvMountCredentials(mount);
-            if (escrow > 0) byMount[mount] = escrow;
-            total += escrow;
-        }));
+        const entries = parseEscrowDirectoryEntries(stdout);
+        const byEntry = {};
+        for (const entry of entries) {
+            byEntry[entry] = 1;
+        }
 
         return {
             status: 200,
             success: true,
             message: 'Escrow entries in HSM counted successfully',
             data: {
-                escrow_entries: total,
-                by_mount: byMount,
+                escrow_entries: entries.length,
+                entries,
+                by_entry: byEntry,
+                // Keep legacy key for existing dashboard consumers.
+                by_mount: byEntry,
             },
         };
     } catch (error) {
@@ -2674,12 +2725,8 @@ service.getEscrowEntries = async () => {
 
 service.getBreakGlassReadiness = async () => {
     try {
-        const secretEnginesResponse = await service.getSecretEngine();
-
-        const [kvMounts, eventsRes] = await Promise.all([
-            secretEnginesResponse?.status === 200
-                ? Promise.resolve(extractKvMountNames(secretEnginesResponse))
-                : Promise.resolve([]),
+        const [softHsmResult, eventsRes] = await Promise.all([
+            runVaultVmCommand('softhsm2-util --show-slots'),
             query(
                 `
                 SELECT COUNT(*)::int AS events_today
@@ -2692,16 +2739,28 @@ service.getBreakGlassReadiness = async () => {
             ),
         ]);
 
-        const byMount = {};
-        let breakGlassCredentials = 0;
+        if (softHsmResult.code !== 0) {
+            const detail = (softHsmResult.stderr || softHsmResult.stdout || '').trim();
+            return {
+                status: 500,
+                success: false,
+                message: detail
+                    ? `Failed to query SoftHSM slots: ${detail}`
+                    : 'Failed to query SoftHSM slots on vault VM',
+                data: null,
+            };
+        }
 
-        await Promise.all(kvMounts.map(async (mount) => {
-            const { breakGlass } = await scanKvMountCredentials(mount);
-            if (breakGlass > 0) byMount[mount] = breakGlass;
-            breakGlassCredentials += breakGlass;
-        }));
+        const slots = parseSoftHsmSlots(softHsmResult.stdout);
+        const tokenPresentSlots = slots.filter((slot) => slot.token_present);
+        const bySlot = {};
+        for (const slot of tokenPresentSlots) {
+            const key = slot.label || `slot_${slot.slot_id || 'unknown'}`;
+            bySlot[key] = (bySlot[key] || 0) + 1;
+        }
 
         const eventsToday = eventsRes.rows[0]?.events_today || 0;
+        const breakGlassCredentials = tokenPresentSlots.length;
 
         return {
             status: 200,
@@ -2711,7 +2770,11 @@ service.getBreakGlassReadiness = async () => {
                 break_glass_credentials: breakGlassCredentials,
                 break_glass_events_today: eventsToday,
                 ready: breakGlassCredentials > 0,
-                by_mount: byMount,
+                slots,
+                token_present_slots: breakGlassCredentials,
+                by_slot: bySlot,
+                // Keep legacy key for existing dashboard consumers.
+                by_mount: bySlot,
             },
         };
     } catch (error) {
@@ -2774,13 +2837,15 @@ service.getHsmDashboardMetrics = async () => {
                     failed: rotationToday.data.failed,
                 },
                 escrow_entries: escrowEntries.data.escrow_entries,
-                escrow_entries_by_mount: escrowEntries.data.by_mount,
+                escrow_entries_by_mount:
+                    escrowEntries.data.by_entry || escrowEntries.data.by_mount,
                 break_glass_credentials:
                     breakGlassReadiness.data.break_glass_credentials,
                 break_glass_events_today:
                     breakGlassReadiness.data.break_glass_events_today,
                 break_glass_ready: breakGlassReadiness.data.ready,
-                break_glass_by_mount: breakGlassReadiness.data.by_mount,
+                break_glass_by_mount:
+                    breakGlassReadiness.data.by_slot || breakGlassReadiness.data.by_mount,
             },
         };
     } catch (error) {

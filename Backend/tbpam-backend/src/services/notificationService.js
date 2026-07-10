@@ -4,12 +4,45 @@ import { query } from "../config/db.js";
 import { paginationHelper } from "../helpers/serviceHelper.js";
 
 const NOTIFICATION_ENGINE_URL = process.env.NOTIFICATION_ENGINE_URL || "http://localhost:4000";
+const NOTIFICATION_ENGINE_API_KEY =
+    process.env.NOTIFICATION_ENGINE_API_KEY
+    || process.env["NOTIFICATION-ENGINE-API-KEY"]
+    || "";
+
+const mapNotificationEngineError = (error, defaultMessage = "Notification engine request failed") => {
+    const downstreamStatus = error?.response?.status;
+    const downstreamMessage = error?.response?.data?.message || error.message || defaultMessage;
+
+    // Do not bubble 401/403 to frontend clients; it can trigger forced logout flows.
+    if (downstreamStatus === 401 || downstreamStatus === 403) {
+        return {
+            status: 502,
+            success: false,
+            message: downstreamMessage,
+            downstreamStatus,
+        };
+    }
+
+    return {
+        status: downstreamStatus || 500,
+        success: false,
+        message: downstreamMessage,
+        ...(downstreamStatus ? { downstreamStatus } : {}),
+    };
+};
 
 // Create axios instance with SSL verification disabled for self-signed certificates
 const axiosInstance = axios.create({
     httpsAgent: new https.Agent({
         rejectUnauthorized: false
-    })
+    }),
+    ...(NOTIFICATION_ENGINE_API_KEY
+        ? {
+            headers: {
+                "X-API-Key": NOTIFICATION_ENGINE_API_KEY,
+            },
+        }
+        : {}),
 });
 
 // ─── Provider Setup ───────────────────────────────────────────────────────────
@@ -52,8 +85,12 @@ notificationService.setupEmailProvider = async (config) => {
 
         return { status: 200, success: true, data: response.data };
     } catch (error) {
-        console.error("[NotificationService] setupEmailProvider error:", error?.response?.data || error.message);
-        return { status: error?.response?.status || 500, success: false, message: error?.response?.data?.message || error.message };
+        console.error("[NotificationService] setupEmailProvider error:", {
+            status: error?.response?.status || 500,
+            message: `Can't setup email provider ${error?.response?.data?.message || error.message}`,
+
+        });
+        return mapNotificationEngineError(`Can't setup email provider (${error?.response?.data?.message || error.message})`, `Can't setup email provider (${error?.response?.data?.message || error.message})`);
     }
 };
 
@@ -83,8 +120,11 @@ notificationService.setupSmsProvider = async (config) => {
 
         return { status: 200, success: true, data: response.data };
     } catch (error) {
-        console.error("[NotificationService] setupSmsProvider error:", error?.response?.data || error.message);
-        return { status: error?.response?.status || 500, success: false, message: error?.response?.data?.message || error.message };
+        console.error("[NotificationService] setupSmsProvider error:", {
+            status: error?.response?.status || 500,
+            message: error?.response?.data?.message || error.message,
+        });
+        return mapNotificationEngineError(error, "Failed to configure SMS provider");
     }
 };
 
@@ -146,8 +186,11 @@ notificationService.sendEmail = async (to, subject, body, attachments = []) => {
             throw error;
         }
     } catch (error) {
-        console.error("[NotificationService] sendEmail error:", error?.response?.data || error.message);
-        return { success: false, message: error?.response?.data?.message || error.message };
+        console.error("[NotificationService] sendEmail error:", {
+            status: error?.response?.status || 500,
+            message: error?.response?.data?.message || error.message,
+        });
+        return mapNotificationEngineError(error, "Failed to send email");
     }
 };
 
@@ -161,8 +204,11 @@ notificationService.sendSms = async (to, message) => {
         const response = await axiosInstance.post(`${NOTIFICATION_ENGINE_URL}/notifications/sms`, { to, message });
         return { success: true, data: response.data };
     } catch (error) {
-        console.error("[NotificationService] sendSms error:", error?.response?.data || error.message);
-        return { success: false, message: error?.response?.data?.message || error.message };
+        console.error("[NotificationService] sendSms error:", {
+            status: error?.response?.status || 500,
+            message: error?.response?.data?.message || error.message,
+        });
+        return mapNotificationEngineError(error, "Failed to send SMS");
     }
 };
 
