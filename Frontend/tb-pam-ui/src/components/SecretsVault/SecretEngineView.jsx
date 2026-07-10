@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { ArrowLeft, MoreVertical, File, Folder, Eye, EyeOff, Copy } from 'lucide-react'
 import { Loader } from '@tb/cybersio-platform-shared'
 import toast from 'react-hot-toast'
@@ -23,11 +23,13 @@ const SecretEngineView = ({ engineData, onBack }) => {
   const [secretMetaTab, setSecretMetaTab] = useState('overview')
   const [secretMetaLoading, setSecretMetaLoading] = useState(false)
   const [secretMetaError, setSecretMetaError] = useState('')
+  const menuRef = useRef(null)
 
   const [secretModal, setSecretModal] = useState({
     open: false,
     mode: 'create',
     initialPath: '',
+    pathPrefix: '',
     initialData: {},
   })
 
@@ -50,7 +52,6 @@ const SecretEngineView = ({ engineData, onBack }) => {
       setSecretData(null)
       setSecretVisibleKeys({})
     } catch (err) {
-      console.error('Error loading root secrets keys:', err)
       if (err?.response?.status === 404) {
         setRootKeys([])
         setFolderKeys([])
@@ -87,7 +88,6 @@ const SecretEngineView = ({ engineData, onBack }) => {
       setSecretData(null)
       setSecretVisibleKeys({})
     } catch (err) {
-      console.error('Error loading nested secrets keys:', err)
       if (err?.response?.status === 404) {
         setFolderKeys([])
         setSelectedSecretKey(null)
@@ -158,6 +158,22 @@ const SecretEngineView = ({ engineData, onBack }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, basePath])
 
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (menuRef.current && !menuRef.current.contains(event.target)) {
+        setOpenMenuIndex(null)
+      }
+    }
+
+    if (openMenuIndex !== null) {
+      document.addEventListener('mousedown', handleClickOutside)
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+    }
+  }, [openMenuIndex])
+
   const keysToRender = isNested ? folderKeys : rootKeys
   const currentPathLabel = isNested ? `${selectedFolder}` : `${basePath || ''}/`
 
@@ -184,19 +200,27 @@ const SecretEngineView = ({ engineData, onBack }) => {
 
   const secretDetailPath = selectedSecretKey
     ? (isNested
-        ? `${basePath}/${selectedFolder.replace(/\/$/, '')}/${selectedSecretKey}`
-        : `${basePath}/${selectedSecretKey}`)
+      ? `${basePath}/${selectedFolder.replace(/\/$/, '')}/${selectedSecretKey}`
+      : `${basePath}/${selectedSecretKey}`)
     : ''
 
   // ── modal helpers ─────────────────────────────────────────────────────────
 
+  const getCreatePathPrefix = () => {
+    if (isNested) {
+      const folder = selectedFolder.replace(/\/$/, '')
+      return `${basePath}/${folder}/`
+    }
+    return `${basePath}/`
+  }
+
   const openCreateModal = () => {
+    const pathPrefix = getCreatePathPrefix()
     setSecretModal({
       open: true,
       mode: 'create',
-      initialPath: isNested
-        ? `${basePath}/`
-        : `${basePath}/`,
+      initialPath: pathPrefix,
+      pathPrefix,
       initialData: {},
     })
   }
@@ -222,27 +246,46 @@ const SecretEngineView = ({ engineData, onBack }) => {
 
   // ── delete ────────────────────────────────────────────────────────────────
 
-  const handlePermanentDelete = async (key) => {
-    if (!isNested || key.endsWith('/') || !selectedFolder) return
+  const handlePermanentDelete = async (key, isFolder) => {
+    if (!basePath) return
+
     try {
-      const encodedPath = selectedFolder.replace(/\//g, '%2F')
-      const encodedSecretPath = key.replace(/\//g, '%2F')
+      const encodedPath = isNested
+        ? selectedFolder.replace(/\//g, '%2F')
+        : ''
+
+      let encodedSecretPath
+      if (isFolder) {
+        const folderName = key.endsWith('/') ? key.slice(0, -1) : key
+        encodedSecretPath = `${folderName.replace(/\//g, '%2F')}/`
+      } else {
+        encodedSecretPath = key.replace(/\//g, '%2F')
+      }
+
       await deleteApiData(
-        PAM_BACKEND_API.VAULT_SECRET_DELETE('secret', encodedPath, encodedSecretPath)
+        PAM_BACKEND_API.VAULT_SECRET_DELETE(basePath, encodedPath, encodedSecretPath)
       )
-      toast.success('Secret deleted permanently')
-      await loadFolderKeys(selectedFolder)
+      toast.success(isFolder ? 'Folder deleted permanently' : 'Secret deleted permanently')
+      setOpenMenuIndex(null)
+
+      if (isNested) {
+        await loadFolderKeys(selectedFolder)
+      } else {
+        await loadRootKeys()
+      }
+
       if (selectedSecretKey === key) {
         setSelectedSecretKey(null)
         setSecretMeta(null)
+        setSecretData(null)
       }
     } catch (err) {
-      console.error('Error deleting secret:', err)
+      console.error('Error deleting item:', err)
       const rawMessage = err?.response?.data?.message
       toast.error(
         typeof rawMessage === 'string' && rawMessage.trim()
           ? rawMessage
-          : 'Failed to delete secret. Please try again later.'
+          : `Failed to delete ${isFolder ? 'folder' : 'secret'}. Please try again later.`
       )
     }
   }
@@ -272,8 +315,8 @@ const SecretEngineView = ({ engineData, onBack }) => {
               <button
                 key={tab}
                 className={`pb-2 text-xs font-medium border-b-2 transition-colors ${secretMetaTab === tab
-                    ? 'border-blue-600 text-blue-600'
-                    : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
+                  ? 'border-blue-600 text-blue-600'
+                  : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
                   }`}
                 onClick={() => setSecretMetaTab(tab)}
               >
@@ -395,6 +438,7 @@ const SecretEngineView = ({ engineData, onBack }) => {
           mode={secretModal.mode}
           initialData={secretModal.initialData}
           initialPath={secretModal.initialPath}
+          pathPrefix={secretModal.pathPrefix}
           reload={handleSecretReload}
         />
       </div>
@@ -418,8 +462,8 @@ const SecretEngineView = ({ engineData, onBack }) => {
           <button
             key={tab}
             className={`pb-2 text-sm font-medium border-b-2 capitalize transition-colors ${activeTab === tab
-                ? 'border-blue-600 text-blue-600'
-                : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
+              ? 'border-blue-600 text-blue-600'
+              : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
               }`}
             onClick={() => setActiveTab(tab)}
           >
@@ -447,14 +491,14 @@ const SecretEngineView = ({ engineData, onBack }) => {
 
       {activeTab === 'secrets' && (
         <div>
-          {/* {!selectedFolder && ( */}
+          {!isNested && (
             <div className="flex items-center justify-between mb-3">
               <div className="text-sm text-gray-500 dark:text-gray-400">{currentPathLabel}</div>
               <button onClick={openCreateModal} className="btn btn-primary text-sm">
                 Create secret
               </button>
             </div>
-          {/* )} */}
+          )}
           {isNested && (
             <div className="flex items-center gap-1 text-sm mb-3 text-gray-500 dark:text-gray-400">
               <button
@@ -510,6 +554,7 @@ const SecretEngineView = ({ engineData, onBack }) => {
 
                     <div
                       className="relative flex-shrink-0 ml-2"
+                      ref={openMenuIndex === index ? menuRef : null}
                       onClick={(e) => e.stopPropagation()}
                     >
                       <button
@@ -523,11 +568,10 @@ const SecretEngineView = ({ engineData, onBack }) => {
 
                       {openMenuIndex === index && (
                         <div
-                          className={`absolute right-0 z-30 min-w-[160px] rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl py-1 ${
-                            index >= keysToRender.length - 2
+                          className={`absolute right-0 z-30 min-w-[160px] rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl py-1 ${index >= keysToRender.length - 2
                               ? 'bottom-full mb-1'
                               : 'top-8'
-                          }`}
+                            }`}
                         >
                           <button
                             className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-slate-800"
@@ -540,7 +584,6 @@ const SecretEngineView = ({ engineData, onBack }) => {
                           </button>
                           {isNested && !isFolderKey && (
                             <>
-                            
                               <button
                                 className="w-full text-left px-4 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20"
                                 onClick={async () => {
@@ -575,6 +618,7 @@ const SecretEngineView = ({ engineData, onBack }) => {
         mode={secretModal.mode}
         initialData={secretModal.initialData}
         initialPath={secretModal.initialPath}
+        pathPrefix={secretModal.pathPrefix}
         reload={handleSecretReload}
       />
     </div>
