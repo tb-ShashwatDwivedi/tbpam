@@ -915,9 +915,9 @@ export const operationsSwaggerDocs = {
     '/vault/escrow-entries': {
       get: {
         tags: ['Vault HSM'],
-        summary: 'Count escrow credential entries in Vault',
+        summary: 'Count escrow entries on the vault VM',
         description:
-          'Counts leaf secrets whose mount or path contains "escrow" (case-insensitive).',
+          'SSHs to the vault VM and counts directories under /opt/escrow (one entry per host directory).',
         security: tbpamTokenSecurity,
         responses: {
           200: openApiJsonResponse(
@@ -930,9 +930,9 @@ export const operationsSwaggerDocs = {
     '/vault/break-glass-readiness': {
       get: {
         tags: ['Vault HSM'],
-        summary: 'Get break-glass credential readiness',
+        summary: 'Get break-glass SoftHSM readiness',
         description:
-          'Counts break-glass labeled secrets in Vault and glass-break HSM events for today.',
+          'SSHs to the vault VM, runs softhsm2-util --show-slots, and treats readiness as true when any slot has Token present: yes. Also returns glass-break HSM events for today.',
         security: tbpamTokenSecurity,
         responses: {
           200: openApiJsonResponse(
