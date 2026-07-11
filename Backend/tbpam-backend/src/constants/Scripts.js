@@ -482,7 +482,7 @@ ANALYTICS_DET_SESSION_DURATION_EXCEEDED: `
     SELECT h.history_id, h.user_id, h.username, h.connection_id,
            ROUND(EXTRACT(EPOCH FROM (now() - h.start_date)) / 60)::int AS observed_minutes
     FROM guacamole_connection_history h
-    WHERE h.end_date IS NULL
+    WHERE h.end_date IS NULL AND h.user_id IS NOT NULL
       AND EXTRACT(EPOCH FROM (now() - h.start_date)) / 60 > $1
 `,
 ANALYTICS_DET_MULTIPLE_CONCURRENT_SESSIONS: `
