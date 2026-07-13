@@ -24,6 +24,7 @@ const VALID_ACTION = [
     'terminate_session', 'suspend_account',
 ];
 const VALID_USER_STATUS = ['active', 'suspended', 'locked'];
+const HIGH_RISK_SESSION_THRESHOLD = 50;
 
 const ok = (message, data, extra = {}) => ({ status: 200, success: true, message, data, ...extra });
 const err = (status, message) => ({ status, success: false, message });
@@ -297,6 +298,23 @@ analyticsService.listActiveSessions = async () => {
     } catch (error) {
         console.error('[Analytics] listActiveSessions error:', error.message);
         return err(500, `Failed to fetch active sessions: ${error.message}`);
+    }
+};
+
+analyticsService.sessionStats = async () => {
+    try {
+        const res = await query(script.ANALYTICS_SESSION_STATS, [HIGH_RISK_SESSION_THRESHOLD]);
+        const row = res.rows[0] || {};
+        return ok('Session stats fetched successfully', {
+            active_sessions: row.active_sessions || 0,
+            high_risk_sessions: row.high_risk_sessions || 0,
+            avg_risk_score: row.avg_risk_score || 0,
+            protocols: row.protocols || 0,
+            high_risk_threshold: HIGH_RISK_SESSION_THRESHOLD,
+        });
+    } catch (error) {
+        console.error('[Analytics] sessionStats error:', error.message);
+        return err(500, `Failed to fetch session stats: ${error.message}`);
     }
 };
 
