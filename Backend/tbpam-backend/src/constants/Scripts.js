@@ -420,6 +420,7 @@ ANALYTICS_SESSIONS_COUNT_BASE: `
     SELECT COUNT(*)::int AS total
     FROM guacamole_connection_history h
     LEFT JOIN guacamole_connection gc ON gc.connection_id = h.connection_id
+    LEFT JOIN session_metrics sm ON sm.session_id = h.history_id::text
 `,
 
 ANALYTICS_RECORD_RECONNECT: `

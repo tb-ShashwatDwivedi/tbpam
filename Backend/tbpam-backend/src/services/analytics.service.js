@@ -251,7 +251,7 @@ analyticsService.hasAccess = async (userId, connectionId) => {
 // SESSIONS (FR-SES-04/05/06)
 // ═══════════════════════════════════════════════════════════════════════════
 analyticsService.listSessions = async ({
-    page = 0, limit = 20, status, user_id, server_id, protocol, from, to,
+    page = 0, limit = 20, status, user_id, server_id, protocol, from, to, search,
 } = {}) => {
     try {
         const conditions = [];
@@ -264,6 +264,18 @@ analyticsService.listSessions = async ({
         if (status === 'completed' || status === 'terminated') conditions.push(`h.end_date IS NOT NULL`);
         if (from) { conditions.push(`h.start_date >= $${idx++}`); values.push(from); }
         if (to) { conditions.push(`h.start_date <= $${idx++}`); values.push(to); }
+        if (search) {
+            conditions.push(`(
+                h.username ILIKE $${idx}
+                OR h.connection_name ILIKE $${idx}
+                OR gc.protocol ILIKE $${idx}
+                OR h.remote_host ILIKE $${idx}
+                OR COALESCE(sm.source_device, '') ILIKE $${idx}
+                OR h.history_id::text ILIKE $${idx}
+            )`);
+            values.push(`%${search}%`);
+            idx++;
+        }
 
         const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
         const pageNum = parseInt(page, 10) || 0;

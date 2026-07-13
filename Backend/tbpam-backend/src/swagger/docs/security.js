@@ -891,6 +891,7 @@ export const securitySwaggerDocs = {
         parameters: [
           pageQuery,
           limitQuery,
+          searchQuery,
           openApiQueryParameter(
             'status',
             'Session status filter.',
