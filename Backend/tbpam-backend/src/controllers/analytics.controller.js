@@ -60,8 +60,8 @@ analyticsController.listAccessForUser = async (req, res) => {
 // ── Sessions ─────────────────────────────────────────────────────────────────
 analyticsController.listSessions = async (req, res) => {
     try {
-        const { page, limit, status, user_id, server_id, protocol, from, to } = req.query;
-        send(res, await analyticsService.listSessions({ page, limit, status, user_id, server_id, protocol, from, to }));
+        const { page, limit, status, user_id, server_id, protocol, from, to, search } = req.query;
+        send(res, await analyticsService.listSessions({ page, limit, status, user_id, server_id, protocol, from, to, search }));
     } catch (e) { fail(res, e); }
 };
 analyticsController.listActiveSessions = async (req, res) => {
