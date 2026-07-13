@@ -308,6 +308,7 @@ router.get("/security/access", analyticsController.listAccess);
 // Sessions (FR-SES-04/05/06) — projected over guacamole_connection_history + session_metrics
 router.get("/security/sessions", analyticsController.listSessions);
 router.get("/security/sessions/active", analyticsController.listActiveSessions);
+router.get("/security/sessions/stats", analyticsController.sessionStats);
 router.get("/security/sessions/:id", analyticsController.getSession);
 router.post("/security/sessions/:id/reconnect", analyticsController.reconnectSession);
 

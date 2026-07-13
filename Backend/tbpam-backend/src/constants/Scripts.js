@@ -454,6 +454,17 @@ ANALYTICS_KPI_AVG_ACTIVE_RISK: `
     JOIN session_metrics sm ON sm.session_id = h.history_id::text
     WHERE h.end_date IS NULL
 `,
+ANALYTICS_SESSION_STATS: `
+    SELECT
+        COUNT(*)::int AS active_sessions,
+        COUNT(*) FILTER (WHERE COALESCE(sm.risk_score, 0) >= $1)::int AS high_risk_sessions,
+        COALESCE(ROUND(AVG(COALESCE(sm.risk_score, 0))), 0)::int AS avg_risk_score,
+        COUNT(DISTINCT gc.protocol) FILTER (WHERE gc.protocol IS NOT NULL)::int AS protocols
+    FROM guacamole_connection_history h
+    LEFT JOIN guacamole_connection gc ON gc.connection_id = h.connection_id
+    LEFT JOIN session_metrics sm ON sm.session_id = h.history_id::text
+    WHERE h.end_date IS NULL
+`,
 ANALYTICS_KPI_OPEN_ANOMALIES: `SELECT COUNT(*)::int AS count FROM anomalies WHERE status = 'open'`,
 ANALYTICS_KPI_CRITICAL_ANOMALIES: `
     SELECT COUNT(*)::int AS count FROM anomalies

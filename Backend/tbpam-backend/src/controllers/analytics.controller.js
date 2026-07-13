@@ -67,6 +67,9 @@ analyticsController.listSessions = async (req, res) => {
 analyticsController.listActiveSessions = async (req, res) => {
     try { send(res, await analyticsService.listActiveSessions()); } catch (e) { fail(res, e); }
 };
+analyticsController.sessionStats = async (req, res) => {
+    try { send(res, await analyticsService.sessionStats()); } catch (e) { fail(res, e); }
+};
 analyticsController.getSession = async (req, res) => {
     try { send(res, await analyticsService.getSession(req.params.id)); } catch (e) { fail(res, e); }
 };

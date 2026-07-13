@@ -513,6 +513,35 @@ export const securitySwaggerDocs = {
         by_severity: { low: 4, medium: 6, high: 3, critical: 2 },
       },
     },
+    SessionStats: {
+      type: 'object',
+      properties: {
+        active_sessions: { type: 'integer', example: 6, description: 'Count of currently active privileged sessions.' },
+        high_risk_sessions: {
+          type: 'integer',
+          example: 3,
+          description: 'Active sessions whose risk_score is at or above high_risk_threshold.',
+        },
+        avg_risk_score: { type: 'integer', example: 51, description: 'Average risk score across active sessions (0–100).' },
+        protocols: {
+          type: 'integer',
+          example: 2,
+          description: 'Distinct connection protocols in use by active sessions.',
+        },
+        high_risk_threshold: {
+          type: 'integer',
+          example: 50,
+          description: 'Risk score threshold used to classify high-risk sessions.',
+        },
+      },
+      example: {
+        active_sessions: 6,
+        high_risk_sessions: 3,
+        avg_risk_score: 51,
+        protocols: 2,
+        high_risk_threshold: 50,
+      },
+    },
     SessionReconnectRecord: {
       type: 'object',
       properties: {
@@ -931,6 +960,36 @@ export const securitySwaggerDocs = {
             },
           ),
           500: openApiJsonResponse('Failed to fetch active sessions'),
+        },
+      },
+    },
+    '/security/sessions/stats': {
+      get: {
+        tags: ['Security Sessions'],
+        summary: 'Get session dashboard card statistics',
+        description:
+          'Returns aggregate KPIs for the sessions dashboard cards: active session count, high-risk session count, average risk score, and distinct protocol count.',
+        security: tbpamTokenSecurity,
+        responses: {
+          200: openApiJsonResponse(
+            'Session stats fetched successfully',
+            { $ref: '#/components/schemas/SessionStats' },
+            {
+              example: {
+                status: 200,
+                success: true,
+                message: 'Session stats fetched successfully',
+                data: {
+                  active_sessions: 6,
+                  high_risk_sessions: 3,
+                  avg_risk_score: 51,
+                  protocols: 2,
+                  high_risk_threshold: 50,
+                },
+              },
+            },
+          ),
+          500: openApiJsonResponse('Failed to fetch session stats'),
         },
       },
     },
