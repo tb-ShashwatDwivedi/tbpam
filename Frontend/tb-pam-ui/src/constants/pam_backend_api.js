@@ -201,4 +201,13 @@ export const PAM_BACKEND_API = {
     ANOMALY_CONFIG_LIST: `/v1/tbpam/security/anomaly-config`,
     ANOMALY_CONFIG_BY_TYPE: (type) => `/v1/tbpam/security/anomaly-config/${encodeURIComponent(type)}`,
     ANOMALY_CONFIG_RESET: (type) => `/v1/tbpam/security/anomaly-config/${encodeURIComponent(type)}/reset`,
+
+    // Anomaly triage
+    ANOMALY_STATS: `/v1/tbpam/security/anomalies/stats`,
+    ANOMALIES_LIST: `/v1/tbpam/security/anomalies`,
+    ANOMALY_BY_ID: (id) => `/v1/tbpam/security/anomalies/${id}`,
+
+    // Active privileged sessions
+    SECURITY_SESSION_STATS: `/v1/tbpam/security/sessions/stats`,
+    SECURITY_SESSIONS_LIST: `/v1/tbpam/security/sessions`,
 }

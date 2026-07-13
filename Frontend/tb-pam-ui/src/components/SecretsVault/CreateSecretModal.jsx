@@ -200,7 +200,7 @@ const CreateSecretModal = ({
     setRows((prev) =>
       prev.map((r, i) => (i === index ? { ...r, [field]: value } : r))
     )
-
+5
   const toggleVisibility = (index) =>
     setRows((prev) => prev.map((r, i) => (i === index ? { ...r, showValue: !r.showValue } : r)))
 

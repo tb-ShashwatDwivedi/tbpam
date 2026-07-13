@@ -93,6 +93,9 @@ const CommandRequest = lazy(() => import('../components/AssetPolicies/CommandReq
 const CommandAssetRequest = lazy(() => import('../components/AssetPolicies/CommandRequest/CommandAssetRequest.jsx'));
 const CommandRequestLogs = lazy(() => import('../components/AssetPolicies/CommandRequest/CommandRequestLogs.jsx'));
 const AnomalyConfiguration = lazy(() => import('../components/Anomalies/Configuration/AnomalyConfiguration.jsx'));
+const AnomalyTriage = lazy(() => import('../components/Anomalies/Triage/AnomalyTriage.jsx'));
+const AnomalyDetail = lazy(() => import('../components/Anomalies/Triage/AnomalyDetail.jsx'));
+const ActiveSessions = lazy(() => import('../components/Anomalies/ActiveSessions/ActiveSessions.jsx'));
 const defaultRedirect = (userRole) => {
   console.log("userrole?", userRole);
   console.log("userrole?", userRole);
@@ -312,7 +315,9 @@ export const pamNavigation = [
     roles: ADMIN_ROLES,
     permissionType: PERMISSION_TYPES.ADMINISTER,
     childList: [
-      { id: 1, name: "Configuration", href: "/pam/anomalies/configuration", icon: ShieldAlert, roles: ADMIN_ROLES },
+      { id: 1, name: "Anomaly Detection", href: "/pam/anomalies/triage", icon: ListChecks, roles: ADMIN_ROLES },
+      { id: 2, name: "Active Sessions", href: "/pam/anomalies/sessions", icon: ActivityIcon, roles: ADMIN_ROLES },
+      { id: 3, name: "Configuration", href: "/pam/anomalies/configuration", icon: ShieldAlert, roles: ADMIN_ROLES },
     ],
   },
   {
@@ -413,6 +418,9 @@ export const pamNavigationRoutes = [
   { path: "/pam/command-request", element: <CommandRequest />, roles: WORKBENCH_REQUEST_ROLES, permissionType: PERMISSION_TYPES.WORKBENCH, workbenchRequestOnly: true },
   { path: "/pam/command-asset-requests", element: <CommandAssetRequest />, roles: WORKBENCH_REQUEST_ROLES, permissionType: PERMISSION_TYPES.WORKBENCH, workbenchRequestOnly: true },
   { path: "/pam/command-request-logs", element: <CommandRequestLogs />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+  { path: "/pam/anomalies/triage", element: <AnomalyTriage />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+  { path: "/pam/anomalies/triage/:id", element: <AnomalyDetail />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+  { path: "/pam/anomalies/sessions", element: <ActiveSessions />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/anomalies/configuration", element: <AnomalyConfiguration />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
 ]
 
