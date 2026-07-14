@@ -210,4 +210,9 @@ export const PAM_BACKEND_API = {
     // Active privileged sessions
     SECURITY_SESSION_STATS: `/v1/tbpam/security/sessions/stats`,
     SECURITY_SESSIONS_LIST: `/v1/tbpam/security/sessions`,
+
+    // Privileged users
+    SECURITY_USER_STATS: `/v1/tbpam/security/users/stats`,
+    SECURITY_USERS_LIST: `/v1/tbpam/security/users`,
+    SECURITY_USER_BY_ID: (id) => `/v1/tbpam/security/users/${id}`,
 }
