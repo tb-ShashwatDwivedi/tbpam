@@ -293,6 +293,37 @@ ANALYTICS_UPSERT_USER_PROFILE: `
     RETURNING *
 `,
 
+ANALYTICS_USER_STATS: `
+    SELECT
+        COUNT(*)::int AS total_accounts,
+        COUNT(*) FILTER (
+            WHERE COALESCE(
+                up.status,
+                CASE
+                    WHEN gu.disabled THEN 'locked'
+                    WHEN gu.expired  THEN 'suspended'
+                    ELSE 'active'
+                END
+            ) = 'active'
+        )::int AS active_accounts,
+        COUNT(*) FILTER (
+            WHERE EXISTS (
+                SELECT 1 FROM guacamole_user_attribute ua
+                WHERE ua.user_id = gu.user_id
+                  AND ua.attribute_name = 'tbpam-totp-key-confirmed'
+                  AND ua.attribute_value = 'true'
+            )
+        )::int AS mfa_enabled,
+        COUNT(*) FILTER (
+            WHERE COALESCE(up.clearance_level, 1) >= $1
+        )::int AS l4_plus_clearance
+    FROM guacamole_user gu
+    JOIN guacamole_entity ge
+        ON ge.entity_id = gu.entity_id AND ge.type = 'USER'
+    LEFT JOIN user_profiles up
+        ON up.guac_user_id = gu.user_id
+`,
+
 ANALYTICS_SET_USER_STATUS: `
     INSERT INTO user_profiles (guac_user_id, status, updated_at)
     VALUES ($1, $2, now())

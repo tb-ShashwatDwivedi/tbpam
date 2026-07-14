@@ -542,6 +542,35 @@ export const securitySwaggerDocs = {
         high_risk_threshold: 50,
       },
     },
+    UserStats: {
+      type: 'object',
+      properties: {
+        total_accounts: { type: 'integer', example: 8, description: 'Total privileged user accounts.' },
+        active_accounts: { type: 'integer', example: 7, description: 'Accounts with status active.' },
+        mfa_enabled: {
+          type: 'integer',
+          example: 6,
+          description: 'Accounts with confirmed TOTP MFA. UI may render as mfa_enabled/total_accounts.',
+        },
+        l4_plus_clearance: {
+          type: 'integer',
+          example: 6,
+          description: 'Accounts whose clearance_level is at or above clearance_threshold.',
+        },
+        clearance_threshold: {
+          type: 'integer',
+          example: 4,
+          description: 'Clearance level threshold used for L4+ clearance count.',
+        },
+      },
+      example: {
+        total_accounts: 8,
+        active_accounts: 7,
+        mfa_enabled: 6,
+        l4_plus_clearance: 6,
+        clearance_threshold: 4,
+      },
+    },
     SessionReconnectRecord: {
       type: 'object',
       properties: {
@@ -623,6 +652,36 @@ export const securitySwaggerDocs = {
             },
           ),
           500: openApiJsonResponse('Failed to fetch privileged users'),
+        },
+      },
+    },
+    '/security/users/stats': {
+      get: {
+        tags: ['Security Users'],
+        summary: 'Get privileged users dashboard card statistics',
+        description:
+          'Returns aggregate KPIs for the users dashboard cards: total accounts, active accounts, MFA-enabled count, and L4+ clearance count.',
+        security: tbpamTokenSecurity,
+        responses: {
+          200: openApiJsonResponse(
+            'User stats fetched successfully',
+            { $ref: '#/components/schemas/UserStats' },
+            {
+              example: {
+                status: 200,
+                success: true,
+                message: 'User stats fetched successfully',
+                data: {
+                  total_accounts: 8,
+                  active_accounts: 7,
+                  mfa_enabled: 6,
+                  l4_plus_clearance: 6,
+                  clearance_threshold: 4,
+                },
+              },
+            },
+          ),
+          500: openApiJsonResponse('Failed to fetch user stats'),
         },
       },
     },

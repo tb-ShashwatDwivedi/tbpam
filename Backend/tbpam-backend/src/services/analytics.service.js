@@ -25,6 +25,7 @@ const VALID_ACTION = [
 ];
 const VALID_USER_STATUS = ['active', 'suspended', 'locked'];
 const HIGH_RISK_SESSION_THRESHOLD = 50;
+const L4_CLEARANCE_THRESHOLD = 4;
 
 const ok = (message, data, extra = {}) => ({ status: 200, success: true, message, data, ...extra });
 const err = (status, message) => ({ status, success: false, message });
@@ -161,6 +162,23 @@ analyticsService.setUserStatus = async (id, status) => {
     } catch (error) {
         console.error('[Analytics] setUserStatus error:', error.message);
         return err(500, `Failed to set status: ${error.message}`);
+    }
+};
+
+analyticsService.userStats = async () => {
+    try {
+        const res = await query(script.ANALYTICS_USER_STATS, [L4_CLEARANCE_THRESHOLD]);
+        const row = res.rows[0] || {};
+        return ok('User stats fetched successfully', {
+            total_accounts: row.total_accounts || 0,
+            active_accounts: row.active_accounts || 0,
+            mfa_enabled: row.mfa_enabled || 0,
+            l4_plus_clearance: row.l4_plus_clearance || 0,
+            clearance_threshold: L4_CLEARANCE_THRESHOLD,
+        });
+    } catch (error) {
+        console.error('[Analytics] userStats error:', error.message);
+        return err(500, `Failed to fetch user stats: ${error.message}`);
     }
 };
 

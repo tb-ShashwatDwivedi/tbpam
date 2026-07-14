@@ -292,6 +292,7 @@ router.get("/security/dashboard/overview", analyticsController.overview);
 
 // Privileged users (FR-USER-01/02/03) — projected over Guacamole + user_profiles
 router.get("/security/users", analyticsController.listUsers);
+router.get("/security/users/stats", analyticsController.userStats);
 router.get("/security/users/:id", analyticsController.getUser);
 router.get("/security/users/:id/access", analyticsController.listAccessForUser);
 router.patch("/security/users/:id", analyticsController.updateUser);
