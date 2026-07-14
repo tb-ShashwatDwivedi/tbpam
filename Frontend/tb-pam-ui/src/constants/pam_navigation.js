@@ -96,6 +96,7 @@ const AnomalyConfiguration = lazy(() => import('../components/Anomalies/Configur
 const AnomalyTriage = lazy(() => import('../components/Anomalies/Triage/AnomalyTriage.jsx'));
 const AnomalyDetail = lazy(() => import('../components/Anomalies/Triage/AnomalyDetail.jsx'));
 const ActiveSessions = lazy(() => import('../components/Anomalies/ActiveSessions/ActiveSessions.jsx'));
+const PrivilegedUsers = lazy(() => import('../components/Anomalies/PrivilegedUsers/PrivilegedUsers.jsx'));
 const defaultRedirect = (userRole) => {
   console.log("userrole?", userRole);
   console.log("userrole?", userRole);
@@ -317,7 +318,8 @@ export const pamNavigation = [
     childList: [
       { id: 1, name: "Anomaly Detection", href: "/pam/anomalies/triage", icon: ListChecks, roles: ADMIN_ROLES },
       { id: 2, name: "Active Sessions", href: "/pam/anomalies/sessions", icon: ActivityIcon, roles: ADMIN_ROLES },
-      { id: 3, name: "Configuration", href: "/pam/anomalies/configuration", icon: ShieldAlert, roles: ADMIN_ROLES },
+      { id: 3, name: "Privileged Users", href: "/pam/anomalies/privileged-users", icon: UserCheck2, roles: ADMIN_ROLES },
+      { id: 4, name: "Configuration", href: "/pam/anomalies/configuration", icon: ShieldAlert, roles: ADMIN_ROLES },
     ],
   },
   {
@@ -421,6 +423,7 @@ export const pamNavigationRoutes = [
   { path: "/pam/anomalies/triage", element: <AnomalyTriage />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/anomalies/triage/:id", element: <AnomalyDetail />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/anomalies/sessions", element: <ActiveSessions />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+  { path: "/pam/anomalies/privileged-users", element: <PrivilegedUsers />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/anomalies/configuration", element: <AnomalyConfiguration />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
 ]
 
