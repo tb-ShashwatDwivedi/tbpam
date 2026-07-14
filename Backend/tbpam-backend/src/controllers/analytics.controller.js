@@ -31,6 +31,9 @@ analyticsController.updateUser = async (req, res) => {
 analyticsController.setUserStatus = async (req, res) => {
     try { send(res, await analyticsService.setUserStatus(req.params.id, req.body?.status)); } catch (e) { fail(res, e); }
 };
+analyticsController.userStats = async (req, res) => {
+    try { send(res, await analyticsService.userStats()); } catch (e) { fail(res, e); }
+};
 
 // ── Target Servers ───────────────────────────────────────────────────────────
 analyticsController.listServers = async (req, res) => {
