@@ -550,7 +550,8 @@ export const securitySwaggerDocs = {
         mfa_enabled: {
           type: 'integer',
           example: 6,
-          description: 'Accounts with confirmed TOTP MFA. UI may render as mfa_enabled/total_accounts.',
+          description:
+            'Privileged accounts with totp_enabled=true in Cybersio Gateway users table. UI may render as mfa_enabled/total_accounts.',
         },
         l4_plus_clearance: {
           type: 'integer',

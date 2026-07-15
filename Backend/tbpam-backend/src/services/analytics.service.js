@@ -1,4 +1,4 @@
-import { query } from '../config/db.js';
+import { query, queryCybersio } from '../config/db.js';
 import { script } from '../constants/Scripts.js';
 import { paginationHelper } from '../helpers/serviceHelper.js';
 import { notificationService } from './notificationService.js';
@@ -13,6 +13,7 @@ import { notificationService } from './notificationService.js';
  *
  * Only `anomalies` and `anomaly_config` are physical writable tables; the FRS
  * entities are projected at query time (see Scripts.js ANALYTICS_* queries).
+ * MFA status comes from Cybersio API Gateway DB (`users.totp_enabled`).
  */
 export const analyticsService = {};
 
@@ -30,6 +31,35 @@ const L4_CLEARANCE_THRESHOLD = 4;
 const ok = (message, data, extra = {}) => ({ status: 200, success: true, message, data, ...extra });
 const err = (status, message) => ({ status, success: false, message });
 
+/**
+ * Load MFA map from Cybersio Gateway DB: username (lowercased) → totp_enabled.
+ * Returns an empty Map on failure so Guacamole projections still work.
+ */
+const fetchCybersioMfaByUsername = async () => {
+    try {
+        const res = await queryCybersio(script.CYBERSIO_MFA_BY_USERNAME);
+        const map = new Map();
+        for (const row of res.rows || []) {
+            if (!row?.username) continue;
+            map.set(String(row.username).toLowerCase(), !!row.totp_enabled);
+        }
+        return map;
+    } catch (error) {
+        console.error('[Analytics] Cybersio MFA lookup failed:', error.message);
+        return new Map();
+    }
+};
+
+const applyCybersioMfa = (user, mfaMap) => ({
+    ...user,
+    mfa_enabled: mfaMap.get(String(user?.username || '').toLowerCase()) === true,
+});
+
+const countMfaAmongUsers = (users, mfaMap) =>
+    (users || []).reduce((n, u) => (
+        mfaMap.get(String(u?.username || '').toLowerCase()) === true ? n + 1 : n
+    ), 0);
+
 // ═══════════════════════════════════════════════════════════════════════════
 // DASHBOARD / OVERVIEW (FR-DASH-01/02)
 // ═══════════════════════════════════════════════════════════════════════════
@@ -37,14 +67,13 @@ analyticsService.overview = async () => {
     try {
         const [
             activeSessions, activeUsers, totalServers, totalUsers,
-            mfaUsers, avgRisk, openAnoms, criticalAnoms,
-            byType, bySeverity, hourly, recent,
+            avgRisk, openAnoms, criticalAnoms,
+            byType, bySeverity, hourly, recent, privilegedUsers, mfaMap,
         ] = await Promise.all([
             query(script.ANALYTICS_KPI_ACTIVE_SESSIONS),
             query(script.ANALYTICS_KPI_ACTIVE_USERS),
             query(script.ANALYTICS_KPI_TOTAL_SERVERS),
             query(script.ANALYTICS_KPI_TOTAL_USERS),
-            query(script.ANALYTICS_KPI_MFA_ENABLED_USERS),
             query(script.ANALYTICS_KPI_AVG_ACTIVE_RISK),
             query(script.ANALYTICS_KPI_OPEN_ANOMALIES),
             query(script.ANALYTICS_KPI_CRITICAL_ANOMALIES),
@@ -52,10 +81,12 @@ analyticsService.overview = async () => {
             query(script.ANALYTICS_CHART_ANOMALIES_BY_SEVERITY),
             query(script.ANALYTICS_CHART_SESSIONS_HOURLY_24H),
             query(script.ANALYTICS_RECENT_ANOMALIES, [5]),
+            query(script.ANALYTICS_LIST_PRIVILEGED_USERS),
+            fetchCybersioMfaByUsername(),
         ]);
 
         const totalUserCount = totalUsers.rows[0]?.count || 0;
-        const mfaCount = mfaUsers.rows[0]?.count || 0;
+        const mfaCount = countMfaAmongUsers(privilegedUsers.rows || [], mfaMap);
         const mfaCoverage = totalUserCount > 0 ? Math.round((mfaCount / totalUserCount) * 100) : 0;
 
         const toMap = (rows, key) => rows.reduce((acc, r) => { acc[r[key]] = r.count; return acc; }, {});
@@ -99,8 +130,11 @@ analyticsService.overview = async () => {
 // ═══════════════════════════════════════════════════════════════════════════
 analyticsService.listUsers = async ({ page = 0, limit = 20, search = '', status, role } = {}) => {
     try {
-        const res = await query(script.ANALYTICS_LIST_PRIVILEGED_USERS);
-        let rows = res.rows || [];
+        const [res, mfaMap] = await Promise.all([
+            query(script.ANALYTICS_LIST_PRIVILEGED_USERS),
+            fetchCybersioMfaByUsername(),
+        ]);
+        let rows = (res.rows || []).map((u) => applyCybersioMfa(u, mfaMap));
         if (status) rows = rows.filter((u) => u.status === status);
         if (role) rows = rows.filter((u) => (u.role || '').toLowerCase() === String(role).toLowerCase());
 
@@ -117,7 +151,10 @@ analyticsService.listUsers = async ({ page = 0, limit = 20, search = '', status,
 
 analyticsService.getUser = async (id) => {
     try {
-        const userRes = await query(script.ANALYTICS_GET_PRIVILEGED_USER_BY_ID, [id]);
+        const [userRes, mfaMap] = await Promise.all([
+            query(script.ANALYTICS_GET_PRIVILEGED_USER_BY_ID, [id]),
+            fetchCybersioMfaByUsername(),
+        ]);
         if (!userRes.rows.length) return err(404, 'User not found');
 
         const [access, sessions, anomalies] = await Promise.all([
@@ -126,7 +163,7 @@ analyticsService.getUser = async (id) => {
             query(`SELECT * FROM anomalies WHERE user_id = $1 ORDER BY detected_at DESC LIMIT 50`, [id]),
         ]);
         return ok('User fetched successfully', {
-            ...userRes.rows[0],
+            ...applyCybersioMfa(userRes.rows[0], mfaMap),
             assigned_servers: access.rows || [],
             sessions: sessions.rows || [],
             anomalies: anomalies.rows || [],
@@ -167,12 +204,16 @@ analyticsService.setUserStatus = async (id, status) => {
 
 analyticsService.userStats = async () => {
     try {
-        const res = await query(script.ANALYTICS_USER_STATS, [L4_CLEARANCE_THRESHOLD]);
+        const [res, usersRes, mfaMap] = await Promise.all([
+            query(script.ANALYTICS_USER_STATS, [L4_CLEARANCE_THRESHOLD]),
+            query(script.ANALYTICS_LIST_PRIVILEGED_USERS),
+            fetchCybersioMfaByUsername(),
+        ]);
         const row = res.rows[0] || {};
         return ok('User stats fetched successfully', {
             total_accounts: row.total_accounts || 0,
             active_accounts: row.active_accounts || 0,
-            mfa_enabled: row.mfa_enabled || 0,
+            mfa_enabled: countMfaAmongUsers(usersRes.rows || [], mfaMap),
             l4_plus_clearance: row.l4_plus_clearance || 0,
             clearance_threshold: L4_CLEARANCE_THRESHOLD,
         });

@@ -1,6 +1,10 @@
 import { Pool } from "pg";
 
-const HOSTS = process.env.PGHOST.split(',') || "[]";
+const HOSTS = (process.env.PGHOST || '').split(',').map((h) => h.trim()).filter(Boolean);
+const CYBERSIO_API_GATEWAY_HOSTS = (process.env.CYBERSIO_API_GATEWAY_PGHOST || '')
+    .split(',')
+    .map((h) => h.trim())
+    .filter(Boolean);
 
 const DB_CONFIG = {
     user: process.env.PGUSER,
@@ -13,6 +17,13 @@ const DB_CONFIG = {
     // acquireTimeoutMillis: parseInt(process.env.DB_ACQUIRE_TIMEOUT) || 30000,
     // allowExitOnIdle: false,
     // application_name: 'tb-pam-backend'
+};
+
+const CYBERSIO_DB_CONFIG = {
+    user: process.env.CYBERSIO_API_GATEWAY_PGUSER,
+    password: process.env.CYBERSIO_API_GATEWAY_PGPASSWORD,
+    database: process.env.CYBERSIO_API_GATEWAY_PGDATABASE,
+    port: process.env.CYBERSIO_API_GATEWAY_PGPORT || 5432,
 };
 // tables to be created in guacamole's database
 const tables = [
@@ -1348,6 +1359,9 @@ const getSecondaryDatabase = async () => {
 };
 
 const pools = {};
+const cybersioPools = {};
+let cybersioPrimaryPool = null;
+
 const updatePrimaryAndSecondary = async () => {
     let newPrimary = null;
     let newSecondary = null;
@@ -1383,6 +1397,57 @@ const updatePrimaryAndSecondary = async () => {
     secondaryDBPool = newSecondary;
 };
 
+const getCybersioDatabase = async () => {
+    if (cybersioPrimaryPool) return cybersioPrimaryPool;
+    if (!CYBERSIO_API_GATEWAY_HOSTS.length) {
+        throw new Error('Cybersio API Gateway database hosts are not configured');
+    }
+
+    for (const host of CYBERSIO_API_GATEWAY_HOSTS) {
+        if (!cybersioPools[host]) {
+            cybersioPools[host] = new Pool({ ...CYBERSIO_DB_CONFIG, host });
+            cybersioPools[host].on('error', (err) => {
+                console.error(`[CybersioDB] pool error on ${host}:`, err.message);
+            });
+        }
+
+        const pool = cybersioPools[host];
+        const healthy = await __isHealthy(pool);
+        if (!healthy) {
+            console.error(`[CybersioDB] host unhealthy: ${host}`);
+            continue;
+        }
+
+        cybersioPrimaryPool = pool;
+        return cybersioPrimaryPool;
+    }
+
+    throw new Error('No healthy Cybersio API Gateway database pool available');
+};
+
+
+/**
+ * Query the Cybersio API Gateway DB (auth-totp). Used for MFA / totp_enabled
+ * and other gateway-owned user fields that are not stored in Guacamole.
+ */
+export const queryCybersio = async (text, params = []) => {
+    const start = Date.now();
+    try {
+        const pool = await getCybersioDatabase();
+        const res = await pool.query(text, params);
+        const duration = Date.now() - start;
+        if (duration > 1000) {
+            console.warn(`[CybersioDB] Slow query detected: ${duration}ms`, {
+                query: text.substring(0, 100) + '...',
+            });
+        }
+        return res;
+    } catch (error) {
+        console.error('[CybersioDB] query failed:', error.message);
+        cybersioPrimaryPool = null;
+        throw error;
+    }
+};
 
 export const query = async (text, params = [], options = {}) => {
     const start = Date.now();
@@ -1514,16 +1579,25 @@ export const withTransaction = async (fn) => {
 export const closeAllPools = async () => {
     primaryDBPool = null;
     secondaryDBPool = null;
-    await Promise.all(
-        Object.entries(pools).map(async ([host, pool]) => {
+    cybersioPrimaryPool = null;
+    await Promise.all([
+        ...Object.entries(pools).map(async ([host, pool]) => {
             try {
                 await pool.end();
             } catch (err) {
                 console.warn(`[db.closeAllPools] failed to close pool for ${host}:`, err.message);
             }
             delete pools[host];
-        })
-    );
+        }),
+        ...Object.entries(cybersioPools).map(async ([host, pool]) => {
+            try {
+                await pool.end();
+            } catch (err) {
+                console.warn(`[db.closeAllPools] failed to close Cybersio pool for ${host}:`, err.message);
+            }
+            delete cybersioPools[host];
+        }),
+    ]);
 };
 
 // Kick off schema creation on module load. Awaitable via `initReady` so the

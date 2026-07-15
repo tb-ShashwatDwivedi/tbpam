@@ -208,8 +208,8 @@ PAM_GRAPH_ACCESS_GOVERNANCE_ANALYTICS: `
 // sessions are projected at query time from Guacamole tables joined with the
 // tbPAM enrichment tables (user_profiles, server_profiles, session_metrics).
 // Only `anomalies` and `anomaly_config` are physical, writable tables.
-// TOTP confirmed attribute written by the tbPAM auth extension:
-// 'tbpam-totp-key-confirmed' = 'true'.
+// MFA (totp_enabled) is owned by the Cybersio API Gateway DB (users.totp_enabled)
+// and is joined in analytics.service via queryCybersio — not Guacamole attributes.
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ── privileged_users projection ──────────────────────────────────────────────
@@ -229,12 +229,7 @@ ANALYTICS_LIST_PRIVILEGED_USERS: `
                 ELSE 'active'
             END
         )                                   AS status,
-        EXISTS (
-            SELECT 1 FROM guacamole_user_attribute ua
-            WHERE ua.user_id = gu.user_id
-              AND ua.attribute_name = 'tbpam-totp-key-confirmed'
-              AND ua.attribute_value = 'true'
-        )                                   AS mfa_enabled,
+        FALSE                               AS mfa_enabled,
         (
             SELECT MAX(uh.start_date)
             FROM guacamole_user_history uh
@@ -263,12 +258,7 @@ ANALYTICS_GET_PRIVILEGED_USER_BY_ID: `
                 ELSE 'active'
             END
         )                                   AS status,
-        EXISTS (
-            SELECT 1 FROM guacamole_user_attribute ua
-            WHERE ua.user_id = gu.user_id
-              AND ua.attribute_name = 'tbpam-totp-key-confirmed'
-              AND ua.attribute_value = 'true'
-        )                                   AS mfa_enabled,
+        FALSE                               AS mfa_enabled,
         (
             SELECT MAX(uh.start_date)
             FROM guacamole_user_history uh
@@ -307,14 +297,6 @@ ANALYTICS_USER_STATS: `
             ) = 'active'
         )::int AS active_accounts,
         COUNT(*) FILTER (
-            WHERE EXISTS (
-                SELECT 1 FROM guacamole_user_attribute ua
-                WHERE ua.user_id = gu.user_id
-                  AND ua.attribute_name = 'tbpam-totp-key-confirmed'
-                  AND ua.attribute_value = 'true'
-            )
-        )::int AS mfa_enabled,
-        COUNT(*) FILTER (
             WHERE COALESCE(up.clearance_level, 1) >= $1
         )::int AS l4_plus_clearance
     FROM guacamole_user gu
@@ -322,6 +304,12 @@ ANALYTICS_USER_STATS: `
         ON ge.entity_id = gu.entity_id AND ge.type = 'USER'
     LEFT JOIN user_profiles up
         ON up.guac_user_id = gu.user_id
+`,
+
+CYBERSIO_MFA_BY_USERNAME: `
+    SELECT LOWER(user_name) AS username, totp_enabled
+    FROM users
+    WHERE COALESCE(is_deleted, false) = false
 `,
 
 ANALYTICS_SET_USER_STATUS: `
@@ -474,12 +462,6 @@ ANALYTICS_KPI_ACTIVE_USERS: `
 `,
 ANALYTICS_KPI_TOTAL_SERVERS: `SELECT COUNT(*)::int AS count FROM guacamole_connection`,
 ANALYTICS_KPI_TOTAL_USERS: `SELECT COUNT(*)::int AS count FROM guacamole_user`,
-ANALYTICS_KPI_MFA_ENABLED_USERS: `
-    SELECT COUNT(DISTINCT ua.user_id)::int AS count
-    FROM guacamole_user_attribute ua
-    WHERE ua.attribute_name = 'tbpam-totp-key-confirmed'
-      AND ua.attribute_value = 'true'
-`,
 ANALYTICS_KPI_AVG_ACTIVE_RISK: `
     SELECT COALESCE(ROUND(AVG(sm.risk_score)), 0)::int AS avg_risk
     FROM guacamole_connection_history h
