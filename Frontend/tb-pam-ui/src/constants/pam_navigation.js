@@ -36,6 +36,7 @@ import {
   UserCheck2,
   CommandIcon,
   ShieldAlert,
+  LayoutDashboard,
 } from "lucide-react";
 
 import { Navigate } from "react-router-dom";
@@ -97,6 +98,7 @@ const AnomalyTriage = lazy(() => import('../components/Anomalies/Triage/AnomalyT
 const AnomalyDetail = lazy(() => import('../components/Anomalies/Triage/AnomalyDetail.jsx'));
 const ActiveSessions = lazy(() => import('../components/Anomalies/ActiveSessions/ActiveSessions.jsx'));
 const PrivilegedUsers = lazy(() => import('../components/Anomalies/PrivilegedUsers/PrivilegedUsers.jsx'));
+const SecurityDashboardOverview = lazy(() => import('../components/Anomalies/Overview/SecurityDashboardOverview.jsx'));
 const defaultRedirect = (userRole) => {
   console.log("userrole?", userRole);
   console.log("userrole?", userRole);
@@ -316,10 +318,11 @@ export const pamNavigation = [
     roles: ADMIN_ROLES,
     permissionType: PERMISSION_TYPES.ADMINISTER,
     childList: [
-      { id: 1, name: "Anomaly Detection", href: "/pam/anomalies/triage", icon: ListChecks, roles: ADMIN_ROLES },
-      { id: 2, name: "Active Sessions", href: "/pam/anomalies/sessions", icon: ActivityIcon, roles: ADMIN_ROLES },
-      { id: 3, name: "Privileged Users", href: "/pam/anomalies/privileged-users", icon: UserCheck2, roles: ADMIN_ROLES },
-      { id: 4, name: "Configuration", href: "/pam/anomalies/configuration", icon: ShieldAlert, roles: ADMIN_ROLES },
+      { id: 1, name: "Overview", href: "/pam/anomalies/overview", icon: LayoutDashboard, roles: ADMIN_ROLES },
+      { id: 2, name: "Anomaly Detection", href: "/pam/anomalies/triage", icon: ListChecks, roles: ADMIN_ROLES },
+      { id: 3, name: "Active Sessions", href: "/pam/anomalies/sessions", icon: ActivityIcon, roles: ADMIN_ROLES },
+      { id: 4, name: "Privileged Users", href: "/pam/anomalies/privileged-users", icon: UserCheck2, roles: ADMIN_ROLES },
+      { id: 5, name: "Configuration", href: "/pam/anomalies/configuration", icon: ShieldAlert, roles: ADMIN_ROLES },
     ],
   },
   {
@@ -420,6 +423,7 @@ export const pamNavigationRoutes = [
   { path: "/pam/command-request", element: <CommandRequest />, roles: WORKBENCH_REQUEST_ROLES, permissionType: PERMISSION_TYPES.WORKBENCH, workbenchRequestOnly: true },
   { path: "/pam/command-asset-requests", element: <CommandAssetRequest />, roles: WORKBENCH_REQUEST_ROLES, permissionType: PERMISSION_TYPES.WORKBENCH, workbenchRequestOnly: true },
   { path: "/pam/command-request-logs", element: <CommandRequestLogs />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+  { path: "/pam/anomalies/overview", element: <SecurityDashboardOverview />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/anomalies/triage", element: <AnomalyTriage />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/anomalies/triage/:id", element: <AnomalyDetail />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/anomalies/sessions", element: <ActiveSessions />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
