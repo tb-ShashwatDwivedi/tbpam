@@ -197,6 +197,9 @@ export const PAM_BACKEND_API = {
     WORKBENCH_ASSETS: (page = 0, limit = 10, search = '') =>
         `/v1/tbpam/workbench/assets?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`,
 
+    // Security dashboard
+    SECURITY_DASHBOARD_OVERVIEW: `/v1/tbpam/security/dashboard/overview`,
+
     // Anomaly configuration
     ANOMALY_CONFIG_LIST: `/v1/tbpam/security/anomaly-config`,
     ANOMALY_CONFIG_BY_TYPE: (type) => `/v1/tbpam/security/anomaly-config/${encodeURIComponent(type)}`,
