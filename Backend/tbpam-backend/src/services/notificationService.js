@@ -62,7 +62,7 @@ notificationService.setupEmailProvider = async (config) => {
         }
 
         const payload = {
-            smtp_provider: config.smtp_provider || "gmail",
+            smtp_provider: config.smtp_provider.toLowerCase() || "gmail",
             host: config.host || "smtp.gmail.com",
             port: config.port || 587,
             username: config.username,
@@ -70,6 +70,8 @@ notificationService.setupEmailProvider = async (config) => {
             from_address: config.from_address || config.username,
             from_name: config.from_name || "",
         };
+
+        console.log(payload);
 
         const response = await axiosInstance.post(`${NOTIFICATION_ENGINE_URL}/notifications/emailSetup`, payload);
 
