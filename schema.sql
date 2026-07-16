@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict n5hd5NwcCHMmfIxartJzzEGZVjoKQr1pdy1blQpBpQgakbbnG26S6bh5qp3c9PT
+\restrict jBVop2ORB2cLTFiO5gbdbZIP0rtbLbgBOXN0R6LR849PwkPAK2yTaP1YqPq0uOw
 
 -- Dumped from database version 18.1 (Ubuntu 18.1-1.pgdg24.04+2)
 -- Dumped by pg_dump version 18.1 (Ubuntu 18.1-1.pgdg24.04+2)
@@ -192,12 +192,61 @@ CREATE TABLE public.account_discovery (
     sudoers text,
     authorized_keys text,
     discovered_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
-    discovery_run_id character varying(100),
-    tenant_id uuid
+    discovery_run_id character varying(100)
 );
 
 
 ALTER TABLE public.account_discovery OWNER TO tbpam;
+
+--
+-- Name: account_discovery_execution_history; Type: TABLE; Schema: public; Owner: tbpam
+--
+
+CREATE TABLE public.account_discovery_execution_history (
+    id integer NOT NULL,
+    task character varying(255) DEFAULT 'Account Discovery'::character varying NOT NULL,
+    trigger_mode character varying(255),
+    date_start timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    date_finished timestamp with time zone,
+    status character varying(50) DEFAULT 'Running'::character varying NOT NULL,
+    login_state character varying(255),
+    playbook_response text,
+    discovery_run_id character varying(100),
+    request_type character varying(100),
+    asset_name character varying(255),
+    resolved_hosts jsonb DEFAULT '[]'::jsonb,
+    exit_code integer,
+    hosts_processed integer DEFAULT 0,
+    accounts_stored integer DEFAULT 0,
+    error_message text,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT account_discovery_execution_history_status_check CHECK (((status)::text = ANY ((ARRAY['Running'::character varying, 'Success'::character varying, 'Failed'::character varying])::text[])))
+);
+
+
+ALTER TABLE public.account_discovery_execution_history OWNER TO tbpam;
+
+--
+-- Name: account_discovery_execution_history_id_seq; Type: SEQUENCE; Schema: public; Owner: tbpam
+--
+
+CREATE SEQUENCE public.account_discovery_execution_history_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.account_discovery_execution_history_id_seq OWNER TO tbpam;
+
+--
+-- Name: account_discovery_execution_history_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: tbpam
+--
+
+ALTER SEQUENCE public.account_discovery_execution_history_id_seq OWNED BY public.account_discovery_execution_history.id;
+
 
 --
 -- Name: account_discovery_id_seq; Type: SEQUENCE; Schema: public; Owner: tbpam
@@ -242,7 +291,6 @@ CREATE TABLE public.acl_policy (
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
     connection_ips jsonb DEFAULT '[]'::jsonb,
     blocked_message text,
-    tenant_id uuid,
     CONSTRAINT acl_policy_default_action_check CHECK (((default_action)::text = ANY ((ARRAY['allow'::character varying, 'deny'::character varying])::text[])))
 );
 
@@ -269,6 +317,43 @@ ALTER SEQUENCE public.acl_policy_id_seq OWNER TO tbpam;
 --
 
 ALTER SEQUENCE public.acl_policy_id_seq OWNED BY public.acl_policy.id;
+
+
+--
+-- Name: ad_configuration; Type: TABLE; Schema: public; Owner: tbpam
+--
+
+CREATE TABLE public.ad_configuration (
+    id integer NOT NULL,
+    name character varying(255) NOT NULL,
+    ad_config jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP
+);
+
+
+ALTER TABLE public.ad_configuration OWNER TO tbpam;
+
+--
+-- Name: ad_configuration_id_seq; Type: SEQUENCE; Schema: public; Owner: tbpam
+--
+
+CREATE SEQUENCE public.ad_configuration_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.ad_configuration_id_seq OWNER TO tbpam;
+
+--
+-- Name: ad_configuration_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: tbpam
+--
+
+ALTER SEQUENCE public.ad_configuration_id_seq OWNED BY public.ad_configuration.id;
 
 
 --
@@ -326,12 +411,16 @@ CREATE TABLE public.asset_requests (
     role character varying(255),
     type character varying(20) DEFAULT 'Asset'::character varying NOT NULL,
     command text,
-    start_date timestamp with time zone NOT NULL,
-    end_date timestamp with time zone NOT NULL,
+    start_date date NOT NULL,
+    end_date date NOT NULL,
     priority character varying(20) NOT NULL,
     status character varying(20) DEFAULT 'pending'::character varying NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
+    comment text,
+    grant_executed boolean DEFAULT false,
+    revoke_executed boolean DEFAULT false,
+    unblock_audit jsonb,
     CONSTRAINT asset_requests_priority_check CHECK (((priority)::text = ANY ((ARRAY['low'::character varying, 'medium'::character varying, 'high'::character varying])::text[]))),
     CONSTRAINT asset_requests_status_check CHECK (((status)::text = ANY ((ARRAY['hold'::character varying, 'pending'::character varying, 'approved'::character varying, 'rejected'::character varying])::text[]))),
     CONSTRAINT asset_requests_type_check CHECK (((type)::text = ANY ((ARRAY['Asset'::character varying, 'Command'::character varying])::text[])))
@@ -373,8 +462,7 @@ CREATE TABLE public.command_groups (
     status boolean DEFAULT true,
     command_list jsonb DEFAULT '[]'::jsonb NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
-    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
-    tenant_id uuid
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP
 );
 
 
@@ -423,7 +511,6 @@ CREATE TABLE public.command_logs (
     error_message text,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
-    tenant_id uuid,
     CONSTRAINT command_logs_type_check CHECK (((type)::text = ANY ((ARRAY['normal'::character varying, 'dangerous'::character varying, 'restricted'::character varying])::text[])))
 );
 
@@ -1089,7 +1176,6 @@ CREATE TABLE public.itsm_permission_schedules (
     error_message text,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
-    tenant_id uuid,
     CONSTRAINT itsm_permission_schedules_status_check CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'granted'::character varying, 'revoked'::character varying, 'failed'::character varying, 'cancelled'::character varying])::text[])))
 );
 
@@ -1130,8 +1216,7 @@ CREATE TABLE public.itsm_ticket_details (
     start_time timestamp with time zone NOT NULL,
     end_time timestamp with time zone NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
-    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
-    tenant_id uuid
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP
 );
 
 
@@ -1171,8 +1256,7 @@ CREATE TABLE public.live_monitoring_keys (
     sharing_profile_name character varying(255),
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
     expires_at timestamp with time zone DEFAULT (CURRENT_TIMESTAMP + '24:00:00'::interval),
-    is_active boolean DEFAULT true,
-    tenant_id uuid
+    is_active boolean DEFAULT true
 );
 
 
@@ -1249,8 +1333,7 @@ CREATE TABLE public.login_logs (
     status character varying(50),
     private_ip character varying(255),
     public_ip character varying(255),
-    location character varying(255),
-    tenant_id uuid
+    location character varying(255)
 );
 
 
@@ -1287,8 +1370,7 @@ CREATE TABLE public.notification_events (
     event_type character varying(100) NOT NULL,
     message text NOT NULL,
     context jsonb DEFAULT '{}'::jsonb NOT NULL,
-    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
-    tenant_id uuid
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP
 );
 
 
@@ -1329,8 +1411,7 @@ CREATE TABLE public.notification_rules (
     filters jsonb DEFAULT '{}'::jsonb,
     enabled boolean DEFAULT true,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
-    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
-    tenant_id uuid
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP
 );
 
 
@@ -1366,8 +1447,7 @@ CREATE TABLE public.notification_settings (
     id integer NOT NULL,
     provider_type character varying(20) NOT NULL,
     config jsonb DEFAULT '{}'::jsonb NOT NULL,
-    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
-    tenant_id uuid
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP
 );
 
 
@@ -1412,8 +1492,7 @@ CREATE TABLE public.report_history (
     row_count integer DEFAULT 0 NOT NULL,
     generated_by character varying(100),
     schedule_id integer,
-    created_at timestamp without time zone DEFAULT now() NOT NULL,
-    tenant_id uuid
+    created_at timestamp without time zone DEFAULT now() NOT NULL
 );
 
 
@@ -1461,8 +1540,7 @@ CREATE TABLE public.report_schedules (
     created_at timestamp without time zone DEFAULT now() NOT NULL,
     updated_at timestamp without time zone DEFAULT now() NOT NULL,
     data_source character varying(100),
-    date_range character varying(50),
-    tenant_id uuid
+    date_range character varying(50)
 );
 
 
@@ -1538,8 +1616,7 @@ CREATE TABLE public.script_execution (
     status character varying(50) NOT NULL,
     output text,
     duration integer,
-    executed_at timestamp with time zone DEFAULT now(),
-    tenant_id uuid
+    executed_at timestamp with time zone DEFAULT now()
 );
 
 
@@ -1579,8 +1656,7 @@ CREATE TABLE public.script_manager (
     tags text[],
     description text,
     script_content text,
-    created_at timestamp with time zone DEFAULT now(),
-    tenant_id uuid
+    created_at timestamp with time zone DEFAULT now()
 );
 
 
@@ -1627,8 +1703,7 @@ ALTER TABLE public.sync_state OWNER TO tbpam;
 
 CREATE TABLE public.syslog_configuration (
     id integer NOT NULL,
-    config jsonb DEFAULT '{}'::jsonb NOT NULL,
-    tenant_id uuid
+    config jsonb DEFAULT '{}'::jsonb NOT NULL
 );
 
 
@@ -1657,37 +1732,25 @@ ALTER SEQUENCE public.syslog_configuration_id_seq OWNED BY public.syslog_configu
 
 
 --
--- Name: tbpam_backfill_progress; Type: TABLE; Schema: public; Owner: tbpam
+-- Name: tbpam_core_registry; Type: TABLE; Schema: public; Owner: tbpam
 --
 
-CREATE TABLE public.tbpam_backfill_progress (
-    step_name text NOT NULL,
-    completed_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
-    details jsonb DEFAULT '{}'::jsonb
-);
-
-
-ALTER TABLE public.tbpam_backfill_progress OWNER TO tbpam;
-
---
--- Name: tbpam_tenant_connection_group_map; Type: TABLE; Schema: public; Owner: tbpam
---
-
-CREATE TABLE public.tbpam_tenant_connection_group_map (
+CREATE TABLE public.tbpam_core_registry (
     id integer NOT NULL,
-    tenant_id uuid NOT NULL,
-    connection_group_id integer NOT NULL,
+    session_id character varying(255) NOT NULL,
+    core_url character varying(512) NOT NULL,
+    core_id character varying(64),
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP
 );
 
 
-ALTER TABLE public.tbpam_tenant_connection_group_map OWNER TO tbpam;
+ALTER TABLE public.tbpam_core_registry OWNER TO tbpam;
 
 --
--- Name: tbpam_tenant_connection_group_map_id_seq; Type: SEQUENCE; Schema: public; Owner: tbpam
+-- Name: tbpam_core_registry_id_seq; Type: SEQUENCE; Schema: public; Owner: tbpam
 --
 
-CREATE SEQUENCE public.tbpam_tenant_connection_group_map_id_seq
+CREATE SEQUENCE public.tbpam_core_registry_id_seq
     AS integer
     START WITH 1
     INCREMENT BY 1
@@ -1696,122 +1759,13 @@ CREATE SEQUENCE public.tbpam_tenant_connection_group_map_id_seq
     CACHE 1;
 
 
-ALTER SEQUENCE public.tbpam_tenant_connection_group_map_id_seq OWNER TO tbpam;
+ALTER SEQUENCE public.tbpam_core_registry_id_seq OWNER TO tbpam;
 
 --
--- Name: tbpam_tenant_connection_group_map_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: tbpam
+-- Name: tbpam_core_registry_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: tbpam
 --
 
-ALTER SEQUENCE public.tbpam_tenant_connection_group_map_id_seq OWNED BY public.tbpam_tenant_connection_group_map.id;
-
-
---
--- Name: tbpam_tenant_connection_map; Type: TABLE; Schema: public; Owner: tbpam
---
-
-CREATE TABLE public.tbpam_tenant_connection_map (
-    id integer NOT NULL,
-    tenant_id uuid NOT NULL,
-    connection_id integer NOT NULL,
-    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP
-);
-
-
-ALTER TABLE public.tbpam_tenant_connection_map OWNER TO tbpam;
-
---
--- Name: tbpam_tenant_connection_map_id_seq; Type: SEQUENCE; Schema: public; Owner: tbpam
---
-
-CREATE SEQUENCE public.tbpam_tenant_connection_map_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
-ALTER SEQUENCE public.tbpam_tenant_connection_map_id_seq OWNER TO tbpam;
-
---
--- Name: tbpam_tenant_connection_map_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: tbpam
---
-
-ALTER SEQUENCE public.tbpam_tenant_connection_map_id_seq OWNED BY public.tbpam_tenant_connection_map.id;
-
-
---
--- Name: tbpam_tenant_user_group_map; Type: TABLE; Schema: public; Owner: tbpam
---
-
-CREATE TABLE public.tbpam_tenant_user_group_map (
-    id integer NOT NULL,
-    tenant_id uuid NOT NULL,
-    user_group_id integer NOT NULL,
-    is_tenant_root boolean DEFAULT false,
-    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP
-);
-
-
-ALTER TABLE public.tbpam_tenant_user_group_map OWNER TO tbpam;
-
---
--- Name: tbpam_tenant_user_group_map_id_seq; Type: SEQUENCE; Schema: public; Owner: tbpam
---
-
-CREATE SEQUENCE public.tbpam_tenant_user_group_map_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
-ALTER SEQUENCE public.tbpam_tenant_user_group_map_id_seq OWNER TO tbpam;
-
---
--- Name: tbpam_tenant_user_group_map_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: tbpam
---
-
-ALTER SEQUENCE public.tbpam_tenant_user_group_map_id_seq OWNED BY public.tbpam_tenant_user_group_map.id;
-
-
---
--- Name: tbpam_tenant_user_map; Type: TABLE; Schema: public; Owner: tbpam
---
-
-CREATE TABLE public.tbpam_tenant_user_map (
-    id integer NOT NULL,
-    tenant_id uuid NOT NULL,
-    entity_id integer NOT NULL,
-    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP
-);
-
-
-ALTER TABLE public.tbpam_tenant_user_map OWNER TO tbpam;
-
---
--- Name: tbpam_tenant_user_map_id_seq; Type: SEQUENCE; Schema: public; Owner: tbpam
---
-
-CREATE SEQUENCE public.tbpam_tenant_user_map_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
-ALTER SEQUENCE public.tbpam_tenant_user_map_id_seq OWNER TO tbpam;
-
---
--- Name: tbpam_tenant_user_map_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: tbpam
---
-
-ALTER SEQUENCE public.tbpam_tenant_user_map_id_seq OWNED BY public.tbpam_tenant_user_map.id;
+ALTER SEQUENCE public.tbpam_core_registry_id_seq OWNED BY public.tbpam_core_registry.id;
 
 
 --
@@ -1919,10 +1873,24 @@ ALTER TABLE ONLY public.account_discovery ALTER COLUMN id SET DEFAULT nextval('p
 
 
 --
+-- Name: account_discovery_execution_history id; Type: DEFAULT; Schema: public; Owner: tbpam
+--
+
+ALTER TABLE ONLY public.account_discovery_execution_history ALTER COLUMN id SET DEFAULT nextval('public.account_discovery_execution_history_id_seq'::regclass);
+
+
+--
 -- Name: acl_policy id; Type: DEFAULT; Schema: public; Owner: tbpam
 --
 
 ALTER TABLE ONLY public.acl_policy ALTER COLUMN id SET DEFAULT nextval('public.acl_policy_id_seq'::regclass);
+
+
+--
+-- Name: ad_configuration id; Type: DEFAULT; Schema: public; Owner: tbpam
+--
+
+ALTER TABLE ONLY public.ad_configuration ALTER COLUMN id SET DEFAULT nextval('public.ad_configuration_id_seq'::regclass);
 
 
 --
@@ -2129,31 +2097,10 @@ ALTER TABLE ONLY public.syslog_configuration ALTER COLUMN id SET DEFAULT nextval
 
 
 --
--- Name: tbpam_tenant_connection_group_map id; Type: DEFAULT; Schema: public; Owner: tbpam
+-- Name: tbpam_core_registry id; Type: DEFAULT; Schema: public; Owner: tbpam
 --
 
-ALTER TABLE ONLY public.tbpam_tenant_connection_group_map ALTER COLUMN id SET DEFAULT nextval('public.tbpam_tenant_connection_group_map_id_seq'::regclass);
-
-
---
--- Name: tbpam_tenant_connection_map id; Type: DEFAULT; Schema: public; Owner: tbpam
---
-
-ALTER TABLE ONLY public.tbpam_tenant_connection_map ALTER COLUMN id SET DEFAULT nextval('public.tbpam_tenant_connection_map_id_seq'::regclass);
-
-
---
--- Name: tbpam_tenant_user_group_map id; Type: DEFAULT; Schema: public; Owner: tbpam
---
-
-ALTER TABLE ONLY public.tbpam_tenant_user_group_map ALTER COLUMN id SET DEFAULT nextval('public.tbpam_tenant_user_group_map_id_seq'::regclass);
-
-
---
--- Name: tbpam_tenant_user_map id; Type: DEFAULT; Schema: public; Owner: tbpam
---
-
-ALTER TABLE ONLY public.tbpam_tenant_user_map ALTER COLUMN id SET DEFAULT nextval('public.tbpam_tenant_user_map_id_seq'::regclass);
+ALTER TABLE ONLY public.tbpam_core_registry ALTER COLUMN id SET DEFAULT nextval('public.tbpam_core_registry_id_seq'::regclass);
 
 
 --
@@ -2168,6 +2115,22 @@ ALTER TABLE ONLY public.tenant_audit_log ALTER COLUMN id SET DEFAULT nextval('pu
 --
 
 ALTER TABLE ONLY public.tenant_guac_users ALTER COLUMN id SET DEFAULT nextval('public.tenant_guac_users_id_seq'::regclass);
+
+
+--
+-- Name: account_discovery account_discovery_asset_ip_username_key; Type: CONSTRAINT; Schema: public; Owner: tbpam
+--
+
+ALTER TABLE ONLY public.account_discovery
+    ADD CONSTRAINT account_discovery_asset_ip_username_key UNIQUE (asset_ip, username);
+
+
+--
+-- Name: account_discovery_execution_history account_discovery_execution_history_pkey; Type: CONSTRAINT; Schema: public; Owner: tbpam
+--
+
+ALTER TABLE ONLY public.account_discovery_execution_history
+    ADD CONSTRAINT account_discovery_execution_history_pkey PRIMARY KEY (id);
 
 
 --
@@ -2192,6 +2155,14 @@ ALTER TABLE ONLY public.acl_policy
 
 ALTER TABLE ONLY public.acl_policy
     ADD CONSTRAINT acl_policy_policy_name_key UNIQUE (policy_name);
+
+
+--
+-- Name: ad_configuration ad_configuration_pkey; Type: CONSTRAINT; Schema: public; Owner: tbpam
+--
+
+ALTER TABLE ONLY public.ad_configuration
+    ADD CONSTRAINT ad_configuration_pkey PRIMARY KEY (id);
 
 
 --
@@ -2555,6 +2526,14 @@ ALTER TABLE ONLY public.notification_settings
 
 
 --
+-- Name: notification_settings notification_settings_provider_type_key; Type: CONSTRAINT; Schema: public; Owner: tbpam
+--
+
+ALTER TABLE ONLY public.notification_settings
+    ADD CONSTRAINT notification_settings_provider_type_key UNIQUE (provider_type);
+
+
+--
 -- Name: report_history report_history_pkey; Type: CONSTRAINT; Schema: public; Owner: tbpam
 --
 
@@ -2619,75 +2598,19 @@ ALTER TABLE ONLY public.syslog_configuration
 
 
 --
--- Name: tbpam_backfill_progress tbpam_backfill_progress_pkey; Type: CONSTRAINT; Schema: public; Owner: tbpam
+-- Name: tbpam_core_registry tbpam_core_registry_pkey; Type: CONSTRAINT; Schema: public; Owner: tbpam
 --
 
-ALTER TABLE ONLY public.tbpam_backfill_progress
-    ADD CONSTRAINT tbpam_backfill_progress_pkey PRIMARY KEY (step_name);
-
-
---
--- Name: tbpam_tenant_connection_group_map tbpam_tenant_connection_group_map_connection_group_id_key; Type: CONSTRAINT; Schema: public; Owner: tbpam
---
-
-ALTER TABLE ONLY public.tbpam_tenant_connection_group_map
-    ADD CONSTRAINT tbpam_tenant_connection_group_map_connection_group_id_key UNIQUE (connection_group_id);
+ALTER TABLE ONLY public.tbpam_core_registry
+    ADD CONSTRAINT tbpam_core_registry_pkey PRIMARY KEY (id);
 
 
 --
--- Name: tbpam_tenant_connection_group_map tbpam_tenant_connection_group_map_pkey; Type: CONSTRAINT; Schema: public; Owner: tbpam
+-- Name: tbpam_core_registry tbpam_core_registry_session_id_key; Type: CONSTRAINT; Schema: public; Owner: tbpam
 --
 
-ALTER TABLE ONLY public.tbpam_tenant_connection_group_map
-    ADD CONSTRAINT tbpam_tenant_connection_group_map_pkey PRIMARY KEY (id);
-
-
---
--- Name: tbpam_tenant_connection_map tbpam_tenant_connection_map_connection_id_key; Type: CONSTRAINT; Schema: public; Owner: tbpam
---
-
-ALTER TABLE ONLY public.tbpam_tenant_connection_map
-    ADD CONSTRAINT tbpam_tenant_connection_map_connection_id_key UNIQUE (connection_id);
-
-
---
--- Name: tbpam_tenant_connection_map tbpam_tenant_connection_map_pkey; Type: CONSTRAINT; Schema: public; Owner: tbpam
---
-
-ALTER TABLE ONLY public.tbpam_tenant_connection_map
-    ADD CONSTRAINT tbpam_tenant_connection_map_pkey PRIMARY KEY (id);
-
-
---
--- Name: tbpam_tenant_user_group_map tbpam_tenant_user_group_map_pkey; Type: CONSTRAINT; Schema: public; Owner: tbpam
---
-
-ALTER TABLE ONLY public.tbpam_tenant_user_group_map
-    ADD CONSTRAINT tbpam_tenant_user_group_map_pkey PRIMARY KEY (id);
-
-
---
--- Name: tbpam_tenant_user_group_map tbpam_tenant_user_group_map_user_group_id_key; Type: CONSTRAINT; Schema: public; Owner: tbpam
---
-
-ALTER TABLE ONLY public.tbpam_tenant_user_group_map
-    ADD CONSTRAINT tbpam_tenant_user_group_map_user_group_id_key UNIQUE (user_group_id);
-
-
---
--- Name: tbpam_tenant_user_map tbpam_tenant_user_map_entity_id_key; Type: CONSTRAINT; Schema: public; Owner: tbpam
---
-
-ALTER TABLE ONLY public.tbpam_tenant_user_map
-    ADD CONSTRAINT tbpam_tenant_user_map_entity_id_key UNIQUE (entity_id);
-
-
---
--- Name: tbpam_tenant_user_map tbpam_tenant_user_map_pkey; Type: CONSTRAINT; Schema: public; Owner: tbpam
---
-
-ALTER TABLE ONLY public.tbpam_tenant_user_map
-    ADD CONSTRAINT tbpam_tenant_user_map_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.tbpam_core_registry
+    ADD CONSTRAINT tbpam_core_registry_session_id_key UNIQUE (session_id);
 
 
 --
@@ -2736,20 +2659,6 @@ ALTER TABLE ONLY public.tenants
 
 ALTER TABLE ONLY public.command_logs
     ADD CONSTRAINT unique_timestamp_connection_type UNIQUE ("timestamp", connection_session_id, type);
-
-
---
--- Name: account_discovery_legacy_asset_user_uidx; Type: INDEX; Schema: public; Owner: tbpam
---
-
-CREATE UNIQUE INDEX account_discovery_legacy_asset_user_uidx ON public.account_discovery USING btree (asset_ip, username) WHERE (tenant_id IS NULL);
-
-
---
--- Name: account_discovery_tenant_asset_user_uidx; Type: INDEX; Schema: public; Owner: tbpam
---
-
-CREATE UNIQUE INDEX account_discovery_tenant_asset_user_uidx ON public.account_discovery USING btree (tenant_id, asset_ip, username);
 
 
 --
@@ -2998,10 +2907,31 @@ CREATE INDEX idx_account_discovery_username ON public.account_discovery USING bt
 
 
 --
--- Name: idx_acl_tenant; Type: INDEX; Schema: public; Owner: tbpam
+-- Name: idx_ad_exec_history_date_start; Type: INDEX; Schema: public; Owner: tbpam
 --
 
-CREATE INDEX idx_acl_tenant ON public.acl_policy USING btree (tenant_id);
+CREATE INDEX idx_ad_exec_history_date_start ON public.account_discovery_execution_history USING btree (date_start DESC);
+
+
+--
+-- Name: idx_ad_exec_history_discovery_run_id; Type: INDEX; Schema: public; Owner: tbpam
+--
+
+CREATE INDEX idx_ad_exec_history_discovery_run_id ON public.account_discovery_execution_history USING btree (discovery_run_id);
+
+
+--
+-- Name: idx_ad_exec_history_status; Type: INDEX; Schema: public; Owner: tbpam
+--
+
+CREATE INDEX idx_ad_exec_history_status ON public.account_discovery_execution_history USING btree (status);
+
+
+--
+-- Name: idx_ad_exec_history_task; Type: INDEX; Schema: public; Owner: tbpam
+--
+
+CREATE INDEX idx_ad_exec_history_task ON public.account_discovery_execution_history USING btree (task);
 
 
 --
@@ -3051,27 +2981,6 @@ CREATE INDEX idx_asset_requests_type ON public.asset_requests USING btree (type)
 --
 
 CREATE INDEX idx_asset_requests_username ON public.asset_requests USING btree (username);
-
-
---
--- Name: idx_cg_tenant; Type: INDEX; Schema: public; Owner: tbpam
---
-
-CREATE INDEX idx_cg_tenant ON public.command_groups USING btree (tenant_id);
-
-
---
--- Name: idx_cl_tenant; Type: INDEX; Schema: public; Owner: tbpam
---
-
-CREATE INDEX idx_cl_tenant ON public.command_logs USING btree (tenant_id);
-
-
---
--- Name: idx_cl_tenant_timestamp; Type: INDEX; Schema: public; Owner: tbpam
---
-
-CREATE INDEX idx_cl_tenant_timestamp ON public.command_logs USING btree (tenant_id, "timestamp" DESC);
 
 
 --
@@ -3166,20 +3075,6 @@ CREATE INDEX idx_exec_user ON public.script_execution USING btree (initiated_by)
 
 
 --
--- Name: idx_ips_tenant; Type: INDEX; Schema: public; Owner: tbpam
---
-
-CREATE INDEX idx_ips_tenant ON public.itsm_permission_schedules USING btree (tenant_id);
-
-
---
--- Name: idx_itd_tenant; Type: INDEX; Schema: public; Owner: tbpam
---
-
-CREATE INDEX idx_itd_tenant ON public.itsm_ticket_details USING btree (tenant_id);
-
-
---
 -- Name: idx_itsm_schedules_grant_at; Type: INDEX; Schema: public; Owner: tbpam
 --
 
@@ -3243,27 +3138,6 @@ CREATE INDEX idx_live_monitoring_keys_session_id ON public.live_monitoring_keys 
 
 
 --
--- Name: idx_lmk_tenant; Type: INDEX; Schema: public; Owner: tbpam
---
-
-CREATE INDEX idx_lmk_tenant ON public.live_monitoring_keys USING btree (tenant_id);
-
-
---
--- Name: idx_login_logs_tenant; Type: INDEX; Schema: public; Owner: tbpam
---
-
-CREATE INDEX idx_login_logs_tenant ON public.login_logs USING btree (tenant_id);
-
-
---
--- Name: idx_ne_tenant; Type: INDEX; Schema: public; Owner: tbpam
---
-
-CREATE INDEX idx_ne_tenant ON public.notification_events USING btree (tenant_id);
-
-
---
 -- Name: idx_notification_events_created_at; Type: INDEX; Schema: public; Owner: tbpam
 --
 
@@ -3275,13 +3149,6 @@ CREATE INDEX idx_notification_events_created_at ON public.notification_events US
 --
 
 CREATE INDEX idx_notification_events_event_type ON public.notification_events USING btree (event_type);
-
-
---
--- Name: idx_nr_tenant; Type: INDEX; Schema: public; Owner: tbpam
---
-
-CREATE INDEX idx_nr_tenant ON public.notification_rules USING btree (tenant_id);
 
 
 --
@@ -3306,20 +3173,6 @@ CREATE INDEX idx_report_schedules_status_next_run ON public.report_schedules USI
 
 
 --
--- Name: idx_rh_tenant; Type: INDEX; Schema: public; Owner: tbpam
---
-
-CREATE INDEX idx_rh_tenant ON public.report_history USING btree (tenant_id);
-
-
---
--- Name: idx_rs_tenant; Type: INDEX; Schema: public; Owner: tbpam
---
-
-CREATE INDEX idx_rs_tenant ON public.report_schedules USING btree (tenant_id);
-
-
---
 -- Name: idx_saa_asset_id; Type: INDEX; Schema: public; Owner: tbpam
 --
 
@@ -3331,13 +3184,6 @@ CREATE INDEX idx_saa_asset_id ON public.script_access_assets USING btree (asset_
 --
 
 CREATE INDEX idx_saa_script_id ON public.script_access_assets USING btree (script_id);
-
-
---
--- Name: idx_sc_tenant; Type: INDEX; Schema: public; Owner: tbpam
---
-
-CREATE INDEX idx_sc_tenant ON public.syslog_configuration USING btree (tenant_id);
 
 
 --
@@ -3373,13 +3219,6 @@ CREATE INDEX idx_script_tags ON public.script_manager USING gin (tags);
 --
 
 CREATE INDEX idx_script_type ON public.script_manager USING btree (type);
-
-
---
--- Name: idx_se_tenant; Type: INDEX; Schema: public; Owner: tbpam
---
-
-CREATE INDEX idx_se_tenant ON public.script_execution USING btree (tenant_id);
 
 
 --
@@ -3453,62 +3292,6 @@ CREATE INDEX idx_tenant_guac_users_tenant_id ON public.tenant_guac_users USING b
 
 
 --
--- Name: idx_ttcgm_tenant; Type: INDEX; Schema: public; Owner: tbpam
---
-
-CREATE INDEX idx_ttcgm_tenant ON public.tbpam_tenant_connection_group_map USING btree (tenant_id);
-
-
---
--- Name: idx_ttcm_tenant; Type: INDEX; Schema: public; Owner: tbpam
---
-
-CREATE INDEX idx_ttcm_tenant ON public.tbpam_tenant_connection_map USING btree (tenant_id);
-
-
---
--- Name: idx_ttugm_tenant; Type: INDEX; Schema: public; Owner: tbpam
---
-
-CREATE INDEX idx_ttugm_tenant ON public.tbpam_tenant_user_group_map USING btree (tenant_id);
-
-
---
--- Name: idx_ttum_tenant; Type: INDEX; Schema: public; Owner: tbpam
---
-
-CREATE INDEX idx_ttum_tenant ON public.tbpam_tenant_user_map USING btree (tenant_id);
-
-
---
--- Name: notification_settings_legacy_provider_uidx; Type: INDEX; Schema: public; Owner: tbpam
---
-
-CREATE UNIQUE INDEX notification_settings_legacy_provider_uidx ON public.notification_settings USING btree (provider_type) WHERE (tenant_id IS NULL);
-
-
---
--- Name: notification_settings_tenant_provider_uidx; Type: INDEX; Schema: public; Owner: tbpam
---
-
-CREATE UNIQUE INDEX notification_settings_tenant_provider_uidx ON public.notification_settings USING btree (tenant_id, provider_type) WHERE (tenant_id IS NOT NULL);
-
-
---
--- Name: script_manager_legacy_name_uidx; Type: INDEX; Schema: public; Owner: tbpam
---
-
-CREATE UNIQUE INDEX script_manager_legacy_name_uidx ON public.script_manager USING btree (script_name) WHERE (tenant_id IS NULL);
-
-
---
--- Name: script_manager_tenant_name_uidx; Type: INDEX; Schema: public; Owner: tbpam
---
-
-CREATE UNIQUE INDEX script_manager_tenant_name_uidx ON public.script_manager USING btree (tenant_id, script_name);
-
-
---
 -- Name: sftp_log_connection_name; Type: INDEX; Schema: public; Owner: tbpam
 --
 
@@ -3534,13 +3317,6 @@ CREATE INDEX sftp_log_transfer_type ON public.guacamole_sftp_file_log USING btre
 --
 
 CREATE INDEX sftp_log_username ON public.guacamole_sftp_file_log USING btree (username);
-
-
---
--- Name: uq_ttugm_root_per_tenant; Type: INDEX; Schema: public; Owner: tbpam
---
-
-CREATE UNIQUE INDEX uq_ttugm_root_per_tenant ON public.tbpam_tenant_user_group_map USING btree (tenant_id) WHERE (is_tenant_root = true);
 
 
 --
@@ -3832,38 +3608,6 @@ ALTER TABLE ONLY public.script_execution
 
 
 --
--- Name: tbpam_tenant_connection_group_map tbpam_tenant_connection_group_map_connection_group_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: tbpam
---
-
-ALTER TABLE ONLY public.tbpam_tenant_connection_group_map
-    ADD CONSTRAINT tbpam_tenant_connection_group_map_connection_group_id_fkey FOREIGN KEY (connection_group_id) REFERENCES public.guacamole_connection_group(connection_group_id) ON DELETE CASCADE;
-
-
---
--- Name: tbpam_tenant_connection_map tbpam_tenant_connection_map_connection_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: tbpam
---
-
-ALTER TABLE ONLY public.tbpam_tenant_connection_map
-    ADD CONSTRAINT tbpam_tenant_connection_map_connection_id_fkey FOREIGN KEY (connection_id) REFERENCES public.guacamole_connection(connection_id) ON DELETE CASCADE;
-
-
---
--- Name: tbpam_tenant_user_group_map tbpam_tenant_user_group_map_user_group_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: tbpam
---
-
-ALTER TABLE ONLY public.tbpam_tenant_user_group_map
-    ADD CONSTRAINT tbpam_tenant_user_group_map_user_group_id_fkey FOREIGN KEY (user_group_id) REFERENCES public.guacamole_user_group(user_group_id) ON DELETE CASCADE;
-
-
---
--- Name: tbpam_tenant_user_map tbpam_tenant_user_map_entity_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: tbpam
---
-
-ALTER TABLE ONLY public.tbpam_tenant_user_map
-    ADD CONSTRAINT tbpam_tenant_user_map_entity_id_fkey FOREIGN KEY (entity_id) REFERENCES public.guacamole_entity(entity_id) ON DELETE CASCADE;
-
-
---
 -- Name: tenant_guac_users tenant_guac_users_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: tbpam
 --
 
@@ -4113,5 +3857,5 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT,INSERT,
 -- PostgreSQL database dump complete
 --
 
-\unrestrict n5hd5NwcCHMmfIxartJzzEGZVjoKQr1pdy1blQpBpQgakbbnG26S6bh5qp3c9PT
+\unrestrict jBVop2ORB2cLTFiO5gbdbZIP0rtbLbgBOXN0R6LR849PwkPAK2yTaP1YqPq0uOw
 
