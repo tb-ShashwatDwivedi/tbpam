@@ -480,6 +480,9 @@ const buildEventMessage = (eventType, context = {}) => {
     if (context.username) parts.push(`user: ${context.username}`);
     if (context.asset_ip) parts.push(`asset: ${context.asset_ip}`);
     if (context.source_ip) parts.push(`source: ${context.source_ip}`);
+    if (context.hostname) parts.push(`host: ${context.hostname}`);
+    if (context.operating_system) parts.push(`os: ${context.operating_system}`);
+    if (context.reason) parts.push(`reason: ${context.reason}`);
     if (context.status) parts.push(`status: ${context.status}`);
     if (parts.length > 0) return `${readableEvent} - ${parts.join(", ")}`;
     return `${readableEvent} event triggered`;
@@ -505,6 +508,10 @@ const buildAlertMessage = (eventType, context) => {
     if (context.group_name) details.push(["Group / LOB", context.group_name]);
     if (context.source_ip) details.push(["Source IP", context.source_ip]);
     if (context.status) details.push(["Status", context.status]);
+    if (context.hostname) details.push(["Hostname", context.hostname]);
+    if (context.operating_system) details.push(["Operating System", context.operating_system]);
+    if (context.reason) details.push(["Reason", context.reason]);
+    if (context.severity) details.push(["Severity", context.severity]);
     if (context.detail) details.push(["Details", context.detail]);
 
     const detailsRows = details.map(
@@ -590,12 +597,17 @@ const matchesFilters = (filters = {}, context = {}) => {
 notificationService.triggerNotification = async (eventType, context = {}) => {
     try {
         const message = buildEventMessage(eventType, context);
-        query(
+        const eventInsert = await query(
             `INSERT INTO notification_events (event_type, message, context)
-             VALUES ($1, $2, $3)`,
+             VALUES ($1, $2, $3)
+             RETURNING id`,
             [eventType, message, JSON.stringify(context || {})],
             { isWrite: true }
-        ).catch((err) => console.error("[NotificationService] Failed to log event:", err.message));
+        ).catch((err) => {
+            console.error("[NotificationService] Failed to log event:", err.message);
+            return null;
+        });
+        const eventId = eventInsert?.rows?.[0]?.id ?? null;
 
         // Load all enabled rules for this event type
         const rulesResult = await query(
@@ -603,7 +615,7 @@ notificationService.triggerNotification = async (eventType, context = {}) => {
             [eventType]
         );
         const rules = rulesResult.rows;
-        if (rules.length === 0) return;
+        if (rules.length === 0) return { eventId };
 
         // Auto-resolve admin emails for fallback
         const adminEmails = await notificationService.resolveAdminEmails();
@@ -640,9 +652,11 @@ notificationService.triggerNotification = async (eventType, context = {}) => {
                 }
             }
         }
+        return { eventId };
     } catch (error) {
         // Never throw — notification failures must not affect PAM operations
         console.error("[NotificationService] triggerNotification error:", error.message);
+        return { eventId: null };
     }
 };
 

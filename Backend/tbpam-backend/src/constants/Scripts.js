@@ -567,6 +567,104 @@ ANALYTICS_INSERT_ANOMALY: `
     RETURNING *
 `,
 
+    // ── Host auth ingestion / correlation ───────────────────────────────────────
+    HOST_AUTH_INSERT_RAW: `
+        INSERT INTO host_auth_raw_logs
+            (source_os, collector_type, raw_message, raw_payload, parse_status, parse_error, ingest_fingerprint)
+        VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7)
+        ON CONFLICT (ingest_fingerprint) DO NOTHING
+        RETURNING *
+    `,
+
+    HOST_AUTH_UPDATE_RAW_STATUS: `
+        UPDATE host_auth_raw_logs
+        SET parse_status = $2, parse_error = $3
+        WHERE id = $1
+        RETURNING *
+    `,
+
+    HOST_AUTH_INSERT_EVENT: `
+        INSERT INTO host_auth_events
+            (raw_log_id, source_os, event_time, hostname, host_ip, username,
+             source_client_ip, process_name, pid, auth_result, auth_method,
+             message, normalized, connection_id, correlation_status, ingest_fingerprint)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14, 'pending', $15)
+        ON CONFLICT (ingest_fingerprint) DO NOTHING
+        RETURNING *
+    `,
+
+    HOST_AUTH_UPDATE_CORRELATION: `
+        UPDATE host_auth_events
+        SET correlation_status = $2,
+            matched_history_id = $3,
+            connection_id = COALESCE($4, connection_id),
+            correlation_reason = $5,
+            correlated_at = now()
+        WHERE id = $1
+        RETURNING *
+    `,
+
+    HOST_AUTH_RESOLVE_CONNECTION_BY_HOST: `
+        SELECT DISTINCT gc.connection_id,
+               gc.connection_name,
+               NULLIF(TRIM(hp.parameter_value), '') AS hostname
+        FROM guacamole_connection gc
+        JOIN guacamole_connection_parameter hp
+          ON hp.connection_id = gc.connection_id
+         AND hp.parameter_name = 'hostname'
+        WHERE lower(trim(hp.parameter_value)) = lower(trim($1))
+           OR hp.parameter_value = $2
+           OR lower(trim(gc.connection_name)) = lower(trim($1))
+        LIMIT 5
+    `,
+
+    HOST_AUTH_CORRELATE_SESSION: `
+        SELECT h.history_id,
+               h.user_id,
+               h.username,
+               h.connection_id,
+               h.remote_host,
+               h.start_date,
+               h.end_date
+        FROM guacamole_connection_history h
+        JOIN guacamole_connection gc ON gc.connection_id = h.connection_id
+        LEFT JOIN guacamole_connection_parameter hp
+          ON hp.connection_id = h.connection_id
+         AND hp.parameter_name = 'hostname'
+        WHERE (
+            ($1::integer IS NOT NULL AND h.connection_id = $1::integer)
+            OR lower(trim(COALESCE(hp.parameter_value, ''))) = lower(trim($2))
+            OR hp.parameter_value = $3
+            OR lower(trim(gc.connection_name)) = lower(trim($2))
+        )
+          AND lower(trim(h.username)) = lower(trim($4))
+          AND h.start_date <= ($5::timestamptz + ($6::text || ' seconds')::interval)
+          AND COALESCE(h.end_date, now()) >= ($5::timestamptz - ($6::text || ' seconds')::interval)
+        ORDER BY ABS(EXTRACT(EPOCH FROM (h.start_date - $5::timestamptz))) ASC
+        LIMIT 1
+    `,
+
+    HOST_AUTH_INSERT_BYPASS_INCIDENT: `
+        INSERT INTO access_bypass_incidents
+            (host_auth_event_id, severity, source_os, hostname, username,
+             source_client_ip, connection_id, matched_history_id, reason,
+             alert_metadata, fingerprint, notification_event_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12)
+        ON CONFLICT (fingerprint) DO NOTHING
+        RETURNING *
+    `,
+
+    HOST_AUTH_PURGE_OLD_RAW: `
+        DELETE FROM host_auth_raw_logs
+        WHERE received_at < now() - ($1::text || ' days')::interval
+    `,
+
+    HOST_AUTH_PURGE_OLD_EVENTS: `
+        DELETE FROM host_auth_events
+        WHERE received_at < now() - ($1::text || ' days')::interval
+          AND correlation_status IN ('verified', 'ignored')
+    `,
+
 ANALYTICS_RECOMPUTE_SESSION_RISK: `
     INSERT INTO session_metrics (session_id, connection_id, username, risk_score, updated_at)
     SELECT

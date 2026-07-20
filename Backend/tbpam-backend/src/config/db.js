@@ -563,6 +563,100 @@ CREATE INDEX IF NOT EXISTS idx_session_metrics_connection ON session_metrics(con
 CREATE INDEX IF NOT EXISTS idx_session_metrics_username   ON session_metrics(username);
 CREATE INDEX IF NOT EXISTS idx_session_metrics_risk       ON session_metrics(risk_score DESC);`,
 
+    // ─── Host authentication log ingestion (Linux rsyslog / Windows events) ───
+    `CREATE TABLE IF NOT EXISTS host_auth_raw_logs (
+      id                  BIGSERIAL PRIMARY KEY,
+      received_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+      source_os           VARCHAR(32) NOT NULL
+                            CHECK (source_os IN ('linux', 'windows')),
+      collector_type      VARCHAR(32) NOT NULL
+                            CHECK (collector_type IN ('rsyslog_udp', 'rsyslog_tcp', 'http_json')),
+      raw_message         TEXT NOT NULL,
+      raw_payload         JSONB NOT NULL DEFAULT '{}'::jsonb,
+      parse_status        VARCHAR(32) NOT NULL DEFAULT 'pending'
+                            CHECK (parse_status IN ('pending', 'parsed', 'failed', 'duplicate', 'ignored')),
+      parse_error         TEXT,
+      ingest_fingerprint  VARCHAR(128) UNIQUE
+    );
+    CREATE INDEX IF NOT EXISTS idx_host_auth_raw_received_at
+      ON host_auth_raw_logs(received_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_host_auth_raw_source_os
+      ON host_auth_raw_logs(source_os, received_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_host_auth_raw_parse_status
+      ON host_auth_raw_logs(parse_status, received_at DESC);`,
+
+    `CREATE TABLE IF NOT EXISTS host_auth_events (
+      id                  BIGSERIAL PRIMARY KEY,
+      raw_log_id          BIGINT REFERENCES host_auth_raw_logs(id) ON DELETE SET NULL,
+      source_os           VARCHAR(32) NOT NULL
+                            CHECK (source_os IN ('linux', 'windows')),
+      event_time          TIMESTAMPTZ NOT NULL,
+      received_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+      hostname            VARCHAR(255),
+      host_ip             INET,
+      username            VARCHAR(255),
+      source_client_ip    INET,
+      process_name        VARCHAR(64),
+      pid                 INTEGER,
+      auth_result         VARCHAR(32) NOT NULL DEFAULT 'other'
+                            CHECK (auth_result IN (
+                              'accepted', 'failed', 'session_opened', 'other', 'ignored')),
+      auth_method         VARCHAR(64),
+      message             TEXT NOT NULL,
+      normalized          JSONB NOT NULL DEFAULT '{}'::jsonb,
+      connection_id       INTEGER,
+      correlation_status  VARCHAR(32) NOT NULL DEFAULT 'pending'
+                            CHECK (correlation_status IN (
+                              'pending', 'verified', 'bypass_suspected', 'ignored',
+                              'inconclusive', 'error')),
+      matched_history_id  INTEGER,
+      correlation_reason  TEXT,
+      correlated_at       TIMESTAMPTZ,
+      ingest_fingerprint  VARCHAR(128) UNIQUE
+    );
+    CREATE INDEX IF NOT EXISTS idx_host_auth_events_event_time
+      ON host_auth_events(event_time DESC);
+    CREATE INDEX IF NOT EXISTS idx_host_auth_events_hostname_time
+      ON host_auth_events(hostname, event_time DESC);
+    CREATE INDEX IF NOT EXISTS idx_host_auth_events_username_time
+      ON host_auth_events(username, event_time DESC);
+    CREATE INDEX IF NOT EXISTS idx_host_auth_events_correlation
+      ON host_auth_events(correlation_status, event_time DESC);
+    CREATE INDEX IF NOT EXISTS idx_host_auth_events_connection
+      ON host_auth_events(connection_id, event_time DESC);
+    CREATE INDEX IF NOT EXISTS idx_host_auth_events_source_os
+      ON host_auth_events(source_os, event_time DESC);`,
+
+    `CREATE TABLE IF NOT EXISTS access_bypass_incidents (
+      id                    BIGSERIAL PRIMARY KEY,
+      host_auth_event_id    BIGINT NOT NULL REFERENCES host_auth_events(id) ON DELETE CASCADE,
+      severity              VARCHAR(20) NOT NULL DEFAULT 'critical'
+                              CHECK (severity IN ('low', 'medium', 'high', 'critical')),
+      status                VARCHAR(20) NOT NULL DEFAULT 'open'
+                              CHECK (status IN ('open', 'acknowledged', 'resolved', 'false_positive')),
+      source_os             VARCHAR(32) NOT NULL
+                              CHECK (source_os IN ('linux', 'windows')),
+      hostname              VARCHAR(255),
+      username              VARCHAR(255),
+      source_client_ip      INET,
+      connection_id         INTEGER,
+      matched_history_id    INTEGER,
+      reason                TEXT NOT NULL,
+      alert_metadata        JSONB NOT NULL DEFAULT '{}'::jsonb,
+      fingerprint           VARCHAR(255) UNIQUE,
+      notification_event_id INTEGER REFERENCES notification_events(id) ON DELETE SET NULL,
+      detected_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+      resolved_at           TIMESTAMPTZ
+    );
+    CREATE INDEX IF NOT EXISTS idx_access_bypass_status
+      ON access_bypass_incidents(status, detected_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_access_bypass_hostname
+      ON access_bypass_incidents(hostname, detected_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_access_bypass_username
+      ON access_bypass_incidents(username, detected_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_access_bypass_severity
+      ON access_bypass_incidents(severity, detected_at DESC);`,
+
 ];
 
 // Migrations to add new columns to existing tables
@@ -1290,6 +1384,13 @@ END $$;`,
         'medium', 'alert_only',
         8, 1440, 'medium', 'alert_only')
      ON CONFLICT (type) DO NOTHING;`,
+
+    // Default notification rule for PAM bypass detection (admins can customize in UI)
+    `INSERT INTO notification_rules (rule_name, event_type, channels, recipients, filters, enabled)
+     SELECT 'PAM Bypass Detected', 'pam_bypass_detected', '["email"]'::jsonb, '{}'::jsonb, '{}'::jsonb, true
+     WHERE NOT EXISTS (
+       SELECT 1 FROM notification_rules WHERE event_type = 'pam_bypass_detected'
+     );`,
 ];
 
 const __isPrimary = async (pool) => {

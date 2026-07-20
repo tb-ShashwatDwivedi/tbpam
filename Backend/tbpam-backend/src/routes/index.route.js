@@ -13,11 +13,14 @@ import { commandRequestController } from "../controllers/commandRequestControlle
 import { adConfigurationController } from "../controllers/adConfigurationController.js";
 import { analyticsController } from "../controllers/analytics.controller.js";
 import { startAnalyticsScheduler } from "../services/analytics.service.js";
+import { startHostAuthIngestion, ingestHostAuthHttp } from "../hostAuth/index.js";
 // Start ITSM permission scheduler on boot
 startItsmScheduler();
 startReportScheduler();
 // Start privileged-session anomaly detection scheduler on boot
 startAnalyticsScheduler();
+// Start Linux rsyslog / host auth ingestion pipeline
+startHostAuthIngestion();
 
 registerSwaggerRoutes(router);
 router.get("/health",(req,res)=>{return res.status(200).json({status:200,message:"Data fetched successfully",data:{
@@ -41,6 +44,7 @@ router.get("/api-logs/login", apiKeyAuth, controller.getApiKeyLoginLogs);
 router.get("/api-logs/admin-events", apiKeyAuth, controller.getApiKeyAdminEventLogs);
 router.get("/api-logs/session-history", apiKeyAuth, controller.getApiKeySessionHistoryLogs);
 router.get("/api-logs/hsm-events", apiKeyAuth, controller.getApiKeyHsmEventLogs);
+router.post("/ingest/host-auth", apiKeyAuth, ingestHostAuthHttp);
 
 // Service-to-service: create user uses TBPAM_CORE_API_ADMIN_* env token internally
 
