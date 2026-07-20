@@ -117,7 +117,12 @@ export const ActiveSessionsHeaderCells = (onTerminate, riskThreshold = 50) => [
     header: 'ACTION',
     flex: 0.5,
     renderCell: ({ row }) => {
-      const isCompleted = String(row?.status || '').toLowerCase() === 'completed'
+      const isActive = String(row?.status || '').toLowerCase() === 'active'
+      const isHighRisk = (Number(row?.risk_score) || 0) >= riskThreshold
+      const canTerminate = isActive && isHighRisk
+      const disabledReason = !isActive
+        ? 'Session is not active'
+        : `Available only for high-risk sessions (risk ≥ ${riskThreshold})`
       return (
         <button
           type="button"
@@ -125,7 +130,8 @@ export const ActiveSessionsHeaderCells = (onTerminate, riskThreshold = 50) => [
             e.stopPropagation()
             onTerminate?.(row)
           }}
-          disabled={isCompleted}
+          disabled={!canTerminate}
+          title={canTerminate ? 'Terminate this session' : disabledReason}
           className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-red-700 transition-colors whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-red-600"
         >
           <Power size={12} />
