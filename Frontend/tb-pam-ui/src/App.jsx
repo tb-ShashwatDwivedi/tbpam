@@ -21,8 +21,8 @@ function LayoutWithContext({ children }) {
       const userInfoString = localStorage.getItem('user_info');
       const token = localStorage.getItem('access_token');
       const backendUrl = localStorage.getItem('BACKEND_URL');
-
       if (!userInfoString || !token || !backendUrl) {
+        console.log('No userInfoString, token, or backendUrl found');
         setFilteredNavigation(filterNavigationByPermissions([]));
         setLoading(false);
         return;
@@ -33,21 +33,19 @@ function LayoutWithContext({ children }) {
         const userInfo = JSON.parse(userInfoString);
         const username = userInfo?.user_name;
 
-        console.log('User Info:', userInfo);
-        console.log('Username:', username);
-
         if (!username) {
-          console.error(' No username found in user_info');
+          console.log('No username found');
           setFilteredNavigation(filterNavigationByPermissions([]));
           setLoading(false);
           return;
         }
 
         let systemPermissions = getUserSystemPermissionsFromStorage();
-
-
+  
         if (!systemPermissions || systemPermissions.length === 0) {
+          console.log('Fetching permissions from API');
           systemPermissions = await fetchUserSystemPermissions(username);
+          console.log('systemPermissions', systemPermissions);
           if (systemPermissions && systemPermissions.length > 0) {
             setUserSystemPermissionsToStorage(systemPermissions);
           } else {

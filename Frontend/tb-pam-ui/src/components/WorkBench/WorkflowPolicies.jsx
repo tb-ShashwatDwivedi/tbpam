@@ -25,6 +25,11 @@ const WorkflowPolicies = () => {
     setDetailOpen(true);
   }, []);
 
+  const handleStatusFilterChange = useCallback((value) => {
+    setLogsStatusFilter(value);
+    setLogsRefreshKey((k) => k + 1);
+  }, []);
+
   const logsExtraParams = useMemo(
     () => ({
       status: logsStatusFilter,
@@ -69,7 +74,7 @@ const WorkflowPolicies = () => {
           </label>
           <select
             value={logsStatusFilter}
-            onChange={(e) => setLogsStatusFilter(e.target.value)}
+            onChange={(e) => handleStatusFilterChange(e.target.value)}
             className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-950 px-3 py-2 text-sm text-gray-900 dark:text-gray-100"
           >
             {LOG_STATUS_OPTIONS.map((opt) => (

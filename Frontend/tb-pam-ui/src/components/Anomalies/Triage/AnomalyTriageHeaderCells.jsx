@@ -70,7 +70,7 @@ export const AnomalyTriageHeaderCells = (onView) => [
   },
   {
     key: 'actions',
-    header: '',
+    header: 'ACTIONS',
     flex: 0.3,
     renderCell: ({ row }) => (
       <button

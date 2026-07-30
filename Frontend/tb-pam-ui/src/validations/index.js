@@ -28,6 +28,7 @@ export {
 
 // CreateUser Validation
 export {
+  userValidationSchema,
   createUserValidationSchema,
   editUserValidationSchema,
   validateCreateUserForm,

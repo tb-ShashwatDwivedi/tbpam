@@ -39,6 +39,8 @@ const privilegedUserExample = {
   status: 'active',
   mfa_enabled: true,
   last_login_at: '2026-07-08T05:30:00.000Z',
+  open_anomalies: 2,
+  live_sessions: 1,
 };
 
 const serverExample = {
@@ -304,6 +306,16 @@ export const securitySwaggerDocs = {
           format: 'date-time',
           nullable: true,
           example: privilegedUserExample.last_login_at,
+        },
+        open_anomalies: {
+          type: 'integer',
+          example: privilegedUserExample.open_anomalies,
+          description: 'Count of open anomalies for this user.',
+        },
+        live_sessions: {
+          type: 'integer',
+          example: privilegedUserExample.live_sessions,
+          description: 'Count of currently active sessions for this user.',
         },
       },
       example: privilegedUserExample,

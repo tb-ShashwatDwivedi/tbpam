@@ -34,11 +34,11 @@ const RecentSessions = () => {
                   }`} />
                 <div>
                   <p className="font-medium text-gray-900 dark:text-gray-100">{session.userName}</p>
-                  <p className="text-sm text-gray-800 dark:text-gray-100">{session.resourceName}</p>
+                  <p className="text-sm text-gray-800 dark:text-gray-100">{session.attributes?.["guac-email-address"] || '-'}</p>
                 </div>
               </div>
               <div className="text-right">
-                <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{session.protocol?.toUpperCase() || ''}</p>
+                <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{session.protocol?.toUpperCase() || '-'}</p>
                 <p className="text-xs text-gray-800 dark:text-gray-200">
                   {formatDuration(session.duration)}
                 </p>
