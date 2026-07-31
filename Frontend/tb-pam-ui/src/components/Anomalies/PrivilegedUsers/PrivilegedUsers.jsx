@@ -34,6 +34,19 @@ const PrivilegedUsers = () => {
   const [liveCounts, setLiveCounts] = useState({})
 
   const debounceRef = useRef(null)
+  const pageCountsAbortRef = useRef(0)
+
+  const applyCountsFromDetail = useCallback((id, detail) => {
+    if (id == null || !detail) return
+    setAnomalyCounts((prev) => ({
+      ...prev,
+      [id]: countOpenAnomalies(detail.anomalies),
+    }))
+    setLiveCounts((prev) => ({
+      ...prev,
+      [id]: countLiveSessions(detail.sessions),
+    }))
+  }, [])
 
   const fetchStats = useCallback(async () => {
     setStatsLoading(true)
@@ -46,6 +59,51 @@ const PrivilegedUsers = () => {
     } finally {
       setStatsLoading(false)
     }
+  }, [])
+
+  // Load anomaly/live counts for the ~10 users currently shown in the table
+  const fetchCountsForListedUsers = useCallback(async (list) => {
+    if (!Array.isArray(list) || list.length === 0) return
+
+    const fromList = {}
+    const liveFromList = {}
+    const missingIds = []
+
+    list.forEach((u) => {
+      if (u?.id == null) return
+      if (u.open_anomalies != null || u.live_sessions != null) {
+        fromList[u.id] = Number(u.open_anomalies) || 0
+        liveFromList[u.id] = Number(u.live_sessions) || 0
+      } else {
+        missingIds.push(u.id)
+      }
+    })
+
+    if (Object.keys(fromList).length > 0) {
+      setAnomalyCounts((prev) => ({ ...prev, ...fromList }))
+      setLiveCounts((prev) => ({ ...prev, ...liveFromList }))
+    }
+
+    if (missingIds.length === 0) return
+
+    const requestId = ++pageCountsAbortRef.current
+    const results = await Promise.allSettled(
+      missingIds.map((id) => getApiData(PAM_BACKEND_API.SECURITY_USER_BY_ID(id)))
+    )
+    if (requestId !== pageCountsAbortRef.current) return
+
+    const nextAnomalyCounts = {}
+    const nextLiveCounts = {}
+    results.forEach((result, index) => {
+      const id = missingIds[index]
+      if (result.status !== 'fulfilled') return
+      const detail = result.value?.data
+      if (!detail) return
+      nextAnomalyCounts[id] = countOpenAnomalies(detail.anomalies)
+      nextLiveCounts[id] = countLiveSessions(detail.sessions)
+    })
+    setAnomalyCounts((prev) => ({ ...prev, ...nextAnomalyCounts }))
+    setLiveCounts((prev) => ({ ...prev, ...nextLiveCounts }))
   }, [])
 
   const fetchUsers = useCallback(async () => {
@@ -69,6 +127,9 @@ const PrivilegedUsers = () => {
       setTotalRecords(pagination.totalRecords ?? list.length)
       setTotalPages(pagination.totalPages ?? 1)
 
+      // Badge counts for the current page — show as soon as users are listed
+      fetchCountsForListedUsers(list)
+
       setSelectedId((prev) => {
         if (list.length === 0) return null
         const stillExists = list.some((u) => u.id === prev)
@@ -88,7 +149,7 @@ const PrivilegedUsers = () => {
     } finally {
       setListLoading(false)
     }
-  }, [page, searchQuery, reloadKey])
+  }, [page, searchQuery, reloadKey, fetchCountsForListedUsers])
 
   const fetchUserDetail = useCallback(async (id) => {
     if (!id) {
@@ -101,16 +162,7 @@ const PrivilegedUsers = () => {
       const res = await getApiData(PAM_BACKEND_API.SECURITY_USER_BY_ID(id))
       const detail = res?.data ?? null
       setUserDetail(detail)
-      if (detail) {
-        setAnomalyCounts((prev) => ({
-          ...prev,
-          [id]: countOpenAnomalies(detail.anomalies),
-        }))
-        setLiveCounts((prev) => ({
-          ...prev,
-          [id]: countLiveSessions(detail.sessions),
-        }))
-      }
+      applyCountsFromDetail(id, detail)
     } catch (err) {
       console.error('Privileged user detail error:', err)
       setUserDetail(null)
@@ -120,7 +172,7 @@ const PrivilegedUsers = () => {
     } finally {
       setDetailLoading(false)
     }
-  }, [])
+  }, [applyCountsFromDetail])
 
   useEffect(() => {
     fetchStats()

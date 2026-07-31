@@ -383,19 +383,23 @@ const CreateUser = ({
             label="Password"
             type="password"
             value={formValues.password}
-            required
+            required={!editUser}
             showPasswordToggle
             showPassword={showPassword}
             onTogglePassword={() =>
               setShowPassword((prev) => !prev)
             }
-            onChange={(e) =>
+            onChange={(e) => {
               setFormValues({
                 ...formValues,
                 password: e.target.value,
-              })
-            }
+              });
+              setErrors((prev) => clearFieldError(prev, "password"));
+            }}
           />
+          <span className="text-red-500 text-sm">
+            {errors?.password}
+          </span>
           {/* <FormSelect
             label="Role"
             options={roleOptions}

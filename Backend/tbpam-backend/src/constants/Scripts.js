@@ -234,7 +234,19 @@ ANALYTICS_LIST_PRIVILEGED_USERS: `
             SELECT MAX(uh.start_date)
             FROM guacamole_user_history uh
             WHERE uh.user_id = gu.user_id
-        )                                   AS last_login_at
+        )                                   AS last_login_at,
+        (
+            SELECT COUNT(*)::int
+            FROM anomalies a
+            WHERE a.user_id = gu.user_id
+              AND LOWER(COALESCE(a.status, '')) = 'open'
+        )                                   AS open_anomalies,
+        (
+            SELECT COUNT(*)::int
+            FROM guacamole_connection_history h
+            WHERE h.user_id = gu.user_id
+              AND h.end_date IS NULL
+        )                                   AS live_sessions
     FROM guacamole_user gu
     JOIN guacamole_entity ge
         ON ge.entity_id = gu.entity_id AND ge.type = 'USER'

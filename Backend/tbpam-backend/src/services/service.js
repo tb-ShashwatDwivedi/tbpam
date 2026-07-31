@@ -8799,7 +8799,7 @@ service.scriptExecution = async ({
         });
 
         // ✅ Execute
-        await Promise.all(validAssets.map(async (assetId) => {
+        const results = await Promise.all(validAssets.map(async (assetId) => {
             const start = Date.now();
 
             try {
@@ -8838,15 +8838,15 @@ service.scriptExecution = async ({
                     VALUES ($1,$2,$3,$4,$5,$6,$7)`,
                     [executionGroupId, scriptId, username, assetId, "failed", err.message, Date.now() - start],
                     { isWrite: true }
-                );
+                );  
             }
         }));
 
         return {
-            status: 200,
+            status: results.some(r => r.status === "failed") ? 500 : 200,
             success: true,
             execution_group_id: executionGroupId,
-            message: "Script executed successfully"
+            message: results.some(r => r.status === "failed") ? "Script execution failed" : "Script executed successfully"
         };
 
     } catch (error) {

@@ -307,8 +307,8 @@ const TopUsersList = ({ users, onViewAll }) => {
       ) : (
         <div className={`divide-y ${DASHBOARD_DIVIDER}`}>
           {list.slice(0, 6).map((user, index) => {
-            const name = user.attributes?.["guac-full-name"] || user.username || "Unknown";
-            const email = user.attributes?.["guac-email-address"] || user.email || user.username;
+            const name = user.attributes?.["guac-full-name"] || user.username || "-";
+            const email = user.attributes?.["guac-email-address"] || user.email || "-";
             const initial = (name || "?").charAt(0).toUpperCase();
             const ip =
               user.ip_address ||

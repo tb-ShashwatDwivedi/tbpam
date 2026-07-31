@@ -123,8 +123,10 @@ export const PrivilegedUserList = ({
             user={user}
             selected={selectedId === user.id}
             onSelect={onSelect}
-            openAnomalyCount={anomalyCounts[user.id] || 0}
-            liveCount={liveCounts[user.id] || 0}
+            openAnomalyCount={
+              (anomalyCounts[user.id] ?? Number(user.open_anomalies)) || 0
+            }
+            liveCount={(liveCounts[user.id] ?? Number(user.live_sessions)) || 0}
           />
         ))
       )}
