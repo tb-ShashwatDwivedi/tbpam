@@ -307,7 +307,7 @@ const TopUsersList = ({ users, onViewAll }) => {
       ) : (
         <div className={`divide-y ${DASHBOARD_DIVIDER}`}>
           {list.slice(0, 6).map((user, index) => {
-            const name = user.attributes?.["guac-full-name"] || user.username || "-";
+            const name = user.username || "-";
             const email = user.attributes?.["guac-email-address"] || user.email || "-";
             const initial = (name || "?").charAt(0).toUpperCase();
             const ip =
@@ -344,9 +344,9 @@ const TopUsersList = ({ users, onViewAll }) => {
                   <p className={`text-xs ${DASHBOARD_TEXT_DIM}`}>{location}</p>
                 </div> */}
 
-                <span className={`whitespace-nowrap ${risk.className}`}>
+                {/* <span className={`whitespace-nowrap ${risk.className}`}>
                   {risk.label}
-                </span>
+                </span> */}
 
                 <span className={`text-xs whitespace-nowrap min-w-[52px] text-right ${DASHBOARD_TEXT_DIM}`}>
                   {formatLastActive(user.lastActive || user.login_time)}

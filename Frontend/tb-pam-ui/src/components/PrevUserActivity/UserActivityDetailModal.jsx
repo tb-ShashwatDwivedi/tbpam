@@ -78,7 +78,6 @@ const UserActivityDetailModal = ({ isOpen, onClose, activity }) => {
             <DetailRow label="Protocol" value={context.protocol} />
             <DetailRow label="Detail" value={context.detail || activity.message} />
             <DetailRow label="Performed at" value={formatDateTime(context.performed_at)} />
-            <DetailRow label="Created at" value={formatDateTime(activity.created_at)} />
           </dl>
         </section>
 

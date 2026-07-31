@@ -151,11 +151,86 @@ const writeRemoteFile = async (conn, remotePath, content) => {
     }
 };
 
+const normalizeUnitName = (name) => {
+    if (!name) return null;
+    const trimmed = String(name).trim();
+    if (!trimmed) return null;
+    return trimmed.endsWith('.service') ? trimmed : `${trimmed}.service`;
+};
+
+const DEFAULT_GUACD_CANDIDATES = ['guacd.service'];
+const DEFAULT_WEB_CANDIDATES = [
+    'tomcat9.service',
+    'tomcat10.service',
+    'tomcat.service',
+    'guacamole.service',
+    'guacamole-tomcat.service',
+];
+
+/**
+ * Resolve systemd units that actually exist on the remote host before restart.
+ * Env overrides:
+ *   TBPAM_CORE_GUACD_SERVICE  (e.g. guacd)
+ *   TBPAM_CORE_WEB_SERVICE    (e.g. tomcat10)
+ */
+const resolveGuacamoleRestartServices = async (conn) => {
+    const guacdOverride = normalizeUnitName(process.env.TBPAM_CORE_GUACD_SERVICE);
+    const webOverride = normalizeUnitName(process.env.TBPAM_CORE_WEB_SERVICE);
+
+    const guacdCandidates = guacdOverride
+        ? [guacdOverride]
+        : DEFAULT_GUACD_CANDIDATES;
+    const webCandidates = webOverride
+        ? [webOverride]
+        : DEFAULT_WEB_CANDIDATES;
+
+    const allCandidates = [...new Set([...guacdCandidates, ...webCandidates])];
+    const checkCmd = allCandidates
+        .map(
+            (unit) =>
+                `if systemctl cat ${unit} >/dev/null 2>&1; then echo "FOUND:${unit}"; fi`,
+        )
+        .join('; ');
+
+    const checkResult = await executeSSHCommand(conn, checkCmd);
+    const found = new Set(
+        (checkResult.stdout || '')
+            .split('\n')
+            .map((line) => line.trim())
+            .filter((line) => line.startsWith('FOUND:'))
+            .map((line) => line.slice('FOUND:'.length)),
+    );
+
+    const guacdService = guacdCandidates.find((unit) => found.has(unit)) || null;
+    const webService = webCandidates.find((unit) => found.has(unit)) || null;
+
+    return {
+        guacdService,
+        webService,
+        foundServices: [...found],
+        checkedCandidates: allCandidates,
+    };
+};
+
+const restartSystemdUnit = async (conn, unit) => {
+    const result = await executeSSHCommand(
+        conn,
+        `sudo systemctl restart ${unit} && echo "RESTART_OK:${unit}" || echo "RESTART_FAIL:${unit}"`,
+    );
+    const ok = result.stdout.includes(`RESTART_OK:${unit}`);
+    return {
+        unit,
+        success: ok,
+        detail: (result.stderr || result.stdout || '').trim(),
+    };
+};
+
 const applyAdConfigToGuacamole = async (adConfig, remoteServer) => {
     if (!remoteServer?.ip || !remoteServer?.username || !remoteServer?.password) {
         return {
             status: 400,
             success: false,
+            outcome: 'failed',
             message: 'Missing remote server credentials: ip, username, password',
         };
     }
@@ -175,9 +250,11 @@ const applyAdConfigToGuacamole = async (adConfig, remoteServer) => {
         );
 
         if (readResult.code !== 0) {
+            conn.end();
             return {
                 status: 500,
                 success: false,
+                outcome: 'failed',
                 message: `Failed to read guacamole.properties: ${readResult.stderr || 'Unknown error'}`,
             };
         }
@@ -187,9 +264,11 @@ const applyAdConfigToGuacamole = async (adConfig, remoteServer) => {
         try {
             await writeRemoteFile(conn, GUACAMOLE_PROPERTIES_PATH, updatedContent);
         } catch (writeError) {
+            conn.end();
             return {
                 status: 500,
                 success: false,
+                outcome: 'failed',
                 message: `Failed to write guacamole.properties: ${writeError.message}`,
             };
         }
@@ -201,35 +280,128 @@ const applyAdConfigToGuacamole = async (adConfig, remoteServer) => {
         const expectedHostname = buildLdapPropertyMap(adConfig)['ldap-hostname'];
         const verifyLine = verifyResult.stdout.trim();
         if (!verifyLine.includes(expectedHostname)) {
+            conn.end();
             return {
                 status: 500,
                 success: false,
+                outcome: 'failed',
                 message: `guacamole.properties write verification failed. Expected ldap-hostname "${expectedHostname}", got "${verifyLine || 'empty'}"`,
             };
         }
 
-        const restartCommand =
-            'sudo systemctl restart guacd.service && ' +
-            'sudo systemctl restart tomcat9.service && ' +
-            'echo "RESTART_SUCCESS" || echo "RESTART_FAILED"';
+        const resolved = await resolveGuacamoleRestartServices(conn);
+        const webOverride = normalizeUnitName(process.env.TBPAM_CORE_WEB_SERVICE);
+        const guacdOverride = normalizeUnitName(process.env.TBPAM_CORE_GUACD_SERVICE);
+        const unitsToRestart = [resolved.guacdService, resolved.webService].filter(Boolean);
 
-        const restartResult = await executeSSHCommand(conn, restartCommand);
-        conn.end();
-
-        if (restartResult.code !== 0 || !restartResult.stdout.includes('RESTART_SUCCESS')) {
+        if (unitsToRestart.length === 0) {
+            conn.end();
             return {
                 status: 207,
-                success: true,
+                success: false,
+                outcome: 'partially_successful',
                 message:
-                    'AD configuration updated in guacamole.properties but failed to restart Guacamole services',
-                warning: restartResult.stderr || 'Please restart guacd and tomcat9 manually.',
+                    'AD configuration saved to guacamole.properties, but no Guacamole/Tomcat systemd unit was found to restart',
+                warning:
+                    `Checked units: ${resolved.checkedCandidates.join(', ')}. ` +
+                    'Set TBPAM_CORE_GUACD_SERVICE / TBPAM_CORE_WEB_SERVICE, or restart the correct service manually.',
+                data: {
+                    config_saved: true,
+                    services_restarted: [],
+                    services_failed: [],
+                    checked_candidates: resolved.checkedCandidates,
+                },
+            };
+        }
+
+        const restartResults = [];
+        for (const unit of unitsToRestart) {
+            restartResults.push(await restartSystemdUnit(conn, unit));
+        }
+        conn.end();
+
+        const restarted = restartResults.filter((r) => r.success).map((r) => r.unit);
+        const failed = restartResults.filter((r) => !r.success);
+
+        if (failed.length > 0) {
+            const failedDetails = failed
+                .map((r) => `${r.unit}: ${r.detail || 'restart failed'}`)
+                .join('; ');
+
+            return {
+                status: 207,
+                success: false,
+                outcome: 'partially_successful',
+                message:
+                    `AD configuration saved, but service restart was partially successful. ` +
+                    `Restarted: ${restarted.length ? restarted.join(', ') : 'none'}. ` +
+                    `Failed: ${failed.map((r) => r.unit).join(', ')}.`,
+                warning: failedDetails,
+                data: {
+                    config_saved: true,
+                    services_restarted: restarted,
+                    services_failed: failed.map((r) => ({
+                        unit: r.unit,
+                        detail: r.detail,
+                    })),
+                    checked_candidates: resolved.checkedCandidates,
+                },
+            };
+        }
+
+        // Config + discovered units restarted, but expected web unit was missing
+        if (!resolved.webService) {
+            const expectedWeb = webOverride || DEFAULT_WEB_CANDIDATES.join(', ');
+            return {
+                status: 207,
+                success: false,
+                outcome: 'partially_successful',
+                message:
+                    `AD configuration saved and ${resolved.guacdService} restarted, ` +
+                    `but no Tomcat/Guacamole web service was found (expected: ${expectedWeb})`,
+                warning:
+                    'LDAP config is on disk, but the web app process was not restarted. ' +
+                    'Set TBPAM_CORE_WEB_SERVICE to the correct unit name, or restart it manually.',
+                data: {
+                    config_saved: true,
+                    services_restarted: restarted,
+                    services_failed: [],
+                    checked_candidates: resolved.checkedCandidates,
+                    missing_web_service: true,
+                },
+            };
+        }
+
+        if (guacdOverride && !resolved.guacdService) {
+            return {
+                status: 207,
+                success: false,
+                outcome: 'partially_successful',
+                message:
+                    `AD configuration saved and ${resolved.webService} restarted, ` +
+                    `but configured guacd unit was not found (${guacdOverride})`,
+                warning: 'Set TBPAM_CORE_GUACD_SERVICE to a valid unit, or restart guacd manually.',
+                data: {
+                    config_saved: true,
+                    services_restarted: restarted,
+                    services_failed: [],
+                    checked_candidates: resolved.checkedCandidates,
+                    missing_guacd_service: true,
+                },
             };
         }
 
         return {
             status: 200,
             success: true,
-            message: 'AD configuration applied to guacamole.properties and services restarted successfully',
+            outcome: 'successful',
+            message:
+                `AD configuration applied and services restarted successfully (${restarted.join(', ')})`,
+            data: {
+                config_saved: true,
+                services_restarted: restarted,
+                services_failed: [],
+            },
         };
     } catch (error) {
         if (conn) conn.end();
@@ -251,6 +423,7 @@ const applyAdConfigToGuacamole = async (adConfig, remoteServer) => {
         return {
             status,
             success: false,
+            outcome: 'failed',
             message: `${message}: ${error.message}`,
         };
     }
@@ -279,7 +452,8 @@ adConfigurationService.createAdConfiguration = async (payload, remoteServer = ge
         }
 
         const applyResult = await applyAdConfigToGuacamole(normalizedAdConfig, remoteServer);
-        if (!applyResult.success && applyResult.status !== 207) {
+        // Hard failure before/while writing properties — do not persist
+        if (applyResult.outcome === 'failed') {
             return applyResult;
         }
 
@@ -291,14 +465,27 @@ adConfigurationService.createAdConfiguration = async (payload, remoteServer = ge
             { isWrite: true },
         );
 
+        const row = formatRow(result.rows[0]);
+        if (applyResult.outcome === 'partially_successful') {
+            return {
+                status: 207,
+                success: false,
+                outcome: 'partially_successful',
+                message: applyResult.message,
+                warning: applyResult.warning,
+                data: {
+                    ...row,
+                    apply: applyResult.data || null,
+                },
+            };
+        }
+
         return {
             status: 201,
             success: true,
-            message: applyResult.warning
-                ? 'AD configuration created but Guacamole service restart had issues'
-                : 'AD configuration created and applied to Guacamole successfully',
-            warning: applyResult.warning,
-            data: formatRow(result.rows[0]),
+            outcome: 'successful',
+            message: 'AD configuration created and applied to Guacamole successfully',
+            data: row,
         };
     } catch (error) {
         console.error('[AdConfiguration] create error:', error);
@@ -372,7 +559,8 @@ adConfigurationService.updateAdConfiguration = async (id, payload, remoteServer 
         }
 
         const applyResult = await applyAdConfigToGuacamole(adConfig, remoteServer);
-        if (!applyResult.success && applyResult.status !== 207) {
+        // Hard failure before/while writing properties — do not persist
+        if (applyResult.outcome === 'failed') {
             return applyResult;
         }
 
@@ -387,14 +575,27 @@ adConfigurationService.updateAdConfiguration = async (id, payload, remoteServer 
             { isWrite: true },
         );
 
+        const row = formatRow(result.rows[0]);
+        if (applyResult.outcome === 'partially_successful') {
+            return {
+                status: 207,
+                success: false,
+                outcome: 'partially_successful',
+                message: applyResult.message,
+                warning: applyResult.warning,
+                data: {
+                    ...row,
+                    apply: applyResult.data || null,
+                },
+            };
+        }
+
         return {
             status: 200,
             success: true,
-            message: applyResult.warning
-                ? 'AD configuration updated but Guacamole service restart had issues'
-                : 'AD configuration updated and applied to Guacamole successfully',
-            warning: applyResult.warning,
-            data: formatRow(result.rows[0]),
+            outcome: 'successful',
+            message: 'AD configuration updated and applied to Guacamole successfully',
+            data: row,
         };
     } catch (error) {
         console.error('[AdConfiguration] update error:', error);

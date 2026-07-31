@@ -234,12 +234,10 @@ service.getDashboardCards = async (token) => {
             usersData,
             connectionsData,
             activeConnectionsData,
-            historyConnectionsData
         ] = await Promise.all([
             getHelperFunction({ url: BACKEND_API.GET_USERS, token }),
             getHelperFunction({ url: BACKEND_API.CONNECTIONS, token }),
             getHelperFunction({ url: BACKEND_API.ACTIVE_CONNECTIONS, token }),
-            getHelperFunction({ url: BACKEND_API.GET_HISTORY_CONNECTIONS(''), token })
         ]);
 
         const normalizeToArray = (value) => {
@@ -304,11 +302,20 @@ service.getDashboardCards = async (token) => {
             total_active_connections = activeList.length;
         }
 
-        // Top 5 history connections
-        const historyList = historyConnectionsData?.status === 200
-            ? normalizeToArray(historyConnectionsData.data)
+        // Top 5 history connections — same source/filters as /historyConnections (latest first)
+        const historyConnectionsRes = await service.historyConnections({
+            search_query: '',
+            token,
+            page: 0,
+            limit: 5,
+            search: '',
+            interval: '100d',
+        });
+        const top_history_connections = (
+            historyConnectionsRes?.status == null || historyConnectionsRes?.status === 200
+        )
+            ? (historyConnectionsRes?.data || [])
             : [];
-        const top_history_connections = historyList.slice(0, 5);
 
         // Login logs statistics (total + failures, etc.)
         const loginStatsRes = await service.getLoginLogsStats({ interval: '1d' });
@@ -833,6 +840,13 @@ service.historyConnections = async ({ search_query, token, page, limit, search, 
             return itemTime != null && itemTime <= endDate;
         });
     }
+
+    // Newest sessions first so page 0 / dashboard top-N match "latest" history
+    data = [...data].sort((a, b) => {
+        const ta = getItemTimestamp(a) ?? 0;
+        const tb = getItemTimestamp(b) ?? 0;
+        return tb - ta;
+    });
 
     return paginationHelper({
         data,
@@ -2928,14 +2942,20 @@ service.getHealthStatus = async () => {
 
 
 service.getSecretEngine = async () => {
-
-
     const response = await vaultGetHelperFunction({ url: BACKEND_API.GET_SECRET_ENGINE });
+
+    if (response?.status && response.status >= 400) {
+        return {
+            status: response.status,
+            success: false,
+            message: response?.message || 'Failed to fetch secret engines from Vault',
+            data: response?.data || null,
+        };
+    }
 
     if (response?.data?.data) {
         const filteredData = { ...response.data };
         const filteredNestedData = {};
-
 
         // Filter out sys/ and identity/ from nested data object
         for (const key in response.data.data) {
@@ -2944,9 +2964,7 @@ service.getSecretEngine = async () => {
             }
         }
 
-
         filteredData.data = filteredNestedData;
-
 
         // Also filter from top level if exists
         const topLevelFiltered = {};
@@ -2956,15 +2974,31 @@ service.getSecretEngine = async () => {
             }
         }
 
+        const engineCount = Object.keys(filteredNestedData).length;
+        if (engineCount === 0) {
+            return {
+                status: 200,
+                success: true,
+                message: 'No secret engines found. Create a secret engine in Vault to get started.',
+                data: topLevelFiltered,
+            };
+        }
 
         return {
             ...response,
-            data: topLevelFiltered
+            status: response?.status || 200,
+            success: true,
+            message: 'Secret engines fetched successfully',
+            data: topLevelFiltered,
         };
     }
 
-
-    return response;
+    return {
+        status: 200,
+        success: true,
+        message: 'No secret engines found. Create a secret engine in Vault to get started.',
+        data: response?.data || { data: {} },
+    };
 }
 
 service.createSecretEngine = async (path, secretEngineData) => {
@@ -8831,6 +8865,7 @@ service.scriptExecution = async ({
                     { isWrite: true }
                 );
 
+                return { asset_id: assetId, status: "success", host };
             } catch (err) {
                 await query(
                     `INSERT INTO script_execution 
