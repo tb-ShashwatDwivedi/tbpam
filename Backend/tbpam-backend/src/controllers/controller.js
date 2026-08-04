@@ -1519,8 +1519,9 @@ controller.getCommandAclPolicy = async (req, res) => {
 
 controller.createCommandAclPolicy = async (req, res) => {
     try {
-        console.log(req.auth_token)
-        const response = await service.createCommandAclPolicy(req.body);
+        console.log("superhero",req)
+        
+        const response = await service.createCommandAclPolicy(req.body,req.pam_current_user.username);
         res.status(response.status || 200).json(response);
     } catch (error) {
         res.status(500).json({
@@ -1533,9 +1534,9 @@ controller.createCommandAclPolicy = async (req, res) => {
 controller.updateCommandAclPolicy = async (req, res) => {
     try {
         const id = req.params.id;
-        console.log(req.pam_auth_token, req.TBPAM_TOKEN)
+        console.log(req.pam_auth_token, req.TBPAM_TOKEN,req)
 
-        const response = await service.updateCommandAclPolicy(id, req.body);
+        const response = await service.updateCommandAclPolicy(id, req.body,req.pam_current_user.username);
         res.status(response.status || 200).json(response);
     } catch (error) {
         res.status(500).json({

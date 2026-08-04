@@ -131,6 +131,7 @@ router.get("/vault/escrow-entries", controller.getEscrowEntries);
 router.get("/vault/break-glass-readiness", controller.getBreakGlassReadiness);
 router.get("/vault/ha-status", controller.getHaStatus);
 router.get("/vault/health-status", controller.getHealthStatus);
+
 router.get("/vault/secret-engine", controller.getSecretEngine);
 router.post("/vault/secret-engine/:path", controller.createSecretEngine);
 router.delete("/vault/secret-engine/:path", controller.deleteSecretEngine);

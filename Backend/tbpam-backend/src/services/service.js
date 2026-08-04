@@ -97,7 +97,7 @@ service.getAuthToken = async ({ url, form_data, source_ip }) => {
         }).catch(() => { });
     }
 
-       // Secondary authentication/sync with Cybersio (non-fatal):
+    // Secondary authentication/sync with Cybersio (non-fatal):
     // - Run only after TBPAM auth succeeds
     // - If user exists in Cybersio, login and return Cybersio token      
     // - If user does not exist, register first and then login
@@ -295,11 +295,38 @@ service.getDashboardCards = async (token) => {
             .sort((a, b) => b.count - a.count)
             .slice(0, 5);
 
-        // Total active connections
         let total_active_connections = 0;
+        let active_rdp_sessions = 0;
+        let active_ssh_sessions = 0;
+
         if (activeConnectionsData?.status === 200) {
             const activeList = normalizeToArray(activeConnectionsData.data);
             total_active_connections = activeList.length;
+console.log("this is activeList",activeList)
+            const connectionIds = activeList
+                .map(item => item.connectionIdentifier)
+                .filter(Boolean);
+
+            if (connectionIds.length) {
+                const protocolQuery = `
+                        SELECT
+                            protocol,
+                            COUNT(*) AS count
+                        FROM guacamole_connection
+                        WHERE connection_id = ANY($1)
+                        GROUP BY protocol
+                    `;
+
+                const protocolRes = await query(protocolQuery, [connectionIds]);
+console.log("this is protocolRes",protocolRes)
+                protocolRes.rows.forEach(row => {
+                    if (row.protocol === "rdp") {
+                        active_rdp_sessions = Number(row.count);
+                    } else if (row.protocol === "ssh") {
+                        active_ssh_sessions = Number(row.count);
+                    }
+                });
+            }
         }
 
         // Top 5 history connections — same source/filters as /historyConnections (latest first)
@@ -420,6 +447,8 @@ service.getDashboardCards = async (token) => {
                     failed_logins: loginStats.rejected_logins ?? 0,
                     blocked_logins: loginStats.blocked_logins ?? 0,
                     malicious_ip_count,
+                    active_rdp_sessions,
+                    active_ssh_sessions,
                     command_counts_by_type,
                     command_counts_by_status,
                 },
@@ -2667,7 +2696,7 @@ service.getRotationToday = async () => {
               AND message ILIKE '%Password rotation%'
               AND created_at >= date_trunc('day', NOW())
         `;
-        const res = await query(rotationQuery, []);
+    const res = await query(rotationQuery, []);
         const row = res.rows[0] || {};
 
         return {
@@ -2874,11 +2903,8 @@ service.getHsmDashboardMetrics = async () => {
 
 //vault services
 service.getHaStatus = async () => {
-
-
     const response_ha = await vaultGetHelperFunction({ url: BACKEND_API.GET_HA_STATUS });
-
-    return response_ha?.data?.nodes?.length > 1 || false;
+    return response_ha?.data?.ha_enabled || false;
 
 }
 
@@ -2928,6 +2954,7 @@ service.getDashboardData = async () => {
 service.getHealthStatus = async () => {
     const response = await vaultGetHelperFunction({ url: BACKEND_API.GET_HEALTH_STATUS });
     // Vault is sealed (503) or uninitialized (501)
+    console.log("-----------this is response--------------------", response);
     if (response?.status === 503 || response?.status === 501) {
         notificationService.triggerNotification('vault_failure', {
             action: 'VAULT_UNHEALTHY',
@@ -4194,7 +4221,7 @@ service.getCommandAclPolicy = async (id) => {
     }
 }
 
-service.createCommandAclPolicy = async (data) => {
+service.createCommandAclPolicy = async (data, performed_by) => {
     try {
         const {
             policy_name,
@@ -4306,7 +4333,8 @@ service.createCommandAclPolicy = async (data) => {
             action: 'CREATE_ACL_POLICY',
             target: policy_name,
             protocol: protocol || 'SSH',
-            detail: `ACL policy created: ${policy_name} (protocol: ${protocol || 'SSH'})`
+            detail: `ACL policy created: ${policy_name} (protocol: ${protocol || 'SSH'})`,
+            performed_by: performed_by,
         }, { before: null, after: res.rows[0] });
 
         return {
@@ -4325,7 +4353,7 @@ service.createCommandAclPolicy = async (data) => {
     }
 }
 
-service.updateCommandAclPolicy = async (id, data) => {
+service.updateCommandAclPolicy = async (id, data, performed_by) => {
     try {
         // Check if policy exists
         const checkText = `SELECT * FROM acl_policy WHERE id = $1`;
@@ -4506,7 +4534,8 @@ service.updateCommandAclPolicy = async (id, data) => {
         logAdminActivity({
             action: 'UPDATE_ACL_POLICY',
             target: `Policy ID: ${id}`,
-            detail: `ACL policy updated: ID ${id}`
+            detail: `ACL policy updated: ID ${id}`,
+            performed_by: performed_by,
         }, { before: beforePolicy, after: res.rows[0] });
 
         return {
@@ -5892,14 +5921,14 @@ service.authModeSwitching = async (data) => {
             const values_username = [connection_id];
             const res_username = await query(text_username, values_username, { isWrite: true });
 
-          
+
 
             const text_password = `UPDATE guacamole_connection_parameter SET parameter_value = '${password}' where connection_id = ANY($1) AND parameter_name = 'password' RETURNING *`;
             const values_password = [connection_id];
             const res_password = await query(text_password, values_password, { isWrite: true });
 
-          
-           
+
+
             if (res_username.rows.length === 0 || res_password.rows.length === 0) {
                 return {
                     status: 400,
@@ -5914,7 +5943,7 @@ service.authModeSwitching = async (data) => {
             };
         }
     } catch (error) {
-       
+
         return {
             status: 500,
             success: false,
@@ -8873,7 +8902,7 @@ service.scriptExecution = async ({
                     VALUES ($1,$2,$3,$4,$5,$6,$7)`,
                     [executionGroupId, scriptId, username, assetId, "failed", err.message, Date.now() - start],
                     { isWrite: true }
-                );  
+                );
             }
         }));
 

@@ -192,12 +192,12 @@ const buildDashboardMetrics = (totals = {}) => {
     failedLogins: totals.failed_logins ?? 0,
     totalConnections: totals.total_connections ?? 0,
     sshSessions:
-      totals.ssh_sessions ??
+      totals.active_ssh_sessions ??
       totals.ssh_login_sessions ??
       totals.ssh_logins ??
       0,
     rdpSessions:
-      totals.rdp_sessions ??
+      totals.active_rdp_sessions ??
       totals.rdp_login_sessions ??
       totals.rdp_logins ??
       0,

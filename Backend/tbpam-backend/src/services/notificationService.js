@@ -62,19 +62,21 @@ notificationService.setupEmailProvider = async (config) => {
         }
 
         const payload = {
-            smtp_provider: config.smtp_provider.toLowerCase() || "gmail",
+            smtp_provider: (config.smtp_provider || "gmail").toLowerCase(),
             host: config.host || "smtp.gmail.com",
             port: config.port || 587,
+            secure: config.secure ?? false,
+            tls_mode: config.tls_mode || "starttls",
+            require_tls: config.require_tls ?? true,
+            ignore_tls: config.ignore_tls ?? false,
             username: config.username,
             password: config.password,
             from_address: config.from_address || config.username,
-            from_name: config.from_name || "",
+            from_name: config.from_name || "tbPAM System",
         };
 
-        console.log(payload);
-
         const response = await axiosInstance.post(`${NOTIFICATION_ENGINE_URL}/notifications/emailSetup`, payload);
-
+        console.log("email response:-", response);
         // Persist (sanitised - no password) to DB
         await query(
             `INSERT INTO notification_settings (provider_type, config, updated_at)
@@ -87,12 +89,38 @@ notificationService.setupEmailProvider = async (config) => {
 
         return { status: 200, success: true, data: response.data };
     } catch (error) {
-        console.error("[NotificationService] setupEmailProvider error:", {
-            status: error?.response?.status || 500,
-            message: `Can't setup email provider ${error?.response?.data?.message || error.message}`,
-
-        });
-        return mapNotificationEngineError(`Can't setup email provider (${error?.response?.data?.message || error.message})`, `Can't setup email provider (${error?.response?.data?.message || error.message})`);
+        // Notification Engine is unreachable
+        if (
+            error.code === "ECONNREFUSED" ||
+            error.code === "ECONNRESET" ||
+            error.code === "ETIMEDOUT" ||
+            error.code === "ENOTFOUND" ||
+            error.code === "EHOSTUNREACH"
+        ) {
+            return {
+                status: 503,
+                success: false,
+                message: "Unable to connect to the Notification Engine. Please ensure the Notification Engine service is running and reachable."
+            };
+        }
+    
+        // Request reached Notification Engine but it returned an error
+        if (error.response) {
+            console.error("Validation Errors:");
+            console.dir(error.response.data, { depth: null });
+    
+            return mapNotificationEngineError(
+                error.response.data?.message || "Notification Engine returned an error.",
+                error.response.data?.message || "Notification Engine returned an error."
+            );
+        }
+    
+        // Unknown error
+        return {
+            status: 500,
+            success: false,
+            message: error.message || "An unexpected error occurred while setting up the email provider."
+        };
     }
 };
 
@@ -731,6 +759,7 @@ notificationService.getNotificationEvents = async ({ page = 0, limit = 20, event
             ...row,
             context: enrichNotificationEventContext(row.context),
         }));
+        console.log("enrichedRows:-",enrichedRows);
 
         return {
             status: 200,

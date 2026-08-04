@@ -526,37 +526,52 @@ export const pathcHelperFunction = async ({url, data, token, raw_response=false}
     }
 }
 
-export const vaultGetHelperFunction = async ({url, raw_response=false}) => {
+export const vaultGetHelperFunction = async ({ url, raw_response = false }) => {
     try {
         const api_url = `${HASHICORP_VAULT_BASE_URL}${url}`;
-      
+
         const agent = new https.Agent({
             rejectUnauthorized: false,
             requestCert: false,
         });
 
         const headers = {
-            'X-Vault-Token': X_VAULT_TOKEN,
-            'accept': 'application/json'
+            "X-Vault-Token": X_VAULT_TOKEN,
+            accept: "application/json",
         };
 
         const response = await axios.get(api_url, {
             headers,
             httpsAgent: agent,
         });
-       
-        if(raw_response) return response;
+
+        if (raw_response) return response;
+
         return {
-            status: response.status,
-            data: response.data
+            status: 200,                    // Always return 200
+            success: true,
+            message: response.data,
+            data: response.data,
+            vault_status: response.status,  // Original Vault status
         };
     } catch (error) {
-        return {
-            status: error?.response?.status || error?.status || 500,
-            success: false,
-            message: error?.response?.data || error?.message,
-            data: null
+        // Vault returns 503 when sealed, 429 when standby, etc.
+        if (error.response) {
+            return {
+                status: 200,                     // Always send 200 to frontend
+                success: true,
+                message: error.response.data,
+                data: error.response.data,
+                vault_status: error.response.status,
+            };
         }
+
+        return {
+            status: 500,
+            success: false,
+            message: error.message || "Internal Server Error",
+            data: null,
+        };
     }
 }
 
