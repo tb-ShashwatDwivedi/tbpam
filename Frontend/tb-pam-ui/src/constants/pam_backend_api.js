@@ -136,9 +136,20 @@ export const PAM_BACKEND_API = {
         `/v1/tbpam/ip-reputation?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}&reputation=${encodeURIComponent(reputation)}&source=${encodeURIComponent(source)}`,
     IP_MONITORING_EDIT: (id) => `/v1/tbpam/ip-reputation/${id}`,
     IP_MONITORING_DELETE: (id) => `/v1/tbpam/ip-reputation/${id}`,
-    THREAT_LOGS: (page = 0, limit = 10, search = "", interval = "") =>
-        `/v1/tbpam/threat/logs?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}${interval ? `&interval=${encodeURIComponent(interval)}` : ""}`,
-    THREAT_LOGS_EXPORT: `/v1/tbpam/threat/logs/export`,
+    THREAT_LOGS: (page = 0, limit = 10, search = "", interval = "") => {
+        const pageNumber =
+            typeof page === "object"
+                ? page.page ?? page.current ?? 0
+                : page;
+
+        const pageLimit =
+            typeof page === "object"
+                ? page.limit ?? page.pageSize ?? limit
+                : limit;
+
+        return `/v1/tbpam/threat/logs?page=${pageNumber}&limit=${pageLimit}&search=${encodeURIComponent(search)}${interval ? `&interval=${encodeURIComponent(interval)}` : ""
+            }`;
+    }, THREAT_LOGS_EXPORT: `/v1/tbpam/threat/logs/export`,
     GROUP_PERMISSIONS: (identifier) => `/v1/tbpam/groups/userGroups/${identifier}`,
     NOTIFICATION_RULES: `/v1/tbpam/notifications/rules`,
     SFTP_FILE_LOGS: `/v1/tbpam/sftp-file-logs`,

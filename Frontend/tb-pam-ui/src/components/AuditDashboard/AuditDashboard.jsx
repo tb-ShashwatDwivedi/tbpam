@@ -192,12 +192,12 @@ const buildDashboardMetrics = (totals = {}) => {
     failedLogins: totals.failed_logins ?? 0,
     totalConnections: totals.total_connections ?? 0,
     sshSessions:
-      totals.ssh_sessions ??
+      totals.active_ssh_sessions ??
       totals.ssh_login_sessions ??
       totals.ssh_logins ??
       0,
     rdpSessions:
-      totals.rdp_sessions ??
+      totals.active_rdp_sessions ??
       totals.rdp_login_sessions ??
       totals.rdp_logins ??
       0,
@@ -307,8 +307,8 @@ const TopUsersList = ({ users, onViewAll }) => {
       ) : (
         <div className={`divide-y ${DASHBOARD_DIVIDER}`}>
           {list.slice(0, 6).map((user, index) => {
-            const name = user.attributes?.["guac-full-name"] || user.username || "Unknown";
-            const email = user.attributes?.["guac-email-address"] || user.email || user.username;
+            const name = user.username || "-";
+            const email = user.attributes?.["guac-email-address"] || user.email || "-";
             const initial = (name || "?").charAt(0).toUpperCase();
             const ip =
               user.ip_address ||
@@ -344,9 +344,9 @@ const TopUsersList = ({ users, onViewAll }) => {
                   <p className={`text-xs ${DASHBOARD_TEXT_DIM}`}>{location}</p>
                 </div> */}
 
-                <span className={`whitespace-nowrap ${risk.className}`}>
+                {/* <span className={`whitespace-nowrap ${risk.className}`}>
                   {risk.label}
-                </span>
+                </span> */}
 
                 <span className={`text-xs whitespace-nowrap min-w-[52px] text-right ${DASHBOARD_TEXT_DIM}`}>
                   {formatLastActive(user.lastActive || user.login_time)}

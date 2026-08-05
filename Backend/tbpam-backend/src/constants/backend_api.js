@@ -54,7 +54,7 @@ export const X_VAULT_TOKEN = process.env.X_VAULT_TOKEN
 export const HASHICORP_VAULT_BASE_URL = process.env.HASHICORP_VAULT_BASE_URL || 'http://192.168.0.184:8200/v1/';
 
 export const VAULT_API = {
-    GET_HA_STATUS: 'sys/ha-status',
+    GET_HA_STATUS: 'sys/leader',
     GET_HEALTH_STATUS: 'sys/health',
     GET_SECRET_ENGINE: 'sys/mounts',
     CREATE_SECRET_ENGINE: (path) => `sys/mounts/${path}`,

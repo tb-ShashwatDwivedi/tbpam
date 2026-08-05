@@ -97,7 +97,7 @@ service.getAuthToken = async ({ url, form_data, source_ip }) => {
         }).catch(() => { });
     }
 
-       // Secondary authentication/sync with Cybersio (non-fatal):
+    // Secondary authentication/sync with Cybersio (non-fatal):
     // - Run only after TBPAM auth succeeds
     // - If user exists in Cybersio, login and return Cybersio token      
     // - If user does not exist, register first and then login
@@ -234,12 +234,10 @@ service.getDashboardCards = async (token) => {
             usersData,
             connectionsData,
             activeConnectionsData,
-            historyConnectionsData
         ] = await Promise.all([
             getHelperFunction({ url: BACKEND_API.GET_USERS, token }),
             getHelperFunction({ url: BACKEND_API.CONNECTIONS, token }),
             getHelperFunction({ url: BACKEND_API.ACTIVE_CONNECTIONS, token }),
-            getHelperFunction({ url: BACKEND_API.GET_HISTORY_CONNECTIONS(''), token })
         ]);
 
         const normalizeToArray = (value) => {
@@ -297,18 +295,54 @@ service.getDashboardCards = async (token) => {
             .sort((a, b) => b.count - a.count)
             .slice(0, 5);
 
-        // Total active connections
         let total_active_connections = 0;
+        let active_rdp_sessions = 0;
+        let active_ssh_sessions = 0;
+
         if (activeConnectionsData?.status === 200) {
             const activeList = normalizeToArray(activeConnectionsData.data);
             total_active_connections = activeList.length;
+console.log("this is activeList",activeList)
+            const connectionIds = activeList
+                .map(item => item.connectionIdentifier)
+                .filter(Boolean);
+
+            if (connectionIds.length) {
+                const protocolQuery = `
+                        SELECT
+                            protocol,
+                            COUNT(*) AS count
+                        FROM guacamole_connection
+                        WHERE connection_id = ANY($1)
+                        GROUP BY protocol
+                    `;
+
+                const protocolRes = await query(protocolQuery, [connectionIds]);
+console.log("this is protocolRes",protocolRes)
+                protocolRes.rows.forEach(row => {
+                    if (row.protocol === "rdp") {
+                        active_rdp_sessions = Number(row.count);
+                    } else if (row.protocol === "ssh") {
+                        active_ssh_sessions = Number(row.count);
+                    }
+                });
+            }
         }
 
-        // Top 5 history connections
-        const historyList = historyConnectionsData?.status === 200
-            ? normalizeToArray(historyConnectionsData.data)
+        // Top 5 history connections — same source/filters as /historyConnections (latest first)
+        const historyConnectionsRes = await service.historyConnections({
+            search_query: '',
+            token,
+            page: 0,
+            limit: 5,
+            search: '',
+            interval: '100d',
+        });
+        const top_history_connections = (
+            historyConnectionsRes?.status == null || historyConnectionsRes?.status === 200
+        )
+            ? (historyConnectionsRes?.data || [])
             : [];
-        const top_history_connections = historyList.slice(0, 5);
 
         // Login logs statistics (total + failures, etc.)
         const loginStatsRes = await service.getLoginLogsStats({ interval: '1d' });
@@ -413,6 +447,8 @@ service.getDashboardCards = async (token) => {
                     failed_logins: loginStats.rejected_logins ?? 0,
                     blocked_logins: loginStats.blocked_logins ?? 0,
                     malicious_ip_count,
+                    active_rdp_sessions,
+                    active_ssh_sessions,
                     command_counts_by_type,
                     command_counts_by_status,
                 },
@@ -833,6 +869,13 @@ service.historyConnections = async ({ search_query, token, page, limit, search, 
             return itemTime != null && itemTime <= endDate;
         });
     }
+
+    // Newest sessions first so page 0 / dashboard top-N match "latest" history
+    data = [...data].sort((a, b) => {
+        const ta = getItemTimestamp(a) ?? 0;
+        const tb = getItemTimestamp(b) ?? 0;
+        return tb - ta;
+    });
 
     return paginationHelper({
         data,
@@ -2653,7 +2696,7 @@ service.getRotationToday = async () => {
               AND message ILIKE '%Password rotation%'
               AND created_at >= date_trunc('day', NOW())
         `;
-        const res = await query(rotationQuery, []);
+    const res = await query(rotationQuery, []);
         const row = res.rows[0] || {};
 
         return {
@@ -2860,11 +2903,8 @@ service.getHsmDashboardMetrics = async () => {
 
 //vault services
 service.getHaStatus = async () => {
-
-
     const response_ha = await vaultGetHelperFunction({ url: BACKEND_API.GET_HA_STATUS });
-
-    return response_ha?.data?.nodes?.length > 1 || false;
+    return response_ha?.data?.ha_enabled || false;
 
 }
 
@@ -2914,6 +2954,7 @@ service.getDashboardData = async () => {
 service.getHealthStatus = async () => {
     const response = await vaultGetHelperFunction({ url: BACKEND_API.GET_HEALTH_STATUS });
     // Vault is sealed (503) or uninitialized (501)
+    console.log("-----------this is response--------------------", response);
     if (response?.status === 503 || response?.status === 501) {
         notificationService.triggerNotification('vault_failure', {
             action: 'VAULT_UNHEALTHY',
@@ -2928,14 +2969,20 @@ service.getHealthStatus = async () => {
 
 
 service.getSecretEngine = async () => {
-
-
     const response = await vaultGetHelperFunction({ url: BACKEND_API.GET_SECRET_ENGINE });
+
+    if (response?.status && response.status >= 400) {
+        return {
+            status: response.status,
+            success: false,
+            message: response?.message || 'Failed to fetch secret engines from Vault',
+            data: response?.data || null,
+        };
+    }
 
     if (response?.data?.data) {
         const filteredData = { ...response.data };
         const filteredNestedData = {};
-
 
         // Filter out sys/ and identity/ from nested data object
         for (const key in response.data.data) {
@@ -2944,9 +2991,7 @@ service.getSecretEngine = async () => {
             }
         }
 
-
         filteredData.data = filteredNestedData;
-
 
         // Also filter from top level if exists
         const topLevelFiltered = {};
@@ -2956,15 +3001,31 @@ service.getSecretEngine = async () => {
             }
         }
 
+        const engineCount = Object.keys(filteredNestedData).length;
+        if (engineCount === 0) {
+            return {
+                status: 200,
+                success: true,
+                message: 'No secret engines found. Create a secret engine in Vault to get started.',
+                data: topLevelFiltered,
+            };
+        }
 
         return {
             ...response,
-            data: topLevelFiltered
+            status: response?.status || 200,
+            success: true,
+            message: 'Secret engines fetched successfully',
+            data: topLevelFiltered,
         };
     }
 
-
-    return response;
+    return {
+        status: 200,
+        success: true,
+        message: 'No secret engines found. Create a secret engine in Vault to get started.',
+        data: response?.data || { data: {} },
+    };
 }
 
 service.createSecretEngine = async (path, secretEngineData) => {
@@ -4160,7 +4221,7 @@ service.getCommandAclPolicy = async (id) => {
     }
 }
 
-service.createCommandAclPolicy = async (data) => {
+service.createCommandAclPolicy = async (data, performed_by) => {
     try {
         const {
             policy_name,
@@ -4272,7 +4333,8 @@ service.createCommandAclPolicy = async (data) => {
             action: 'CREATE_ACL_POLICY',
             target: policy_name,
             protocol: protocol || 'SSH',
-            detail: `ACL policy created: ${policy_name} (protocol: ${protocol || 'SSH'})`
+            detail: `ACL policy created: ${policy_name} (protocol: ${protocol || 'SSH'})`,
+            performed_by: performed_by,
         }, { before: null, after: res.rows[0] });
 
         return {
@@ -4291,7 +4353,7 @@ service.createCommandAclPolicy = async (data) => {
     }
 }
 
-service.updateCommandAclPolicy = async (id, data) => {
+service.updateCommandAclPolicy = async (id, data, performed_by) => {
     try {
         // Check if policy exists
         const checkText = `SELECT * FROM acl_policy WHERE id = $1`;
@@ -4472,7 +4534,8 @@ service.updateCommandAclPolicy = async (id, data) => {
         logAdminActivity({
             action: 'UPDATE_ACL_POLICY',
             target: `Policy ID: ${id}`,
-            detail: `ACL policy updated: ID ${id}`
+            detail: `ACL policy updated: ID ${id}`,
+            performed_by: performed_by,
         }, { before: beforePolicy, after: res.rows[0] });
 
         return {
@@ -5858,14 +5921,14 @@ service.authModeSwitching = async (data) => {
             const values_username = [connection_id];
             const res_username = await query(text_username, values_username, { isWrite: true });
 
-          
+
 
             const text_password = `UPDATE guacamole_connection_parameter SET parameter_value = '${password}' where connection_id = ANY($1) AND parameter_name = 'password' RETURNING *`;
             const values_password = [connection_id];
             const res_password = await query(text_password, values_password, { isWrite: true });
 
-          
-           
+
+
             if (res_username.rows.length === 0 || res_password.rows.length === 0) {
                 return {
                     status: 400,
@@ -5880,7 +5943,7 @@ service.authModeSwitching = async (data) => {
             };
         }
     } catch (error) {
-       
+
         return {
             status: 500,
             success: false,
@@ -8799,7 +8862,7 @@ service.scriptExecution = async ({
         });
 
         // ✅ Execute
-        await Promise.all(validAssets.map(async (assetId) => {
+        const results = await Promise.all(validAssets.map(async (assetId) => {
             const start = Date.now();
 
             try {
@@ -8831,6 +8894,7 @@ service.scriptExecution = async ({
                     { isWrite: true }
                 );
 
+                return { asset_id: assetId, status: "success", host };
             } catch (err) {
                 await query(
                     `INSERT INTO script_execution 
@@ -8843,10 +8907,10 @@ service.scriptExecution = async ({
         }));
 
         return {
-            status: 200,
+            status: results.some(r => r.status === "failed") ? 500 : 200,
             success: true,
             execution_group_id: executionGroupId,
-            message: "Script executed successfully"
+            message: results.some(r => r.status === "failed") ? "Script execution failed" : "Script executed successfully"
         };
 
     } catch (error) {

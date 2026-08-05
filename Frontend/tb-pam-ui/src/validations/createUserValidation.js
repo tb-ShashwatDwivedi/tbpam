@@ -1,114 +1,61 @@
 import * as yup from "yup";
-import { nameField, usernameField, editUsernameField } from "./fieldSchemas";
+import { nameField, usernameField } from "./fieldSchemas";
 
 /**
- * ===============================
- * CREATE USER VALIDATION SCHEMA
- * ===============================
+ * Shared email rules for create and edit user forms.
  */
-export const createUserValidationSchema = yup.object().shape({
+const guacEmailField = yup
+  .string()
+  .email("Invalid email")
+  .required("Email is required")
+  .matches(
+    /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/,
+    "Enter a valid email"
+  );
+
+/**
+ * Single validation schema for create and edit user.
+ * Password is validated separately (required on create only).
+ */
+export const userValidationSchema = yup.object().shape({
   username: usernameField,
 
-  // password: yup
-  //   .string()
-  //   .required("Password is required")
-  //   .matches(
-  //     /^(?=.*[a-z])(?=.*[A-Z])(?=.*[^A-Za-z0-9]).{8,}$/,
-  //     "Password must be 8+ characters with uppercase, lowercase, special character, and must not contain the username."
-  //   ),
-
   attributes: yup.object().shape({
     "guac-full-name": nameField,
-
-    "guac-email-address": yup
-      .string()
-      .email("Invalid email")
-      .required("Email is required")
-      .matches(/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/,"Enter a valid email"),
-
-    // "valid-until": yup
-    //   .string()
-    //   .nullable()
-    //   .required("Expiry date is required"),
-
-    // BACKEND EXPECTS STRING (single role ID)
-    // "guac-organizational-role": yup
-    //   .string()
-    //   .trim()
-    //   .required("System role is required"),
+    "guac-email-address": guacEmailField,
   }),
 });
 
-/**
- * ===============================
- * EDIT USER VALIDATION SCHEMA
- * (password optional)
- * ===============================
- */
-export const editUserValidationSchema = yup.object().shape({
-  username: editUsernameField,
+/** @deprecated Use userValidationSchema — kept for existing imports */
+export const createUserValidationSchema = userValidationSchema;
 
-  // password: yup
-  //   .string()
-  //   .trim()
-  //   .nullable()
-  //   .notRequired()
-  //   .test(
-  //     "password-strength",
-  //     "Password must be 8+ characters with uppercase, lowercase, special character, and must not contain the username",
-  //     function (value) {
-  //       if (!value || value.length === 0) return true;
-  //       return /^(?=.*[a-z])(?=.*[A-Z])(?=.*[^A-Za-z0-9]).{8,}$/.test(value);
-  //     }
-  //   ),
-
-  attributes: yup.object().shape({
-    "guac-full-name": nameField,
-
-    "guac-email-address": yup
-      .string()
-      .email("Invalid email")
-      .required("Email is required"),
-
-    // "valid-until": yup
-    //   .string()
-    //   .nullable()
-    //   .required("Expiry date is required"),
-
-    // "guac-organizational-role": yup
-    //  .string()
-    //   .nullable()
-    //   .required("System role is required"),
-  }),
-});
+/** @deprecated Use userValidationSchema — kept for existing imports */
+export const editUserValidationSchema = userValidationSchema;
 
 /**
- * ===============================
- * VALIDATION HELPER
- * ===============================
+ * Validate create/edit user form with the same rules for both modes.
+ * @param {object} data - Submit payload
+ * @param {boolean} isEdit - When true, password is optional
  */
 export const validateCreateUserForm = async (data, isEdit = false) => {
+  const errors = {};
+
   try {
-    const schema = isEdit
-      ? editUserValidationSchema
-      : createUserValidationSchema;
-
-    await schema.validate(data, { abortEarly: false });
-
-    return {
-      isValid: true,
-      errors: {},
-    };
+    await userValidationSchema.validate(data, { abortEarly: false });
   } catch (error) {
-    const errors = {};
     if (error.inner) {
       error.inner.forEach((err) => {
         errors[err.path] = err.message;
       });
     }
-    return {
-      isValid: false,
-      errors,
-    };
   }
+
+  // Password: required on create; optional on edit
+  const password = data?.password;
+  if (!isEdit && (!password || !String(password).trim())) {
+    errors.password = "Password is required";
+  }
+
+  const isValid = Object.keys(errors).length === 0;
+  return { isValid, errors };
 };

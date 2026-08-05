@@ -346,7 +346,7 @@ export const monitoringSwaggerDocs = {
         tags: ['AD Configuration'],
         summary: 'Create AD configuration and apply to Guacamole',
         description:
-          'Persists LDAP settings and updates guacamole.properties on the remote host over SSH, then restarts guacd and tomcat9.',
+          'Persists LDAP settings, updates guacamole.properties over SSH, detects installed Guacamole/Tomcat systemd units, then restarts only those units. Partial restart returns HTTP 207 with outcome=partially_successful.',
         security: tbpamTokenSecurity,
         requestBody: openApiRequestBody(
           '#/components/schemas/AdConfigurationRequest',
@@ -356,6 +356,9 @@ export const monitoringSwaggerDocs = {
           201: openApiJsonResponse(
             'AD configuration created and applied successfully',
             { $ref: '#/components/schemas/FreeFormObject' },
+          ),
+          207: openApiJsonResponse(
+            'Configuration saved but service restart was partially successful or skipped',
           ),
           400: openApiJsonResponse('AD configuration request is invalid'),
         },
@@ -389,6 +392,8 @@ export const monitoringSwaggerDocs = {
       put: {
         tags: ['AD Configuration'],
         summary: 'Update AD configuration and apply to Guacamole',
+        description:
+          'Same apply/restart flow as create. Detects systemd units before restart; returns 207 + outcome=partially_successful when config is saved but restart is incomplete.',
         security: tbpamTokenSecurity,
         parameters: [openApiPathParameter('id', 'AD configuration id')],
         requestBody: openApiRequestBody(
@@ -399,6 +404,9 @@ export const monitoringSwaggerDocs = {
           200: openApiJsonResponse(
             'AD configuration updated and applied successfully',
             { $ref: '#/components/schemas/FreeFormObject' },
+          ),
+          207: openApiJsonResponse(
+            'Configuration saved but service restart was partially successful or skipped',
           ),
           404: openApiJsonResponse('AD configuration not found'),
         },

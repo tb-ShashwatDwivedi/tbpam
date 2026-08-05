@@ -35,12 +35,6 @@ export const usernameField = yup
     'Username cannot end with a number or special character'
   );
 
-export const editUsernameField = yup
-  .string()
-  .transform(trimString)
-  .trim()
-  .required('Username is required');
-
 export const nameField = yup
   .string()
   .transform(trimString)

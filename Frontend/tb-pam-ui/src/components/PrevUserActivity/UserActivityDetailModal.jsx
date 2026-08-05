@@ -65,7 +65,7 @@ const UserActivityDetailModal = ({ isOpen, onClose, activity }) => {
           </h3>
           <dl className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/60 dark:bg-slate-900/40 px-4">
             <DetailRow label="Performed by" value={context.performed_by} />
-            <DetailRow label="Source IP" value={context.source_ip} />
+            <DetailRow label="Source IP" value={context.source_ip?.slice(7)} />
             <DetailRow label="Event type" value={activity.event_type} />
             <DetailRow label="Action">
               <span
@@ -78,7 +78,6 @@ const UserActivityDetailModal = ({ isOpen, onClose, activity }) => {
             <DetailRow label="Protocol" value={context.protocol} />
             <DetailRow label="Detail" value={context.detail || activity.message} />
             <DetailRow label="Performed at" value={formatDateTime(context.performed_at)} />
-            <DetailRow label="Created at" value={formatDateTime(activity.created_at)} />
           </dl>
         </section>
 

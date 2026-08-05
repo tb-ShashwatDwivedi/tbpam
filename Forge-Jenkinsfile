@@ -1,0 +1,436 @@
+def FRONTEND_SERVICES = ["tb-pam-ui"]
+def BACKEND_SERVICES = ["tbpam-backend"]
+
+/* =========================
+   BUILD FUNCTIONS
+   ========================= */
+
+def buildFrontend(serviceName) {
+    dir("Frontend/${serviceName}") {
+        sh '''
+            set -e
+
+            if [ -f package-lock.json ]; then
+                echo "Using npm ci"
+                npm ci --legacy-peer-deps --no-audit --no-fund
+            else
+                echo "No lockfile, using npm install"
+                npm install --legacy-peer-deps --no-audit --no-fund
+            fi
+
+            npm run build:webpack
+        '''
+    }
+}
+
+def buildBackend(serviceName) {
+    dir("Backend/${serviceName}") {
+        sh '''
+            set -e
+
+            npm ci --legacy-peer-deps --no-audit --no-fund
+            npm run build
+        '''
+    }
+}
+
+pipeline {
+    agent { label 'agent-28 (test)' }
+    
+    tools {
+        nodejs 'NodeJS_24.5.0'
+    }
+    
+    options {
+        skipDefaultCheckout(true)
+        timestamps()
+        timeout(time: 2, unit: 'HOURS')
+        buildDiscarder(logRotator(numToKeepStr: '10'))
+    }
+    
+    parameters {
+        choice(
+            name: 'BUILD_TYPE',
+            choices: ['Default', 'Frontend', 'Backend'],
+            description: 'Select build scope'
+        )
+        
+        string(
+            name: 'VERSION',
+            defaultValue: '2.0.0',
+            description: 'Release version'
+        )
+    }
+    
+    environment {
+        FRONTEND_WORKSPACE = "/home/jenkins/workspace/tb-PAM/Frontend"
+        BACKEND_WORKSPACE = "/home/jenkins/workspace/tb-PAM/Backend"
+        DOCKER_COMPOSE_FILE = "/home/jenkins/workspace/tb-PAM/docker-compose.yaml"
+        
+        VERSION = "${params.VERSION}"
+        BUILD_TYPE = "${params.BUILD_TYPE}"
+    }
+    
+    stages {
+        stage('Checkout') {
+            steps {
+                script {
+                    deleteDir()
+                    checkout scm
+                    echo "✅ Repository checked out successfully"
+                    
+                    sh """
+                        echo "📁 Repository structure:"
+                        ls -la
+                        echo ""
+                        echo "📁 Frontend services:"
+                        ls -la Frontend/ || echo "Frontend directory not found"
+                        echo ""
+                        echo "📁 Backend services:"
+                        ls -la Backend/ || echo "Backend directory not found"
+                        echo ""
+                    """
+                }
+            }
+        }
+
+        stage('Git Info') {
+            steps {
+                sh '''
+                pwd
+                git status
+                git branch
+                git log --oneline -5
+                git rev-parse HEAD
+                '''
+            }
+        }
+        
+        stage('Build') {
+          parallel {
+      
+              stage('Frontend') {
+                  when {
+                      expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Frontend' }
+                  }
+                  steps {
+                      script {
+                          if (FRONTEND_SERVICES && FRONTEND_SERVICES.size() > 0) {
+      
+                              def frontendBuilds = [:]
+      
+                              FRONTEND_SERVICES.each { svc ->
+                                  def serviceName = svc
+                                  frontendBuilds[serviceName] = {
+                                      echo "🚀 Building Frontend: ${serviceName}"
+                                      buildFrontend(serviceName)
+                                  }
+                              }
+      
+                              parallel frontendBuilds
+      
+                          } else {
+                              echo "⚠️ No frontend services configured"
+                          }
+                      }
+                  }
+              }
+      
+              stage('Backend') {
+                  when {
+                      expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend' }
+                  }
+                  steps {
+                      script {
+                          if (BACKEND_SERVICES && BACKEND_SERVICES.size() > 0) {
+      
+                              def backendBuilds = [:]
+      
+                              BACKEND_SERVICES.each { svc ->
+                                  def serviceName = svc
+                                  backendBuilds[serviceName] = {
+                                      echo "🚀 Building Backend: ${serviceName}"
+                                      buildBackend(serviceName)
+                                  }
+                              }
+      
+                              parallel backendBuilds
+      
+                          } else {
+                              echo "⚠️ No backend services configured"
+                          }
+                      }
+                  }
+              }
+          }
+      }
+        
+        stage('Artifacts Generation') {
+            steps {
+                script {
+                    // Frontend artifacts
+                    if ((env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Frontend') && FRONTEND_SERVICES.size() > 0) {
+                        sh """
+                            set -e
+                            echo "📁 Preparing frontend artifacts..."
+                            
+                            rm -rf ${env.FRONTEND_WORKSPACE}
+                            mkdir -p ${env.FRONTEND_WORKSPACE}
+                            
+                            cd Frontend
+                            for svc in ${FRONTEND_SERVICES.join(" ")}; do
+                                if [ -d "\$svc/dist" ]; then
+                                    mkdir -p ${env.FRONTEND_WORKSPACE}/\$svc
+                                    cp -r \$svc/dist ${env.FRONTEND_WORKSPACE}/\$svc/
+                                    cp -r \$svc/*.sh ${env.FRONTEND_WORKSPACE}/\$svc/ 2>/dev/null || true
+                                    cp \$svc/Dockerfile ${env.FRONTEND_WORKSPACE}/\$svc/ 2>/dev/null || true
+                                    echo "✅ Copied \$svc"
+                                else
+                                    echo "❌ \$svc/dist not found!"
+                                    exit 1
+                                fi
+                            done
+                        """
+                    }
+                    
+                    // Backend artifacts
+                    if ((env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend') && BACKEND_SERVICES.size() > 0) {
+                        for (backend in BACKEND_SERVICES) {
+                            def service = backend
+                            sh """
+                                set -e
+                                echo "📁 Preparing backend artifacts for ${service}..."
+                                
+                                rm -rf ${env.BACKEND_WORKSPACE}/${service}
+                                mkdir -p ${env.BACKEND_WORKSPACE}/${service}
+                                
+                                cp -r Backend/${service}/dist ${env.BACKEND_WORKSPACE}/${service}/
+                                cp -r Backend/${service}/data ${env.BACKEND_WORKSPACE}/${service}/
+                                cp -r Backend/${service}/dist/data ${env.BACKEND_WORKSPACE}/${service}/ || true
+                                cp Backend/${service}/Dockerfile ${env.BACKEND_WORKSPACE}/${service}/ 2>/dev/null || true
+                                echo "✅ Copied ${service}"
+                            """
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Core Directories Transportation') {
+            steps {
+                script {
+                    sh '''
+                        set -e
+                        
+                        echo "📂 Starting Core directory copy process..."
+                        
+                        SOURCE_DIR="Core/tbpam-core"
+                        TARGET_DIR="/opt/Dependencies/UBUNTU/tbpam-core"
+                        
+                        # Check if source directories exist
+                        if [ ! -d "${SOURCE_DIR}/client" ]; then
+                            echo "❌ Source client directory not found: ${SOURCE_DIR}/client"
+                            exit 1
+                        fi
+                        
+                        if [ ! -d "${SOURCE_DIR}/server" ]; then
+                            echo "❌ Source server directory not found: ${SOURCE_DIR}/server"
+                            exit 1
+                        fi
+                        
+                        # Create target directory if it doesn't exist
+                        echo "📁 Creating target directory: ${TARGET_DIR}"
+                        mkdir -p ${TARGET_DIR}
+                        
+                        # Remove existing client directory in VM
+                        echo "🗑️ Removing existing client directory..."
+                        rm -rf ${TARGET_DIR}/client
+                        
+                        # Remove existing server directory in VM
+                        echo "🗑️ Removing existing server directory..."
+                        rm -rf ${TARGET_DIR}/server
+                        
+                        # Copy client directory
+                        echo "📋 Copying client directory..."
+                        cp -r ${SOURCE_DIR}/client ${TARGET_DIR}/
+                        
+                        # Copy server directory
+                        echo "📋 Copying server directory..."
+                        cp -r ${SOURCE_DIR}/server ${TARGET_DIR}/
+                        
+                        # Verify copy
+                        echo "✅ Verification:"
+                        ls -la ${TARGET_DIR}/
+                        
+                        echo "✅ Core directories copied successfully to ${TARGET_DIR}"
+                    '''
+                }
+            }
+        }
+
+        stage('Certificate Generation') {
+            steps {
+                script {
+                    sh """
+                        set -e
+        
+                        CERT_DIR="/home/jenkins/workspace/tb-PAM/certs"
+        
+                        mkdir -p \$CERT_DIR
+                        cd \$CERT_DIR
+        
+                        if [ ! -f certificate.pem ] || [ ! -f key.pem ]; then
+                            echo "🔐 Generating SSL certificates..."
+        
+                            openssl req -x509 -nodes -days 365 \\
+                            -newkey rsa:2048 \\
+                            -keyout key.pem \\
+                            -out certificate.pem \\
+                            -subj "/C=IN/ST=DL/L=Delhi/O=Cybersio/OU=DevOps/CN=localhost"
+        
+                            echo "✅ Certificates generated"
+                        else
+                            echo "✅ Certificates already exist, skipping..."
+                        fi
+        
+                        ls -la
+                    """
+                }
+            }
+        }
+        
+        stage('Docker Build') {
+            steps {
+                script {
+                    // FIXED: BACKEND_SERVICES is already a list of strings, no .name needed
+                    def backendNames = BACKEND_SERVICES.join(" ")
+                    def frontendNames = FRONTEND_SERVICES.join(" ")
+        
+                    sh """
+                        if [ ! -f "${env.DOCKER_COMPOSE_FILE}" ]; then
+                            echo "❌ docker-compose.yaml not found"
+                            exit 1
+                        fi
+        
+                        export DOCKER_BUILDKIT=1
+                        export COMPOSE_DOCKER_CLI_BUILD=1
+                        
+                        echo "🐳 Building Docker images..."
+                        
+                        if [ "${env.BUILD_TYPE}" = "Frontend" ]; then
+                            if [ -n "${frontendNames}" ]; then
+                                docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel ${frontendNames}
+                            else
+                                echo "⚠️ No frontend services to build"
+                            fi
+                        
+                        elif [ "${env.BUILD_TYPE}" = "Backend" ]; then
+                            if [ -n "${backendNames}" ]; then
+                                docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel ${backendNames}
+                            else
+                                echo "⚠️ No backend services to build"
+                            fi
+                        
+                        else
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel
+                        fi
+                    """
+                }
+            }
+        }
+        
+        stage('Docker Run & Validate') {
+            steps {
+                script {
+                    // FIXED: BACKEND_SERVICES is already a list of strings, no .name needed
+                    def backendNames = BACKEND_SERVICES.join(" ")
+                    def frontendNames = FRONTEND_SERVICES.join(" ")
+        
+                    sh """
+                        set -e
+
+                        echo "🧹 Cleaning relevant containers..."
+
+                        if [ "${env.BUILD_TYPE}" = "Frontend" ]; then
+                            SERVICES="${frontendNames}"
+                        elif [ "${env.BUILD_TYPE}" = "Backend" ]; then
+                            SERVICES="${backendNames}"
+                        else
+                            SERVICES=""
+                        fi
+                        
+                        if [ -z "\$SERVICES" ]; then
+                            echo "⚠️ Cleaning ALL services"
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} down --remove-orphans --volumes
+                        else
+                            echo "⚠️ Cleaning only selected services: \$SERVICES"
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} stop \$SERVICES || true
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} rm -f \$SERVICES || true
+                        fi
+        
+                        echo "🚀 Starting containers..."
+        
+                        if [ "${env.BUILD_TYPE}" = "Frontend" ]; then
+                            SERVICES="${frontendNames}"
+                        elif [ "${env.BUILD_TYPE}" = "Backend" ]; then
+                            SERVICES="${backendNames}"
+                        else
+                            SERVICES=""
+                        fi
+        
+                        if [ -z "\$SERVICES" ]; then
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} up -d
+                        else
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} up -d \$SERVICES
+                        fi
+        
+                        echo "⏳ Waiting for containers to be healthy/running..."
+        
+                        TIMEOUT=60
+                        INTERVAL=5
+                        ELAPSED=0
+        
+                        while [ \$ELAPSED -lt \$TIMEOUT ]; do
+                            echo "🔍 Checking container status... (\$ELAPSED/\$TIMEOUT sec)"
+        
+                            if [ -z "\$SERVICES" ]; then
+                                STATUS=\$(docker compose -f ${env.DOCKER_COMPOSE_FILE} ps --format json)
+                            else
+                                STATUS=\$(docker compose -f ${env.DOCKER_COMPOSE_FILE} ps --format json \$SERVICES)
+                            fi
+        
+                            NOT_RUNNING=\$(echo "\$STATUS" | jq -s -r '.[] | select(.State != "running")')
+        
+                            if [ -z "\$NOT_RUNNING" ]; then
+                                echo "✅ All containers are running!"
+                                exit 0
+                            fi
+        
+                            echo "⚠️ Some containers not running yet:"
+                            echo "\$NOT_RUNNING"
+        
+                            sleep \$INTERVAL
+                            ELAPSED=\$((ELAPSED + INTERVAL))
+                        done
+        
+                        echo "❌ Timeout reached. Some containers failed to start!"
+                        docker compose -f ${env.DOCKER_COMPOSE_FILE} ps
+                        exit 1
+                    """
+                }
+            }
+        }
+    }
+    
+    post {
+        success {
+            echo "🎉 BUILD SUCCESSFUL"
+        }
+        failure {
+            echo "❌ BUILD FAILED"
+        }
+        always {
+            cleanWs()
+        }
+    }
+}

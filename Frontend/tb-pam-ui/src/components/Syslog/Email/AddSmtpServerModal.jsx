@@ -7,10 +7,7 @@ import toast from "react-hot-toast";
 
 const SMTP_PROVIDER_OPTIONS = [
   { value: "gmail", label: "Gmail" },
-  { value: "refiffmail", label: "Refiffmail" },
-  { value: "Yahoo", label: "Yahoo" },
-  { value: "Outlook", label: "Outlook" },
-  { value: "Zoho", label: "Zoho" },
+  { value: "outlook", label: "Outlook" },
 ];
 
 
@@ -33,7 +30,7 @@ const SMTP_PROVIDER_DEFAULTS = {
     from_address: "your-email@yahoo.com",
     from_name: "tbPAM System",
   },
-  Outlook: {
+  outlook: {
     host: "smtp.office365.com",
     port: 587,
     from_address: "your-email@outlook.com",
