@@ -60,10 +60,10 @@ const getStatusBadge = (message) => {
 };
 
 const HsmActivitiesCard = ({ events = [] }) => {
-    const hsmEvents = (Array.isArray(events) ? events : []).filter(
-        (e) => (e.event_type || "").toLowerCase() === "hsm_events"
+    const hsmEvents = Object.values(events || {}).filter(
+        (e) => e && typeof e === "object" && (e.event_type || "").toLowerCase() === "hsm_events"
     );
-
+console.log("this is events",hsmEvents)
     //   const event_type="event_type"
     if (hsmEvents.length === 0) {
         return (

@@ -309,7 +309,7 @@ service.getDashboardCards = async (token) => {
         if (activeConnectionsData?.status === 200) {
             const activeList = normalizeToArray(activeConnectionsData.data);
             total_active_connections = activeList.length;
-console.log("this is activeList",activeList)
+            console.log("this is activeList", activeList)
             const connectionIds = activeList
                 .map(item => item.connectionIdentifier)
                 .filter(Boolean);
@@ -325,7 +325,7 @@ console.log("this is activeList",activeList)
                     `;
 
                 const protocolRes = await query(protocolQuery, [connectionIds]);
-console.log("this is protocolRes",protocolRes)
+                console.log("this is protocolRes", protocolRes)
                 protocolRes.rows.forEach(row => {
                     if (row.protocol === "rdp") {
                         active_rdp_sessions = Number(row.count);
@@ -2679,20 +2679,16 @@ service.getTotalManagedCredentials = async () => {
 service.getRotationToday = async () => {
     try {
         const rotationQuery = `
-            SELECT
-                COUNT(*)::int AS total,
-                COUNT(*) FILTER (
-                    WHERE message ILIKE '%successful%' OR message ILIKE '%success%'
-                )::int AS successful,
-                COUNT(*) FILTER (
-                    WHERE message ILIKE '%failure%' OR message ILIKE '%fail%'
-                )::int AS failed
-            FROM notification_events
-            WHERE event_type = 'hsm_events'
-              AND message ILIKE '%Password rotation%'
-              AND created_at >= date_trunc('day', NOW())
-        `;
-    const res = await query(rotationQuery, []);
+        SELECT COUNT(*)::int AS rotation_count
+        FROM notification_events
+        WHERE event_type = 'hsm_events'
+          AND (
+                message ILIKE '%Password rotation%'
+             OR message ILIKE '%Password rotated%'
+          )
+    `;
+        const res = await query(rotationQuery, []);
+        console.log("this is response",res)
         const row = res.rows[0] || {};
 
         return {
@@ -2700,7 +2696,7 @@ service.getRotationToday = async () => {
             success: true,
             message: 'Rotation events for today fetched successfully',
             data: {
-                rotation_today: row.total || 0,
+                rotation_today: row.rotation_count || 0,
                 successful: row.successful || 0,
                 failed: row.failed || 0,
                 period: 'today',
