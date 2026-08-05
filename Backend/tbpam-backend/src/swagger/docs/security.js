@@ -34,7 +34,7 @@ const privilegedUserExample = {
   username: 'alice',
   display_name: 'Alice Admin',
   email: 'alice@example.com',
-  role: 'admin',
+  role: 'tbpamadmin',
   clearance_level: 3,
   status: 'active',
   mfa_enabled: true,
@@ -295,7 +295,12 @@ export const securitySwaggerDocs = {
         username: { type: 'string', example: privilegedUserExample.username },
         display_name: { type: 'string', example: privilegedUserExample.display_name },
         email: { type: 'string', format: 'email', example: privilegedUserExample.email },
-        role: { type: 'string', nullable: true, example: privilegedUserExample.role },
+        role: {
+          type: 'string',
+          description:
+            'Effective PAM role derived from Guacamole system permissions (tbpamadmin / tbpamauditer / tbpamuser), unless overridden in user_profiles.role.',
+          example: privilegedUserExample.role,
+        },
         clearance_level: { type: 'integer', example: privilegedUserExample.clearance_level },
         status: { type: 'string', enum: userStatusEnum, example: privilegedUserExample.status },
         mfa_enabled: { type: 'boolean', example: privilegedUserExample.mfa_enabled },

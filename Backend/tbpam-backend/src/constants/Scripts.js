@@ -1,4 +1,48 @@
 /**
+ * Guacamole stores no role column: a user's effective PAM role is derived from its
+ * system permissions, held directly or inherited from a user group. An explicit
+ * `user_profiles.role` override stays authoritative when present.
+ * Requires `guacamole_user gu` and `user_profiles up` in scope.
+ */
+const PAM_EFFECTIVE_ROLE = `
+    COALESCE(
+        up.role,
+        CASE
+            WHEN EXISTS (
+                SELECT 1
+                FROM guacamole_system_permission gsp
+                WHERE gsp.entity_id = gu.entity_id
+                  AND gsp.permission = 'ADMINISTER'
+            ) OR EXISTS (
+                SELECT 1
+                FROM guacamole_user_group_member ugm
+                INNER JOIN guacamole_user_group ug
+                    ON ug.user_group_id = ugm.user_group_id
+                INNER JOIN guacamole_system_permission gsp
+                    ON gsp.entity_id = ug.entity_id
+                   AND gsp.permission = 'ADMINISTER'
+                WHERE ugm.member_entity_id = gu.entity_id
+            ) THEN 'tbpamadmin'
+            WHEN EXISTS (
+                SELECT 1
+                FROM guacamole_system_permission gsp
+                WHERE gsp.entity_id = gu.entity_id
+                  AND gsp.permission = 'AUDIT'
+            ) OR EXISTS (
+                SELECT 1
+                FROM guacamole_user_group_member ugm
+                INNER JOIN guacamole_user_group ug
+                    ON ug.user_group_id = ugm.user_group_id
+                INNER JOIN guacamole_system_permission gsp
+                    ON gsp.entity_id = ug.entity_id
+                   AND gsp.permission = 'AUDIT'
+                WHERE ugm.member_entity_id = gu.entity_id
+            ) THEN 'tbpamauditer'
+            ELSE 'tbpamuser'
+        END
+    )`;
+
+/**
  * Guacamole: connection_name (asset) ↔ hostname parameter (IP or DNS).
  * Used for account discovery target resolution.
  */
@@ -219,7 +263,7 @@ ANALYTICS_LIST_PRIVILEGED_USERS: `
         ge.name                             AS username,
         gu.full_name                        AS display_name,
         gu.email_address                    AS email,
-        up.role                             AS role,
+        ${PAM_EFFECTIVE_ROLE}               AS role,
         COALESCE(up.clearance_level, 1)     AS clearance_level,
         COALESCE(
             up.status,
@@ -248,7 +292,7 @@ ANALYTICS_GET_PRIVILEGED_USER_BY_ID: `
         ge.name                             AS username,
         gu.full_name                        AS display_name,
         gu.email_address                    AS email,
-        up.role                             AS role,
+        ${PAM_EFFECTIVE_ROLE}               AS role,
         COALESCE(up.clearance_level, 1)     AS clearance_level,
         COALESCE(
             up.status,
@@ -538,6 +582,22 @@ ANALYTICS_DET_UNAUTHORIZED_SERVER_ACCESS: `
           WHERE gu.user_id = h.user_id
             AND gcp2.connection_id = h.connection_id
             AND gcp2.permission = 'READ'
+      )
+      AND NOT EXISTS (
+          SELECT 1
+          FROM guacamole_user gu
+          JOIN guacamole_system_permission gsp ON gsp.entity_id = gu.entity_id
+          WHERE gu.user_id = h.user_id
+            AND gsp.permission = 'ADMINISTER'
+      )
+      AND NOT EXISTS (
+          SELECT 1
+          FROM guacamole_user gu
+          JOIN guacamole_user_group_member ugm ON ugm.member_entity_id = gu.entity_id
+          JOIN guacamole_user_group ug ON ug.user_group_id = ugm.user_group_id
+          JOIN guacamole_system_permission gsp ON gsp.entity_id = ug.entity_id
+          WHERE gu.user_id = h.user_id
+            AND gsp.permission = 'ADMINISTER'
       )
 `,
 ANALYTICS_DET_FREQUENT_RECONNECTS: `
