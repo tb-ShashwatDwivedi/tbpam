@@ -22,7 +22,7 @@ const PAM_EFFECTIVE_ROLE = `
                     ON gsp.entity_id = ug.entity_id
                    AND gsp.permission = 'ADMINISTER'
                 WHERE ugm.member_entity_id = gu.entity_id
-            ) THEN 'tbpamadmin'
+            ) THEN 'ADMINISTER'
             WHEN EXISTS (
                 SELECT 1
                 FROM guacamole_system_permission gsp
@@ -37,8 +37,8 @@ const PAM_EFFECTIVE_ROLE = `
                     ON gsp.entity_id = ug.entity_id
                    AND gsp.permission = 'AUDIT'
                 WHERE ugm.member_entity_id = gu.entity_id
-            ) THEN 'tbpamauditer'
-            ELSE 'tbpamuser'
+            ) THEN 'AUDIT'
+            ELSE 'USER'
         END
     )`;
 

@@ -51,6 +51,13 @@ const logAdminActivity = (base, snapshots = {}) => {
     ).catch(() => { });
 };
 
+/** Actor attribution for admin activity logs; `currentUser` comes from req.pam_current_user. */
+const activityActor = (currentUser) => ({
+    performed_by: currentUser?.username || 'unknown',
+    performed_at: new Date().toISOString(),
+    source_ip: currentUser?.source_ip || 'unknown',
+});
+
 
 // getAuthToken
 service.getAuthToken = async ({ url, form_data, source_ip }) => {
@@ -958,7 +965,14 @@ service.users = async ({ token, page = 0, limit = 10, search = '' }) => {
     postgresUsersArray.forEach((user) => mergeUser(user, "postgres"));
     ldapUsersArray.forEach((user) => mergeUser(user, "ldap"));
 
-    const usersArray = Array.from(mergedUsersMap.values());
+    // Guacamole returns users in an unstable order; sort so the list stays predictable.
+    const usersArray = Array.from(mergedUsersMap.values()).sort((a, b) =>
+        String(a.username || a.name || '').localeCompare(
+            String(b.username || b.name || ''),
+            undefined,
+            { sensitivity: 'base' }
+        )
+    );
 
     return {
         status: 200,
@@ -1042,9 +1056,7 @@ service.createUser = async (data, token, currentUser) => {
             action: 'CREATE_USER',
             target: data?.username || 'unknown',
             detail: `New user created: ${data?.username}`,
-            performed_by: currentUser?.username || 'unknown',
-            performed_at: new Date().toISOString(),
-            source_ip: currentUser?.source_ip || 'unknown'
+            ...activityActor(currentUser)
         }, { before: null, after: transformedData });
     }
     return result;
@@ -1209,9 +1221,7 @@ service.updateUser = async (id, data, token, currentUser) => {
             action: 'UPDATE_USER',
             target: `User ID: ${id}`,
             detail: `User updated: ID ${id}`,
-            performed_by: currentUser?.username || 'unknown',
-            performed_at: new Date().toISOString(),
-            source_ip: currentUser?.source_ip || 'unknown'
+            ...activityActor(currentUser)
         }, { before, after });
 
         if (Object.prototype.hasOwnProperty.call(data, 'password') && data.password) {
@@ -1242,9 +1252,7 @@ service.deleteUser = async (id, token, currentUser) => {
             action: 'DELETE_USER',
             target: `User ID: ${id}`,
             detail: `User deleted: ID ${id}`,
-            performed_by: currentUser?.username || 'unknown',
-            performed_at: new Date().toISOString(),
-            source_ip: currentUser?.source_ip || 'unknown'
+            ...activityActor(currentUser)
         }, { before, after: null });
     }
     return result;
@@ -1284,9 +1292,7 @@ service.createGroup = async (data, token, currentUser) => {
             action: 'CREATE_GROUP',
             target: data?.identifier || 'unknown',
             detail: `New group created: ${data?.identifier}`,
-            performed_by: currentUser?.username || 'unknown',
-            performed_at: new Date().toISOString(),
-            source_ip: currentUser?.source_ip || 'unknown'
+            ...activityActor(currentUser)
         }, { before: null, after: data });
     }
     return result;
@@ -1302,9 +1308,7 @@ service.updateGroup = async (id, data, token, currentUser) => {
             action: 'UPDATE_GROUP',
             target: `Group ID: ${id}`,
             detail: `Group updated: ID ${id}`,
-            performed_by: currentUser?.username || 'unknown',
-            performed_at: new Date().toISOString(),
-            source_ip: currentUser?.source_ip || 'unknown'
+            ...activityActor(currentUser)
         }, { before, after });
     }
     return result;
@@ -1356,9 +1360,7 @@ service.deleteGroup = async (id, token, currentUser) => {
             action: 'DELETE_GROUP',
             target: `Group ID: ${id}`,
             detail: `Group deleted: ID ${id}`,
-            performed_by: currentUser?.username || 'unknown',
-            performed_at: new Date().toISOString(),
-            source_ip: currentUser?.source_ip || 'unknown'
+            ...activityActor(currentUser)
         }, { before, after: null });
     }
     return result;
@@ -1421,9 +1423,7 @@ service.createConnection = async (data, token, currentUser) => {
             target: data?.name || 'unknown',
             protocol: data?.protocol || 'unknown',
             detail: `New connection created: ${data?.name} (${data?.protocol})`,
-            performed_by: currentUser?.username || 'unknown',
-            performed_at: new Date().toISOString(),
-            source_ip: currentUser?.source_ip || 'unknown'
+            ...activityActor(currentUser)
         }, { before: null, after: transformedData });
     }
     return result;
@@ -1452,9 +1452,7 @@ service.updateConnection = async (id, data, token, currentUser) => {
             action: 'UPDATE_CONNECTION',
             target: data?.name || `Connection ID: ${id}`,
             detail: `Connection updated: ${data?.name || id}`,
-            performed_by: currentUser?.username || 'unknown',
-            performed_at: new Date().toISOString(),
-            source_ip: currentUser?.source_ip || 'unknown'
+            ...activityActor(currentUser)
         }, { before, after });
     }
     return result;
@@ -1919,9 +1917,7 @@ service.deleteConnection = async (id, token, currentUser) => {
             action: 'DELETE_CONNECTION',
             target: `Connection ID: ${id}`,
             detail: `Connection deleted: ID ${id}`,
-            performed_by: currentUser?.username || 'unknown',
-            performed_at: new Date().toISOString(),
-            source_ip: currentUser?.source_ip || 'unknown'
+            ...activityActor(currentUser)
         }, { before, after: null });
     }
     return result;
@@ -3065,7 +3061,7 @@ service.deleteAclPolicy = async (policyName) => {
     });
 }
 
-service.enableAuthMethod = async (path, authData) => {
+service.enableAuthMethod = async (path, authData, currentUser) => {
     const result = await vaultPostJsonHelperFunction({
         url: BACKEND_API.ENABLE_AUTH_METHOD(path),
         data: authData
@@ -3074,13 +3070,14 @@ service.enableAuthMethod = async (path, authData) => {
         logAdminActivity({
             action: 'ENABLE_AUTH_METHOD',
             target: path,
-            detail: `Authentication method enabled at path: ${path}`
+            detail: `Authentication method enabled at path: ${path}`,
+            ...activityActor(currentUser)
         }, { before: null, after: { path, ...(authData || {}) } });
     }
     return result;
 }
 
-service.disableAuthMethod = async (path) => {
+service.disableAuthMethod = async (path, currentUser) => {
     const result = await vaultDeleteHelperFunction({
         url: BACKEND_API.DISABLE_AUTH_METHOD(path)
     });
@@ -3088,7 +3085,8 @@ service.disableAuthMethod = async (path) => {
         logAdminActivity({
             action: 'DISABLE_AUTH_METHOD',
             target: path,
-            detail: `Authentication method disabled at path: ${path}`
+            detail: `Authentication method disabled at path: ${path}`,
+            ...activityActor(currentUser)
         }, { before: { path }, after: null });
     }
     return result;
@@ -3197,7 +3195,7 @@ service.getCombinedSecretBySecretPath = async (secret, path, secretPath) => {
     }
 }
 
-service.createSecret = async (secret, path, secretData) => {
+service.createSecret = async (secret, path, secretData, currentUser) => {
     const result = await vaultPostJsonHelperFunction({
         url: BACKEND_API.CREATE_SECRET(secret, path),
         data: secretData
@@ -3206,7 +3204,8 @@ service.createSecret = async (secret, path, secretData) => {
         logAdminActivity({
             action: 'CREATE_SECRET',
             target: `${secret}/${path}`,
-            detail: `New secret created at: ${secret}/${path}`
+            detail: `New secret created at: ${secret}/${path}`,
+            ...activityActor(currentUser)
         }, {
             before: null,
             after: {
@@ -3219,7 +3218,7 @@ service.createSecret = async (secret, path, secretData) => {
     return result;
 }
 
-service.deleteSecretMetadata = async (secret, path) => {
+service.deleteSecretMetadata = async (secret, path, currentUser) => {
     const result = await vaultDeleteHelperFunction({
         url: BACKEND_API.DELETE_SECRET_METADATA(secret, path)
     });
@@ -3227,7 +3226,8 @@ service.deleteSecretMetadata = async (secret, path) => {
         logAdminActivity({
             action: 'DELETE_SECRET',
             target: `${secret}/${path}`,
-            detail: `Secret deleted at: ${secret}/${path}`
+            detail: `Secret deleted at: ${secret}/${path}`,
+            ...activityActor(currentUser)
         }, { before: { secret, path }, after: null });
     }
     return result;
@@ -4885,7 +4885,7 @@ service.getCommandMonitoringByInterval = async ({ interval = '1d', type, search 
     }
 };
 
-service.deleteCommandAclPolicy = async (id) => {
+service.deleteCommandAclPolicy = async (id, performed_by) => {
     try {
         // Check if policy exists
         console.log("-------------------------id-------------------------", id);
@@ -4913,7 +4913,8 @@ service.deleteCommandAclPolicy = async (id) => {
         logAdminActivity({
             action: 'DELETE_ACL_POLICY',
             target: `Policy ID: ${id}`,
-            detail: `ACL policy deleted: ID ${id}`
+            detail: `ACL policy deleted: ID ${id}`,
+            performed_by: performed_by,
         }, { before: beforePolicy, after: null });
 
         return {

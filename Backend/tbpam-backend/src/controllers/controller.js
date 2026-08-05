@@ -949,7 +949,7 @@ controller.enableAuthMethod = async (req, res) => {
             });
         }
 
-        const response = await service.enableAuthMethod(path, authData);
+        const response = await service.enableAuthMethod(path, authData, req.pam_current_user);
         res.status(response?.status || 200).json(response);
     } catch (error) {
         res.status(error.status || 500).json({ message: error.message || 'Internal Server Error' });
@@ -967,7 +967,7 @@ controller.disableAuthMethod = async (req, res) => {
             });
         }
 
-        const response = await service.disableAuthMethod(path);
+        const response = await service.disableAuthMethod(path, req.pam_current_user);
         // res.status(response?.status || 204).json(response);
         res.send({ status: 204, message: 'Authentication method disabled successfully' })
     } catch (error) {
@@ -1139,7 +1139,7 @@ controller.createSecret = async (req, res) => {
             });
         }
 
-        const response = await service.createSecret(secret, path, secretData);
+        const response = await service.createSecret(secret, path, secretData, req.pam_current_user);
         res.status(response?.status || 200).json(response);
     } catch (error) {
         res.status(error.status || 500).json({ message: error.message || 'Internal Server Error' });
@@ -1160,7 +1160,7 @@ controller.deleteSecretMetadata = async (req, res) => {
             });
         }
 
-        const response = await service.deleteSecretMetadata(secret, path);
+        const response = await service.deleteSecretMetadata(secret, path, req.pam_current_user);
         // res.status(response?.status || 204).json(response);
         res.send({ status: 204, message: 'Secret metadata deleted successfully' })
     } catch (error) {
@@ -1549,7 +1549,7 @@ controller.updateCommandAclPolicy = async (req, res) => {
 controller.deleteCommandAclPolicy = async (req, res) => {
     try {
         const id = req.params.id;
-        const response = await service.deleteCommandAclPolicy(id);
+        const response = await service.deleteCommandAclPolicy(id, req.pam_current_user?.username);
         res.status(response.status || 200).json(response);
     } catch (error) {
         res.status(500).json({
