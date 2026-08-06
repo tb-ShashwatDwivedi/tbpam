@@ -3636,7 +3636,7 @@ service.configurePasswordPolicy = async ({ policies, remoteServer }) => {
                             // 🔁 Step 3: Restart services
                             const restartCmd = `
                                 sudo systemctl restart guacd.service && 
-                                sudo systemctl restart tomcat9.service && 
+                                sudo systemctl restart tomcat.service && 
                                 echo "RESTART_SUCCESS" || echo "RESTART_FAILED"
                             `;
 
