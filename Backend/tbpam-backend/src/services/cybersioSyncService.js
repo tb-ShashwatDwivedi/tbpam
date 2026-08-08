@@ -142,6 +142,23 @@ export const updateCybersioUserPassword = async (username, password) => {
     }
 };
 
+export const updateCybersioUserEmail = async (username, email) => {
+    if (!username || !email) {
+        return { synced: false };
+    }
+
+    try {
+        const url = `${CYBERSIO_BASE_URL}/api/auth/users/by-username/${encodeURIComponent(username)}`;
+        await cybersioClient.put(url, { email }, { timeout: 30000 });
+        return { synced: true };
+    } catch (error) {
+        console.warn(
+            `[CybersioSync] Failed to update email for "${username}": ${extractErrorMessage(error)}`
+        );
+        return { synced: false };
+    }
+};
+
 /**
  * Syncs a TBPAM-authenticated user with Cybersio.
  *

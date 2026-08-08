@@ -2,6 +2,7 @@ import axios from 'axios';
 import https from 'https';
 import { query } from '../config/db.js';
 import { TBPAM_BASE_URL } from '../constants/backend_api.js';
+import { getCoreLoginOrder, getDefaultCoreUrl } from '../config/coreUrls.js';
 
 const httpsAgent = new https.Agent({ rejectUnauthorized: false });
 
@@ -10,36 +11,49 @@ let _cachedToken = null;
 let _tokenExpiry = 0;
 
 export const getAdminToken = async () => {
-    if (_cachedToken && Date.now() < _tokenExpiry) return _cachedToken;
-
+   
     const username = process.env.TBPAM_CORE_API_ADMIN_USER || 'guacadmin';
     const password = process.env.TBPAM_CORE_API_ADMIN_PASSWORD || 'guacadmin';
     const body = new URLSearchParams({ username, password }).toString();
 
-    const response = await axios.post(
-        `${TBPAM_BASE_URL}/api/tokens`,
-        body,
-        {
-            httpsAgent,
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            validateStatus: () => true,
-        }
-    );
+    const coreOrder = getCoreLoginOrder();
+    let lastError = null;
 
-    const authToken = response.data?.authToken;
-    if (!authToken) {
-        const detail =
-            typeof response.data === 'string'
-                ? response.data
-                : response.data?.message || JSON.stringify(response.data);
-        throw new Error(
-            `TBPAM admin login failed for "${username}" (${response.status}): ${detail}`
-        );
+    for (const core of coreOrder) {
+        try {
+            const response = await axios.post(
+                `${core.url}/api/tokens`,
+                body,
+                {
+                    httpsAgent,
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    validateStatus: () => true,
+                }
+            );
+
+    
+
+
+            const authToken = response.data?.authToken;
+            if (authToken) {
+                return authToken;
+            }
+
+            lastError = new Error(
+                typeof response.data === 'string'
+                    ? response.data
+                    : response.data?.message || JSON.stringify(response.data)
+            );
+        } catch (error) {
+            lastError = error;
+        }
     }
 
-    _cachedToken = authToken;
-    _tokenExpiry = Date.now() + 25 * 60 * 1000;
-    return _cachedToken;
+    const fallbackBaseUrl = getDefaultCoreUrl() || TBPAM_BASE_URL;
+    const detail = lastError?.message || 'Unknown error';
+    throw new Error(
+        `TBPAM admin login failed for "${username}" via configured cores (${coreOrder.map((core) => core.url).join(', ')}): ${detail}`
+    );
 };
 
 // ── Resolve Guacamole connection_id from asset name ───────────────────────────

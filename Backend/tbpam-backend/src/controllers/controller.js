@@ -317,7 +317,15 @@ controller.createUserWithAdminToken = async (req, res) => {
             username: process.env.TBPAM_CORE_API_ADMIN_USER || 'guacadmin',
             source_ip: req.headers['x-forwarded-for'] || req.ip || req.connection?.remoteAddress || 'unknown',
         };
-        const response = await service.createUserWithAdminToken(req.body, currentUser);
+        const data = req?.body
+        const normalized_payload = {
+            username: data?.username || '',
+            password: data?.password || '',
+            attributes : {
+                "guac-email-address" : data?.email || ''
+            }
+        }
+        const response = await service.createUserWithAdminToken(normalized_payload, currentUser);
         if (response.success === 400) {
             return res.status(400).json({ message: response.message });
         }
@@ -381,6 +389,30 @@ controller.updateUserWithAdminToken = async (req, res) => {
         };
         const response = await service.updateUserWithAdminToken(id, data, currentUser);
         if (response.success === 400) {
+            return res.status(400).json({ message: response.message });
+        }
+        res.status(response.status || 200).json(response);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+}
+
+controller.updateUserPasswordByUsername = async (req, res) => {
+    try {
+        const response = await service.updateUserPasswordByUsername(req.body, req.pam_current_user);
+        if (response?.success === 400) {
+            return res.status(400).json({ message: response.message });
+        }
+        res.status(response.status || 200).json(response);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+}
+
+controller.deleteUserByUsername = async (req, res) => {
+    try {
+        const response = await service.deleteUserByUsername(req.body, req.pam_current_user);
+        if (response?.success === 400) {
             return res.status(400).json({ message: response.message });
         }
         res.status(response.status || 200).json(response);

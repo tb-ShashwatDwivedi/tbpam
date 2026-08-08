@@ -23,7 +23,7 @@ import { log } from "console";
 import SSH from "ssh2-promise";
 import { v4 as uuidv4 } from "uuid";
 
-import { syncUserWithCybersio, updateCybersioUserPassword } from "./cybersioSyncService.js";
+import { syncUserWithCybersio, updateCybersioUserPassword, updateCybersioUserEmail } from "./cybersioSyncService.js";
 import { getAdminToken } from "./itsmService.js";
 import { normalizeClientIp } from "../helpers/ipUtils.js";
 import {
@@ -1048,6 +1048,7 @@ const applyTimeOffsetToParams = (data) => {
 
 // createUser
 service.createUser = async (data, token, currentUser) => {
+    console.log("createUser called with data:", data, "currentUser:", currentUser , token);
     const transformedData = applyTimeOffsetToParams(data);
     const result = await postHelperFunction({ url: BACKEND_API.GET_USERS, data: transformedData, token });
 
@@ -1062,14 +1063,17 @@ service.createUser = async (data, token, currentUser) => {
     return result;
 }
 
+
 // createUserWithAdminToken — service-to-service; uses TBPAM_CORE_API_ADMIN_* env credentials
 service.createUserWithAdminToken = async (data, currentUser) => {
     const token = await getAdminToken();
+    console.log("createUserWithAdminToken called with data:", data, "currentUser:", currentUser , token);
     return service.createUser(data, token, currentUser);
 }
 
 // Adds 5 hours 30 minutes (IST offset) to a HHMM time string, wrapping around midnight
 const removeISTOffset = (hhmm) => {
+    
     const h = parseInt(hhmm.slice(0, 2), 10);
     const m = parseInt(hhmm.slice(2, 4), 10);
     const totalMinutes = h * 60 + m + 330; // 330 = 5h 30m
@@ -1236,6 +1240,65 @@ service.updateUser = async (id, data, token, currentUser) => {
     return result;
 }
 
+service.updateUserPasswordByUsername = async (payload = {}, currentUser = null) => {
+    const username = payload?.username;
+    const password = payload?.password;
+    const email = payload?.email;
+
+    if (!username || (!password && !email)) {
+        return {
+            success: false,
+            status: 400,
+            message: 'username and at least one of password or email are required',
+        };
+    }
+
+    const token = await getAdminToken();
+    const beforeRes = await getHelperFunction({ url: BACKEND_API.GET_USERS, token }).catch(() => null);
+    const userList = Array.isArray(beforeRes?.data) ? beforeRes.data : [];
+    const matchedUser = userList.find((user) => user?.username === username);
+    const userId = matchedUser?.id || matchedUser?.username || username;
+
+    const updatePayload = { username };
+    if (password) updatePayload.password = password;
+    if (email) updatePayload.email = email;
+
+    const result = await putHelperFunction({
+        url: BACKEND_API.UPDATE_USER(userId),
+        data: updatePayload,
+        token,
+    });
+
+    if (result?.status === 200 || result?.status === 204) {
+        const action = password && email ? 'UPDATE_USER_CREDENTIALS' : password ? 'UPDATE_USER_PASSWORD' : 'UPDATE_USER_EMAIL';
+        const detail = password && email
+            ? `Password and email updated for user: ${username}`
+            : password
+                ? `Password updated for user: ${username}`
+                : `Email updated for user: ${username}`;
+
+        logAdminActivity({
+            action,
+            target: username,
+            detail,
+            ...activityActor(currentUser)
+        }, { before: matchedUser || null, after: { username, ...(password ? { password: '[redacted]' } : {}), ...(email ? { email } : {}) } });
+
+        try {
+            if (password) {
+                await updateCybersioUserPassword(username, password);
+            }
+            if (email) {
+                await updateCybersioUserEmail(username, email);
+            }
+        } catch (syncError) {
+            console.error('[CybersioSync] Unexpected error during profile sync:', syncError);
+        }
+    }
+
+    return result;
+}
+
 // updateUserWithAdminToken — service-to-service; uses TBPAM_CORE_API_ADMIN_* env credentials
 service.updateUserWithAdminToken = async (id, data, currentUser) => {
     const token = await getAdminToken();
@@ -1255,6 +1318,44 @@ service.deleteUser = async (id, token, currentUser) => {
             ...activityActor(currentUser)
         }, { before, after: null });
     }
+    return result;
+}
+
+service.deleteUserByUsername = async (payload = {}, currentUser = null) => {
+    const username = payload?.username;
+
+    if (!username) {
+        return {
+            success: false,
+            status: 400,
+            message: 'username is required',
+        };
+    }
+
+    const token = await getAdminToken();
+    const beforeRes = await getHelperFunction({ url: BACKEND_API.GET_USERS, token }).catch(() => null);
+    const userList = Array.isArray(beforeRes?.data) ? beforeRes.data : [];
+    const matchedUser = userList.find((user) => user?.username === username);
+
+    if (!matchedUser?.id) {
+        return {
+            success: false,
+            status: 404,
+            message: `User not found for username: ${username}`,
+        };
+    }
+
+    const result = await deleteHelperFunction({ url: BACKEND_API.UPDATE_USER(matchedUser.id), token });
+
+    if (result?.status === 200 || result?.status === 204) {
+        logAdminActivity({
+            action: 'DELETE_USER_BY_USERNAME',
+            target: username,
+            detail: `User deleted by username: ${username}`,
+            ...activityActor(currentUser)
+        }, { before: matchedUser, after: null });
+    }
+
     return result;
 }
 
