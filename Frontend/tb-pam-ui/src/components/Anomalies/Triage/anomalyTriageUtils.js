@@ -13,7 +13,6 @@ export const ANOMALY_STATUS_OPTIONS = [
   { value: 'open', label: 'open' },
   { value: 'acknowledged', label: 'acknowledged' },
   { value: 'resolved', label: 'resolved' },
-  { value: 'action_taken', label: 'action taken' },
 ]
 
 export const ANOMALY_SEVERITY_OPTIONS = [

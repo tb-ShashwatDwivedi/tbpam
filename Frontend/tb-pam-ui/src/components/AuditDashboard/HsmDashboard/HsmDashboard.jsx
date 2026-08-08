@@ -113,6 +113,22 @@ const fetchHsmMetrics = async () => {
     }
 }
  
+const fetchHsmEvents = async () => {
+    const backendUrl = await getBackendAPI()
+    if (!backendUrl) {
+        throw new Error('Backend URL is not configured')
+    }
+    const baseUrl = `${backendUrl.replace(/\/$/, '')}`
+    const headers = buildAuthHeaders()
+    const response = await api.get(
+        `${baseUrl}${PAM_BACKEND_API.NOTIFICATION_HSM_EVENTS}`,
+        { headers }
+    )
+    console.log("this is response of hsm events",response)
+    return response.data?.data
+}
+
+
 const HsmDashboard = () => {
     const [metrics, setMetrics] = useState(defaultMetrics)
     const [loading, setLoading] = useState(true)
@@ -124,7 +140,8 @@ const HsmDashboard = () => {
                 setLoading(true)
                 setError(null)
                 const data = await fetchHsmMetrics()
-                setMetrics({ ...defaultMetrics, ...data })
+                const hsmdata= await fetchHsmEvents()
+                setMetrics({ ...defaultMetrics, ...data, ...hsmdata })
             } catch (err) {
                 console.error('Error fetching HSM dashboard metrics:', err)
                 setError(
@@ -152,7 +169,7 @@ const HsmDashboard = () => {
             </div>
         )
     }
- 
+ console.log("this is metrics",metrics)
     const breakGlassItems = {
         Credentials: metrics.break_glass_credentials,
         'Events Today': metrics.break_glass_events_today,
@@ -186,30 +203,30 @@ const HsmDashboard = () => {
             <div className="mt-2 grid grid-cols-1 lg:grid-cols-2 gap-4 w-full">
                 <HsmCards
                     title="Total Managed Credentials"
-                    value={metrics.total_managed_credentials}
+                    // value={metrics.total_managed_credentials}
                     items={mapBreakdown(metrics.total_managed_credentials_by_mount)}
                 />
                 <HsmCards
                     title="Rotation Today"
-                    value={metrics.rotation_today}
+                    // value={metrics.rotation_today}
                     items={mapBreakdown(metrics.rotation_today_breakdown)}
                     icon="rotation"
                 />
                 <HsmCards
                     title="EsCrow Entries in HSM"
-                    value={metrics.escrow_entries}
+                    // value={metrics.escrow_entries}
                     items={mapBreakdown(metrics.escrow_entries_by_mount)}
                     icon="shield"
                 />
                 <HsmCards
                     title="Break-glass Readiness"
-                    value={metrics.break_glass_ready ? 'Ready' : 'Not Ready'}
+                    // value={metrics.break_glass_ready ? 'Ready' : 'Not Ready'}
                     items={breakGlassItems}
                     icon="danger"
                 />
             </div>
             <div className="mt-4 w-full">
-                <HsmActivitiesCard />
+                <HsmActivitiesCard events={metrics} />
             </div>
         </div>
     )

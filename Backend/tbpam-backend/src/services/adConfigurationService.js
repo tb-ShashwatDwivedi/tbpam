@@ -160,11 +160,7 @@ const normalizeUnitName = (name) => {
 
 const DEFAULT_GUACD_CANDIDATES = ['guacd.service'];
 const DEFAULT_WEB_CANDIDATES = [
-    'tomcat9.service',
-    'tomcat10.service',
     'tomcat.service',
-    'guacamole.service',
-    'guacamole-tomcat.service',
 ];
 
 /**
