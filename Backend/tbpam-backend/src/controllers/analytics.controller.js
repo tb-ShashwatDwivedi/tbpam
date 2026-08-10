@@ -23,7 +23,7 @@ analyticsController.listUsers = async (req, res) => {
     } catch (e) { fail(res, e); }
 };
 analyticsController.getUser = async (req, res) => {
-    try { send(res, await analyticsService.getUser(req.params.id)); } catch (e) { fail(res, e); }
+    try { send(res, await analyticsService.getUser(req.params.id, req.pam_auth_token)); } catch (e) { fail(res, e); }
 };
 analyticsController.updateUser = async (req, res) => {
     try { send(res, await analyticsService.updateUserProfile(req.params.id, req.body || {})); } catch (e) { fail(res, e); }
@@ -64,17 +64,20 @@ analyticsController.listAccessForUser = async (req, res) => {
 analyticsController.listSessions = async (req, res) => {
     try {
         const { page, limit, status, user_id, server_id, protocol, from, to, search } = req.query;
-        send(res, await analyticsService.listSessions({ page, limit, status, user_id, server_id, protocol, from, to, search }));
+        send(res, await analyticsService.listSessions({
+            page, limit, status, user_id, server_id, protocol, from, to, search,
+            token: req.pam_auth_token,
+        }));
     } catch (e) { fail(res, e); }
 };
 analyticsController.listActiveSessions = async (req, res) => {
-    try { send(res, await analyticsService.listActiveSessions()); } catch (e) { fail(res, e); }
+    try { send(res, await analyticsService.listActiveSessions(req.pam_auth_token)); } catch (e) { fail(res, e); }
 };
 analyticsController.sessionStats = async (req, res) => {
     try { send(res, await analyticsService.sessionStats()); } catch (e) { fail(res, e); }
 };
 analyticsController.getSession = async (req, res) => {
-    try { send(res, await analyticsService.getSession(req.params.id)); } catch (e) { fail(res, e); }
+    try { send(res, await analyticsService.getSession(req.params.id, req.pam_auth_token)); } catch (e) { fail(res, e); }
 };
 analyticsController.reconnectSession = async (req, res) => {
     try { send(res, await analyticsService.recordReconnect(req.params.id)); } catch (e) { fail(res, e); }

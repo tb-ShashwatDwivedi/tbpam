@@ -2,6 +2,13 @@ import { query, queryCybersio } from '../config/db.js';
 import { script } from '../constants/Scripts.js';
 import { paginationHelper } from '../helpers/serviceHelper.js';
 import { notificationService } from './notificationService.js';
+import { getHelperFunction } from '../helpers/apiHelperFunction.js';
+import { BACKEND_API } from '../constants/backend_api.js';
+import {
+    attachKillIdentifiers,
+    isGuacamoleSessionIdentifier,
+    normalizeActiveConnections,
+} from '../helpers/sessionKillIdentifier.js';
 
 /**
  * Analytics service — Privileged Session Anomaly Detection.
@@ -59,6 +66,31 @@ const countMfaAmongUsers = (users, mfaMap) =>
     (users || []).reduce((n, u) => (
         mfaMap.get(String(u?.username || '').toLowerCase()) === true ? n + 1 : n
     ), 0);
+
+const fetchGuacamoleActiveConnections = async (token) => {
+    if (!token) return [];
+    try {
+        const res = await getHelperFunction({ url: BACKEND_API.ACTIVE_CONNECTIONS, token });
+        if (res?.status !== 200) return [];
+        return res.data;
+    } catch (error) {
+        console.error('[Analytics] activeConnections lookup failed:', error.message);
+        return [];
+    }
+};
+
+const withKillIdentifiers = async (rows, token) => {
+    const list = Array.isArray(rows) ? rows : [];
+    if (!list.length || !token) {
+        return attachKillIdentifiers(list, []);
+    }
+    const hasActive = list.some((row) => (
+        String(row?.status || '').toLowerCase() === 'active' || row?.ended_at == null
+    ));
+    if (!hasActive) return attachKillIdentifiers(list, []);
+    const active = await fetchGuacamoleActiveConnections(token);
+    return attachKillIdentifiers(list, active);
+};
 
 // ═══════════════════════════════════════════════════════════════════════════
 // DASHBOARD / OVERVIEW (FR-DASH-01/02)
@@ -149,7 +181,7 @@ analyticsService.listUsers = async ({ page = 0, limit = 20, search = '', status,
     }
 };
 
-analyticsService.getUser = async (id) => {
+analyticsService.getUser = async (id, token) => {
     try {
         const [userRes, mfaMap] = await Promise.all([
             query(script.ANALYTICS_GET_PRIVILEGED_USER_BY_ID, [id]),
@@ -165,7 +197,7 @@ analyticsService.getUser = async (id) => {
         return ok('User fetched successfully', {
             ...applyCybersioMfa(userRes.rows[0], mfaMap),
             assigned_servers: access.rows || [],
-            sessions: sessions.rows || [],
+            sessions: await withKillIdentifiers(sessions.rows || [], token),
             anomalies: anomalies.rows || [],
         });
     } catch (error) {
@@ -310,7 +342,7 @@ analyticsService.hasAccess = async (userId, connectionId) => {
 // SESSIONS (FR-SES-04/05/06)
 // ═══════════════════════════════════════════════════════════════════════════
 analyticsService.listSessions = async ({
-    page = 0, limit = 20, status, user_id, server_id, protocol, from, to, search,
+    page = 0, limit = 20, status, user_id, server_id, protocol, from, to, search, token,
 } = {}) => {
     try {
         const conditions = [];
@@ -345,8 +377,9 @@ analyticsService.listSessions = async ({
         const res = await query(listSql, [...values, pageLimit, offset]);
         const countRes = await query(`${script.ANALYTICS_SESSIONS_COUNT_BASE} ${where}`, values);
         const total = countRes.rows[0]?.total || 0;
+        const rows = await withKillIdentifiers(res.rows || [], token);
 
-        return ok('Sessions fetched successfully', res.rows || [], {
+        return ok('Sessions fetched successfully', rows, {
             pagination: {
                 totalRecords: total,
                 totalPages: Math.ceil(total / pageLimit),
@@ -362,10 +395,11 @@ analyticsService.listSessions = async ({
     }
 };
 
-analyticsService.listActiveSessions = async () => {
+analyticsService.listActiveSessions = async (token) => {
     try {
         const res = await query(`${script.ANALYTICS_LIST_SESSIONS} WHERE h.end_date IS NULL ORDER BY h.start_date DESC`);
-        return ok('Active sessions fetched successfully', res.rows || []);
+        const rows = await withKillIdentifiers(res.rows || [], token);
+        return ok('Active sessions fetched successfully', rows);
     } catch (error) {
         console.error('[Analytics] listActiveSessions error:', error.message);
         return err(500, `Failed to fetch active sessions: ${error.message}`);
@@ -389,11 +423,50 @@ analyticsService.sessionStats = async () => {
     }
 };
 
-analyticsService.getSession = async (id) => {
+analyticsService.getSession = async (id, token) => {
     try {
+        if (isGuacamoleSessionIdentifier(id)) {
+            const active = await fetchGuacamoleActiveConnections(token);
+            const found = normalizeActiveConnections(active)
+                .find((item) => item.identifier === String(id));
+            if (!found) return err(404, 'Session not found');
+
+            const connectionId = parseInt(found.connectionId, 10);
+            const historyRes = Number.isFinite(connectionId)
+                ? await query(
+                    `${script.ANALYTICS_LIST_SESSIONS}
+                     WHERE h.end_date IS NULL
+                       AND LOWER(h.username) = $1
+                       AND h.connection_id = $2
+                     ORDER BY h.start_date DESC
+                     LIMIT 5`,
+                    [found.username, connectionId],
+                )
+                : { rows: [] };
+            const enriched = attachKillIdentifiers(historyRes.rows || [], active);
+            const row = enriched.find((item) => item.identifier === String(id)) || enriched[0];
+            if (!row) {
+                return ok('Session fetched successfully', {
+                    id: found.identifier,
+                    identifier: found.identifier,
+                    history_id: null,
+                    username: found.username,
+                    server_id: Number(found.connectionId) || found.connectionId,
+                    source_ip: found.remoteHost || null,
+                    started_at: Number.isFinite(found.startMs)
+                        ? new Date(found.startMs).toISOString()
+                        : null,
+                    ended_at: null,
+                    status: 'active',
+                });
+            }
+            return ok('Session fetched successfully', row);
+        }
+
         const res = await query(`${script.ANALYTICS_LIST_SESSIONS} WHERE h.history_id = $1`, [id]);
         if (!res.rows.length) return err(404, 'Session not found');
-        return ok('Session fetched successfully', res.rows[0]);
+        const [row] = await withKillIdentifiers(res.rows, token);
+        return ok('Session fetched successfully', row);
     } catch (error) {
         console.error('[Analytics] getSession error:', error.message);
         return err(500, `Failed to fetch session: ${error.message}`);

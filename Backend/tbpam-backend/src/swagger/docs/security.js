@@ -63,7 +63,9 @@ const accessGrantExample = {
 };
 
 const sessionExample = {
-  id: '8821',
+  id: '7fbfb048-13e8-3c37-9a71-57912b2c7507',
+  identifier: '7fbfb048-13e8-3c37-9a71-57912b2c7507',
+  history_id: 5149,
   user_id: 12,
   username: 'alice',
   server_id: 101,
@@ -417,7 +419,23 @@ export const securitySwaggerDocs = {
     SecuritySession: {
       type: 'object',
       properties: {
-        id: { type: 'string', example: sessionExample.id },
+        id: {
+          type: 'string',
+          description:
+            'Guacamole live-tunnel UUID for active sessions (same as /activeConnections identifier). Completed sessions keep guacamole_connection_history.history_id.',
+          example: sessionExample.id,
+        },
+        identifier: {
+          type: 'string',
+          nullable: true,
+          description: 'Guacamole active-connection UUID used by PATCH /kill-connection. Null when the session is not live.',
+          example: sessionExample.identifier,
+        },
+        history_id: {
+          type: 'integer',
+          description: 'guacamole_connection_history.history_id (stable analytics key).',
+          example: sessionExample.history_id,
+        },
         user_id: { type: 'integer', example: sessionExample.user_id },
         username: { type: 'string', example: sessionExample.username },
         server_id: { type: 'integer', example: sessionExample.server_id },

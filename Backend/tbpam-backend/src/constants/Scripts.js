@@ -470,6 +470,7 @@ ANALYTICS_HAS_ACCESS: `
 // ── sessions projection (from history + session_metrics) ──────────────────────
 ANALYTICS_LIST_SESSIONS: `
     SELECT
+        h.history_id                        AS history_id,
         h.history_id                        AS id,
         h.user_id                           AS user_id,
         h.username                          AS username,
