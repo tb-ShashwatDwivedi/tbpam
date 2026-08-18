@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Modal, FormInput, FormSelect, FormTextarea } from '@tb/cybersio-platform-shared';
 import { Send } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { postApiData } from '../../utils/api_new';
+import { getApiData, postApiData } from '../../utils/api_new';
 import { PAM_BACKEND_API } from '../../constants/pam_backend_api';
 import {
   getTodayDateInputMin,
@@ -29,6 +29,8 @@ const RequestAccessModal = ({ isOpen, onClose, asset, onSuccess }) => {
   });
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
+  const [accessCheckLoading, setAccessCheckLoading] = useState(false);
+  const [alreadyHasAccess, setAlreadyHasAccess] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -43,6 +45,31 @@ const RequestAccessModal = ({ isOpen, onClose, asset, onSuccess }) => {
       comment: '',
     });
     setErrors({});
+    setAlreadyHasAccess(false);
+
+    if (!asset?.identifier) return;
+
+    let cancelled = false;
+    const verifyAccess = async () => {
+      setAccessCheckLoading(true);
+      try {
+        const res = await getApiData(
+          PAM_BACKEND_API.ASSET_REQUEST_ACCESS_CHECK(asset.identifier)
+        );
+        if (!cancelled && res?.data?.allowed) {
+          setAlreadyHasAccess(true);
+        }
+      } catch (err) {
+        console.error('Request access modal access check error:', err);
+      } finally {
+        if (!cancelled) setAccessCheckLoading(false);
+      }
+    };
+
+    verifyAccess();
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen, asset?.identifier]);
 
   const handleChange = (key, value) => {
@@ -65,10 +92,23 @@ const RequestAccessModal = ({ isOpen, onClose, asset, onSuccess }) => {
       toast.error('No asset selected');
       return;
     }
+    if (alreadyHasAccess) {
+      toast.error('You already have access to this asset. You cannot submit another request.');
+      return;
+    }
     if (!validate()) return;
 
     setLoading(true);
     try {
+      const accessRes = await getApiData(
+        PAM_BACKEND_API.ASSET_REQUEST_ACCESS_CHECK(asset.identifier)
+      );
+      if (accessRes?.data?.allowed) {
+        setAlreadyHasAccess(true);
+        toast.error('You already have access to this asset. You cannot submit another request.');
+        return;
+      }
+
       const payload = {
         asset_id: String(asset.identifier),
         asset_name: asset.name,
@@ -131,7 +171,7 @@ const RequestAccessModal = ({ isOpen, onClose, asset, onSuccess }) => {
           error={errors.description || ""}
           required
           placeholder="Explain why you need access to this asset..."
-          disabled={loading}
+          disabled={loading || alreadyHasAccess}
           rows={4}
         />
 
@@ -145,7 +185,7 @@ const RequestAccessModal = ({ isOpen, onClose, asset, onSuccess }) => {
             onChange={(e) => handleChange("start_date", e.target.value)}
             error={errors.start_date || ""}
             required
-            disabled={loading}
+            disabled={loading || alreadyHasAccess}
           />
           <FormInput
             label="End date"
@@ -155,7 +195,7 @@ const RequestAccessModal = ({ isOpen, onClose, asset, onSuccess }) => {
             onChange={(e) => handleChange("end_date", e.target.value)}
             error={errors.end_date || ""}
             required
-            disabled={loading}
+            disabled={loading || alreadyHasAccess}
           />
         </div>
 
@@ -164,7 +204,7 @@ const RequestAccessModal = ({ isOpen, onClose, asset, onSuccess }) => {
           options={PRIORITY_OPTIONS}
           value={formData.priority}
           onChange={(e) => handleChange("priority", e.target.value)}
-          disabled={loading}
+          disabled={loading || alreadyHasAccess}
         />
 
         <FormTextarea
@@ -172,13 +212,25 @@ const RequestAccessModal = ({ isOpen, onClose, asset, onSuccess }) => {
           value={formData.comment}
           onChange={(e) => handleChange("comment", e.target.value)}
           placeholder="Any extra notes for approvers..."
-          disabled={loading}
+          disabled={loading || alreadyHasAccess}
           rows={2}
         />
 
         <div className="rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 px-4 py-3 text-sm text-blue-800 dark:text-blue-200">
           Your request will be sent for approval. Access is granted for the selected date range after approval.
         </div>
+
+        {accessCheckLoading && (
+          <div className="rounded-lg border border-gray-200 dark:border-gray-700 px-4 py-3 text-sm text-gray-600 dark:text-gray-400">
+            Checking your current access for this asset...
+          </div>
+        )}
+
+        {!accessCheckLoading && alreadyHasAccess && (
+          <div className="rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
+            You already have access to this asset. You cannot submit another request.
+          </div>
+        )}
 
         <div className="flex flex-col sm:flex-row gap-3 pt-2 border-t border-gray-200 dark:border-gray-700">
           <button
@@ -193,7 +245,7 @@ const RequestAccessModal = ({ isOpen, onClose, asset, onSuccess }) => {
             type="button"
             className="btn btn-primary flex-1 inline-flex items-center justify-center gap-2"
             onClick={handleSubmit}
-            disabled={loading}
+            disabled={loading || accessCheckLoading || alreadyHasAccess}
           >
             <Send className="h-4 w-4" />
             {loading ? "Submitting..." : "Submit Request"}

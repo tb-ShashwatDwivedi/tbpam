@@ -14,6 +14,10 @@ import { validateCreateUserForm } from "../../validations/createUserValidation";
 import { scrollToFirstError } from "../../utils/scroll_to_error";
 
 import AdditionalLoginRestrictions from "./AdditionalLogRestriction";
+import {
+  filterValidTimeRows,
+  hasTimeRestrictionErrors,
+} from "../../utils/timeRestrictionUtils";
 
 /* ------------------ HELPERS ------------------ */
 
@@ -212,7 +216,16 @@ const CreateUser = ({
 
   /* ------------------ SUBMIT ------------------ */
 
+  const timeRestrictionsInvalid =
+    hasTimeRestrictionErrors(loginRestrictions.allowedTimes) ||
+    hasTimeRestrictionErrors(loginRestrictions.deniedTimes);
+
   const handleSubmit = async () => {
+    if (timeRestrictionsInvalid) {
+      toast.error("Fix invalid time restrictions before saving.");
+      return;
+    }
+
     const attributes = {
       "guac-full-name": formValues.name,
       "guac-email-address": formValues.email,
@@ -225,14 +238,13 @@ const CreateUser = ({
     /* -------- LOGIN RESTRICTIONS PAYLOAD -------- */
 
     // Filter and format allowed times
-    const allowedTimes = loginRestrictions.allowedTimes
-      .filter(r => r && r.day && r.start && r.end)
-      .map(r => `${r.day}:${formatTime(r.start)}-${formatTime(r.end)}`);
+    const allowedTimes = filterValidTimeRows(loginRestrictions.allowedTimes).map(
+      (r) => `${r.day}:${formatTime(r.start)}-${formatTime(r.end)}`
+    );
 
-    // Filter and format denied times
-    const deniedTimes = loginRestrictions.deniedTimes
-      .filter(r => r && r.day && r.start && r.end)
-      .map(r => `${r.day}:${formatTime(r.start)}-${formatTime(r.end)}`);
+    const deniedTimes = filterValidTimeRows(loginRestrictions.deniedTimes).map(
+      (r) => `${r.day}:${formatTime(r.start)}-${formatTime(r.end)}`
+    );
 
     // Filter empty hosts
     const allowedHosts = loginRestrictions.allowedHosts
@@ -439,7 +451,7 @@ const CreateUser = ({
             <button
               className="bg-blue-500 text-white px-4 py-2 rounded"
               onClick={handleSubmit}
-              disabled={processing}
+              disabled={processing || timeRestrictionsInvalid}
             >
               {processing
                 ? "Processing..."

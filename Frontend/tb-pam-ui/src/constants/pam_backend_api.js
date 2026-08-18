@@ -189,6 +189,7 @@ export const PAM_BACKEND_API = {
         `/v1/tbpam/asset-requests/mine?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}&status=${encodeURIComponent(status)}&priority=${encodeURIComponent(priority)}`,
     ASSET_REQUESTS_COMMAND: `/v1/tbpam/my-command-requests`,
     CREATE_ASSET_REQUESTS_COMMAND: `/v1/tbpam/command-requests/`,
+    COMMAND_REQUEST_RESTRICTION_CHECK: `/v1/tbpam/command-requests/restriction/check`,
     COMMAND_REQUEST_STATUS: (id) => `/v1/tbpam/command-requests/${id}/status`,
     COMMAND_REQUEST_DELETE: (id) => `/v1/tbpam/command-requests/${id}`,
     COMMAND_REQUEST_EDIT: (id) => `/v1/tbpam/edit/command-requests/${id}`,
@@ -203,6 +204,8 @@ export const PAM_BACKEND_API = {
     ASSET_REQUEST_ASSETS: (page = 0, limit = 10, search = '') =>
         `/v1/tbpam/workbench/assets?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`,
     COMMAND_REQUEST_LOGS_ENDPOINT: `/v1/tbpam/command/all-requests`,
+    COMMAND_REQUEST_LOGS: (page = 0, limit = 10, search = '', status = '') =>
+        `/v1/tbpam/command/all-requests?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}&status=${encodeURIComponent(status)}`,
     ASSET_REQUEST_LOGS_ENDPOINT: `/v1/tbpam/asset-requests/logs`,
     ASSET_REQUEST_LOGS: (page = 0, limit = 10, search = '', requestId = '', status = '') =>
         `/v1/tbpam/asset-requests/logs?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}&request_id=${encodeURIComponent(requestId)}&status=${encodeURIComponent(status)}`,

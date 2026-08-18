@@ -10,6 +10,13 @@ const mockQuery = jest.fn();
 const mockConsolidate = jest.fn().mockResolvedValue({ superseded: 0 });
 const mockSyncAcl = jest.fn().mockResolvedValue(undefined);
 const mockApproveUnblock = jest.fn();
+const mockIsCommandBlockedForUser = jest.fn().mockResolvedValue({
+  blocked: true,
+  blockedInDb: true,
+  blockedInFile: false,
+  dbMatches: [{ policyName: 'test-policy' }],
+  fileSections: [],
+});
 
 await jest.unstable_mockModule('../../src/config/db.js', () => ({
   query: mockQuery,
@@ -20,6 +27,7 @@ await jest.unstable_mockModule('../../src/services/service.js', () => ({
     consolidateCommandRequestsForTriple: mockConsolidate,
     syncAclAfterCommandRequestChange: mockSyncAcl,
     approveCommandUnblock: mockApproveUnblock,
+    isCommandBlockedForUser: mockIsCommandBlockedForUser,
   },
 }));
 
@@ -32,6 +40,13 @@ describe('commandRequestService', () => {
     jest.clearAllMocks();
     mockConsolidate.mockResolvedValue({ superseded: 0 });
     mockSyncAcl.mockResolvedValue(undefined);
+    mockIsCommandBlockedForUser.mockResolvedValue({
+      blocked: true,
+      blockedInDb: true,
+      blockedInFile: false,
+      dbMatches: [{ policyName: 'test-policy' }],
+      fileSections: [],
+    });
   });
 
   describe('createRequest', () => {
@@ -68,6 +83,26 @@ describe('commandRequestService', () => {
       );
       expect(badStatus.status).toBe(400);
       expect(badStatus.message).toContain('status');
+    });
+
+    it('returns 409 when command is not restricted for the user on the asset', async () => {
+      mockIsCommandBlockedForUser.mockResolvedValueOnce({
+        blocked: false,
+        blockedInDb: false,
+        blockedInFile: false,
+        dbMatches: [],
+        fileSections: [],
+      });
+
+      const result = await commandRequestService.createRequest(
+        baseCommandRequestBody,
+        { username: 'tester3', role: 'user' },
+      );
+
+      expect(result.status).toBe(409);
+      expect(result.success).toBe(false);
+      expect(result.message).toContain('not restricted');
+      expect(mockQuery).not.toHaveBeenCalled();
     });
 
     it('inserts a new command request when no canonical row exists', async () => {
@@ -343,14 +378,79 @@ describe('commandRequestService', () => {
       expect(mockQuery.mock.calls[0][1]).toEqual(['tester3']);
     });
 
-    it('getAllRequests returns deduplicated command requests', async () => {
-      queueQueryResults(mockQuery, [{ rows: [pendingCommandRequest, approvedCommandRequest] }]);
+    it('getAllRequests returns paginated command requests', async () => {
+      queueQueryResults(mockQuery, [
+        { rows: [{ total: 2 }] },
+        { rows: [pendingCommandRequest, approvedCommandRequest] },
+      ]);
 
       const result = await commandRequestService.getAllRequests();
 
       expect(result.status).toBe(200);
       expect(result.data).toHaveLength(2);
+      expect(result.pagination.totalRecords).toBe(2);
       expect(mockQuery.mock.calls[0][0]).toContain("ar.type = 'Command'");
+    });
+
+    it('getAllRequests applies status filter in SQL', async () => {
+      queueQueryResults(mockQuery, [
+        { rows: [{ total: 1 }] },
+        { rows: [pendingCommandRequest] },
+      ]);
+
+      const result = await commandRequestService.getAllRequests({
+        status: 'pending',
+        page: 0,
+        limit: 10,
+      });
+
+      expect(result.status).toBe(200);
+      expect(result.data).toHaveLength(1);
+      expect(mockQuery.mock.calls[0][0]).toContain('ar.status = $1');
+      expect(mockQuery.mock.calls[1][0]).toContain('ar.status = $1');
+      expect(mockQuery.mock.calls[0][1]).toEqual(['pending']);
+      expect(mockQuery.mock.calls[1][1]).toEqual(['pending', 10, 0]);
+    });
+  });
+
+  describe('checkCommandRestriction', () => {
+    it('returns restricted=true when ACL policy blocks the command', async () => {
+      mockIsCommandBlockedForUser.mockResolvedValueOnce({
+        blocked: true,
+        blockedInDb: true,
+        blockedInFile: false,
+        dbMatches: [{ policyName: 'block-ls' }],
+        fileSections: [],
+      });
+
+      const result = await commandRequestService.checkCommandRestriction({
+        username: 'tester3',
+        asset_id: '224',
+        command: 'ls',
+      });
+
+      expect(result.status).toBe(200);
+      expect(result.data.restricted).toBe(true);
+      expect(result.data.matching_policies).toEqual(['block-ls']);
+    });
+
+    it('returns restricted=false when no policy applies', async () => {
+      mockIsCommandBlockedForUser.mockResolvedValueOnce({
+        blocked: false,
+        blockedInDb: false,
+        blockedInFile: false,
+        dbMatches: [],
+        fileSections: [],
+      });
+
+      const result = await commandRequestService.checkCommandRestriction({
+        username: 'tester3',
+        asset_id: '224',
+        command: 'ls',
+      });
+
+      expect(result.status).toBe(409);
+      expect(result.data.restricted).toBe(false);
     });
   });
 });

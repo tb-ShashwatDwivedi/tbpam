@@ -502,6 +502,9 @@ export const operationsSwaggerDocs = {
             { $ref: '#/components/schemas/FreeFormObject' },
           ),
           400: openApiJsonResponse('Asset request payload is invalid'),
+          409: openApiJsonResponse(
+            'User already has access or a pending request for this asset',
+          ),
         },
       },
     },
@@ -675,6 +678,50 @@ export const operationsSwaggerDocs = {
             { $ref: '#/components/schemas/FreeFormObject' },
           ),
           404: openApiJsonResponse('Asset request not found'),
+        },
+      },
+    },
+    '/command/all-requests': {
+      get: {
+        tags: ['Asset Requests'],
+        summary: 'List all command access requests',
+        security: tbpamTokenSecurity,
+        parameters: [
+          pageQuery,
+          limitQuery,
+          searchQuery,
+          openApiQueryParameter('status', 'Request status filter.'),
+        ],
+        responses: {
+          200: openApiJsonResponse(
+            'Command requests fetched successfully',
+            {
+              type: 'array',
+              items: { type: 'object', additionalProperties: true },
+            },
+            { paginated: true },
+          ),
+        },
+      },
+    },
+    '/command-requests/restriction/check': {
+      get: {
+        tags: ['Asset Requests'],
+        summary: 'Check whether a command is restricted for the current user on an asset',
+        security: tbpamTokenSecurity,
+        parameters: [
+          openApiQueryParameter('username', 'Username to validate.'),
+          openApiQueryParameter('asset_id', 'Asset identifier.'),
+          openApiQueryParameter('assetId', 'Alternate asset identifier field.'),
+          openApiQueryParameter('command', 'Exact command string to validate against ACL policy.'),
+        ],
+        responses: {
+          200: openApiJsonResponse(
+            'Command restriction check completed successfully',
+            { $ref: '#/components/schemas/FreeFormObject' },
+          ),
+          400: openApiJsonResponse('Missing username, asset_id, or command'),
+          409: openApiJsonResponse('Command is not restricted for this user on the asset'),
         },
       },
     },

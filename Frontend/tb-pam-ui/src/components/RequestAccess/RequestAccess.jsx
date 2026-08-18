@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DebouncedSearchBox, Table } from '@tb/cybersio-platform-shared';
 import { RefreshCw, ChevronRight } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { getApiData } from '../../utils/api_new';
 import { PAM_BACKEND_API } from '../../constants/pam_backend_api';
 import { buildRequestMapByAssetId } from '../../utils/requestAccessUtils';
@@ -80,13 +81,39 @@ const RequestAccess = () => {
 
   const useServerPagination = statusFilter === 'all';
 
+  const handleRequestAccess = useCallback(async (asset) => {
+    const accessStatus = requestByAssetId[String(asset?.identifier)]?.status || null;
+    if (accessStatus && accessStatus !== 'rejected') {
+      if (accessStatus === 'approved') {
+        toast.error('You already have access to this asset. You cannot submit another request.');
+      } else if (accessStatus === 'pending' || accessStatus === 'hold') {
+        toast.error('You already have a pending access request for this asset.');
+      }
+      return;
+    }
+
+    try {
+      const accessRes = await getApiData(
+        PAM_BACKEND_API.ASSET_REQUEST_ACCESS_CHECK(asset.identifier)
+      );
+      if (accessRes?.data?.allowed) {
+        toast.error('You already have access to this asset. You cannot submit another request.');
+        return;
+      }
+    } catch (err) {
+      console.error('Request access pre-check error:', err);
+      toast.error('Unable to verify access status. Please try again.');
+      return;
+    }
+
+    setSelectedAsset(asset);
+    setModalOpen(true);
+  }, [requestByAssetId]);
+
   const columns = useMemo(
     () =>
-      RequestAccessHeaderCells(requestByAssetId, (asset) => {
-        setSelectedAsset(asset);
-        setModalOpen(true);
-      }),
-    [requestByAssetId]
+      RequestAccessHeaderCells(requestByAssetId, handleRequestAccess),
+    [requestByAssetId, handleRequestAccess]
   );
 
   return (

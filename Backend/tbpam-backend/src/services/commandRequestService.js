@@ -127,6 +127,35 @@ const COMMAND_REQUEST_LIST_SQL = `
     )
 `;
 
+const appendCommandListFilters = (sql, values, { username, status, search } = {}) => {
+  let nextSql = sql;
+
+  if (username) {
+    values.push(username);
+    nextSql += ` AND ar.username = $${values.length}`;
+  }
+  if (status && VALID_STATUSES.includes(status)) {
+    values.push(status);
+    nextSql += ` AND ar.status = $${values.length}`;
+  }
+  if (search) {
+    values.push(`%${search}%`);
+    const idx = values.length;
+    nextSql += ` AND (
+      ar.id::text ILIKE $${idx}
+      OR ar.asset_name ILIKE $${idx}
+      OR ar.asset_id::text ILIKE $${idx}
+      OR ar.username ILIKE $${idx}
+      OR ar.description ILIKE $${idx}
+      OR ar.command ILIKE $${idx}
+      OR ar.status ILIKE $${idx}
+      OR COALESCE(ar.comment, '') ILIKE $${idx}
+    )`;
+  }
+
+  return nextSql;
+};
+
 const findCanonicalCommandRequest = async (username, assetId, command) => {
   const result = await query(
     `SELECT * FROM asset_requests
@@ -148,7 +177,74 @@ const findCanonicalCommandRequest = async (username, assetId, command) => {
   return result.rows[0] ?? null;
 };
 
+const validateCommandRestriction = async ({ username, assetId, command }) => {
+  const commandTrim = String(command ?? '').trim();
+  const userTrim = String(username ?? '').trim();
+  const assetTrim = String(assetId ?? '').trim();
+
+  if (!userTrim || userTrim === 'unknown') {
+    return { ok: false, status: 400, message: 'username is required' };
+  }
+  if (!assetTrim || !commandTrim) {
+    return { ok: false, status: 400, message: 'asset_id and command are required' };
+  }
+
+  const check = await service.isCommandBlockedForUser({
+    username: userTrim,
+    assetId: assetTrim,
+    command: commandTrim,
+    forApproval: true,
+  });
+
+  if (!check.blocked) {
+    return {
+      ok: false,
+      status: 409,
+      message:
+        'This command is not restricted for you on this asset. You can only request approval for commands blocked by policy.',
+    };
+  }
+
+  return { ok: true, check };
+};
+
 export const commandRequestService = {};
+
+commandRequestService.checkCommandRestriction = async ({ username, asset_id, command }) => {
+  const restriction = await validateCommandRestriction({
+    username,
+    assetId: asset_id,
+    command,
+  });
+
+  if (!restriction.ok) {
+    return {
+      status: restriction.status,
+      success: false,
+      message: restriction.message,
+      data: {
+        restricted: false,
+        asset_id: asset_id ?? null,
+        command: command != null ? String(command).trim() : null,
+      },
+    };
+  }
+
+  const { check } = restriction;
+  return {
+    status: 200,
+    success: true,
+    message: 'Command is restricted; you may submit a request for approval',
+    data: {
+      restricted: true,
+      asset_id: String(asset_id).trim(),
+      command: String(command).trim(),
+      blocked_in_policy: Boolean(check.blockedInDb),
+      blocked_in_acl_file: Boolean(check.blockedInFile),
+      matching_policies: (check.dbMatches || []).map((match) => match.policyName).filter(Boolean),
+    },
+  };
+};
 
 commandRequestService.createRequest = async (body, currentUser = {}) => {
   const {
@@ -183,6 +279,15 @@ commandRequestService.createRequest = async (body, currentUser = {}) => {
   const actedByRole = currentUser.role || requestRole || null;
   const commandValue = String(command).trim();
   const assetIdValue = parseAssetId(asset_id);
+
+  const restriction = await validateCommandRestriction({
+    username: requestUsername,
+    assetId: assetIdValue,
+    command: commandValue,
+  });
+  if (!restriction.ok) {
+    return { status: restriction.status, success: false, message: restriction.message };
+  }
 
   const existing = await findCanonicalCommandRequest(
     requestUsername,
@@ -347,6 +452,21 @@ commandRequestService.editRequest = async (id, body, currentUser = {}) => {
   const clearUnblockAudit = current.status === 'approved' && newStatus === 'pending';
   const needsAclSync = current.status === 'approved' && newStatus === 'pending';
   const assetIdValue = parseAssetId(asset_id);
+
+  const commandOrAssetChanged =
+    commandValue !== String(current.command).trim() ||
+    String(asset_id) !== String(current.asset_id);
+
+  if (commandOrAssetChanged) {
+    const restriction = await validateCommandRestriction({
+      username: current.username,
+      assetId: assetIdValue,
+      command: commandValue,
+    });
+    if (!restriction.ok) {
+      return { status: restriction.status, success: false, message: restriction.message };
+    }
+  }
 
   const result = await query(
     `UPDATE asset_requests
@@ -607,13 +727,16 @@ commandRequestService.deleteRequest = async (id) => {
   }
 };
 
-commandRequestService.getMyRequests = async (username) => {
-  const result = await query(
-    `${COMMAND_REQUEST_LIST_SQL}
-     AND ar.username = $1
-     ORDER BY ar.updated_at DESC`,
-    [username],
-  );
+commandRequestService.getMyRequests = async (username, filters = {}) => {
+  const values = [];
+  let sql = appendCommandListFilters(COMMAND_REQUEST_LIST_SQL, values, {
+    username,
+    status: filters.status,
+    search: filters.search,
+  });
+  sql += ` ORDER BY ar.updated_at DESC`;
+
+  const result = await query(sql, values);
   return {
     status: 200,
     success: true,
@@ -621,23 +744,48 @@ commandRequestService.getMyRequests = async (username) => {
   };
 };
 
-commandRequestService.getAllRequests = async () => {
+commandRequestService.getAllRequests = async ({ status, search, page = 0, limit = 10 } = {}) => {
   try {
-    const result = await query(
-      `${COMMAND_REQUEST_LIST_SQL}
-       ORDER BY ar.updated_at DESC`,
+    const values = [];
+    const filteredSql = appendCommandListFilters(COMMAND_REQUEST_LIST_SQL, values, {
+      status,
+      search,
+    });
+    const lim = Number.isFinite(limit) && limit > 0 ? limit : 10;
+    const offset = (page || 0) * lim;
+
+    const countResult = await query(
+      `SELECT COUNT(*)::int AS total FROM (${filteredSql}) AS filtered_requests`,
+      values,
     );
+    const totalRecords = countResult.rows[0]?.total ?? 0;
+    const totalPages = Math.ceil(totalRecords / lim) || 0;
+
+    const dataResult = await query(
+      `${filteredSql} ORDER BY ar.updated_at DESC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+      [...values, lim, offset],
+    );
+
     return {
       status: 200,
       success: true,
-      data: result.rows,
-    }
+      message: 'Command requests fetched successfully',
+      data: dataResult.rows,
+      pagination: {
+        totalRecords,
+        totalPages,
+        currentPage: page || 0,
+        limit: lim,
+        hasNextPage: (page || 0) + 1 < totalPages,
+        hasPreviousPage: (page || 0) > 0,
+      },
+    };
   } catch (error) {
     console.error('[CommandRequest] getAllRequests error:', error.message);
     return {
       status: 500,
       success: false,
       message: error.message,
-    }
+    };
   }
 };

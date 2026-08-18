@@ -6,6 +6,7 @@ const mockChangeRequestStatus = jest.fn();
 const mockDeleteRequest = jest.fn();
 const mockGetMyRequests = jest.fn();
 const mockGetAllRequests = jest.fn();
+const mockCheckCommandRestriction = jest.fn();
 
 await jest.unstable_mockModule('../../src/services/commandRequestService.js', () => ({
   commandRequestService: {
@@ -15,6 +16,7 @@ await jest.unstable_mockModule('../../src/services/commandRequestService.js', ()
     deleteRequest: mockDeleteRequest,
     getMyRequests: mockGetMyRequests,
     getAllRequests: mockGetAllRequests,
+    checkCommandRestriction: mockCheckCommandRestriction,
   },
 }));
 
@@ -85,9 +87,41 @@ describe('commandRequestController', () => {
     mockGetAllRequests.mockResolvedValueOnce({ status: 200, success: true, data: [] });
     const res = mockRes();
 
-    await commandRequestController.getAllRequests({}, res);
+    await commandRequestController.getAllRequests(
+      { query: { status: 'pending', search: 'nginx', page: '0', limit: '10' } },
+      res,
+    );
 
-    expect(mockGetAllRequests).toHaveBeenCalledTimes(1);
+    expect(mockGetAllRequests).toHaveBeenCalledWith({
+      search: 'nginx',
+      status: 'pending',
+      page: 0,
+      limit: 10,
+    });
+    expect(res.status).toHaveBeenCalledWith(200);
+  });
+
+  it('GET command-requests/restriction/check forwards query params to service', async () => {
+    mockCheckCommandRestriction.mockResolvedValueOnce({
+      status: 200,
+      success: true,
+      data: { restricted: true },
+    });
+    const res = mockRes();
+
+    await commandRequestController.checkCommandRestriction(
+      {
+        pam_current_user: { username: 'tester3' },
+        query: { asset_id: '224', command: 'ls' },
+      },
+      res,
+    );
+
+    expect(mockCheckCommandRestriction).toHaveBeenCalledWith({
+      username: 'tester3',
+      asset_id: '224',
+      command: 'ls',
+    });
     expect(res.status).toHaveBeenCalledWith(200);
   });
 

@@ -270,6 +270,7 @@ router.put("/asset-requests/:id", assetRequestController.updateRequest);
 router.delete("/asset-requests/:id", assetRequestController.deleteRequest);
 
 // Command access request routes
+router.get("/command-requests/restriction/check", commandRequestController.checkCommandRestriction);
 router.post("/command-requests", commandRequestController.createRequest);
 router.put("/edit/command-requests/:id", commandRequestController.editRequest);
 router.get("/my-command-requests",commandRequestController.getMyRequests);
