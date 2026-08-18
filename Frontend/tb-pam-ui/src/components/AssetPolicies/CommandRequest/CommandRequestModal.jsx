@@ -228,7 +228,7 @@ const CommandRequestModal = ({ isOpen, onClose, asset, onSuccess }) => {
         )}
 
         <div className="rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 px-4 py-3 text-sm text-blue-800 dark:text-blue-200">
-          Command requests are only for commands blocked by ACL policy. The command must match exactly.
+          Command requests are only for commands blocked by Commands ACL policy. The command must match exactly.
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3 pt-2 border-t border-gray-200 dark:border-gray-700">
