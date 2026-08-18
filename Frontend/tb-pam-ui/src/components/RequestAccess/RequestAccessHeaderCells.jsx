@@ -54,6 +54,12 @@ export const RequestAccessHeaderCells = (requestByAssetId, onRequestAccess) => [
       if (!assetRow) return null;
       const accessStatus = requestByAssetId[String(assetRow?.identifier)]?.status || null;
       const canRequest = !accessStatus || accessStatus === 'rejected';
+      const requestLabel =
+        accessStatus === 'approved'
+          ? 'Already have access'
+          : accessStatus === 'pending' || accessStatus === 'hold'
+            ? 'Request pending'
+            : 'Request Access';
       return (
         <button
           type="button"
@@ -72,7 +78,7 @@ export const RequestAccessHeaderCells = (requestByAssetId, onRequestAccess) => [
             }`}
         >
           <Send className="h-4 w-4" />
-          Request Access
+          {requestLabel}
         </button>
       );
     },

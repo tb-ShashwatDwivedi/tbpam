@@ -1,7 +1,13 @@
-import { request } from 'express';
 import { commandRequestService } from '../services/commandRequestService.js';
 
 export const commandRequestController = {};
+
+const VALID_LIST_STATUSES = ['hold', 'pending', 'approved', 'rejected'];
+
+const normalizeListStatus = (value) => {
+  const status = String(value ?? '').trim().toLowerCase();
+  return VALID_LIST_STATUSES.includes(status) ? status : undefined;
+};
 
 const getActorFromRequest = (req) => ({
   username: req.pam_current_user?.username || req.body?.username || 'unknown',
@@ -57,7 +63,12 @@ commandRequestController.getMyRequests = async (req, res) => {
     if (!username || username === 'unknown') {
       return res.status(400).json({ success: false, message: 'username is required' });
     }
-    const result = await commandRequestService.getMyRequests(username);
+    const search = req.query.search || '';
+    const status = normalizeListStatus(req.query.status);
+    const result = await commandRequestService.getMyRequests(username, {
+      search,
+      status,
+    });
     res.status(result.status).json(result);
   } catch (error) {
     console.error('[CommandRequest] getMyRequests error:', error.message);
@@ -67,10 +78,42 @@ commandRequestController.getMyRequests = async (req, res) => {
 
 commandRequestController.getAllRequests = async (req, res) => {
   try {
-    const result = await commandRequestService.getAllRequests();
+    const page = parseInt(req.query.page, 10) || 0;
+    const limit = parseInt(req.query.limit, 10) || 10;
+    const search = req.query.search || '';
+    const status = normalizeListStatus(req.query.status);
+
+    const result = await commandRequestService.getAllRequests({
+      search,
+      status,
+      page,
+      limit,
+    });
     res.status(result.status).json(result);
   } catch (error) {
     console.error('[CommandRequest] getAllRequests error:', error.message);
     res.status(500).json({ success: false, message: error.message });
   }
-}
+};
+
+commandRequestController.checkCommandRestriction = async (req, res) => {
+  try {
+    const username = req.query.username || req.pam_current_user?.username;
+    const asset_id = req.query.asset_id || req.query.assetId || '';
+    const command = req.query.command || '';
+
+    const result = await commandRequestService.checkCommandRestriction({
+      username,
+      asset_id,
+      command,
+    });
+    res.status(result.status).json(result);
+  } catch (error) {
+    console.error('[CommandRequest] checkCommandRestriction error:', error.message);
+    res.status(500).json({
+      success: false,
+      message: error.message,
+      data: { restricted: false },
+    });
+  }
+};

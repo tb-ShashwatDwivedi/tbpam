@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Modal, FormSelect, FormTextarea } from '@tb/cybersio-platform-shared';
 import { Save } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { putApiData, patchApiData } from '../../../utils/api_new';
+import { getApiData, putApiData, patchApiData } from '../../../utils/api_new';
 import { PAM_BACKEND_API } from '../../../constants/pam_backend_api';
 
 const PRIORITY_OPTIONS = [
@@ -20,6 +20,8 @@ const EditCommandRequestModal = ({ isOpen, onClose, request, onSuccess }) => {
   });
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
+  const [restrictionLoading, setRestrictionLoading] = useState(false);
+  const [commandRestricted, setCommandRestricted] = useState(null);
 
   useEffect(() => {
     if (!isOpen || !request) return;
@@ -30,7 +32,42 @@ const EditCommandRequestModal = ({ isOpen, onClose, request, onSuccess }) => {
       comment: request.comment || '',
     });
     setErrors({});
+    setCommandRestricted(null);
   }, [isOpen, request?.id]);
+
+  useEffect(() => {
+    if (!isOpen || !request?.asset_id || !formData.command?.trim()) {
+      setCommandRestricted(null);
+      setRestrictionLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setRestrictionLoading(true);
+      try {
+        const res = await getApiData(PAM_BACKEND_API.COMMAND_REQUEST_RESTRICTION_CHECK, {
+          asset_id: String(request.asset_id),
+          command: formData.command.trim(),
+        });
+        if (!cancelled) {
+          setCommandRestricted(Boolean(res?.data?.restricted));
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.error('Command restriction check error:', err);
+          setCommandRestricted(null);
+        }
+      } finally {
+        if (!cancelled) setRestrictionLoading(false);
+      }
+    }, 400);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isOpen, request?.asset_id, formData.command]);
 
   const handleChange = (key, value) => {
     setFormData((prev) => ({ ...prev, [key]: value }));
@@ -44,6 +81,8 @@ const EditCommandRequestModal = ({ isOpen, onClose, request, onSuccess }) => {
     }
     if (!formData.command?.trim()) {
       next.command = 'Command is required';
+    } else if (commandRestricted === false) {
+      next.command = 'This command is not restricted for you on this asset.';
     }
     setErrors(next);
     return Object.keys(next).length === 0;
@@ -55,6 +94,20 @@ const EditCommandRequestModal = ({ isOpen, onClose, request, onSuccess }) => {
 
     setLoading(true);
     try {
+      const checkRes = await getApiData(PAM_BACKEND_API.COMMAND_REQUEST_RESTRICTION_CHECK, {
+        asset_id: String(request.asset_id),
+        command: formData.command.trim(),
+      });
+      if (!checkRes?.data?.restricted) {
+        const message =
+          checkRes?.message ||
+          'This command is not restricted for you on this asset.';
+        setCommandRestricted(false);
+        setErrors((prev) => ({ ...prev, command: message }));
+        toast.error(message);
+        return;
+      }
+
       const payload = {
         asset_id: String(request.asset_id),
         asset_name: request.asset_name,
@@ -154,7 +207,7 @@ const EditCommandRequestModal = ({ isOpen, onClose, request, onSuccess }) => {
             type="button"
             className="btn btn-primary flex-1 inline-flex items-center justify-center gap-2"
             onClick={handleSubmit}
-            disabled={loading}
+            disabled={loading || restrictionLoading || commandRestricted === false}
           >
             <Save className="h-4 w-4" />
             {loading ? 'Saving...' : 'Save changes'}

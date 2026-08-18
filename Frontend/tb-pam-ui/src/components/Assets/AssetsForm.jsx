@@ -11,6 +11,11 @@ import { postApiData, putApiData } from "../../utils/api_new";
 import { validateAssetForm } from "../../validations/assetValidation";
 import { PAM_BACKEND_API } from "../../constants/pam_backend_api";
 import AdditionalLoginRestrictions from "../Users/AdditionalLogRestriction";
+import {
+  filterValidTimeRows,
+  hasTimeRestrictionErrors,
+  sanitizeTimeRows,
+} from "../../utils/timeRestrictionUtils";
 
 const protocolOptions = [
   { label: "KUBERNETES", value: "kubernetes" },
@@ -177,8 +182,8 @@ const AssetsForm = ({
     const deniedHosts = parseHostRestrictions(attributes["guac-restrict-hosts-denied"]);
 
     setLoginRestrictions({
-      allowedTimes,
-      deniedTimes,
+      allowedTimes: sanitizeTimeRows(allowedTimes),
+      deniedTimes: sanitizeTimeRows(deniedTimes),
       allowedHosts,
       deniedHosts,
     });
@@ -200,20 +205,25 @@ const AssetsForm = ({
     setFormValues((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleSubmit = async () => {
+  const timeRestrictionsInvalid =
+    hasTimeRestrictionErrors(loginRestrictions.allowedTimes) ||
+    hasTimeRestrictionErrors(loginRestrictions.deniedTimes);
 
+  const handleSubmit = async () => {
+    if (timeRestrictionsInvalid) {
+      toast.error("Fix invalid time restrictions before saving.");
+      return;
+    }
 
     /* -------- LOGIN RESTRICTIONS PAYLOAD -------- */
 
-    // Filter and format allowed times
-    const allowedTimes = loginRestrictions.allowedTimes
-      .filter(r => r && r.day && r.start && r.end)
-      .map(r => `${r.day}:${formatTime(r.start)}-${formatTime(r.end)}`);
+    const allowedTimes = filterValidTimeRows(loginRestrictions.allowedTimes).map(
+      (r) => `${r.day}:${formatTime(r.start)}-${formatTime(r.end)}`
+    );
 
-    // Filter and format denied times
-    const deniedTimes = loginRestrictions.deniedTimes
-      .filter(r => r && r.day && r.start && r.end)
-      .map(r => `${r.day}:${formatTime(r.start)}-${formatTime(r.end)}`);
+    const deniedTimes = filterValidTimeRows(loginRestrictions.deniedTimes).map(
+      (r) => `${r.day}:${formatTime(r.start)}-${formatTime(r.end)}`
+    );
 
     // Filter empty hosts
     const allowedHosts = loginRestrictions.allowedHosts
@@ -533,12 +543,21 @@ const AssetsForm = ({
 
           {/* ADDITIONAL LOGIN RESTRICTIONS */}
           <AdditionalLoginRestrictions
+            key={
+              isEdit
+                ? hostDetails?.connection?.identifier || "edit-asset"
+                : "create-asset"
+            }
             value={loginRestrictions}
             onChange={setLoginRestrictions}
           />
 
           <div className="flex justify-end gap-2">
-            <button className="btn btn-primary" onClick={handleSubmit}>
+            <button
+              className="btn btn-primary"
+              onClick={handleSubmit}
+              disabled={processing || timeRestrictionsInvalid}
+            >
               {isEdit ? "Edit Host" : "Create"}
             </button>
             <button

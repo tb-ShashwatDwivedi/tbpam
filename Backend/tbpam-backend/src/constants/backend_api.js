@@ -1,3 +1,5 @@
+import { decodeEnvSecret } from '../helpers/envSecret.js';
+
 export const TBPAM_BASE_URL = process.env.TBPAM_BASE_URL || 'https://192.168.0.184';
 
 /**
@@ -49,7 +51,7 @@ export const NET_BASE_URL = process.env.NET_BASE_URL || 'http://192.168.0.184:19
 export const TBPAM_VAULT_BASE_URL = process.env.TBPAM_VAULT_BASE_URL || 'http://192.168.0.184:8000';
 
 export const X_API_KEY_TOKEN = process.env.X_API_KEY
-export const X_VAULT_TOKEN = process.env.X_VAULT_TOKEN
+export const X_VAULT_TOKEN = decodeEnvSecret(process.env.X_VAULT_TOKEN)
 
 export const HASHICORP_VAULT_BASE_URL = process.env.HASHICORP_VAULT_BASE_URL || 'http://192.168.0.184:8200/v1/';
 

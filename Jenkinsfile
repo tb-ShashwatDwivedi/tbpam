@@ -208,6 +208,8 @@ pipeline {
                                 cp -r Backend/${service}/data ${env.BACKEND_WORKSPACE}/${service}/
                                 cp -r Backend/${service}/dist/data ${env.BACKEND_WORKSPACE}/${service}/ || true
                                 cp Backend/${service}/Dockerfile ${env.BACKEND_WORKSPACE}/${service}/ 2>/dev/null || true
+                                cp Backend/${service}/package*.json ${env.BACKEND_WORKSPACE}/${service}/ 2>/dev/null || true
+                                cp Backend/${service}/system-packages.txt ${env.BACKEND_WORKSPACE}/${service}/ 2>/dev/null || true
                                 echo "✅ Copied ${service}"
                             """
                         }

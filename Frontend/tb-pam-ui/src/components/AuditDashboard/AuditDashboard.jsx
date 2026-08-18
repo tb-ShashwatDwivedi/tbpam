@@ -296,7 +296,7 @@ const TopUsersList = ({ users, onViewAll }) => {
   return (
     <DashboardCard className="flex h-full flex-col px-5 py-4">
       <div className="flex items-center justify-between mb-4">
-        <h3 className={DASHBOARD_CARD_TITLE}>New User Logins</h3>
+        <h3 className={DASHBOARD_CARD_TITLE}>Recent User Logins</h3>
         <button type="button" onClick={onViewAll} className={DASHBOARD_LINK}>
           View all
         </button>
@@ -591,7 +591,7 @@ const AuditDashboard = () => {
                 onClick={() => navigate("/pam/workbench/assets")}
               />
               <MetricCard
-                label="SSH Sessions"
+                label="Active SSH Sessions"
                 value={metrics.sshSessions}
                 sublabel="Last 24h login sessions"
                 trend={metrics.trends.ssh}
@@ -599,7 +599,7 @@ const AuditDashboard = () => {
                 onClick={() => navigate("/pam/audit/logs")}
               />
               <MetricCard
-                label="RDP Sessions"
+                label="Active RDP Sessions"
                 value={metrics.rdpSessions}
                 sublabel="Remote desktop sessions"
                 trend={metrics.trends.rdp}

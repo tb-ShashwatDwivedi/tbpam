@@ -150,6 +150,44 @@ assetRequestService.createRequest = async (body, currentUser = {}) => {
 
     const requestUsername = username || currentUser.username || null;
     const requestRole = role || currentUser.role || null;
+    if (!requestUsername) {
+        return { status: 400, success: false, message: 'username is required' };
+    }
+
+    const assetId = String(asset_id).trim();
+
+    const pendingRequest = await query(
+        `SELECT id, status
+         FROM asset_requests
+         WHERE asset_id = $1
+           AND username = $2
+           AND type = $3
+           AND status IN ('pending', 'hold')
+         LIMIT 1`,
+        [assetId, requestUsername, ASSET_REQUEST_TYPE]
+    );
+
+    if (pendingRequest.rows.length > 0) {
+        return {
+            status: 409,
+            success: false,
+            message: 'You already have a pending access request for this asset.',
+        };
+    }
+
+    const accessCheck = await assetRequestService.checkAssetAccess({
+        username: requestUsername,
+        asset_id: assetId,
+    });
+
+    if (accessCheck.success && accessCheck.data?.allowed) {
+        return {
+            status: 409,
+            success: false,
+            message: 'You already have access to this asset and cannot submit another request.',
+        };
+    }
+
     const actedByUsername = currentUser.username || requestUsername || 'unknown';
     const actedByRole = currentUser.role || requestRole || null;
 
