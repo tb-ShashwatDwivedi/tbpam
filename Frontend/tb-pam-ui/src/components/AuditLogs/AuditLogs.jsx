@@ -43,6 +43,34 @@ const initialStats = [
   },
 ];
 
+const resolvePageNumber = (arg1, arg2) => {
+  if (typeof arg2 === "number" && !Number.isNaN(arg2)) {
+    return Math.max(0, arg2);
+  }
+
+  if (typeof arg1 === "number" && !Number.isNaN(arg1)) {
+    return Math.max(0, arg1);
+  }
+
+  if (typeof arg1 === "string" && arg1.trim() !== "") {
+    const parsed = parseInt(arg1, 10);
+    return Number.isNaN(parsed) ? 0 : Math.max(0, parsed);
+  }
+
+  if (arg1 && typeof arg1 === "object") {
+    const raw = arg1.page ?? arg1.currentPage;
+    if (typeof raw === "number" && !Number.isNaN(raw)) {
+      return Math.max(0, raw);
+    }
+    if (typeof raw === "string" && raw.trim() !== "") {
+      const parsed = parseInt(raw, 10);
+      return Number.isNaN(parsed) ? 0 : Math.max(0, parsed);
+    }
+  }
+
+  return 0;
+};
+
 const AuditLogs = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [timeRange, setTimeRange] = useState("1d");
@@ -133,10 +161,9 @@ const AuditLogs = () => {
     setReloadKey((prev) => prev + 1);
   };
 
-  // ✅ Handle page change from Table component
-  const handlePageChange = (newPage) => {
-    console.log("Page changed to:", newPage);
-    setPage(newPage);
+  // Table may call onPageChange(event, page) or onPageChange(page)
+  const handlePageChange = (arg1, arg2) => {
+    setPage(resolvePageNumber(arg1, arg2));
   };
 
   return (

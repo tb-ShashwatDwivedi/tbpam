@@ -117,7 +117,8 @@ export const PAM_BACKEND_API = {
     VAULT_SECRETS: (path) => `/v1/tbpam/vault/${path}`,
     VAULT_SECRET_METADATA: (secret, path, secretPath) => `/v1/tbpam/vault/${secret}/${path}/${secretPath}`,
     VAULT_SECRET_DELETE: (secret, path, secretPath) => `/v1/tbpam/vault/${secret}/${path}${secretPath}`,
-    AUDIT_LOGS: (search, limit, page, timeRange) => `/v1/tbpam/login-logs?search=${search}&limit=${limit}&page=${page}&interval=${timeRange}`,
+    AUDIT_LOGS: (search, limit, page, timeRange) =>
+        `/v1/tbpam/login-logs?search=${encodeURIComponent(search || '')}&limit=${limit}&page=${page}&interval=${encodeURIComponent(timeRange || '')}`,
     GET_CONNECTION: (username, connectionId) => `/v1/tbpam/get-connection-info?username=${username}&connectionId=${connectionId}`,
     LIVE_MONITORING: (sessionId) => `/v1/tbpam/monitoring-key/${sessionId}`,
     LOGIN_LOGS_DATA: `/v1/tbpam/login-logs-stats`,
