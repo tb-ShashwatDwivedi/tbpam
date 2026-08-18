@@ -139,7 +139,7 @@ service.resolveCoreUrl = async (token) => {
         };
     }
 
-    const resolved = await resolveCoreUrlByToken(token);
+    const resolved = await resolveCoreUrlByToken(token); 
     if (!resolved) {
         return {
             success: false,
