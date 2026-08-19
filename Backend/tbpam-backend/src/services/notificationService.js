@@ -512,6 +512,10 @@ const buildEventMessage = (eventType, context = {}) => {
     if (context.operating_system) parts.push(`os: ${context.operating_system}`);
     if (context.reason) parts.push(`reason: ${context.reason}`);
     if (context.status) parts.push(`status: ${context.status}`);
+    if (context.anomaly_type) parts.push(`anomaly: ${context.anomaly_type}`);
+    if (context.connection_id) parts.push(`connection: ${context.connection_id}`);
+    if (context.session_id) parts.push(`session: ${context.session_id}`);
+    if (context.detected_at) parts.push(`detected_at: ${context.detected_at}`);
     if (parts.length > 0) return `${readableEvent} - ${parts.join(", ")}`;
     return `${readableEvent} event triggered`;
 };
@@ -540,6 +544,21 @@ const buildAlertMessage = (eventType, context) => {
     if (context.operating_system) details.push(["Operating System", context.operating_system]);
     if (context.reason) details.push(["Reason", context.reason]);
     if (context.severity) details.push(["Severity", context.severity]);
+    if (context.anomaly_type) details.push(["Anomaly Type", context.anomaly_type]);
+    if (context.anomaly_id) details.push(["Anomaly ID", context.anomaly_id]);
+    if (context.connection_id) details.push(["Connection ID", context.connection_id]);
+    if (context.session_id) details.push(["Session ID", context.session_id]);
+    if (context.user_id) details.push(["User ID", context.user_id]);
+    if (context.detected_at) details.push(["Detected At", context.detected_at]);
+    if (context.recommended_action) details.push(["Recommended Action", context.recommended_action]);
+    if (context.description) details.push(["Description", context.description]);
+    if (context.metadata) {
+        const metadataText = typeof context.metadata === "object"
+            ? JSON.stringify(context.metadata)
+            : String(context.metadata);
+        details.push(["Metadata", metadataText]);
+    }
+    if (context.attempted_at) details.push(["Attempted At", context.attempted_at]);
     if (context.detail) details.push(["Details", context.detail]);
 
     const detailsRows = details.map(

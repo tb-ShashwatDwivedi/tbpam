@@ -94,13 +94,19 @@ service.getAuthToken = async ({ url, form_data, source_ip }) => {
     }
 
     const result = await getAuthToken({ url, form_data, source_ip });
-    // Breach attempt: login failed
-    if (result?.status === 403 || result?.status === 401) {
+    // Breach attempt: login failed (capture all auth failures, not only HTTP 401/403)
+    const authFailed = !result?.authToken && result?.success === false;
+    const authStatus = result?.status || result?.data?.status || null;
+    if (authFailed || authStatus === 401 || authStatus === 403) {
         notificationService.triggerNotification('breach_attempt', {
             username: form_data?.username || 'unknown',
             source_ip: source_ip || 'unknown',
-            status: 'Login failed',
-            detail: `Failed login attempt for user: ${form_data?.username}`
+            status: 'login_failed',
+            severity: 'high',
+            action: 'authentication',
+            reason: result?.message || result?.data?.message || 'Authentication failed',
+            detail: `Failed login attempt for user: ${form_data?.username || 'unknown'} from ${source_ip || 'unknown'}: ${result?.message || result?.data?.message || 'Authentication failed'}`,
+            attempted_at: new Date().toISOString(),
         }).catch(() => { });
     }
 
@@ -789,7 +795,7 @@ service.activeConnections = async ({ token, page = 0, limit = 10, search = '' })
         : Object.values(activeConnectionsData?.data || {});
 
     // Filter out entries with an empty username
-    const filtered = connectionsArray.filter(c => c.username && c.username.trim() !== '');
+    const filtered = connectionsArray.filter(c => c.username && c.username.trim() !== '' && c.username.trim() !== '-');
 
     // Fetch connection names for all unique connectionIdentifiers
     const uniqueIds = [...new Set(filtered.map(c => c.connectionIdentifier).filter(Boolean))];
@@ -965,7 +971,31 @@ service.users = async ({ token, page = 0, limit = 10, search = '' }) => {
     postgresUsersArray.forEach((user) => mergeUser(user, "postgres"));
     ldapUsersArray.forEach((user) => mergeUser(user, "ldap"));
 
-    // Guacamole returns users in an unstable order; sort so the list stays predictable.
+    const roleMap = new Map();
+    try {
+        const roleRes = await query(`
+            SELECT ge.name AS username,
+                   MIN(CASE
+                       WHEN gsp.permission = 'ADMINISTER' THEN 'Administrator'
+                       WHEN gsp.permission = 'AUDIT'      THEN 'Auditor'
+                   END) AS role
+            FROM guacamole_entity ge
+            JOIN guacamole_system_permission gsp ON gsp.entity_id = ge.entity_id
+            WHERE ge.type = 'USER'
+              AND gsp.permission IN ('ADMINISTER', 'AUDIT')
+            GROUP BY ge.name
+        `);
+        for (const row of roleRes.rows || []) {
+            roleMap.set(row.username, row.role);
+        }
+    } catch (roleErr) {
+        console.warn('[users] Failed to fetch roles:', roleErr.message);
+    }
+
+    for (const [username, user] of mergedUsersMap) {
+        user.role = roleMap.get(username) || 'User';
+    }
+
     const usersArray = Array.from(mergedUsersMap.values()).sort((a, b) =>
         String(a.username || a.name || '').localeCompare(
             String(b.username || b.name || ''),
@@ -8085,29 +8115,34 @@ const buildPdfAttachmentBuffer = async ({ rows = [], reportName, typeLabel, date
 
         const drawTableHeader = (columns, columnWidths, xStart, rowHeight) => {
             ensureSpace(rowHeight + 10);
+            // PDFKit text() advances document.y after each cell. Freeze the row
+            // origin so every header stays in its own column instead of drifting.
+            const yTop = document.y;
             document.save();
-            document.rect(xStart, document.y, pageWidth, rowHeight).fill(headerBg);
+            document.rect(xStart, yTop, pageWidth, rowHeight).fill(headerBg);
             document.restore();
             document.strokeColor(borderColor).lineWidth(0.6);
-            document.rect(xStart, document.y, pageWidth, rowHeight).stroke();
+            document.rect(xStart, yTop, pageWidth, rowHeight).stroke();
 
             let xPointer = xStart;
             document.font("Helvetica-Bold").fontSize(9).fillColor(primaryColor);
             for (let i = 0; i < columns.length; i++) {
                 const width = columnWidths[i];
-                document.text(toHeaderLabel(columns[i]), xPointer + 6, document.y + 7, {
+                document.text(toHeaderLabel(columns[i]), xPointer + 6, yTop + 7, {
                     width: width - 12,
+                    height: rowHeight - 8,
                     align: "left",
                     ellipsis: true,
+                    lineBreak: false,
                 });
                 if (i < columns.length - 1) {
-                    document.moveTo(xPointer + width, document.y)
-                        .lineTo(xPointer + width, document.y + rowHeight)
+                    document.moveTo(xPointer + width, yTop)
+                        .lineTo(xPointer + width, yTop + rowHeight)
                         .stroke(borderColor);
                 }
                 xPointer += width;
             }
-            document.y += rowHeight;
+            document.y = yTop + rowHeight;
         };
 
         const generatedAt = new Date().toLocaleString("en-US", { hour12: false });
@@ -8192,7 +8227,9 @@ const buildPdfAttachmentBuffer = async ({ rows = [], reportName, typeLabel, date
                 document.font("Helvetica").fontSize(8.5).fillColor(primaryColor)
                     .text(value, xPointer + cellPadding, yTop + cellPadding, {
                         width: width - (cellPadding * 2),
+                        height: rowHeight - (cellPadding * 2),
                         align: "left",
+                        ellipsis: true,
                     });
                 if (i < columns.length - 1) {
                     document.moveTo(xPointer + width, yTop)

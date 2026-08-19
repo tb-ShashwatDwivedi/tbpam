@@ -779,12 +779,20 @@ analyticsService.executeAutoAction = async (anomaly, autoAction) => {
     const action = autoAction || 'alert_only';
 
     notificationService.triggerNotification('breach_attempt', {
+        anomaly_id: anomaly.id,
         anomaly_type: anomaly.type,
         severity: anomaly.severity,
         username: anomaly.username,
+        user_id: anomaly.user_id,
+        session_id: anomaly.session_id,
         connection_id: anomaly.connection_id,
+        detected_at: anomaly.detected_at,
         description: anomaly.description,
         action,
+        status: anomaly.status,
+        recommended_action: anomaly.recommended_action,
+        metadata: anomaly.metadata,
+        detail: `Anomaly ${anomaly.type} detected for ${anomaly.username || 'unknown user'}${anomaly.connection_id ? ` on connection ${anomaly.connection_id}` : ''}. ${anomaly.description || ''}`.trim(),
     }).catch(() => {});
 
     try {

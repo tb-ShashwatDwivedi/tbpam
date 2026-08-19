@@ -326,6 +326,7 @@ controller.createUserWithAdminToken = async (req, res) => {
             }
         }
         const response = await service.createUserWithAdminToken(normalized_payload, currentUser);
+        console.log("-------------createUserWithAdminToken response-------", response);
         if (response.success === 400) {
             return res.status(400).json({ message: response.message });
         }
