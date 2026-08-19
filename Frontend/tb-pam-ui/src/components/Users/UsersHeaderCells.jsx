@@ -33,7 +33,7 @@ import { resolveUserRoleFromRow } from "../../utils/userSystemPermissions";
       flex: 1,
       renderCell: (row) => (
         <span className="whitespace-normal">
-          {resolveUserRoleFromRow(row?.row)}
+          {row?.row?.role || "User"}
         </span>
       ),
     },
