@@ -40,6 +40,46 @@ export const getUserRoleLabel = (roleOrPermissions) => {
   return 'User';
 };
 
+/** Map future GET /users role field to permission values used on PATCH. */
+export const roleFieldToSystemPermissions = (role) => {
+  const normalized = String(role || 'USER').toUpperCase();
+  const perms = [];
+  if (normalized === 'ADMINISTER') perms.push(SYSTEM_PERMISSIONS.ADMINISTER);
+  if (normalized === 'AUDIT') perms.push(SYSTEM_PERMISSIONS.AUDIT);
+  return perms;
+};
+
+/**
+ * Read roles from user row/detail once GET /users includes role or systemPermissions.
+ * Supports: role (ADMINISTER|AUDIT|USER), systemPermissions[], system_permissions[].
+ */
+export const resolveSystemPermissionsFromUser = (user = {}) => {
+  if (!user || typeof user !== 'object') return [];
+
+  if (Array.isArray(user.systemPermissions)) return user.systemPermissions;
+  if (Array.isArray(user.system_permissions)) return user.system_permissions;
+
+  if (user.role) return roleFieldToSystemPermissions(user.role);
+  if (user.pamRole) return roleFieldToSystemPermissions(user.pamRole);
+
+  return [];
+};
+
+export const resolveUserRoleFromRow = (user = {}) => {
+  const perms = resolveSystemPermissionsFromUser(user);
+  return getUserRoleLabel(perms.length ? perms : user?.role || user?.pamRole || 'USER');
+};
+
+/**
+ * Edit user GET payload: prefer role on user_detail; fallback to bundled permissions until API adds role.
+ */
+export const resolveSystemPermissionsFromUserRecord = (userDetails = {}) => {
+  const userData = userDetails.user_detail || userDetails;
+  const fromUser = resolveSystemPermissionsFromUser(userData);
+  if (fromUser.length) return fromUser;
+  return userDetails.user_permissions?.systemPermissions || [];
+};
+
 export const parseRoleToSystemPermissions = (roleValue) => {
   const raw = String(roleValue ?? '').trim();
   if (!raw) return [];

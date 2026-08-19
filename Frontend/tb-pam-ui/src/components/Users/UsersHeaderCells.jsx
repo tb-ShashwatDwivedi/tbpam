@@ -1,5 +1,5 @@
 import { Trash2, Edit } from "lucide-react"
-import { getUserRoleLabel } from "../../utils/userSystemPermissions";
+import { resolveUserRoleFromRow } from "../../utils/userSystemPermissions";
 
   export const UsersHeaderCells = (setUserId, openEditModal, onDeleteClick) => { return [
    
@@ -33,11 +33,7 @@ import { getUserRoleLabel } from "../../utils/userSystemPermissions";
       flex: 1,
       renderCell: (row) => (
         <span className="whitespace-normal">
-          {getUserRoleLabel(
-            row?.row?.systemPermissions ||
-              row?.row?.role ||
-              row?.row?.attributes?.['guac-organization-role']
-          )}
+          {resolveUserRoleFromRow(row?.row)}
         </span>
       ),
     },

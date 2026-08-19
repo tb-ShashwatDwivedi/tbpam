@@ -22,6 +22,7 @@ import {
 import {
   applyUserSystemPermissions,
   buildSystemPermissionPatch,
+  resolveSystemPermissionsFromUserRecord,
 } from "../../utils/userSystemPermissions";
 
 /* ------------------ HELPERS ------------------ */
@@ -186,7 +187,7 @@ const CreateUser = ({
       const deniedTimes = parseTimeRestrictions(attrs["guac-restrict-time-denied"]);
       const allowedHosts = parseHostRestrictions(attrs["guac-restrict-hosts-allowed"]);
       const deniedHosts = parseHostRestrictions(attrs["guac-restrict-hosts-denied"]);
-      const perms = userDetails.user_permissions?.systemPermissions || [];
+      const perms = resolveSystemPermissionsFromUserRecord(userDetails);
 
       setLoginRestrictions({
         allowedTimes,
