@@ -2,9 +2,13 @@ import React, { useState, useRef } from "react";
 import { Modal, Loader } from "@tb/cybersio-platform-shared";
 import { Upload, FileSpreadsheet, Download } from "lucide-react";
 import toast from "react-hot-toast";
-import { postApiData } from "../../utils/api_new";
+import { postApiData, patchApiData } from "../../utils/api_new";
 import { PAM_BACKEND_API } from "../../constants/pam_backend_api";
 import { validateCreateUserForm } from "../../validations/createUserValidation";
+import {
+  applyUserSystemPermissions,
+  parseRoleToSystemPermissions,
+} from "../../utils/userSystemPermissions";
 
 const parseCSV = (text) => {
   const lines = text.trim().split(/\r?\n/);
@@ -78,11 +82,12 @@ const buildSubmitPayload = (row) => {
   };
 };
 
-const SAMPLE_CSV = `name,username,email,password,organization,date_expired
-John Doe,john.doe,john.doe@example.com,SecurePass1!,Engineering,2026-12-31
-Jane Smith,jane.smith,jane.smith@example.com,SecurePass2!,Operations,`;
+const SAMPLE_CSV = `name,username,email,password,organization,date_expired,role
+John Doe,john.doe,john.doe@example.com,SecurePass1!,Engineering,2026-12-31,user
+Jane Smith,jane.smith,jane.smith@example.com,SecurePass2!,Operations,,auditor`;
 
 const REQUIRED_COLUMNS = ["name", "username", "email", "password"];
+const OPTIONAL_ROLE_VALUES = "user, administrator, auditor (or admin/audit)";
 
 const UsersBulkUpload = ({ isOpen, onClose, onSuccess }) => {
   const [parsedData, setParsedData] = useState(null);
@@ -174,6 +179,16 @@ const UsersBulkUpload = ({ isOpen, onClose, onSuccess }) => {
 
       try {
         await postApiData(PAM_BACKEND_API.CREATE_USER, payload);
+        const rolePermissions = parseRoleToSystemPermissions(row.role);
+        if (rolePermissions.length) {
+          await applyUserSystemPermissions(
+            payload.username,
+            [],
+            rolePermissions,
+            patchApiData,
+            PAM_BACKEND_API.USER_PERMISSIONS(payload.username)
+          );
+        }
         successCount++;
         setUploadProgress((p) => ({ ...p, current: i + 1, success: successCount }));
       } catch (err) {
@@ -236,7 +251,7 @@ const UsersBulkUpload = ({ isOpen, onClose, onSuccess }) => {
         <div className="space-y-4">
           <div className="text-sm text-gray-600 dark:text-slate-400">
             Required columns: {REQUIRED_COLUMNS.join(", ")}. Optional: organization, date_expired
-            (YYYY-MM-DD).
+            (YYYY-MM-DD), role ({OPTIONAL_ROLE_VALUES}).
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3">
@@ -290,6 +305,7 @@ const UsersBulkUpload = ({ isOpen, onClose, onSuccess }) => {
                       <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-slate-400">username</th>
                       <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-slate-400">email</th>
                       <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-slate-400">organization</th>
+                      <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-slate-400">role</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-200 dark:divide-slate-700">
@@ -300,6 +316,7 @@ const UsersBulkUpload = ({ isOpen, onClose, onSuccess }) => {
                         <td className="px-3 py-2">{row.username || "—"}</td>
                         <td className="px-3 py-2">{row.email || "—"}</td>
                         <td className="px-3 py-2">{row.organization || "—"}</td>
+                        <td className="px-3 py-2">{row.role || "user"}</td>
                       </tr>
                     ))}
                   </tbody>

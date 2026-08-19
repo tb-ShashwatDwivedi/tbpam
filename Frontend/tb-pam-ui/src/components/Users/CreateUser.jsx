@@ -8,16 +8,21 @@ import {
   Loader,
 } from "@tb/cybersio-platform-shared";
 
-import { postApiData, putApiData } from "../../utils/api_new";
+import { postApiData, putApiData, patchApiData } from "../../utils/api_new";
 import { PAM_BACKEND_API } from "../../constants/pam_backend_api";
 import { validateCreateUserForm } from "../../validations/createUserValidation";
 import { scrollToFirstError } from "../../utils/scroll_to_error";
 
 import AdditionalLoginRestrictions from "./AdditionalLogRestriction";
+import ActionsSelector from "../AssetPolicies/ActionsSelector";
 import {
   filterValidTimeRows,
   hasTimeRestrictionErrors,
 } from "../../utils/timeRestrictionUtils";
+import {
+  applyUserSystemPermissions,
+  buildSystemPermissionPatch,
+} from "../../utils/userSystemPermissions";
 
 /* ------------------ HELPERS ------------------ */
 
@@ -147,12 +152,6 @@ const CreateUser = ({
     // authentication_device_confirmed: false,
   });
 
-  const roleOptions = [
-    { label: "User", value: "user" },
-    { label: "Admin", value: "admin" },
-    { label: "Auditor", value: "auditor" },
-  ];
-
   const [loginRestrictions, setLoginRestrictions] = useState({
     allowedTimes: [{ day: "", start: "", end: "" }],
     deniedTimes: [{ day: "", start: "", end: "" }],
@@ -162,6 +161,8 @@ const CreateUser = ({
 
   const [errors, setErrors] = useState({});
   const [showPassword, setShowPassword] = useState(false);
+  const [systemPermissions, setSystemPermissions] = useState([]);
+  const [originalSystemPermissions, setOriginalSystemPermissions] = useState([]);
 
   /* ------------------ EDIT INIT ------------------ */
 
@@ -185,7 +186,7 @@ const CreateUser = ({
       const deniedTimes = parseTimeRestrictions(attrs["guac-restrict-time-denied"]);
       const allowedHosts = parseHostRestrictions(attrs["guac-restrict-hosts-allowed"]);
       const deniedHosts = parseHostRestrictions(attrs["guac-restrict-hosts-denied"]);
-
+      const perms = userDetails.user_permissions?.systemPermissions || [];
 
       setLoginRestrictions({
         allowedTimes,
@@ -193,6 +194,8 @@ const CreateUser = ({
         allowedHosts,
         deniedHosts,
       });
+      setSystemPermissions([...perms]);
+      setOriginalSystemPermissions([...perms]);
     } else if (!editUser && isOpen) {
       setFormValues({
         name: "",
@@ -210,6 +213,8 @@ const CreateUser = ({
         allowedHosts: [""],
         deniedHosts: [""],
       });
+      setSystemPermissions([]);
+      setOriginalSystemPermissions([]);
       setErrors({});
     }
   }, [editUser, userDetails, isOpen]);
@@ -296,9 +301,29 @@ const CreateUser = ({
           PAM_BACKEND_API.EDIT_USER(username),
           submitData
         );
+
+        const permissionPatch = buildSystemPermissionPatch(
+          originalSystemPermissions,
+          systemPermissions
+        );
+        if (permissionPatch.length) {
+          await patchApiData(PAM_BACKEND_API.USER_PERMISSIONS(username), permissionPatch);
+        }
+
         toast.success("User updated successfully");
       } else {
         await postApiData(PAM_BACKEND_API.CREATE_USER, submitData);
+
+        if (systemPermissions.length) {
+          await applyUserSystemPermissions(
+            formValues.username.trim(),
+            [],
+            systemPermissions,
+            patchApiData,
+            PAM_BACKEND_API.USER_PERMISSIONS(formValues.username.trim())
+          );
+        }
+
         toast.success("User created successfully");
       }
 
@@ -412,13 +437,12 @@ const CreateUser = ({
           <span className="text-red-500 text-sm">
             {errors?.password}
           </span>
-          {/* <FormSelect
-            label="Role"
-            options={roleOptions}
-            value={formValues.role}
-            placeholder="Select Role"
-            onChange={(e) => setFormValues({ ...formValues, role: e.target.value })}
-          /> */}
+
+          <ActionsSelector
+            selected={systemPermissions}
+            onChange={setSystemPermissions}
+          />
+
           <FormInput
             label="Organization"
             value={formValues.organization}
