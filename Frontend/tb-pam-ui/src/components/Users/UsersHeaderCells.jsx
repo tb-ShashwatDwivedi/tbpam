@@ -1,12 +1,8 @@
 import { Trash2, Edit } from "lucide-react"
+import { getUserRoleLabel } from "../../utils/userSystemPermissions";
 
   export const UsersHeaderCells = (setUserId, openEditModal, onDeleteClick) => { return [
-    {
-      key: 'guac-organization',
-      header: 'Organization',
-      flex: 1,
-      renderCell: (row) => <span className="whitespace-normal">{row?.row?.attributes?.['guac-organization'] || "-"}</span>
-    },
+   
     {
       key: 'username',
       header: 'Username',
@@ -25,18 +21,26 @@ import { Trash2, Edit } from "lucide-react"
       flex: 1,
       renderCell: (row) => <span className="whitespace-normal">{row?.row?.attributes?.['guac-full-name'] || "-"}</span>
     },
-    // {
-    //   key: 'guac-organization-role',
-    //   header: 'Role',
-    //   flex: 1,
-    //   renderCell: (row) =>
-    //   {
-    //     console.log(row?.row?.attributes)
-    //     return (
-    //     <span className="whitespace-normal">{row?.row?.attributes?.['guac-organization-role'] || "-"}</span>
-    //     )
-    //   }
-    // },
+    {
+      key: 'guac-organization',
+      header: 'Organization',
+      flex: 1,
+      renderCell: (row) => <span className="whitespace-normal">{row?.row?.attributes?.['guac-organization'] || "-"}</span>
+    },
+    {
+      key: 'role',
+      header: 'Role',
+      flex: 1,
+      renderCell: (row) => (
+        <span className="whitespace-normal">
+          {getUserRoleLabel(
+            row?.row?.systemPermissions ||
+              row?.row?.role ||
+              row?.row?.attributes?.['guac-organization-role']
+          )}
+        </span>
+      ),
+    },
     {
       key: 'actions',
       header: 'Actions',

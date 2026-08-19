@@ -974,14 +974,30 @@ service.users = async ({ token, page = 0, limit = 10, search = '' }) => {
         )
     );
 
+    let roleByUsername = new Map();
+    try {
+        const rolesRes = await query(script.USERS_EFFECTIVE_ROLES);
+        roleByUsername = new Map(
+            (rolesRes?.rows || []).map((row) => [String(row.username), String(row.role || 'USER')])
+        );
+    } catch (error) {
+        console.warn('[users] Failed to load effective roles:', error?.message || error);
+    }
+
+    const enrichedUsers = usersArray.map((user) => {
+        const username = user.username || user.name;
+        const role = roleByUsername.get(String(username)) || 'USER';
+        return { ...user, role };
+    });
+
     return {
         status: 200,
         ...paginationHelper({
-            data: usersArray,
+            data: enrichedUsers,
             page: page,
             limit: limit,
             search: search,
-            searchable: ['username', 'fullname', 'emailAddress', 'organization']
+            searchable: ['username', 'fullname', 'emailAddress', 'organization', 'role']
         })
     };
 }

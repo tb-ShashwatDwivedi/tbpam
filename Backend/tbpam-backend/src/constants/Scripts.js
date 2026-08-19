@@ -129,6 +129,15 @@ export const script = {
         ON CONFLICT (connection_id, parameter_name)
             DO UPDATE SET parameter_value = EXCLUDED.parameter_value;
         `,
+    USERS_EFFECTIVE_ROLES: `
+    SELECT ge.name AS username,
+           ${PAM_EFFECTIVE_ROLE} AS role
+    FROM guacamole_user gu
+    INNER JOIN guacamole_entity ge
+        ON ge.entity_id = gu.entity_id
+       AND ge.type = 'USER'
+    LEFT JOIN user_profiles up ON up.username = ge.name
+    `,
             /** Guacamole/tbPAM users with ADMINISTER (direct or via admin user group) */
     PAM_KPI_TOTAL_PRIVILEGED_ACCOUNTS: `
     SELECT COUNT(DISTINCT gu.user_id)::int AS count

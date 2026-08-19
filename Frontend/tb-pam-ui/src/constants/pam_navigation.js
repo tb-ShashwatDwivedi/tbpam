@@ -86,7 +86,7 @@ const DiscoverAccounts = lazy(() => import('../components/DiscoverAccounts/Accou
 const Domain = lazy(() => import('../components/Syslog/Domain.jsx'))
 const UserActivity = lazy(() => import('../components/PrevUserActivity/UserActivity.jsx'))
 const ScriptManager = lazy(() => import('../components/ScriptManager/ScriptManager.jsx'))
-const PasswordPolicies = lazy(() => import('../components/PasswordPolicies/PasswordPolicies.jsx'))
+// const PasswordPolicies = lazy(() => import('../components/PasswordPolicies/PasswordPolicies.jsx'))
 const RequestAccess = lazy(() => import('../components/RequestAccess/RequestAccess.jsx'))
 const MyAssetRequests = lazy(() => import('../components/RequestAccess/MyAssetRequests.jsx'))
 const AllAssetRequests = lazy(() => import('../components/RequestAccess/AllAssetRequests.jsx'))
@@ -325,19 +325,19 @@ export const pamNavigation = [
       { id: 5, name: "Configuration", href: "/pam/anomalies/configuration", icon: ShieldAlert, roles: ADMIN_ROLES },
     ],
   },
-  {
-    id: 10,
-    name: "Password Policies",
-    href: "/pam/password",
-    id: 10,
-    name: "Password Policies",
-    href: "/pam/password",
-    icon: Settings2,
-    roles: ADMIN_ROLES,
-    permissionType: PERMISSION_TYPES.ADMINISTER,
-    roles: ADMIN_ROLES,
-    permissionType: PERMISSION_TYPES.ADMINISTER,
-  }
+  // {
+  //   id: 10,
+  //   name: "Password Policies",
+  //   href: "/pam/password",
+  //   id: 10,
+  //   name: "Password Policies",
+  //   href: "/pam/password",
+  //   icon: Settings2,
+  //   roles: ADMIN_ROLES,
+  //   permissionType: PERMISSION_TYPES.ADMINISTER,
+  //   roles: ADMIN_ROLES,
+  //   permissionType: PERMISSION_TYPES.ADMINISTER,
+  // }
 ];
 
 export const workbenchNavigation = [
@@ -419,7 +419,7 @@ export const pamNavigationRoutes = [
   { path: "/pam/domain/", element: <Domain />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/activity/logs", element: <UserActivity />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/script-manager", element: <ScriptManager />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
-  { path: "/pam/password", element: <PasswordPolicies />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+  // { path: "/pam/password", element: <PasswordPolicies />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/command-request", element: <CommandRequest />, roles: WORKBENCH_REQUEST_ROLES, permissionType: PERMISSION_TYPES.WORKBENCH, workbenchRequestOnly: true },
   { path: "/pam/command-asset-requests", element: <CommandAssetRequest />, roles: WORKBENCH_REQUEST_ROLES, permissionType: PERMISSION_TYPES.WORKBENCH, workbenchRequestOnly: true },
   { path: "/pam/command-request-logs", element: <CommandRequestLogs />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },

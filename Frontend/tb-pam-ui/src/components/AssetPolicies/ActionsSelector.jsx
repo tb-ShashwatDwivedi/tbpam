@@ -1,8 +1,8 @@
 import { useState } from "react";
 
 const SYSTEM_ACTIONS = [
-  { label: "Administer system", value: "ADMINISTER" },
-  { label: "Audit System", value: "AUDIT" },
+  { label: "Administrator", value: "ADMINISTER" },
+  { label: "Auditor", value: "AUDIT" },
   // { label: "Create new users", value: "CREATE_USER" },
   // { label: "Create new user groups", value: "CREATE_USER_GROUP" },
   // { label: "Create new connections", value: "CREATE_CONNECTION" },
@@ -21,7 +21,7 @@ export default function ActionsSelector({ selected = [], onChange }) {
 
   return (
     <div className="space-y-2">
-      <h3 className="text-sm font-medium text-gray-700">System Permissions</h3>
+      <h3 className="text-sm font-medium text-gray-700 dark:text-gray-200">System role</h3>
       {SYSTEM_ACTIONS.map((a) => (
         <label key={a.value} className="flex items-center space-x-2 text-sm">
           <input
