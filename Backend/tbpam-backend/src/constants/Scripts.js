@@ -640,6 +640,22 @@ ANALYTICS_INSERT_ANOMALY: `
     RETURNING *
 `,
 
+ANALYTICS_OPEN_ANOMALY_EXISTS: `
+    SELECT id
+    FROM anomalies
+    WHERE type = $1
+      AND status = 'open'
+      AND (
+          ($2::varchar IS NOT NULL AND session_id = $2)
+          OR (
+              $2::varchar IS NULL
+              AND user_id IS NOT DISTINCT FROM $3::integer
+              AND connection_id IS NOT DISTINCT FROM $4::integer
+          )
+      )
+    LIMIT 1
+`,
+
     // ── Host auth ingestion / correlation ───────────────────────────────────────
     HOST_AUTH_INSERT_RAW: `
         INSERT INTO host_auth_raw_logs

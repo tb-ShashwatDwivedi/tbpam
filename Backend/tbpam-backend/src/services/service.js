@@ -23,7 +23,7 @@ import { log } from "console";
 import SSH from "ssh2-promise";
 import { v4 as uuidv4 } from "uuid";
 
-import { syncUserWithCybersio, updateCybersioUserPassword, updateCybersioUserEmail } from "./cybersioSyncService.js";
+import { syncUserWithCybersio, updateCybersioUserPassword } from "./cybersioSyncService.js";
 import { getAdminToken } from "./itsmService.js";
 import { normalizeClientIp } from "../helpers/ipUtils.js";
 import {
@@ -1243,8 +1243,8 @@ service.getUser = async (id, token) => {
 }
 
 // updateUser
-service.updateUser = async (id, data, token, currentUser) => {
-    const transformedData = applyTimeOffsetToParams(data);
+service.updateUser = async (id, data, token, currentUser, options = {}) => {
+    const transformedData = options.skipTimeOffset ? data : applyTimeOffsetToParams(data);
     const beforeRes = await getHelperFunction({ url: BACKEND_API.USER_DETAIL(id), token }).catch(() => null);
     const before = beforeRes?.data ?? null;
     const result = await putHelperFunction({ url: BACKEND_API.UPDATE_USER(id), data: transformedData, token });
@@ -1252,13 +1252,13 @@ service.updateUser = async (id, data, token, currentUser) => {
     if (result?.status === 200 || result?.status === 204) {
         const after = result?.data ?? notificationService.mergeActivitySnapshot(before, transformedData);
         logAdminActivity({
-            action: 'UPDATE_USER',
-            target: `User ID: ${id}`,
-            detail: `User updated: ID ${id}`,
+            action: options.auditAction || 'UPDATE_USER',
+            target: options.auditTarget || `User ID: ${id}`,
+            detail: options.auditDetail || `User updated: ID ${id}`,
             ...activityActor(currentUser)
         }, { before, after });
 
-        if (Object.prototype.hasOwnProperty.call(data, 'password') && data.password) {
+        if (!options.skipCybersioSync && Object.prototype.hasOwnProperty.call(data, 'password') && data.password) {
             const username = data.username || before?.username || id;
             try {
                 await updateCybersioUserPassword(username, data.password);
@@ -1270,69 +1270,89 @@ service.updateUser = async (id, data, token, currentUser) => {
     return result;
 }
 
-service.updateUserPasswordByUsername = async (payload = {}, currentUser = null) => {
-    const username = payload?.username;
+service.updateCybersioUserByUsername = async (payload = {}, currentUser = null) => {
+    const username = String(payload?.username || '').trim();
     const password = payload?.password;
-    const email = payload?.email;
+    const email = payload?.email || payload?.attributes?.['guac-email-address'];
+    const hasProfileUpdate = Object.prototype.hasOwnProperty.call(payload, 'disabled')
+        || Boolean(payload?.attributes && Object.keys(payload.attributes).length);
 
-    if (!username || (!password && !email)) {
+    if (!username) {
         return {
             success: false,
             status: 400,
-            message: 'username and at least one of password or email are required',
+            message: 'username is required',
+        };
+    }
+
+    if (!password && !email && !hasProfileUpdate) {
+        return {
+            success: false,
+            status: 400,
+            message: 'username and at least one of password, email, disabled, or attributes are required',
         };
     }
 
     const token = await getAdminToken();
-    const beforeRes = await getHelperFunction({ url: BACKEND_API.GET_USERS, token }).catch(() => null);
-    const userList = Array.isArray(beforeRes?.data) ? beforeRes.data : [];
-    const matchedUser = userList.find((user) => user?.username === username);
-    const userId = matchedUser?.id || matchedUser?.username || username;
+    const existingRes = await getHelperFunction({ url: BACKEND_API.USER_DETAIL(username), token }).catch(() => null);
+    const existing = existingRes?.data ?? null;
 
-    const updatePayload = { username };
-    if (password) updatePayload.password = password;
-    if (email) updatePayload.email = email;
-
-    const result = await putHelperFunction({
-        url: BACKEND_API.UPDATE_USER(userId),
-        data: updatePayload,
-        token,
-    });
-
-    if (result?.status === 200 || result?.status === 204) {
-        const action = password && email ? 'UPDATE_USER_CREDENTIALS' : password ? 'UPDATE_USER_PASSWORD' : 'UPDATE_USER_EMAIL';
-        const detail = password && email
-            ? `Password and email updated for user: ${username}`
-            : password
-                ? `Password updated for user: ${username}`
-                : `Email updated for user: ${username}`;
-
-        logAdminActivity({
-            action,
-            target: username,
-            detail,
-            ...activityActor(currentUser)
-        }, { before: matchedUser || null, after: { username, ...(password ? { password: '[redacted]' } : {}), ...(email ? { email } : {}) } });
-
-        try {
-            if (password) {
-                await updateCybersioUserPassword(username, password);
-            }
-            if (email) {
-                await updateCybersioUserEmail(username, email);
-            }
-        } catch (syncError) {
-            console.error('[CybersioSync] Unexpected error during profile sync:', syncError);
-        }
+    if (!existing) {
+        return {
+            success: false,
+            status: 404,
+            message: `User not found for username: ${username}`,
+        };
     }
 
-    return result;
+    const updatePayload = {
+        ...existing,
+        username: existing.username || username,
+        attributes: {
+            ...(existing.attributes || {}),
+            ...(payload.attributes || {}),
+        },
+    };
+
+    if (Object.prototype.hasOwnProperty.call(payload, 'disabled')) {
+        updatePayload.disabled = payload.disabled;
+    }
+    if (password) {
+        updatePayload.password = password;
+    }
+    if (email) {
+        updatePayload.attributes['guac-email-address'] = email;
+    }
+    delete updatePayload.email;
+
+    const action = password && email
+        ? 'UPDATE_USER_CREDENTIALS'
+        : password
+            ? 'UPDATE_USER_PASSWORD'
+            : email
+                ? 'UPDATE_USER_EMAIL'
+                : 'UPDATE_USER';
+    const detail = password && email
+        ? `Password and email updated for user: ${username}`
+        : password
+            ? `Password updated for user: ${username}`
+            : email
+                ? `Email updated for user: ${username}`
+                : `User updated from Cybersio: ${username}`;
+
+    return service.updateUser(username, updatePayload, token, currentUser, {
+        skipTimeOffset: true,
+        skipCybersioSync: true,
+        auditAction: action,
+        auditTarget: username,
+        auditDetail: detail,
+    });
 }
 
 // updateUserWithAdminToken — service-to-service; uses TBPAM_CORE_API_ADMIN_* env credentials
-service.updateUserWithAdminToken = async (id, data, currentUser) => {
+service.updateUserWithAdminToken = async (id, data, currentUser, options = {}) => {
     const token = await getAdminToken();
-    return service.updateUser(id, data, token, currentUser);
+    return service.updateUser(id, data, token, currentUser, options);
 }
 
 // deleteUser

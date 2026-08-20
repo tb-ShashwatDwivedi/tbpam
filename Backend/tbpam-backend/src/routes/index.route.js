@@ -38,7 +38,7 @@ router.get("/current_Assets", controller.currentAssets)
 
 // service-to-service routes
 router.delete("/users/by-username", controller.deleteUserByUsername);
-router.post("/users/password",  controller.updateUserPasswordByUsername);
+router.post("/users/cyb-update",  controller.updateCybersioUserByUsername);
 router.post("/users/create", controller.createUserWithAdminToken);
 
 //login logs routes

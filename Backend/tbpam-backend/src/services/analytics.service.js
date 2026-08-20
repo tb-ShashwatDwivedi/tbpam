@@ -735,6 +735,17 @@ const buildDescription = (type, ctx) => {
 };
 
 const emitAnomaly = async ({ cfg, ctx, fingerprint, sessionId = null }) => {
+    // Ongoing conditions (e.g. unusual_session_volume over a 24h window) stay true
+    // across hour-bucket fingerprint changes. Do not insert or email again while
+    // an open anomaly already exists for the same type + session/user.
+    const existing = await query(script.ANALYTICS_OPEN_ANOMALY_EXISTS, [
+        cfg.type,
+        sessionId,
+        ctx.user_id ?? null,
+        ctx.connection_id ?? null,
+    ]).catch(() => ({ rows: [] }));
+    if (existing.rows?.length) return null;
+
     const description = buildDescription(cfg.type, { ...ctx, threshold: cfg.threshold_value });
     const recommended = RECOMMENDED_ACTION_TEXT[cfg.auto_action] || RECOMMENDED_ACTION_TEXT.alert_only;
     const metadata = JSON.stringify({

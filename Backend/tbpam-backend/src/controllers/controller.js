@@ -398,11 +398,18 @@ controller.updateUserWithAdminToken = async (req, res) => {
     }
 }
 
-controller.updateUserPasswordByUsername = async (req, res) => {
+controller.updateCybersioUserByUsername = async (req, res) => {
     try {
-        const response = await service.updateUserPasswordByUsername(req.body, req.pam_current_user);
-        if (response?.success === 400) {
+        const currentUser = req.pam_current_user || {
+            username: req.body?.updated_by || process.env.TBPAM_CORE_API_ADMIN_USER || 'cybersio',
+            source_ip: req.headers['x-forwarded-for'] || req.ip || req.connection?.remoteAddress || 'unknown',
+        };
+        const response = await service.updateCybersioUserByUsername(req.body, currentUser);
+        if (response?.status === 400 || response?.success === 400) {
             return res.status(400).json({ message: response.message });
+        }
+        if (response?.status === 404) {
+            return res.status(404).json({ message: response.message });
         }
         res.status(response.status || 200).json(response);
     } catch (error) {

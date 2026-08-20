@@ -4,6 +4,7 @@ import {
   openApiHtmlResponse,
   openApiJsonResponse,
   openApiQueryParameter,
+  openApiRequestBody,
   pageQuery,
   searchQuery,
   tbpamTokenSecurity,
@@ -23,8 +24,32 @@ export const systemSwaggerDocs = {
       name: 'System',
       description: 'Backend system health, streaming charts, and workbench assets.',
     },
+    {
+      name: 'Users',
+      description: 'Service-to-service user management endpoints owned by the backend.',
+    },
   ],
-  schemas: {},
+  schemas: {
+    CybersioUserUpdateRequest: {
+      type: 'object',
+      required: ['username'],
+      properties: {
+        username: { type: 'string', example: 'pa3m' },
+        password: { type: 'string', format: 'password', example: 'newPassword123!' },
+        email: { type: 'string', format: 'email', example: 'iaoshfidsof@gmail.com' },
+        disabled: { type: 'boolean', example: false },
+        attributes: {
+          type: 'object',
+          additionalProperties: { type: 'string' },
+          properties: {
+            'guac-full-name': { type: 'string', example: 'pa3m' },
+            'guac-email-address': { type: 'string', format: 'email', example: 'iaoshfidsof@gmail.com' },
+            timezone: { type: 'string', example: 'Indian/Antananarivo' },
+          },
+        },
+      },
+    },
+  },
   paths: {
     '/docs': {
       get: {
@@ -73,6 +98,32 @@ export const systemSwaggerDocs = {
               },
             },
           },
+        },
+      },
+    },
+    '/users/cyb-update': {
+      post: {
+        tags: ['Users'],
+        summary: 'Update a Guacamole user from Cybersio by username',
+        description:
+          'Service-to-service update used by Cybersio. Accepts `{ username, password, email }`, loads the existing Guacamole user, merges the fields, writes via updateUser, and records an admin activity audit log. Does not sync back to Cybersio.',
+        security: docsPublicSecurity,
+        requestBody: openApiRequestBody(
+          '#/components/schemas/CybersioUserUpdateRequest',
+          'Cybersio user update payload. Username is required; password and email are optional but at least one updatable field must be present.',
+          true,
+          {
+            username: 'pa3m',
+            password: 'newPassword123!',
+            email: 'iaoshfidsof@gmail.com',
+          },
+        ),
+        responses: {
+          200: openApiJsonResponse(
+            'User updated successfully',
+            { $ref: '#/components/schemas/FreeFormObject' },
+          ),
+          400: openApiJsonResponse('username is required'),
         },
       },
     },
