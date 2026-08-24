@@ -1204,7 +1204,7 @@ service.getUser = async (id, token) => {
         return null;
     });
 
-    let user_detail_data = user_detail_res?.data;
+    let user_detail_data = user_detail_res?.data;``
 
     if (dataSource === 'ldap') {
         const ldapUsersData = await getHelperFunction({ url: BACKEND_API.GET_LDAP_USERS, token });
@@ -1314,6 +1314,9 @@ service.updateCybersioUserByUsername = async (payload = {}, currentUser = null) 
         },
     };
 
+    console.log("existing>>>>>>", existing);
+    console.log("payload>>>>>>", payload);
+
     if (Object.prototype.hasOwnProperty.call(payload, 'disabled')) {
         updatePayload.disabled = payload.disabled;
     }
@@ -1323,6 +1326,9 @@ service.updateCybersioUserByUsername = async (payload = {}, currentUser = null) 
     if (email) {
         updatePayload.attributes['guac-email-address'] = email;
     }
+
+     console.log("updatePayload>>>>>>", updatePayload);
+
     delete updatePayload.email;
 
     const action = password && email
@@ -1340,13 +1346,17 @@ service.updateCybersioUserByUsername = async (payload = {}, currentUser = null) 
                 ? `Email updated for user: ${username}`
                 : `User updated from Cybersio: ${username}`;
 
-    return service.updateUser(username, updatePayload, token, currentUser, {
+
+     console.log("this is the token>>>>>>", token , currentUser , action , detail , username , updatePayload);
+     const result = await service.updateUser(username, updatePayload, token, currentUser, {
         skipTimeOffset: true,
         skipCybersioSync: true,
         auditAction: action,
         auditTarget: username,
         auditDetail: detail,
     });
+    console.log("this is the result>>>>>>", result);
+    return result;
 }
 
 // updateUserWithAdminToken — service-to-service; uses TBPAM_CORE_API_ADMIN_* env credentials
@@ -1383,19 +1393,9 @@ service.deleteUserByUsername = async (payload = {}, currentUser = null) => {
     }
 
     const token = await getAdminToken();
-    const beforeRes = await getHelperFunction({ url: BACKEND_API.GET_USERS, token }).catch(() => null);
-    const userList = Array.isArray(beforeRes?.data) ? beforeRes.data : [];
-    const matchedUser = userList.find((user) => user?.username === username);
+    
 
-    if (!matchedUser?.id) {
-        return {
-            success: false,
-            status: 404,
-            message: `User not found for username: ${username}`,
-        };
-    }
-
-    const result = await deleteHelperFunction({ url: BACKEND_API.UPDATE_USER(matchedUser.id), token });
+    const result = await service.deleteUser(username, token, currentUser);
 
     if (result?.status === 200 || result?.status === 204) {
         logAdminActivity({
@@ -1403,7 +1403,7 @@ service.deleteUserByUsername = async (payload = {}, currentUser = null) => {
             target: username,
             detail: `User deleted by username: ${username}`,
             ...activityActor(currentUser)
-        }, { before: matchedUser, after: null });
+        }, { before: null, after: null });
     }
 
     return result;
@@ -2077,7 +2077,7 @@ service.deleteConnection = async (id, token, currentUser) => {
 // vault
 service.getConnectionVault = async (id, protocol, token) => {
 
-    const vault_enabled = process.env.VAULT_ENABLED;
+    const vault_enabled = process.env.VAULT_ENABLED || 'false';
     if (!vault_enabled || vault_enabled === 'false') {
         return {
             status: 200,

@@ -1,5 +1,6 @@
-import express from "express";
 import "dotenv/config";
+import { requestLoggingMiddleware } from "./src/utils/fileLogger.js";
+import express from "express";
 import cors from "cors"
 import https from "https";
 import fs from "fs";
@@ -19,6 +20,7 @@ app.use(cors({
   methods: ALLOWED_METHODS,
   credentials: true
 }));
+app.use(requestLoggingMiddleware);
 
 // Internal service-to-service routes (gateway → tbpam). Mounted BEFORE the
 // global JSON parser because internalAuth needs the raw body bytes for HMAC
@@ -38,6 +40,7 @@ app.use((req, res, next) => {
 });
 
 import pam_routes from "./src/routes/index.route.js"
+import { startVaultBroker } from "./src/vault/index.js"
 
 app.get("/v1/tbpam/health", (req, res) => {
   res.status(200).send("OK");
@@ -64,3 +67,7 @@ if (SERVER_TYPE === "https") {
     
   });
 }
+
+startVaultBroker().catch((error) => {
+  console.error('[VaultBroker] startup error:', error.message);
+});

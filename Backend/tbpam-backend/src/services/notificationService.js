@@ -2,6 +2,7 @@ import axios from "axios";
 import https from "https";
 import { query } from "../config/db.js";
 import { paginationHelper } from "../helpers/serviceHelper.js";
+import { logger } from "../utils/fileLogger.js";
 
 const NOTIFICATION_ENGINE_URL = process.env.NOTIFICATION_ENGINE_URL || "http://localhost:4000";
 const NOTIFICATION_ENGINE_API_KEY =
@@ -643,6 +644,7 @@ const matchesFilters = (filters = {}, context = {}) => {
  */
 notificationService.triggerNotification = async (eventType, context = {}) => {
     try {
+        logger.activity(eventType, context);
         const message = buildEventMessage(eventType, context);
         const eventInsert = await query(
             `INSERT INTO notification_events (event_type, message, context)

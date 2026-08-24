@@ -40,6 +40,7 @@ PAM UI / API Gateway
 On startup the service:
 
 - Boots schedulers for ITSM ticket permissions, scheduled reports, and privileged-session anomaly detection.
+- Starts the in-process Linux vault broker on `VAULT_BROKER_PORT` (default `8000`) unless `VAULT_BROKER_ENABLED=false`.
 - Ensures TBPAM-owned tables exist in the Guacamole PostgreSQL database (`src/config/db.js`).
 - Serves OpenAPI docs at `/v1/tbpam/docs`.
 
@@ -98,11 +99,30 @@ Copy `.env.example` and configure at minimum:
 | `TBPAM_BASE_URL` | Primary Guacamole core base URL |
 | `TBPAM_TOKEN_BASE_URL` | Token validation / session API base URL |
 | `TBPAM_CORE_URLS` | Optional multi-core deployment URLs (JSON) |
-| `TBPAM_VAULT_BASE_URL` | Vault API base URL |
+| `TBPAM_VAULT_BASE_URL` | Vault broker base URL (in-process broker defaults to `http://127.0.0.1:8000`) |
 | `VAULT_ENABLED` | Enable vault integration (`true` / `false`) |
-| `X_API_KEY` | API key for `/api-logs/*` SIEM export endpoints |
+| `X_API_KEY` | API key for `/api-logs/*` SIEM export and vault-broker `X-API-Key` fallback |
 | `INTERNAL_SERVICE_SECRET` | HMAC secret for `/internal/*` gateway calls |
 | `MULTITENANCY_ENFORCE` | Tenant isolation flag — keep `false` until migration complete |
+
+Linux vault broker (started automatically with the backend on `VAULT_BROKER_PORT`, default `8000`):
+
+| Variable | Purpose |
+|----------|---------|
+| `VAULT_BROKER_ENABLED` | Start the in-process broker (`false` to skip) |
+| `VAULT_BROKER_HOST` / `VAULT_BROKER_PORT` | Broker listen address (default `0.0.0.0:8000`) |
+| `VAULT_BROKER_CONFIG` | Path to JSON config (default `/etc/vault-broker/config.json`) |
+| `VAULT_ADDR` | HashiCorp Vault address for AppRole login |
+| `VAULT_ROLE_ID` | Vault AppRole role ID |
+| `VAULT_SECRET_ID` | AppRole secret ID (optional if `secret.enc` is used) |
+| `VAULT_SECRET_ENC_PATH` | Encrypted secret ID file (default `/etc/vault-broker/secret.enc`) |
+| `VAULT_SECRET_PASSPHRASE` | Passphrase to decrypt `secret.enc` via OpenSSL |
+| `BROKER_API_KEY` | Expected `X-API-Key` header (falls back to `X_API_KEY`) |
+| `LINUX_MOUNT` | Vault KV mount/path prefix for Linux secrets |
+| `VAULT_SSH_USER` / `VAULT_SSH_KEY` | SSH identity used for `chpasswd` rotation |
+| `HSM_PIN` / `HSM_MODULE` / `HSM_KEY_LABEL` | SoftHSM / PKCS#11 escrow wrapping |
+| `ESCROW_DIR` | Directory for per-host escrow files |
+| `SOFTHSM2_CONF` | SoftHSM config path (default `/etc/softhsm/softhsm2.conf`) |
 
 Remote core host settings (used for SSH automation — syslog, AD config, command log sync):
 
@@ -131,6 +151,8 @@ tbpam-backend/
 │   ├── middlewares/         # authenticate, apiKeyAuth, internalAuth
 │   ├── helpers/             # Guacamole API helpers, SSH, Ansible playbooks
 │   ├── config/              # DB pool, core URL resolution
+│   ├── hostAuth/            # Linux rsyslog / Windows host-auth ingestion
+│   ├── vault/               # In-process Linux vault broker (creds, rotate, break-glass)
 │   ├── swagger/             # OpenAPI spec and route registration
 │   └── constants/           # Backend API paths, scripts, tokens
 ├── __tests__/               # Jest unit / integration tests

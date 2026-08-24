@@ -30,6 +30,9 @@ describe('Swagger integration', () => {
     expect(spec.paths['/groups']).toBeUndefined();
     expect(spec.paths['/connections']).toBeUndefined();
     expect(spec.paths['/vault/{secret}']).toBeUndefined();
+    expect(spec.paths['/linux-creds']).toBeDefined();
+    expect(spec.paths['/linux-rotate']).toBeDefined();
+    expect(spec.paths['/break-glass']).toBeDefined();
     expect(spec.paths['/getAuthToken']).toBeUndefined();
   });
 

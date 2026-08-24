@@ -42,7 +42,9 @@ COPY data/ ./data
 # Optional: Copy other necessary files (if any)
 # COPY --from=builder /app/.env ./.env
 
-EXPOSE 4002
+RUN mkdir -p /var/log && touch /var/log/tbpam.log && chmod 666 /var/log/tbpam.log
+
+EXPOSE 4002 8000
 
 # Simple CMD with node directly (no PM2 needed in container)
 CMD ["node", "dist/bundle.js"]
