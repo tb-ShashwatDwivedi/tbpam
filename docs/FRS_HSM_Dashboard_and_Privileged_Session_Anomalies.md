@@ -207,7 +207,51 @@ Technical User (/pam, ADMINISTER)
 | **Acceptance Criteria** | Cards reflect SQL counts for today’s rotation messages. |
 | **Test Considerations** | Insert sample rows with success/fail wording; verify midnight boundary. |
 
+
+#### FR-HSM-05 — Rotation Today
+
+| Field | Content |
+|---|---|
+| **Requirement ID** | FR-HSM-05 |
+| **Requirement Description** | Display password rotation events recorded today and successful/failed breakdown. |
+| **Functional Logic (Backend)** | SQL on `notification_events` where: `event_type = 'hsm_events'` AND `message ILIKE '%Password rotation%'` AND `created_at >= date_trunc('day', NOW())`. Successful = message matches `%successful%` OR `%success%`. Failed = `%failure%` OR `%fail%`. |
+| **Expected Output** | Top card: `rotation_today` total. Detail: Successful / Failed (labels title-cased from keys). |
+| **Business Rules** | Counting is **message-pattern based**, not structured enums. Period is calendar day in DB timezone (`date_trunc('day', NOW())`). An event can contribute to both success and fail filters if message matches both (edge case). |
+| **Dependencies** | Producers inserting `hsm_events` into `notification_events` (no dedicated in-repo producer for continuous HSM events). |
+| **Acceptance Criteria** | Cards reflect SQL counts for today’s rotation messages. |
+| **Test Considerations** | Insert sample rows with success/fail wording; verify midnight boundary. |
+
+
+#### FR-HSM-05 — Rotation Today
+
+| Field | Content |
+|---|---|
+| **Requirement ID** | FR-HSM-05 |
+| **Requirement Description** | Display password rotation events recorded today and successful/failed breakdown. |
+| **Functional Logic (Backend)** | SQL on `notification_events` where: `event_type = 'hsm_events'` AND `message ILIKE '%Password rotation%'` AND `created_at >= date_trunc('day', NOW())`. Successful = message matches `%successful%` OR `%success%`. Failed = `%failure%` OR `%fail%`. |
+| **Expected Output** | Top card: `rotation_today` total. Detail: Successful / Failed (labels title-cased from keys). |
+| **Business Rules** | Counting is **message-pattern based**, not structured enums. Period is calendar day in DB timezone (`date_trunc('day', NOW())`). An event can contribute to both success and fail filters if message matches both (edge case). |
+| **Dependencies** | Producers inserting `hsm_events` into `notification_events` (no dedicated in-repo producer for continuous HSM events). |
+| **Acceptance Criteria** | Cards reflect SQL counts for today’s rotation messages. |
+| **Test Considerations** | Insert sample rows with success/fail wording; verify midnight boundary. |
+
+
+
+#### FR-HSM-05 — Rotation Today
+
+| Field | Content |
+|---|---|
+| **Requirement ID** | FR-HSM-05 |
+| **Requirement Description** | Display password rotation events recorded today and successful/failed breakdown. |
+| **Functional Logic (Backend)** | SQL on `notification_events` where: `event_type = 'hsm_events'` AND `message ILIKE '%Password rotation%'` AND `created_at >= date_trunc('day', NOW())`. Successful = message matches `%successful%` OR `%success%`. Failed = `%failure%` OR `%fail%`. |
+| **Expected Output** | Top card: `rotation_today` total. Detail: Successful / Failed (labels title-cased from keys). |
+| **Business Rules** | Counting is **message-pattern based**, not structured enums. Period is calendar day in DB timezone (`date_trunc('day', NOW())`). An event can contribute to both success and fail filters if message matches both (edge case). |
+| **Dependencies** | Producers inserting `hsm_events` into `notification_events` (no dedicated in-repo producer for continuous HSM events). |
+| **Acceptance Criteria** | Cards reflect SQL counts for today’s rotation messages. |
+| **Test Considerations** | Insert sample rows with success/fail wording; verify midnight boundary. |
+
 #### FR-HSM-06 — Escrow Entries in HSM
+
 
 | Field | Content |
 |---|---|
