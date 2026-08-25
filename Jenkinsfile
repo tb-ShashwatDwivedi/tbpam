@@ -227,7 +227,7 @@ pipeline {
                         echo "📂 Starting Core directory copy process..."
                         
                         SOURCE_DIR="Core/tbpam-core"
-                        TARGET_DIR="/opt/Dependencies/UBUNTU/tbpam-core"
+                        TARGET_DIR="/home/jenkins/workspace/tb-PAM/Backend/tbpam-core"
                         
                         # Check if source directories exist
                         if [ ! -d "${SOURCE_DIR}/client" ]; then
