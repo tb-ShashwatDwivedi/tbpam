@@ -55,11 +55,6 @@ pipeline {
             description: 'Select build scope'
         )
         
-        string(
-            name: 'VERSION',
-            defaultValue: '2.0.0',
-            description: 'Release version'
-        )
     }
     
     environment {
