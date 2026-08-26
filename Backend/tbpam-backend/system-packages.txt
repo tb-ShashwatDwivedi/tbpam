@@ -9,13 +9,11 @@ iproute2
 libpq-dev
 make
 nginx
-opensc
 openssh-client
 openssl
 pkg-config
 python3
 rsync
-softhsm2
 sshpass
 vim
 vim-common

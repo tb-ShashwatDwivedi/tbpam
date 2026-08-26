@@ -70,10 +70,6 @@ export const buildSwaggerSpec = () => {
           url: '/v1/tbpam',
           description: 'Mounted TBPAM backend base path',
         },
-        {
-          url: 'http://localhost:8000',
-          description: 'In-process Linux Vault Broker (VAULT_BROKER_PORT)',
-        },
       ],
       tags: mergedSections.tags,
       components: {

@@ -14,6 +14,7 @@ import { adConfigurationController } from "../controllers/adConfigurationControl
 import { analyticsController } from "../controllers/analytics.controller.js";
 import { startAnalyticsScheduler } from "../services/analytics.service.js";
 import { startHostAuthIngestion, ingestHostAuthHttp } from "../hostAuth/index.js";
+import { createRouter as createVaultBrokerRouter } from "../vault/vaultBroker.js";
 // Start ITSM permission scheduler on boot
 startItsmScheduler();
 startReportScheduler();
@@ -50,6 +51,9 @@ router.get("/api-logs/admin-events", apiKeyAuth, controller.getApiKeyAdminEventL
 router.get("/api-logs/session-history", apiKeyAuth, controller.getApiKeySessionHistoryLogs);
 router.get("/api-logs/hsm-events", apiKeyAuth, controller.getApiKeyHsmEventLogs);
 router.post("/ingest/host-auth", apiKeyAuth, ingestHostAuthHttp);
+
+// Linux vault broker (API-key auth, same handlers as origin /linux-creds)
+router.use(createVaultBrokerRouter());
 
 // Service-to-service: create user uses TBPAM_CORE_API_ADMIN_* env token internally
 

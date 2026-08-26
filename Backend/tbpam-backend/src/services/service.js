@@ -1,4 +1,5 @@
 import { getHelperFunction, pathcHelperFunction, vaultPostHelperFunction, vaultGetHelperFunction, vaultPutHelperFunction, vaultDeleteHelperFunction, vaultPostJsonHelperFunction, logLogout, resolvePamTokenInfo } from "../helpers/apiHelperFunction.js";
+import { getLinuxCreds } from "../vault/vaultBroker.js";
 import { BACKEND_API, JIRA_BASE_URL, JIRA_USERNAME, JIRA_AUTH_TOKEN, JIRA_API } from "../constants/backend_api.js";
 import {
     postHelperFunction,
@@ -2077,7 +2078,7 @@ service.deleteConnection = async (id, token, currentUser) => {
 // vault
 service.getConnectionVault = async (id, protocol, token) => {
 
-    const vault_enabled = process.env.VAULT_ENABLED || 'false';
+    const vault_enabled = process.env.VAULT_ENABLED;
     if (!vault_enabled || vault_enabled === 'false') {
         return {
             status: 200,
@@ -2106,44 +2107,45 @@ service.getConnectionVault = async (id, protocol, token) => {
 
     connection_ip = connection_ip.rows[0].parameter_value;
 
-    // Check if protocol is RDP and if domain field exists
+    const toVaultResponse = (creds) => ({
+        status: 200,
+        data: creds,
+        success: true,
+    });
+
+    const fromBrokerError = (error) => ({
+        status: error.statusCode || 500,
+        success: false,
+        message: error.message,
+        data: null,
+    });
+
     let vault_data;
     if (protocol.toLowerCase() === 'rdp') {
-        // Fetch connection parameters from Guacamole
         const connectionParams = await getHelperFunction({
             url: BACKEND_API.CONNECTION_ID_PARAMETERS(id),
             token
         });
 
-        // Check if domain field exists in the response
         if (connectionParams?.status === 200 && connectionParams?.data?.domain) {
-            // Call RDP domain credentials API
             vault_data = await vaultPostHelperFunction({
-                url: BACKEND_API.CONNECTION_VAULT_RDP_DOMAIN(connection_ip),
-                data: {},
                 url: BACKEND_API.CONNECTION_VAULT_RDP_DOMAIN(connection_ip),
                 data: {},
                 token: token
             });
         } else {
-            // Use normal vault flow for RDP without domain
-            vault_data = await vaultPostHelperFunction({
-                url: BACKEND_API.CONNECTION_VAULT_IP(connection_ip, protocol),
-                data: {},
-                url: BACKEND_API.CONNECTION_VAULT_IP(connection_ip, protocol),
-                data: {},
-                token: token
-            });
+            try {
+                vault_data = toVaultResponse(await getLinuxCreds(connection_ip));
+            } catch (error) {
+                vault_data = fromBrokerError(error);
+            }
         }
     } else {
-        // Use normal vault flow for non-RDP protocols
-        vault_data = await vaultPostHelperFunction({
-            url: BACKEND_API.CONNECTION_VAULT_IP(connection_ip, 'linux'),
-            data: {},
-            url: BACKEND_API.CONNECTION_VAULT_IP(connection_ip, 'linux'),
-            data: {},
-            token: token
-        });
+        try {
+            vault_data = toVaultResponse(await getLinuxCreds(connection_ip));
+        } catch (error) {
+            vault_data = fromBrokerError(error);
+        }
     }
 
     if (vault_data.status !== 200) {

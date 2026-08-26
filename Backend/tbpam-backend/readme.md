@@ -40,7 +40,7 @@ PAM UI / API Gateway
 On startup the service:
 
 - Boots schedulers for ITSM ticket permissions, scheduled reports, and privileged-session anomaly detection.
-- Starts the in-process Linux vault broker on `VAULT_BROKER_PORT` (default `8000`) unless `VAULT_BROKER_ENABLED=false`.
+- Mounts the Linux vault broker on the same HTTP port (`/linux-creds`, `/linux-rotate`, `/break-glass`).
 - Ensures TBPAM-owned tables exist in the Guacamole PostgreSQL database (`src/config/db.js`).
 - Serves OpenAPI docs at `/v1/tbpam/docs`.
 
@@ -53,7 +53,7 @@ On startup the service:
 | Node.js | 22.17.0 or higher |
 | PostgreSQL | Shared with Guacamole; `PG*` env vars required |
 | Guacamole Core | Reachable via `TBPAM_BASE_URL` / `TBPAM_CORE_URLS` |
-| Vault (optional) | `TBPAM_VAULT_BASE_URL` when credential vault features are enabled |
+| Vault (optional) | HashiCorp Vault reachable via `VAULT_ADDR` when credential vault features are enabled |
 
 ---
 
@@ -99,30 +99,29 @@ Copy `.env.example` and configure at minimum:
 | `TBPAM_BASE_URL` | Primary Guacamole core base URL |
 | `TBPAM_TOKEN_BASE_URL` | Token validation / session API base URL |
 | `TBPAM_CORE_URLS` | Optional multi-core deployment URLs (JSON) |
-| `TBPAM_VAULT_BASE_URL` | Vault broker base URL (in-process broker defaults to `http://127.0.0.1:8000`) |
+| `TBPAM_VAULT_BASE_URL` | Optional HTTP fallback for RDP-domain creds only (linux creds are in-process) |
 | `VAULT_ENABLED` | Enable vault integration (`true` / `false`) |
 | `X_API_KEY` | API key for `/api-logs/*` SIEM export and vault-broker `X-API-Key` fallback |
 | `INTERNAL_SERVICE_SECRET` | HMAC secret for `/internal/*` gateway calls |
 | `MULTITENANCY_ENFORCE` | Tenant isolation flag — keep `false` until migration complete |
 
-Linux vault broker (started automatically with the backend on `VAULT_BROKER_PORT`, default `8000`):
+Linux vault broker (same process and port as the backend — Vault KV + Transit over HTTP):
 
 | Variable | Purpose |
 |----------|---------|
-| `VAULT_BROKER_ENABLED` | Start the in-process broker (`false` to skip) |
-| `VAULT_BROKER_HOST` / `VAULT_BROKER_PORT` | Broker listen address (default `0.0.0.0:8000`) |
-| `VAULT_BROKER_CONFIG` | Path to JSON config (default `/etc/vault-broker/config.json`) |
-| `VAULT_ADDR` | HashiCorp Vault address for AppRole login |
+| `VAULT_ADDR` | HashiCorp Vault address for AppRole login (no `/v1` suffix) |
 | `VAULT_ROLE_ID` | Vault AppRole role ID |
-| `VAULT_SECRET_ID` | AppRole secret ID (optional if `secret.enc` is used) |
-| `VAULT_SECRET_ENC_PATH` | Encrypted secret ID file (default `/etc/vault-broker/secret.enc`) |
-| `VAULT_SECRET_PASSPHRASE` | Passphrase to decrypt `secret.enc` via OpenSSL |
-| `BROKER_API_KEY` | Expected `X-API-Key` header (falls back to `X_API_KEY`) |
-| `LINUX_MOUNT` | Vault KV mount/path prefix for Linux secrets |
+| `VAULT_SECRET_ID` | AppRole secret ID (from `.env`; `b64:` prefix supported) |
+| `LINUX_MOUNT` | KV path prefix for linux secrets (default `linux`) |
+| `VAULT_KV_MOUNT` | KV engine mount (default `secret`; use `hsm` if that is the mount) |
+| `VAULT_KV_VERSION` | `2` (default) or `1` |
+| `LINUX_SECRET_BASE_PATH` | Optional full path override, e.g. `hsm/data/linux` |
+| `VAULT_TRANSIT_MOUNT` | Transit mount (default `transit`) |
+| `VAULT_TRANSIT_KEY` | Transit key name (default `EscrowKey`) |
 | `VAULT_SSH_USER` / `VAULT_SSH_KEY` | SSH identity used for `chpasswd` rotation |
-| `HSM_PIN` / `HSM_MODULE` / `HSM_KEY_LABEL` | SoftHSM / PKCS#11 escrow wrapping |
-| `ESCROW_DIR` | Directory for per-host escrow files |
-| `SOFTHSM2_CONF` | SoftHSM config path (default `/etc/softhsm/softhsm2.conf`) |
+| `BROKER_API_KEY` | Expected `X-API-Key` (falls back to `X_API_KEY`) |
+| `REQUEST_TIMEOUT` | Vault HTTP timeout in seconds (default `10`) |
+| `VAULT_NAMESPACE` | Vault Enterprise namespace (optional) |
 
 Remote core host settings (used for SSH automation — syslog, AD config, command log sync):
 
@@ -152,7 +151,7 @@ tbpam-backend/
 │   ├── helpers/             # Guacamole API helpers, SSH, Ansible playbooks
 │   ├── config/              # DB pool, core URL resolution
 │   ├── hostAuth/            # Linux rsyslog / Windows host-auth ingestion
-│   ├── vault/               # In-process Linux vault broker (creds, rotate, break-glass)
+│   ├── vault/               # Linux vault broker (KV + Transit, same HTTP port)
 │   ├── swagger/             # OpenAPI spec and route registration
 │   └── constants/           # Backend API paths, scripts, tokens
 ├── __tests__/               # Jest unit / integration tests

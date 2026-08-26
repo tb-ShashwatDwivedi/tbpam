@@ -40,7 +40,7 @@ app.use((req, res, next) => {
 });
 
 import pam_routes from "./src/routes/index.route.js"
-import { startVaultBroker } from "./src/vault/index.js"
+import { createRouter as createVaultBrokerRouter } from "./src/vault/vaultBroker.js"
 
 app.get("/v1/tbpam/health", (req, res) => {
   res.status(200).send("OK");
@@ -50,6 +50,8 @@ app.get("/health", (req, res) => {
   res.status(200).send("OK");
 });
 
+// Linux vault broker (KV + Transit). Same process and port as the PAM API.
+app.use(createVaultBrokerRouter());
 
 app.use("/v1/tbpam", pam_routes);
 
@@ -67,7 +69,3 @@ if (SERVER_TYPE === "https") {
     
   });
 }
-
-startVaultBroker().catch((error) => {
-  console.error('[VaultBroker] startup error:', error.message);
-});

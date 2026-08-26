@@ -5,7 +5,7 @@ import {
 
 const ipQuery = openApiQueryParameter(
   'ip',
-  'Target host IP or hostname used as the Vault KV key.',
+  'Target host IPv4 or IPv6 address used as the Vault KV key.',
   {
     type: 'string',
     example: '10.0.0.12',
@@ -31,7 +31,7 @@ export const vaultBrokerSwaggerDocs = {
     {
       name: 'Vault Broker',
       description:
-        'In-process Linux credential broker (converted from the FastAPI vault-broker). Served on VAULT_BROKER_PORT (default 8000), not under /v1/tbpam. Select the Vault Broker server in Swagger UI.',
+        'In-process Linux credential broker. Served on the same backend port at `/linux-creds` (origin) and `/v1/tbpam/linux-creds`. Uses Vault KV + Transit over HTTP (no local PKCS#11).',
     },
   ],
   schemas: {},
@@ -41,19 +41,21 @@ export const vaultBrokerSwaggerDocs = {
         tags: ['Vault Broker'],
         summary: 'Fetch Linux credentials from HashiCorp Vault',
         description:
-          'AppRole-authenticates to Vault and reads `secret/data/{LINUX_MOUNT}/{ip}`.',
+          'AppRole-authenticates to Vault and reads `{VAULT_KV_MOUNT}/data/{LINUX_MOUNT}/{ip}` (KV v2). Override with LINUX_SECRET_BASE_PATH.',
         security: xApiKeySecurity,
         parameters: [ipQuery],
         responses: {
           200: rawJson('Current Linux credentials', {
             username: 'root',
             password: 'example-password',
+            port: 22,
+            ttl: 3600,
           }),
           401: rawJson('Missing or invalid broker API key', {
-            detail: 'Invalid API Key',
+            detail: 'Unauthorized',
           }),
-          500: rawJson('Vault authentication or read failed', {
-            detail: 'Vault read failed',
+          400: rawJson('IP is missing or not a valid address', {
+            detail: 'Invalid IP address',
           }),
         },
       },
@@ -63,19 +65,17 @@ export const vaultBrokerSwaggerDocs = {
         tags: ['Vault Broker'],
         summary: 'Rotate a Linux host password',
         description:
-          'Reads current credentials, SSHs to the host to run `chpasswd`, writes the new secret to Vault, and creates an HSM-wrapped escrow copy.',
+          'SSHs to the host (`sudo chpasswd` on stdin), writes the new secret to Vault KV, and stores Transit-encrypted escrow under `{VAULT_KV_MOUNT}/data/escrow/{ip}`.',
         security: xApiKeySecurity,
         parameters: [ipQuery],
         responses: {
           200: rawJson('Password rotated', {
             status: 'rotated',
-            new_password: 'generated-32-char-password',
+            ip: '10.0.0.12',
+            user: 'ubuntu',
           }),
           401: rawJson('Missing or invalid broker API key', {
-            detail: 'Invalid API Key',
-          }),
-          500: rawJson('Rotation, Vault write, or escrow failed', {
-            detail: 'Linux password rotation failed',
+            detail: 'Unauthorized',
           }),
         },
       },
@@ -83,9 +83,9 @@ export const vaultBrokerSwaggerDocs = {
     '/break-glass': {
       post: {
         tags: ['Vault Broker'],
-        summary: 'Recover escrowed Linux credentials via HSM',
+        summary: 'Recover escrowed Linux credentials via Vault Transit',
         description:
-          'Decrypts the host DEK with pkcs11-tool / SoftHSM and returns the escrowed username and password.',
+          'Reads the escrow KV record and decrypts ciphertext with Transit (`VAULT_TRANSIT_KEY`, default EscrowKey).',
         security: xApiKeySecurity,
         parameters: [ipQuery],
         responses: {
@@ -95,10 +95,21 @@ export const vaultBrokerSwaggerDocs = {
             password: 'escrowed-password',
           }),
           401: rawJson('Missing or invalid broker API key', {
-            detail: 'Invalid API Key',
+            detail: 'Unauthorized',
           }),
-          500: rawJson('Escrow files missing or HSM decrypt failed', {
-            detail: 'Escrow recovery failed',
+        },
+      },
+    },
+    '/vault-broker/health': {
+      get: {
+        tags: ['Vault Broker'],
+        summary: 'Vault broker liveness (does not replace GET /health)',
+        security: [],
+        responses: {
+          200: rawJson('Broker router is mounted', {
+            status: 'ok',
+            vault: 'http://127.0.0.1:8200',
+            kv_mount: 'secret',
           }),
         },
       },
