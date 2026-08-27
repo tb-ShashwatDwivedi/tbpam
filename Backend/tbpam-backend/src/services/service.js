@@ -940,27 +940,17 @@ service.historyConnectionsExport = async ({ token, search_query = '', interval =
 }
 
 
-service.users = async ({ token, page = 0, limit = 10, search = '' }) => {
-    const usersData = await getHelperFunction({ url: BACKEND_API.GET_USERS, token });
+const normalizeGuacamoleUsersList = (data) => {
+    if (Array.isArray(data)) return data;
+    if (data && typeof data === 'object') return Object.values(data);
+    return [];
+};
 
-    if (usersData.status !== 200) return usersData;
-
-    const postgresUsersArray = Array.isArray(usersData?.data)
-        ? usersData.data
-        : Object.values(usersData?.data || {});
-
-    const ldapUsersData = await getHelperFunction({ url: BACKEND_API.GET_LDAP_USERS, token });
-    const ldapUsersArray = ldapUsersData?.status === 200
-        ? (Array.isArray(ldapUsersData?.data)
-            ? ldapUsersData.data
-            : Object.values(ldapUsersData?.data || {}))
-        : [];
-
-    // LDAP API returns an error for non-LDAP tokens, so ignore non-200 responses.
+const buildMergedUsersMap = (postgresUsersArray = [], ldapUsersArray = []) => {
     const mergedUsersMap = new Map();
 
     const mergeUser = (user, datasource) => {
-        if (!user || typeof user !== "object") return;
+        if (!user || typeof user !== 'object') return;
         const username = user.username || user.name;
         if (!username) return;
 
@@ -968,8 +958,68 @@ service.users = async ({ token, page = 0, limit = 10, search = '' }) => {
         mergedUsersMap.set(username, { ...existingUser, ...user, datasource });
     };
 
-    postgresUsersArray.forEach((user) => mergeUser(user, "postgres"));
-    ldapUsersArray.forEach((user) => mergeUser(user, "ldap"));
+    postgresUsersArray.forEach((user) => mergeUser(user, 'postgres'));
+    ldapUsersArray.forEach((user) => mergeUser(user, 'ldap'));
+
+    return mergedUsersMap;
+};
+
+const getUserEmailFromRecord = (user) => {
+    if (!user || typeof user !== 'object') return '';
+
+    const fromAttributes = user.attributes?.['guac-email-address'];
+    if (fromAttributes) return String(fromAttributes).trim();
+
+    if (user.emailAddress) return String(user.emailAddress).trim();
+    if (user.email) return String(user.email).trim();
+
+    return '';
+};
+
+const normalizeEmailAddress = (email) => String(email || '').trim().toLowerCase();
+
+const loadMergedUsers = async (token) => {
+    const usersData = await getHelperFunction({ url: BACKEND_API.GET_USERS, token });
+    if (usersData.status !== 200) {
+        return { ok: false, response: usersData };
+    }
+
+    const postgresUsersArray = normalizeGuacamoleUsersList(usersData?.data);
+
+    const ldapUsersData = await getHelperFunction({ url: BACKEND_API.GET_LDAP_USERS, token });
+    const ldapUsersArray = ldapUsersData?.status === 200
+        ? normalizeGuacamoleUsersList(ldapUsersData?.data)
+        : [];
+
+    const mergedUsersMap = buildMergedUsersMap(postgresUsersArray, ldapUsersArray);
+
+    return {
+        ok: true,
+        mergedUsersMap,
+        users: Array.from(mergedUsersMap.values()),
+    };
+};
+
+const findUserByEmail = (users, email, { excludeUsername } = {}) => {
+    const normalizedEmail = normalizeEmailAddress(email);
+    if (!normalizedEmail) return null;
+
+    const excludedUsername = String(excludeUsername || '').trim().toLowerCase();
+
+    return users.find((user) => {
+        const username = String(user?.username || user?.name || '').trim().toLowerCase();
+        if (excludedUsername && username === excludedUsername) return false;
+
+        const existingEmail = normalizeEmailAddress(getUserEmailFromRecord(user));
+        return existingEmail === normalizedEmail;
+    }) || null;
+};
+
+service.users = async ({ token, page = 0, limit = 10, search = '' }) => {
+    const usersResult = await loadMergedUsers(token);
+    if (!usersResult.ok) return usersResult.response;
+
+    const { mergedUsersMap } = usersResult;
 
     const roleMap = new Map();
     try {
@@ -1079,6 +1129,26 @@ const applyTimeOffsetToParams = (data) => {
 // createUser
 service.createUser = async (data, token, currentUser) => {
     console.log("createUser called with data:", data, "currentUser:", currentUser , token);
+
+    const email = data?.attributes?.['guac-email-address'] || data?.email;
+    const normalizedEmail = normalizeEmailAddress(email);
+
+    if (normalizedEmail) {
+        const usersResult = await loadMergedUsers(token);
+        if (!usersResult.ok) {
+            return usersResult.response;
+        }
+
+        const existingUser = findUserByEmail(usersResult.users, normalizedEmail);
+        if (existingUser) {
+            return {
+                status: 409,
+                success: false,
+                message: 'A user with this email address already exists',
+            };
+        }
+    }
+
     const transformedData = applyTimeOffsetToParams(data);
     const result = await postHelperFunction({ url: BACKEND_API.GET_USERS, data: transformedData, token });
 
@@ -1160,12 +1230,6 @@ const applyReverseTimeOffsetToParams = (data) => {
         attrs['guac-restrict-time-denied'] = removeISTOffsetFromTimeRestriction(attrs['guac-restrict-time-denied']);
     }
     return { ...data, attributes: attrs };
-};
-
-const normalizeGuacamoleUsersList = (data) => {
-    if (Array.isArray(data)) return data;
-    if (data && typeof data === 'object') return Object.values(data);
-    return [];
 };
 
 const findGuacamoleUserById = (users, id) => {

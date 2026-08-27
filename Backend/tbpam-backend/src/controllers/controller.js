@@ -302,8 +302,8 @@ controller.users = async (req, res) => {
 controller.createUser = async (req, res) => {
     try {
         const response = await service.createUser(req.body, req.pam_auth_token, req.pam_current_user);
-        if (response.success === 400){
-            return res.status(400).json({ message: response.message });
+        if (response?.status === 400 || response?.status === 409) {
+            return res.status(response.status).json({ message: response.message });
         }
        res.status(response.status || 200).json(response);
     } catch (error) {
@@ -327,8 +327,8 @@ controller.createUserWithAdminToken = async (req, res) => {
         }
         const response = await service.createUserWithAdminToken(normalized_payload, currentUser);
         console.log("-------------createUserWithAdminToken response-------", response);
-        if (response.success === 400) {
-            return res.status(400).json({ message: response.message });
+        if (response?.status === 400 || response?.status === 409) {
+            return res.status(response.status).json({ message: response.message });
         }
         res.status(response.status || 200).json(response);
     } catch (error) {
