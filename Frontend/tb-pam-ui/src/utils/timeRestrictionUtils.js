@@ -1,5 +1,43 @@
 export const emptyTimeRow = { day: "", start: "", end: "" };
 
+const formatTimeDisplay = (time) => {
+  const paddedTime = String(time).padStart(4, "0");
+  return `${paddedTime.slice(0, 2)}:${paddedTime.slice(2)}`;
+};
+
+/** Parse Guacamole restrict-time string into UI rows (`day` holds YYYY-MM-DD). */
+export const parseTimeRestrictions = (timeString) => {
+  if (!timeString || timeString.trim() === "") {
+    return [emptyTimeRow];
+  }
+
+  try {
+    const entries = timeString.split(",").map((entry) => {
+      const trimmedEntry = entry.trim();
+      if (!trimmedEntry) return null;
+
+      const match = trimmedEntry.match(/^([^:]+):(\d{4})-(\d{4})$/);
+      if (!match) return null;
+
+      const [, prefix, start, end] = match;
+      const isDate = /^\d{4}-\d{2}-\d{2}$/.test(prefix);
+
+      return {
+        day: isDate ? prefix : "",
+        start: formatTimeDisplay(start),
+        end: formatTimeDisplay(end),
+      };
+    }).filter(Boolean);
+
+    return entries.length > 0 ? entries : [emptyTimeRow];
+  } catch (error) {
+    console.error("Error parsing time restrictions:", error);
+    return [emptyTimeRow];
+  }
+};
+
+export const formatTimeForBackend = (time) => time.replace(":", "");
+
 export const compareTimes = (a, b) => {
   if (!a || !b) return 0;
   return a.localeCompare(b);
@@ -30,7 +68,7 @@ export const sanitizeTimeRows = (rows) =>
     return row;
   });
 
-/** Same rules as inline errors in AdditionalLogRestriction — no day required. */
+/** Same rules as inline errors in AdditionalLogRestriction — date not required for time-only errors. */
 export const getTimeRangeError = (row = {}) => {
   if (!row?.start && row?.end) {
     return "Select a from time first.";

@@ -99,7 +99,7 @@ const Domain = () => {
             Domain
           </h1>
           <p className="text-gray-500 dark:text-gray-400">
-            Manage Active Directory integration for Guacamole
+            Manage Active Directory integration for TbPam-Core
           </p>
         </div>
 

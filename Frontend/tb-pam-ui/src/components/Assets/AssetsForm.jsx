@@ -13,7 +13,9 @@ import { PAM_BACKEND_API } from "../../constants/pam_backend_api";
 import AdditionalLoginRestrictions from "../Users/AdditionalLogRestriction";
 import {
   filterValidTimeRows,
+  formatTimeForBackend,
   hasTimeRestrictionErrors,
+  parseTimeRestrictions,
   sanitizeTimeRows,
 } from "../../utils/timeRestrictionUtils";
 
@@ -45,46 +47,6 @@ const DBSHELL_DISPLAY_DEFAULTS = {
 };
 
 /* ------------------ HELPERS ------------------ */
-
-const formatTime = (time) => time.replace(":", ""); // 06:29 -> 0629
-
-// Parse backend format back to component format
-const parseTimeRestrictions = (timeString) => {
-  if (!timeString || timeString.trim() === "") {
-    return [{ day: "", start: "", end: "" }];
-  }
-
-  try {
-    // Format: "1:0800-1700,2:0900-1800" or single "1:1507-1809"
-    const entries = timeString.split(",").map(entry => {
-      const trimmedEntry = entry.trim();
-      if (!trimmedEntry) return null;
-
-      const [day, timeRange] = trimmedEntry.split(":");
-      if (!day || !timeRange) return null;
-
-      const [start, end] = timeRange.split("-");
-      if (!start || !end) return null;
-
-      // Convert 0800 -> 08:00 or 1507 -> 15:07
-      const formatTimeDisplay = (time) => {
-        const paddedTime = time.padStart(4, '0'); // Ensure 4 digits
-        return `${paddedTime.slice(0, 2)}:${paddedTime.slice(2)}`;
-      };
-
-      return {
-        day: day.trim(),
-        start: formatTimeDisplay(start),
-        end: formatTimeDisplay(end)
-      };
-    }).filter(Boolean); // Remove null entries
-
-    return entries.length > 0 ? entries : [{ day: "", start: "", end: "" }];
-  } catch (error) {
-    console.error("Error parsing time restrictions:", error);
-    return [{ day: "", start: "", end: "" }];
-  }
-};
 
 const parseHostRestrictions = (hostString) => {
   if (!hostString || hostString.trim() === "") {
@@ -218,11 +180,11 @@ const AssetsForm = ({
     /* -------- LOGIN RESTRICTIONS PAYLOAD -------- */
 
     const allowedTimes = filterValidTimeRows(loginRestrictions.allowedTimes).map(
-      (r) => `${r.day}:${formatTime(r.start)}-${formatTime(r.end)}`
+      (r) => `${r.day}:${formatTimeForBackend(r.start)}-${formatTimeForBackend(r.end)}`
     );
 
     const deniedTimes = filterValidTimeRows(loginRestrictions.deniedTimes).map(
-      (r) => `${r.day}:${formatTime(r.start)}-${formatTime(r.end)}`
+      (r) => `${r.day}:${formatTimeForBackend(r.start)}-${formatTimeForBackend(r.end)}`
     );
 
     // Filter empty hosts
