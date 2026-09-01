@@ -6,21 +6,14 @@ import {
   getTimeRangeError,
 } from "../../utils/timeRestrictionUtils";
 
-const DAYS = [
-  { label: "Monday", value: "1" },
-  { label: "Tuesday", value: "2" },
-  { label: "Wednesday", value: "3" },
-  { label: "Thursday", value: "4" },
-  { label: "Friday", value: "5" },
-  { label: "Saturday", value: "6" },
-  { label: "Sunday", value: "0" },
-];
-
 const patchTimeRow = (rows, index, field, fieldValue) => {
   const copy = [...rows];
   copy[index] = { ...copy[index], [field]: fieldValue };
   return copy;
 };
+
+const fieldLabelClass =
+  "text-[11px] font-medium text-gray-500 dark:text-gray-400";
 
 const TimeRestrictionRows = ({
   rows,
@@ -36,48 +29,52 @@ const TimeRestrictionRows = ({
 
     return (
       <div key={idx} className="mb-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            className="border rounded px-2 py-1 dark:bg-slate-800 dark:border-slate-600"
-            value={row?.day || ""}
-            onChange={(e) => onDayChange(idx, e.target.value)}
-          >
-            <option value="">Day</option>
-            {DAYS.map((d) => (
-              <option key={d.value} value={d.value}>
-                {d.label}
-              </option>
-            ))}
-          </select>
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="flex flex-col gap-1 min-w-[148px]">
+            <label className={fieldLabelClass}>Date</label>
+            <input
+              type="date"
+              aria-label={`${ariaPrefix} date`}
+              className="border rounded px-2 py-1 dark:bg-slate-800 dark:border-slate-600"
+              value={row?.day || ""}
+              onChange={(e) => onDayChange(idx, e.target.value)}
+            />
+          </div>
 
-          <input
-            type="time"
-            aria-label={`${ariaPrefix} from time`}
-            className="border rounded px-2 py-1 dark:bg-slate-800 dark:border-slate-600"
-            value={row?.start || ""}
-            step={300}
-            onChange={(e) => onStartChange(idx, e.target.value)}
-          />
+          <div className="flex flex-col gap-1 min-w-[112px]">
+            <label className={fieldLabelClass}>Start time</label>
+            <input
+              type="time"
+              aria-label={`${ariaPrefix} start time`}
+              className="border rounded px-2 py-1 dark:bg-slate-800 dark:border-slate-600"
+              value={row?.start || ""}
+              step={300}
+              onChange={(e) => onStartChange(idx, e.target.value)}
+            />
+          </div>
 
-          <input
-            type="time"
-            aria-label={`${ariaPrefix} end time`}
-            className={`border rounded px-2 py-1 dark:bg-slate-800 ${
-              timeError
-                ? "border-red-500 dark:border-red-500"
-                : "dark:border-slate-600"
-            }`}
-            value={row?.end || ""}
-            min={minEndTime}
-            max="23:59"
-            step={300}
-            onChange={(e) => onEndChange(idx, e.target.value)}
-          />
+          <div className="flex flex-col gap-1 min-w-[112px]">
+            <label className={fieldLabelClass}>End time</label>
+            <input
+              type="time"
+              aria-label={`${ariaPrefix} end time`}
+              className={`border rounded px-2 py-1 dark:bg-slate-800 ${
+                timeError
+                  ? "border-red-500 dark:border-red-500"
+                  : "dark:border-slate-600"
+              }`}
+              value={row?.end || ""}
+              min={minEndTime}
+              max="23:59"
+              step={300}
+              onChange={(e) => onEndChange(idx, e.target.value)}
+            />
+          </div>
 
           <button
             type="button"
             onClick={() => onClear(idx)}
-            className="p-1.5 rounded text-gray-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+            className="p-1.5 mb-0.5 rounded text-gray-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
             aria-label={`Remove ${ariaPrefix.toLowerCase()} time entry`}
           >
             <Trash2 className="w-4 h-4" />

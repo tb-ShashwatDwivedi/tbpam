@@ -3,8 +3,6 @@ import toast from "react-hot-toast";
 import {
   Modal,
   FormInput,
-  FormSelect,
-  FormDateTime,
   Loader,
 } from "@tb/cybersio-platform-shared";
 
@@ -17,7 +15,9 @@ import AdditionalLoginRestrictions from "./AdditionalLogRestriction";
 import ActionsSelector from "../AssetPolicies/ActionsSelector";
 import {
   filterValidTimeRows,
+  formatTimeForBackend,
   hasTimeRestrictionErrors,
+  parseTimeRestrictions,
 } from "../../utils/timeRestrictionUtils";
 import {
   applyUserSystemPermissions,
@@ -26,8 +26,6 @@ import {
 } from "../../utils/userSystemPermissions";
 
 /* ------------------ HELPERS ------------------ */
-
-const formatTime = (time) => time.replace(":", "");
 
 const sanitizeLeadingLetterOnly = (value) => {
   if (!value) return value;
@@ -54,8 +52,9 @@ const clearFieldError = (errors, field) => {
 };
 
 const formatDateForInput = (dateString) => {
-  if (!dateString) return null;
+  if (!dateString) return "";
   const date = new Date(dateString);
+  if (Number.isNaN(date.getTime())) return "";
   date.setDate(date.getDate() - 1);
   return date.toISOString().slice(0, 10);
 };
@@ -67,44 +66,6 @@ const formatDateForBackend = (dateString) => {
   date.setDate(date.getDate() + 1);
 
   return date.toISOString().slice(0, 10);
-};
-
-// Parse backend format back to component format
-const parseTimeRestrictions = (timeString) => {
-  if (!timeString || timeString.trim() === "") {
-    return [{ day: "", start: "", end: "" }];
-  }
-
-  try {
-    // Format: "1:0800-1700,2:0900-1800" or single "1:1507-1809"
-    const entries = timeString.split(",").map(entry => {
-      const trimmedEntry = entry.trim();
-      if (!trimmedEntry) return null;
-
-      const [day, timeRange] = trimmedEntry.split(":");
-      if (!day || !timeRange) return null;
-
-      const [start, end] = timeRange.split("-");
-      if (!start || !end) return null;
-
-      // Convert 0800 -> 08:00 or 1507 -> 15:07
-      const formatTimeDisplay = (time) => {
-        const paddedTime = time.padStart(4, '0'); // Ensure 4 digits
-        return `${paddedTime.slice(0, 2)}:${paddedTime.slice(2)}`;
-      };
-
-      return {
-        day: day.trim(),
-        start: formatTimeDisplay(start),
-        end: formatTimeDisplay(end)
-      };
-    }).filter(Boolean); // Remove null entries
-
-    return entries.length > 0 ? entries : [{ day: "", start: "", end: "" }];
-  } catch (error) {
-    console.error("Error parsing time restrictions:", error);
-    return [{ day: "", start: "", end: "" }];
-  }
 };
 
 const parseHostRestrictions = (hostString) => {
@@ -245,11 +206,11 @@ const CreateUser = ({
 
     // Filter and format allowed times
     const allowedTimes = filterValidTimeRows(loginRestrictions.allowedTimes).map(
-      (r) => `${r.day}:${formatTime(r.start)}-${formatTime(r.end)}`
+      (r) => `${r.day}:${formatTimeForBackend(r.start)}-${formatTimeForBackend(r.end)}`
     );
 
     const deniedTimes = filterValidTimeRows(loginRestrictions.deniedTimes).map(
-      (r) => `${r.day}:${formatTime(r.start)}-${formatTime(r.end)}`
+      (r) => `${r.day}:${formatTimeForBackend(r.start)}-${formatTimeForBackend(r.end)}`
     );
 
     // Filter empty hosts
@@ -454,10 +415,10 @@ const CreateUser = ({
               })
             }
           />
-          <FormDateTime
+          <FormInput
             label="Date Expired"
             type="date"
-            value={formValues.date_expired}
+            value={formValues.date_expired || ""}
             onChange={(e) =>
               setFormValues({
                 ...formValues,
