@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   FileText, Calendar, Clock, Play, Plus, Search, RefreshCw, Mail,
   Filter, ChevronDown, AlertTriangle,
@@ -14,6 +14,12 @@ import toast from 'react-hot-toast';
 import { ReportHistoryHeaderCells } from './ReportHistoryHeaderCells';
 
 const TABS = ['Report Types', 'Scheduled Reports', 'Report History'];
+
+const DAY_OPTIONS = [
+  { value: '1d', label: 'Last 1 day' },
+  { value: '7d', label: 'Last 7 days' },
+  { value: '30d', label: 'Last 30 days' },
+];
 
 const REPORT_TYPES = [
   {
@@ -105,6 +111,9 @@ const Reports = () => {
   const [reportId, setReportId] = useState(null);
   const [searchQuery, setSearchQuery] = useState("")
   const [reload, setReload] = useState(false)
+  const [timeRange, setTimeRange] = useState('7d');
+
+  const tableExtraParams = useMemo(() => ({ interval: timeRange }), [timeRange]);
 
   const [stats, setStats] = useState({ activeScheduled: 0, reportsThisMonth: 0, emailDistributions: 0, failedReports: 0 });
 
@@ -308,11 +317,25 @@ const Reports = () => {
           {/* Scheduled Reports Tab */}
           {activeTab === 'Scheduled Reports' && (
             <div className="">
-              <>
-                <div className='m-2 w-full'>
-                  <DebouncedSearchBox setSearchQuery={setSearchQuery} placeholder="Search Schedule Reports..." />
+              <div className="flex flex-col sm:flex-row gap-3 p-4 border-b border-gray-200 dark:border-gray-700">
+                <div className="relative flex-1">
+                  <DebouncedSearchBox setSearchQuery={setSearchQuery} placeholder="Search scheduled reports..." />
                 </div>
-
+                <select
+                  value={timeRange}
+                  onChange={(e) => {
+                    setTimeRange(e.target.value);
+                    setReload((prev) => !prev);
+                  }}
+                  className="block w-36 rounded-md border border-gray-300 bg-gray-50 px-3 py-2 text-sm text-gray-700 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-slate-900 dark:text-gray-200"
+                  aria-label="Date range"
+                >
+                  {DAY_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
+              </div>
+              <>
                 <Table
                   apiEndpoint={PAM_BACKEND_API.REPORTS_SCHEDULES}
                   showColumnSelector={false}
@@ -322,10 +345,9 @@ const Reports = () => {
                   emptyMessage={"No Scheduled Reports Found"}
                   searchQuery={searchQuery}
                   refreshTrigger={reload}
+                  extraParams={tableExtraParams}
                 />
-
               </>
-
             </div>
           )}
 
@@ -334,9 +356,21 @@ const Reports = () => {
             <div>
               <div className="flex flex-col sm:flex-row gap-3 p-4 border-b border-gray-200 dark:border-gray-700">
                 <div className="relative flex-1">
-                  <DebouncedSearchBox setSearchQuery={setSearchQuery} placeholder="Search Schedule Reports..." />
+                  <DebouncedSearchBox setSearchQuery={setSearchQuery} placeholder="Search report history..." />
                 </div>
-
+                <select
+                  value={timeRange}
+                  onChange={(e) => {
+                    setTimeRange(e.target.value);
+                    setReload((prev) => !prev);
+                  }}
+                  className="block w-36 rounded-md border border-gray-300 bg-gray-50 px-3 py-2 text-sm text-gray-700 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-slate-900 dark:text-gray-200"
+                  aria-label="Date range"
+                >
+                  {DAY_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
               </div>
               <>
                 <Table
@@ -345,9 +379,10 @@ const Reports = () => {
                   max={10}
                   columns={ReportHistoryHeaderCells(setReportId, openEditModal, onDeleteClick)}
                   pagination={true}
-                  emptyMessage={"No Scheduled Reports Found"}
+                  emptyMessage={"No report history found"}
                   searchQuery={searchQuery}
                   refreshTrigger={reload}
+                  extraParams={tableExtraParams}
                 />
               </>
             </div>

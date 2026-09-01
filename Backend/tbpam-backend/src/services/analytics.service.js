@@ -363,6 +363,7 @@ analyticsService.listSessions = async ({
                 OR h.remote_host ILIKE $${idx}
                 OR COALESCE(sm.source_device, '') ILIKE $${idx}
                 OR h.history_id::text ILIKE $${idx}
+
             )`);
             values.push(`%${search}%`);
             idx++;
@@ -374,6 +375,7 @@ analyticsService.listSessions = async ({
         const offset = pageNum * pageLimit;
 
         const listSql = `${script.ANALYTICS_LIST_SESSIONS} ${where} ORDER BY h.start_date DESC LIMIT $${idx++} OFFSET $${idx}`;
+        
         const res = await query(listSql, [...values, pageLimit, offset]);
         const countRes = await query(`${script.ANALYTICS_SESSIONS_COUNT_BASE} ${where}`, values);
         const total = countRes.rows[0]?.total || 0;
@@ -488,7 +490,7 @@ analyticsService.recordReconnect = async (sessionId) => {
 // ═══════════════════════════════════════════════════════════════════════════
 analyticsService.listAnomalies = async ({
     page = 0, limit = 20, status, severity, type,
-    user_id, from, to, search, sort = 'detected_at', order = 'desc',
+    user_id, from, to, interval, search, sort = 'detected_at', order = 'desc',
 } = {}) => {
     try {
         const conditions = [];
@@ -498,6 +500,11 @@ analyticsService.listAnomalies = async ({
         if (severity) { conditions.push(`severity = $${idx++}`); values.push(severity); }
         if (type) { conditions.push(`type = $${idx++}`); values.push(type); }
         if (user_id) { conditions.push(`user_id = $${idx++}`); values.push(parseInt(user_id, 10)); }
+        const intervalMap = { '1d': '1 day', '7d': '7 days', '30d': '30 days' };
+        if (interval && intervalMap[interval]) {
+            conditions.push(`detected_at >= NOW() - ($${idx++})::interval`);
+            values.push(intervalMap[interval]);
+        }
         if (from) { conditions.push(`detected_at >= $${idx++}`); values.push(from); }
         if (to) { conditions.push(`detected_at <= $${idx++}`); values.push(to); }
         if (search) {
@@ -599,22 +606,68 @@ analyticsService.takeAnomalyAction = async (id) => {
     }
 };
 
-analyticsService.anomalyStats = async () => {
+analyticsService.anomalyStats = async ({ interval } = {}) => {
     try {
-        const [byType, byStatus, bySeverity] = await Promise.all([
-            query(`SELECT type, COUNT(*)::int AS count FROM anomalies GROUP BY type`),
-            query(`SELECT status, COUNT(*)::int AS count FROM anomalies GROUP BY status`),
-            query(`SELECT severity, COUNT(*)::int AS count FROM anomalies GROUP BY severity`),
+        const intervalMap = { '1d': '1 day', '7d': '7 days', '30d': '30 days' };
+        const timeFilter = interval && intervalMap[interval]
+            ? `WHERE detected_at >= NOW() - INTERVAL '${intervalMap[interval]}'`
+            : '';
+        const openTimeFilter = interval && intervalMap[interval]
+            ? `WHERE status = 'open' AND detected_at >= NOW() - INTERVAL '${intervalMap[interval]}'`
+            : `WHERE status = 'open'`;
+
+        const [byType, byStatus, bySeverity, byStatusOpenAndType] = await Promise.all([
+            query(`SELECT type, COUNT(*)::int AS count FROM anomalies ${timeFilter} GROUP BY type`),
+            query(`SELECT status, COUNT(*)::int AS count FROM anomalies ${timeFilter} GROUP BY status`),
+            query(`SELECT severity, COUNT(*)::int AS count FROM anomalies ${timeFilter} GROUP BY severity`),
+            query(`SELECT count(status), type FROM anomalies a ${openTimeFilter} GROUP BY type`),
         ]);
         const toMap = (rows, key) => rows.reduce((acc, r) => { acc[r[key]] = r.count; return acc; }, {});
         return ok('Anomaly stats fetched successfully', {
             by_type: toMap(byType.rows, 'type'),
             by_status: toMap(byStatus.rows, 'status'),
             by_severity: toMap(bySeverity.rows, 'severity'),
+            by_status_open_and_type: toMap(byStatusOpenAndType.rows, 'type'),
         });
     } catch (error) {
         console.error('[Analytics] anomalyStats error:', error.message);
         return err(500, `Failed to fetch anomaly stats: ${error.message}`);
+    }
+};
+
+analyticsService.exportAnomalies = async ({
+    interval = '1d', status, severity, type, search,
+} = {}) => {
+    try {
+        const conditions = [];
+        const values = [];
+        let idx = 1;
+
+        const intervalMap = { '1d': '1 day', '7d': '7 days', '30d': '30 days' };
+        if (interval && intervalMap[interval]) {
+            conditions.push(`detected_at >= NOW() - ($${idx++})::interval`);
+            values.push(intervalMap[interval]);
+        }
+        if (status) { conditions.push(`status = $${idx++}`); values.push(status); }
+        if (severity) { conditions.push(`severity = $${idx++}`); values.push(severity); }
+        if (type) { conditions.push(`type = $${idx++}`); values.push(type); }
+        if (search) {
+            conditions.push(`(description ILIKE $${idx} OR username ILIKE $${idx} OR type ILIKE $${idx})`);
+            values.push(`%${search}%`);
+            idx++;
+        }
+
+        const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+        const res = await query(
+            `SELECT id, type, severity, status, username, description, detected_at, resolved_at, action_taken
+             FROM anomalies ${where} ORDER BY detected_at DESC`,
+            values
+        );
+
+        return ok('Anomalies exported successfully', res.rows || []);
+    } catch (error) {
+        console.error('[Analytics] exportAnomalies error:', error.message);
+        return err(500, `Failed to export anomalies: ${error.message}`);
     }
 };
 

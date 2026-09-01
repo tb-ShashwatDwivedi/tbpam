@@ -10,7 +10,7 @@ const TYPE_ICONS = {
   unusual_session_volume: TrendingUp,
 }
 
-const TypeStatCard = ({ type, count }) => {
+const TypeStatCard = ({ type, count , countOpen}) => {
   const meta = ANOMALY_TYPE_META[type] || { title: type }
   const Icon = TYPE_ICONS[type] || ShieldAlert
   const isClear = !count
@@ -28,7 +28,7 @@ const TypeStatCard = ({ type, count }) => {
               : 'bg-red-100 text-red-700 border-red-300 dark:bg-red-500/15 dark:text-red-300 dark:border-red-500/30'
           }`}
         >
-          {isClear ? 'clear' : `${count} open`}
+          {isClear ? 'clear' : `${countOpen} open`}
         </span>
       </div>
       <p className="text-sm font-medium text-gray-900 dark:text-white leading-snug line-clamp-2">
@@ -41,7 +41,7 @@ const TypeStatCard = ({ type, count }) => {
 
 export const AnomalyStatsCards = ({ stats, loading }) => {
   const byType = stats?.by_type || {}
-
+  const byStatusOpenAndType = stats?.by_status_open_and_type || {}
   if (loading) {
     return (
       <div className="flex flex-wrap gap-3 mb-6">
@@ -58,7 +58,7 @@ export const AnomalyStatsCards = ({ stats, loading }) => {
   return (
     <div className="flex flex-wrap gap-3 mb-6">
       {ANOMALY_TYPE_ORDER.map((type) => (
-        <TypeStatCard key={type} type={type} count={byType[type] ?? 0} />
+        <TypeStatCard key={type} type={type} count={byType[type] ?? 0} countOpen={byStatusOpenAndType[type] ?? 0} />
       ))}
     </div>
   )

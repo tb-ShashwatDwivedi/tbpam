@@ -95,7 +95,9 @@ const AuditLogs = () => {
       setLoadingStats(true);
 
       // ---------- stats ----------
-      const statsData = await getApiData(PAM_BACKEND_API.LOGIN_LOGS_DATA);
+      const statsData = await getApiData(PAM_BACKEND_API.LOGIN_LOGS_DATA, {
+        interval: timeRange,
+      });
       const statsPayload = statsData?.data || statsData || {};
 
       setStats({

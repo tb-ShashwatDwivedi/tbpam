@@ -780,7 +780,7 @@ notificationService.getNotificationEvents = async ({ page = 0, limit = 20, event
             ...row,
             context: enrichNotificationEventContext(row.context),
         }));
-        console.log("enrichedRows:-",enrichedRows);
+        // console.log("enrichedRows:-",enrichedRows);
 
         return {
             status: 200,

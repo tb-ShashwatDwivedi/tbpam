@@ -2093,8 +2093,8 @@ controller.generateReport = async (req, res) => {
 
 controller.getReportHistory = async (req, res) => {
     try {
-        const { page, limit, search, trigger } = req.query;
-        const response = await service.getReportHistory({ page, limit, search, trigger });
+        const { page, limit, search, trigger, interval } = req.query;
+        const response = await service.getReportHistory({ page, limit, search, trigger, interval });
         res.status(response.status || 200).json(response);
     } catch (error) {
         res.status(500).json({ message: error.message });
@@ -2112,8 +2112,8 @@ controller.getReportStats = async (req, res) => {
 
 controller.getReportSchedules = async (req, res) => {
     try {
-        const { page, limit } = req.query;
-        const response = await service.getReportSchedules({ page, limit });
+        const { page, limit, interval } = req.query;
+        const response = await service.getReportSchedules({ page, limit, interval });
         res.status(response.status || 200).json(response);
     } catch (error) {
         res.status(500).json({ message: error.message });
@@ -2243,8 +2243,8 @@ controller.scriptDelete = async (req, res) => {
 
 controller.getScriptHistory = async (req, res) => {
     try {
-        const { page, limit, search } = req.query;
-        const response = await service.getScriptHistory({ page, limit, search });
+        const { page, limit, search, interval } = req.query;
+        const response = await service.getScriptHistory({ page, limit, search, interval });
         return res.status(response.status || 200).json(response)
     } catch (error) {
         const status = error.statusCode || 500;
@@ -2254,8 +2254,8 @@ controller.getScriptHistory = async (req, res) => {
 
 controller.getScript = async (req, res) => {
     try {
-        const { page, limit, search } = req.query;
-        const response = await service.getScript({ page, limit, search });
+        const { page, limit, search, interval } = req.query;
+        const response = await service.getScript({ page, limit, search, interval });
         return res.status(response.status || 200).json(response)
     }
     catch (error) {
@@ -2275,7 +2275,8 @@ controller.currentAssets = async (req, res) => {
 
 controller.scriptDashboard = async (req, res) => {
     try {
-        const response = await service.getDashboardStats();
+        const interval = req.query.interval || '';
+        const response = await service.getDashboardStats({ interval });
         return res.status(response.status || 200).json(response)
     } catch (error) {
         const status = error.statusCode || 500;

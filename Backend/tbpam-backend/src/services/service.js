@@ -906,7 +906,9 @@ service.historyConnectionsExport = async ({ token, search_query = '', interval =
         const historyConnectionData = await getHelperFunction({ url: BACKEND_API.GET_HISTORY_CONNECTIONS(search_query), token });
         if (historyConnectionData.status !== 200) return historyConnectionData;
 
-        let data = historyConnectionData?.data || [];
+        let data = normalizeToArray(historyConnectionData?.data).filter(
+            (c) => c.username && c.username.trim() !== ''
+        );
 
         if (search) {
             data = data.filter((item) => {
@@ -8615,7 +8617,7 @@ service.generateReport = async ({ type, format, dateRange, table, emailDistribut
     });
 };
 
-service.getReportHistory = async ({ page = 0, limit = 20, search, trigger } = {}) => {
+service.getReportHistory = async ({ page = 0, limit = 20, search, trigger, interval } = {}) => {
     try {
         const currentPage = parseInt(page, 10) || 0;
         const pageLimit = Math.min(parseInt(limit, 10) || 20, 100);
@@ -8633,6 +8635,11 @@ service.getReportHistory = async ({ page = 0, limit = 20, search, trigger } = {}
         if (trigger && trigger !== 'All') {
             conditions.push(`trigger = $${idx++}`);
             params.push(trigger);
+        }
+        const intervalMap = { '1d': '1 day', '7d': '7 days', '30d': '30 days' };
+        if (interval && intervalMap[interval]) {
+            conditions.push(`created_at >= NOW() - ($${idx++})::interval`);
+            params.push(intervalMap[interval]);
         }
 
         const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -8687,9 +8694,17 @@ service.getReportStats = async () => {
     }
 };
 
-service.getReportSchedules = async ({ page = 0, limit = 50 } = {}) => {
+service.getReportSchedules = async ({ page = 0, limit = 50, interval } = {}) => {
     try {
-        const result = await query(`SELECT * FROM report_schedules ORDER BY created_at DESC`);
+        const intervalMap = { '1d': '1 day', '7d': '7 days', '30d': '30 days' };
+        const conditions = [];
+        const params = [];
+        if (interval && intervalMap[interval]) {
+            conditions.push(`created_at >= NOW() - ($1)::interval`);
+            params.push(intervalMap[interval]);
+        }
+        const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+        const result = await query(`SELECT * FROM report_schedules ${where} ORDER BY created_at DESC`, params);
         const { data, pagination } = paginationHelper({ data: result.rows, page: parseInt(page, 10), limit: parseInt(limit, 10) });
         return { status: 200, success: true, data, pagination };
     } catch (error) {
@@ -9184,7 +9199,8 @@ service.getScriptHistory = async ({
     limit = 10,
     search,
     status,
-    user
+    user,
+    interval,
 } = {}) => {
     try {
         const currentPage = parseInt(page, 10) || 0;
@@ -9194,6 +9210,12 @@ service.getScriptHistory = async ({
         const conditions = [];
         const params = [];
         let idx = 1;
+
+        const intervalMap = { '1d': '1 day', '7d': '7 days', '30d': '30 days' };
+        if (interval && intervalMap[interval]) {
+            conditions.push(`s.executed_at >= NOW() - ($${idx++})::interval`);
+            params.push(intervalMap[interval]);
+        }
 
         // 🔍 Search (script name, type, host, user)
         if (search) {
@@ -9312,6 +9334,7 @@ service.getScript = async ({
     page = 0,
     limit = 10,
     search,
+    interval,
 }) => {
     try {
         const currentPage = parseInt(page, 10) || 0;
@@ -9321,6 +9344,12 @@ service.getScript = async ({
         const conditions = [];
         const params = [];
         let idx = 1;
+
+        const intervalMap = { '1d': '1 day', '7d': '7 days', '30d': '30 days' };
+        if (interval && intervalMap[interval]) {
+            conditions.push(`sm.created_at >= NOW() - ($${idx++})::interval`);
+            params.push(intervalMap[interval]);
+        }
 
         if (search) {
             conditions.push(`(
@@ -9419,15 +9448,28 @@ service.getCurrentAssets = async () => {
     }
 };
 
-service.getDashboardStats = async () => {
+service.getDashboardStats = async ({ interval } = {}) => {
     try {
+        const intervalMap = { '1d': '1 day', '7d': '7 days', '30d': '30 days' };
+        const hasInterval = interval && intervalMap[interval];
+        const execTimeFilter = hasInterval
+            ? `executed_at >= NOW() - INTERVAL '${intervalMap[interval]}'`
+            : null;
+        const scriptTimeFilter = hasInterval
+            ? `created_at >= NOW() - INTERVAL '${intervalMap[interval]}'`
+            : null;
+
+        const execWhere = execTimeFilter ? `WHERE ${execTimeFilter}` : '';
+        const execAnd = execTimeFilter ? `${execTimeFilter} AND` : '';
+        const scriptWhere = scriptTimeFilter ? `WHERE ${scriptTimeFilter}` : '';
+
         const response = await query(
             `SELECT
-                (SELECT COUNT(*) FROM script_manager) AS total_scripts,
-                (SELECT COUNT(*) FROM script_execution) AS total_runs,
-                (SELECT COUNT(*) FROM script_execution WHERE status = 'success') AS success_runs,
-                (SELECT COUNT(*) FROM script_execution WHERE status = 'failed') AS failed_runs,
-                (SELECT COUNT(DISTINCT asset_id) FROM script_execution) AS total_assets`,
+                (SELECT COUNT(*) FROM script_manager ${scriptWhere}) AS total_scripts,
+                (SELECT COUNT(*) FROM script_execution ${execWhere}) AS total_runs,
+                (SELECT COUNT(*) FROM script_execution WHERE ${execAnd} status = 'success') AS success_runs,
+                (SELECT COUNT(*) FROM script_execution WHERE ${execAnd} status = 'failed') AS failed_runs,
+                (SELECT COUNT(DISTINCT asset_id) FROM script_execution ${execWhere}) AS total_assets`,
             []
         );
 

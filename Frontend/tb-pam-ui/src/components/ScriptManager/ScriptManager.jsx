@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   Plus, Play, Terminal,
   History,
@@ -17,6 +17,12 @@ import toast from 'react-hot-toast';
 import { ScriptHistoryHeaderCells } from './ScriptHistoryHeaderCells';
 
 const TABS = ['Scripts', 'Execution History'];
+
+const DAY_OPTIONS = [
+  { value: '1d', label: 'Last 1 day' },
+  { value: '7d', label: 'Last 7 days' },
+  { value: '30d', label: 'Last 30 days' },
+];
 
 const ConfirmDeleteModal = ({ script, onConfirm, onCancel }) => (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
@@ -54,17 +60,20 @@ const ScriptManager = () => {
   const [deleteScript, setDeleteScript] = useState(null);
   const [execDetail, setExecDetail] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [timeRange, setTimeRange] = useState('1d');
   const [scriptDash, setScriptDash] = useState({});
   const [deleting, setDeleting] = useState(false);
 
+  const tableExtraParams = useMemo(() => ({ interval: timeRange }), [timeRange]);
+
   const scriptDashboard = async () => {
-    const res = await getApiData(PAM_BACKEND_API.SCRIPT_DASH);
+    const res = await getApiData(PAM_BACKEND_API.SCRIPT_DASH, { interval: timeRange });
     setScriptDash(res.data);
   };
 
   useEffect(() => {
     scriptDashboard();
-  }, [refreshKey]);
+  }, [refreshKey, timeRange]);
 
   // ✅ FIXED RUN HANDLER
   const handleRunClick = async (script) => {
@@ -201,6 +210,23 @@ const ScriptManager = () => {
             ))}
           </div>
 
+          <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-gray-200 dark:border-gray-700">
+            <span className="text-xs font-medium text-gray-500 dark:text-gray-400">Date range</span>
+            <select
+              value={timeRange}
+              onChange={(e) => {
+                setTimeRange(e.target.value);
+                setRefreshKey((k) => k + 1);
+              }}
+              className="block w-36 rounded-md border border-gray-300 bg-gray-50 px-3 py-2 text-sm text-gray-700 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-slate-900 dark:text-gray-200"
+              aria-label="Date range"
+            >
+              {DAY_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
+          </div>
+
           {/* Scripts Tab */}
           {activeTab === 'Scripts' && (
             <>
@@ -215,6 +241,7 @@ const ScriptManager = () => {
                 pagination={true}
                 refreshTrigger={refreshKey}
                 searchQuery={search}
+                extraParams={tableExtraParams}
               />
             </>
           )}
@@ -233,6 +260,7 @@ const ScriptManager = () => {
                 pagination={true}
                 refreshTrigger={refreshKey}
                 searchQuery={search}
+                extraParams={tableExtraParams}
               />
             </>
           )}

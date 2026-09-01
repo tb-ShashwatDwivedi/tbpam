@@ -490,6 +490,7 @@ ANALYTICS_LIST_SESSIONS: `
         ON gc.connection_id = h.connection_id
     LEFT JOIN session_metrics sm
         ON sm.session_id = h.history_id::text
+    WHERE h.user_id IS NOT NULL
 `,
 
 ANALYTICS_SESSIONS_COUNT_BASE: `
@@ -534,7 +535,7 @@ ANALYTICS_SESSION_STATS: `
     FROM guacamole_connection_history h
     LEFT JOIN guacamole_connection gc ON gc.connection_id = h.connection_id
     LEFT JOIN session_metrics sm ON sm.session_id = h.history_id::text
-    WHERE h.end_date IS NULL
+    WHERE h.end_date IS NULL AND h.user_id IS NOT NULL
 `,
 ANALYTICS_KPI_OPEN_ANOMALIES: `SELECT COUNT(*)::int AS count FROM anomalies WHERE status = 'open'`,
 ANALYTICS_KPI_CRITICAL_ANOMALIES: `

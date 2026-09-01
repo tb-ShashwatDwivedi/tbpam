@@ -42,6 +42,18 @@ const COMPACT_DATE_OPTIONS = {
   hour12: false,
 };
 
+const DATE_FIELD_KEY_PATTERN =
+  /(?:^|_)(at|date|time|timestamp)(?:$|_)|(?:At|Date|Time|Timestamp)$/;
+
+function isDateFieldKey(key) {
+  if (!key || typeof key !== "string") return false;
+  return DATE_FIELD_KEY_PATTERN.test(key);
+}
+
+function isIsoDateString(str) {
+  return /^\d{4}[-/]\d{2}[-/]\d{2}/.test(str);
+}
+
 /** Format a cell value for export: full data preserved, compact dates only. No truncation; wrapping is allowed. */
 function formatCellValue(value, key = "") {
   if (value == null || value === "") return "-";
@@ -53,10 +65,14 @@ function formatCellValue(value, key = "") {
     return JSON.stringify(value);
   }
   const str = String(value);
-  const date = new Date(str);
-  if (!Number.isNaN(date.getTime()) && date.getTime() !== 0) {
-    return date.toLocaleString(undefined, COMPACT_DATE_OPTIONS);
+
+  if (isDateFieldKey(key) || isIsoDateString(str)) {
+    const date = new Date(value);
+    if (!Number.isNaN(date.getTime()) && date.getTime() !== 0) {
+      return date.toLocaleString(undefined, COMPACT_DATE_OPTIONS);
+    }
   }
+
   return str;
 }
 

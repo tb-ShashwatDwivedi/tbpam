@@ -86,8 +86,8 @@ analyticsController.reconnectSession = async (req, res) => {
 // ── Anomalies ────────────────────────────────────────────────────────────────
 analyticsController.listAnomalies = async (req, res) => {
     try {
-        const { page, limit, status, severity, type, user_id, from, to, search, sort, order } = req.query;
-        send(res, await analyticsService.listAnomalies({ page, limit, status, severity, type, user_id, from, to, search, sort, order }));
+        const { page, limit, status, severity, type, user_id, from, to, interval, search, sort, order } = req.query;
+        send(res, await analyticsService.listAnomalies({ page, limit, status, severity, type, user_id, from, to, interval, search, sort, order }));
     } catch (e) { fail(res, e); }
 };
 analyticsController.getAnomaly = async (req, res) => {
@@ -100,7 +100,16 @@ analyticsController.anomalyAction = async (req, res) => {
     try { send(res, await analyticsService.takeAnomalyAction(req.params.id)); } catch (e) { fail(res, e); }
 };
 analyticsController.anomalyStats = async (req, res) => {
-    try { send(res, await analyticsService.anomalyStats()); } catch (e) { fail(res, e); }
+    try {
+        const { interval } = req.query;
+        send(res, await analyticsService.anomalyStats({ interval }));
+    } catch (e) { fail(res, e); }
+};
+analyticsController.exportAnomalies = async (req, res) => {
+    try {
+        const { interval, status, severity, type, search } = req.query;
+        send(res, await analyticsService.exportAnomalies({ interval, status, severity, type, search }));
+    } catch (e) { fail(res, e); }
 };
 analyticsController.evaluateAnomalies = async (req, res) => {
     try { send(res, await analyticsService.runDetection()); } catch (e) { fail(res, e); }

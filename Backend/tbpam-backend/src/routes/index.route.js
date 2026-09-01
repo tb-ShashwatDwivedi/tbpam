@@ -332,6 +332,7 @@ router.post("/security/sessions/:id/reconnect", analyticsController.reconnectSes
 // Anomalies triage (FR-TRI-01..04, FR-ANOM-01)
 router.get("/security/anomalies", analyticsController.listAnomalies);
 router.get("/security/anomalies/stats", analyticsController.anomalyStats);
+router.get("/security/anomalies/export", analyticsController.exportAnomalies);
 router.post("/security/anomalies/evaluate", analyticsController.evaluateAnomalies);
 router.get("/security/anomalies/:id", analyticsController.getAnomaly);
 router.patch("/security/anomalies/:id", analyticsController.updateAnomaly);

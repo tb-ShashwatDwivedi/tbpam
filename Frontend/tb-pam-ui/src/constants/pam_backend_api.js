@@ -223,6 +223,7 @@ export const PAM_BACKEND_API = {
     // Anomaly triage
     ANOMALY_STATS: `/v1/tbpam/security/anomalies/stats`,
     ANOMALIES_LIST: `/v1/tbpam/security/anomalies`,
+    EXPORT_ANOMALIES: `/v1/tbpam/security/anomalies/export`,
     ANOMALY_BY_ID: (id) => `/v1/tbpam/security/anomalies/${id}`,
 
     // Active privileged sessions
