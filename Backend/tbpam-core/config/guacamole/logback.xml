@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <!-- Console appender -->
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <!-- File appender -->
+    <appender name="FILE" class="ch.qos.logback.core.FileAppender">
+        <file>/var/log/guacamole/guacamole.log</file>
+        <encoder>
+            <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <!-- ===== VAULT EXTENSION SPECIFIC DEBUG ===== -->
+    <!-- Maximum debug for Vault extension -->
+    <logger name="org.apache.guacamole.vault" level="TRACE"/>
+    
+    <!-- Debug for Vault credential service -->
+    <logger name="org.apache.guacamole.vault.credentials" level="DEBUG"/>
+    
+    <!-- Debug for Vault secrets retrieval -->
+    <logger name="org.apache.guacamole.vault.secret" level="DEBUG"/>
+    
+    <!-- Debug for Vault connection/API -->
+    <logger name="org.apache.guacamole.vault.connection" level="DEBUG"/>
+    
+    <!-- Debug for KV operations -->
+    <logger name="org.apache.guacamole.vault.kv" level="DEBUG"/>
+
+    <!-- ===== LDAP AUTHENTICATION DEBUG ===== -->
+    <!-- Only debug for LDAP authentication (your main issue) -->
+    <logger name="org.apache.guacamole.auth.ldap.LDAPAuthenticationProvider" level="DEBUG"/>
+    <logger name="org.apache.guacamole.auth.ldap.LDAPConnectionService" level="DEBUG"/>
+    <logger name="org.apache.guacamole.auth.ldap.user.UserService" level="DEBUG"/>
+    
+    <!-- ===== AUTHENTICATION FLOW DEBUG ===== -->
+    <logger name="org.apache.guacamole.auth.AuthenticationProviderService" level="DEBUG"/>
+    
+    <!-- ===== REST API ERRORS ===== -->
+    <logger name="org.apache.guacamole.rest.RESTExceptionMapper" level="DEBUG"/>
+
+    <!-- Root logger - keep at INFO to reduce noise -->
+    <root level="INFO">
+        <appender-ref ref="CONSOLE" />
+        <appender-ref ref="FILE" />
+    </root>
+</configuration>
