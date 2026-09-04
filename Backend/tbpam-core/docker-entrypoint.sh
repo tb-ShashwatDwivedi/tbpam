@@ -1,0 +1,285 @@
+#!/bin/bash
+set -e
+
+###############################################################################
+# tbPAM Docker Entrypoint
+###############################################################################
+
+LOG_FILE="/var/log/tbpam-docker.log"
+mkdir -p "$(dirname "$LOG_FILE")"
+exec > >(tee -a "$LOG_FILE") 2>&1
+
+echo "============================================================================"
+echo "Starting tbPAM Docker Container"
+echo "Time: $(date)"
+echo "============================================================================"
+
+info() { echo "[INFO] $1"; }
+ok() { echo "[OK] $1"; }
+warn() { echo "[WARNING] $1"; }
+error_exit() { echo "[ERROR] $1"; exit 1; }
+
+wait_for_port() {
+    local port="$1"
+    local timeout="${2:-60}"
+    local wait_time=0
+    info "Waiting for port $port to listen..."
+    while ! ss -tln | grep -q ":${port} "; do
+        sleep 2
+        wait_time=$((wait_time + 2))
+        if [ $wait_time -ge $timeout ]; then
+            error_exit "Timeout waiting for port $port"
+        fi
+    done
+    ok "Port $port is listening"
+}
+
+# Database configuration
+DB_NAME="${POSTGRES_DB:-tbpam}"
+DB_USER="${POSTGRES_USER:-tbpam}"
+DB_PASSWORD="${POSTGRES_PASSWORD:-Admin@123}"
+DB_HOST="${POSTGRES_HOST:-localhost}"
+DB_PORT="${POSTGRES_PORT:-5432}"
+
+# Tomcat configuration
+TOMCAT_HOME="${TOMCAT_HOME:-/usr/local/tomcat}"
+HTTP_PORT="${HTTP_PORT:-8080}"
+HTTPS_PORT="${HTTPS_PORT:-4003}"
+
+# Guacamole configuration
+GUACD_PORT="${GUACD_PORT:-4822}"
+GUAC_CONFIG_DIR="${GUAC_CONFIG_DIR:-/etc/guacamole}"
+
+# SSL configuration
+SSL_PASSWORD="${SSL_PASSWORD:-ChangeMe@123}"
+
+# Setup JDBC driver
+setup_jdbc_driver() {
+    info "Setting up PostgreSQL JDBC driver..."
+    mkdir -p /usr/local/tomcat/.guacamole/lib
+
+    if [ -f "/etc/guacamole/lib/postgresql.jar" ]; then
+        cp /etc/guacamole/lib/postgresql.jar /usr/local/tomcat/.guacamole/lib/
+        cp /etc/guacamole/lib/postgresql.jar /usr/local/tomcat/lib/
+        ok "JDBC driver installed from /etc/guacamole/lib/"
+    elif [ -f "/usr/local/tomcat/.guacamole/lib/postgresql.jar" ]; then
+        ok "JDBC driver already in place"
+    else
+        warn "JDBC driver not found, downloading..."
+        cd /tmp
+        wget -q --timeout=30 https://jdbc.postgresql.org/download/postgresql-42.7.2.jar -O postgresql.jar || \
+        curl -sSL --connect-timeout 30 https://jdbc.postgresql.org/download/postgresql-42.7.2.jar -o postgresql.jar || true
+        if [ -f "/tmp/postgresql.jar" ]; then
+            cp /tmp/postgresql.jar /usr/local/tomcat/.guacamole/lib/
+            cp /tmp/postgresql.jar /usr/local/tomcat/lib/
+            ok "JDBC driver downloaded and installed"
+        fi
+    fi
+}
+
+# Update ONLY database settings in guacamole.properties
+update_guacamole_config() {
+    info "Updating database settings in Guacamole configuration..."
+    local config_file="/etc/guacamole/guacamole.properties"
+
+    # Check if config file exists
+    if [ ! -f "$config_file" ]; then
+        warn "Guacamole configuration file not found: $config_file"
+        info "Creating default guacamole.properties..."
+        cat > "$config_file" << 'EOF'
+guacd-hostname: localhost
+guacd-port: 4822
+extension-priority: postgresql
+postgresql-hostname: localhost
+postgresql-port: 5432
+postgresql-database: tbpam
+postgresql-username: tbpam
+postgresql-password: Admin@123
+EOF
+        ok "Created default guacamole.properties"
+    else
+        # Backup the current config
+        cp "$config_file" "${config_file}.bak.$(date +%s)"
+
+        # ONLY update PostgreSQL settings (preserve everything else)
+        sed -i "s/^postgresql-hostname:.*/postgresql-hostname: $DB_HOST/" "$config_file"
+        sed -i "s/^postgresql-port:.*/postgresql-port: $DB_PORT/" "$config_file"
+        sed -i "s/^postgresql-database:.*/postgresql-database: $DB_NAME/" "$config_file"
+        sed -i "s/^postgresql-username:.*/postgresql-username: $DB_USER/" "$config_file"
+        sed -i "s/^postgresql-password:.*/postgresql-password: $DB_PASSWORD/" "$config_file"
+
+        # If extension-priority exists, update it, otherwise add it
+        if grep -q "^extension-priority:" "$config_file"; then
+            sed -i "s/^extension-priority:.*/extension-priority: postgresql/" "$config_file"
+        else
+            echo "extension-priority: postgresql" >> "$config_file"
+        fi
+
+        ok "Database settings updated in guacamole.properties"
+    fi
+
+    # Show what was updated (hide password)
+    info "Current database configuration:"
+    grep -E "^postgresql-hostname|^postgresql-port|^postgresql-database|^postgresql-username" "$config_file" | grep -v password || echo "No database settings found"
+}
+
+# Initialize database
+init_database() {
+    if [ "${INIT_DATABASE:-false}" != "true" ]; then
+        info "Skipping database initialization"
+        return 0
+    fi
+
+    info "Initializing database schema..."
+
+    TABLE_EXISTS=$(PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -tAc "SELECT 1 FROM information_schema.tables WHERE table_name='guacamole_user'" 2>/dev/null || echo "")
+
+    if [ "$TABLE_EXISTS" != "1" ]; then
+        info "Importing tb-PAM Core schema..."
+
+        if [ -f "/opt/schema/tbpam_schema_clean.sql" ]; then
+            PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -f "/opt/schema/tbpam_schema_clean.sql" || error_exit "Schema import failed"
+            ok "Schema imported from tbpam_schema_clean.sql"
+        else
+            warn "No schema files found in /opt/schema/"
+        fi
+    else
+        ok "Schema already exists"
+    fi
+}
+
+# Start guacd
+start_guacd() {
+    info "Starting guacd..."
+    export LD_LIBRARY_PATH=/usr/local/lib:/usr/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH
+
+    if [ -f "/usr/local/sbin/guacd" ]; then
+        GUACD_BIN="/usr/local/sbin/guacd"
+    else
+        error_exit "guacd binary not found"
+    fi
+
+    $GUACD_BIN -f -b 0.0.0.0 -p $GUACD_PORT &
+    GUACD_PID=$!
+    sleep 3
+    wait_for_port $GUACD_PORT 30
+    ok "guacd started with PID $GUACD_PID"
+}
+
+# Start Tomcat
+start_tomcat() {
+    info "Starting Tomcat from: $TOMCAT_HOME"
+
+    if [ ! -f "$TOMCAT_HOME/bin/catalina.sh" ]; then
+        error_exit "catalina.sh not found in: $TOMCAT_HOME/bin"
+    fi
+
+    export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}"
+    export CATALINA_HOME="$TOMCAT_HOME"
+    export CATALINA_PID="$TOMCAT_HOME/temp/tomcat.pid"
+    export GUACAMOLE_HOME=/etc/guacamole
+
+    if [ ! -f "$TOMCAT_HOME/webapps/tbPAM.war" ]; then
+        warn "tbPAM.war not found in webapps directory"
+    else
+        ok "tbPAM.war found in webapps directory"
+    fi
+
+    info "Starting Tomcat..."
+    $TOMCAT_HOME/bin/catalina.sh run &
+    TOMCAT_PID=$!
+
+    sleep 10
+    wait_for_port $HTTP_PORT 60
+    wait_for_port $HTTPS_PORT 60
+    ok "Tomcat started with PID $TOMCAT_PID"
+}
+
+# Health check
+health_check() {
+    info "Running health checks..."
+
+    if PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -c "SELECT 1" > /dev/null 2>&1; then
+        ok "PostgreSQL is accessible"
+    else
+        warn "PostgreSQL health check failed"
+    fi
+
+    if kill -0 $GUACD_PID 2>/dev/null; then
+        ok "guacd is running (PID: $GUACD_PID)"
+    else
+        warn "guacd is not running"
+    fi
+
+    if kill -0 $TOMCAT_PID 2>/dev/null; then
+        ok "Tomcat is running (PID: $TOMCAT_PID)"
+    else
+        warn "Tomcat is not running"
+    fi
+
+    # Check HTTPS
+    if curl -k -s -o /dev/null -w "%{http_code}" "https://localhost:$HTTPS_PORT/tbPAM" 2>/dev/null | grep -q "200\|302"; then
+        ok "tbPAM application is accessible via HTTPS"
+    elif curl -s -o /dev/null -w "%{http_code}" "http://localhost:$HTTP_PORT/tbPAM" | grep -q "200\|302"; then
+        ok "tbPAM application is accessible via HTTP"
+    else
+        warn "tbPAM application may not be accessible"
+    fi
+}
+
+# Show summary
+show_summary() {
+    echo
+    echo "================================================"
+    echo "        tbPAM Container Ready"
+    echo "================================================"
+    echo
+    echo "Application URLs:"
+    echo "  HTTP:  http://$(hostname -I 2>/dev/null | awk '{print $1}' || echo 'localhost'):$HTTP_PORT/tbPAM"
+    if [ -f "/usr/local/tomcat/ssl/tbpam-keystore.p12" ]; then
+        echo "  HTTPS: https://$(hostname -I 2>/dev/null | awk '{print $1}' || echo 'localhost'):$HTTPS_PORT/tbPAM"
+    fi
+    echo
+    echo "Default tb-PAM Core Admin :"
+    echo "  Username: guacadmin"
+    echo "  Password: guacadmin"
+    echo
+    echo "Container logs: $LOG_FILE"
+    echo
+    echo "================================================"
+}
+
+# Main execution
+main() {
+    setup_jdbc_driver
+
+    # Wait for database
+    info "Waiting for PostgreSQL at $DB_HOST:$DB_PORT..."
+    local retries=30
+    while [ $retries -gt 0 ]; do
+        if PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -c "SELECT 1" > /dev/null 2>&1; then
+            ok "PostgreSQL is ready"
+            break
+        fi
+        sleep 2
+        retries=$((retries - 1))
+    done
+    if [ $retries -eq 0 ]; then
+        error_exit "Could not connect to PostgreSQL"
+    fi
+
+    update_guacamole_config
+    init_database
+    start_guacd
+    start_tomcat
+
+    sleep 5
+    health_check
+    show_summary
+
+    wait $GUACD_PID $TOMCAT_PID
+}
+
+trap 'echo "Shutting down..."; kill $GUACD_PID $TOMCAT_PID 2>/dev/null' SIGINT SIGTERM
+
+main

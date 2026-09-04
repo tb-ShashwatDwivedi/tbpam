@@ -1,0 +1,20 @@
+[win]
+192.168.0.203
+[win:vars]
+ansible_connection=winrm
+ansible_winrm_transport=ntlm
+ansible_port=5985
+ansible_winrm_scheme=http
+ansible_winrm_server_cert_validation=ignore
+ansible_become_method=runas
+[linux]
+-
+192.168.0.130
+
+[linux]
+-
+192.168.0.130
+
+[account_discovery]
+asdjklj ansible_user=root ansible_password=1234
+192.168.0.19 ansible_user=root ansible_password=1234

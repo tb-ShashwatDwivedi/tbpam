@@ -1,0 +1,23 @@
+{
+  "unseal_keys_b64": [
+    "Z/1H+SSxqVQSrQOFHkUXwo1jDI0ileA5sSULl7Eqimez",
+    "7OzYTw1imHa37N5hzxvOYk8Wd8d8a9PYsSiqFaRPHSZq",
+    "M3A9suzx9hhPyjvTh9/dYiqxvoh4zkO3x4ddZfcUfnqZ",
+    "MQxcJsheq/7x/zIdyARuM6vCN251pL/X07qImTYG+HUs",
+    "QeN83JSfzR4fUr4/es6lUfF8kMUpOgHSHGWnWo4H8T1I"
+  ],
+  "unseal_keys_hex": [
+    "67fd47f924b1a95412ad03851e4517c28d630c8d2295e039b1250b97b12a8a67b3",
+    "ececd84f0d629876b7ecde61cf1bce624f1677c77c6bd3d8b128aa15a44f1d266a",
+    "33703db2ecf1f6184fca3bd387dfdd622ab1be8878ce43b7c7875d65f7147e7a99",
+    "310c5c26c85eabfef1ff321dc8046e33abc2376e75a4bfd7d3ba88993606f8752c",
+    "41e37cdc949fcd1e1f52be3f7acea551f17c90c5293a01d21c65a75a8e07f13d48"
+  ],
+  "unseal_shares": 5,
+  "unseal_threshold": 3,
+  "recovery_keys_b64": [],
+  "recovery_keys_hex": [],
+  "recovery_keys_shares": 0,
+  "recovery_keys_threshold": 0,
+  "root_token": "hvs.HXvKIz8z8IuoXWSEqy9eFVxK"
+}

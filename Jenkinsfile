@@ -1,5 +1,5 @@
 def FRONTEND_SERVICES = ["tb-pam-ui"]
-def BACKEND_SERVICES = ["tbpam-backend"]
+def BACKEND_SERVICES = ["tbpam-backend", "tbpam-core", "tbpam-hsm", "tbpam-vault"]
 
 /* =========================
    BUILD FUNCTIONS
@@ -28,8 +28,25 @@ def buildBackend(serviceName) {
         sh '''
             set -e
 
-            npm ci --legacy-peer-deps --no-audit --no-fund
-            npm run build
+            # Check if package.json exists (Node.js service)
+            if [ -f package.json ]; then
+                if [ -f package-lock.json ]; then
+                    echo "Using npm ci for ${serviceName}"
+                    npm ci --legacy-peer-deps --no-audit --no-fund
+                else
+                    echo "No lockfile, using npm install for ${serviceName}"
+                    npm install --legacy-peer-deps --no-audit --no-fund
+                fi
+                
+                # Check if build script exists in package.json
+                if grep -q '"build"' package.json; then
+                    npm run build
+                else
+                    echo "⚠️ No build script found in package.json for ${serviceName}, skipping build"
+                fi
+            else
+                echo "⚠️ No package.json found for ${serviceName}, skipping npm build"
+            fi
         '''
     }
 }
@@ -54,12 +71,12 @@ pipeline {
             choices: ['Default', 'Frontend', 'Backend'],
             description: 'Select build scope'
         )
-        
     }
     
     environment {
         FRONTEND_WORKSPACE = "/home/jenkins/workspace/tb-PAM/Frontend"
         BACKEND_WORKSPACE = "/home/jenkins/workspace/tb-PAM/Backend"
+        INFRA_WORKSPACE = "/home/jenkins/workspace/tb-PAM/Infra"
         DOCKER_COMPOSE_FILE = "/home/jenkins/workspace/tb-PAM/docker-compose.yaml"
         
         VERSION = "${params.VERSION}"
@@ -102,63 +119,54 @@ pipeline {
         }
         
         stage('Build') {
-          parallel {
-      
-              stage('Frontend') {
-                  when {
-                      expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Frontend' }
-                  }
-                  steps {
-                      script {
-                          if (FRONTEND_SERVICES && FRONTEND_SERVICES.size() > 0) {
-      
-                              def frontendBuilds = [:]
-      
-                              FRONTEND_SERVICES.each { svc ->
-                                  def serviceName = svc
-                                  frontendBuilds[serviceName] = {
-                                      echo "🚀 Building Frontend: ${serviceName}"
-                                      buildFrontend(serviceName)
-                                  }
-                              }
-      
-                              parallel frontendBuilds
-      
-                          } else {
-                              echo "⚠️ No frontend services configured"
-                          }
-                      }
-                  }
-              }
-      
-              stage('Backend') {
-                  when {
-                      expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend' }
-                  }
-                  steps {
-                      script {
-                          if (BACKEND_SERVICES && BACKEND_SERVICES.size() > 0) {
-      
-                              def backendBuilds = [:]
-      
-                              BACKEND_SERVICES.each { svc ->
-                                  def serviceName = svc
-                                  backendBuilds[serviceName] = {
-                                      echo "🚀 Building Backend: ${serviceName}"
-                                      buildBackend(serviceName)
-                                  }
-                              }
-      
-                              parallel backendBuilds
-      
-                          } else {
-                              echo "⚠️ No backend services configured"
-                          }
-                      }
-                  }
-              }
-          }
-      }
+            parallel {
+                stage('Frontend') {
+                    when {
+                        expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Frontend' }
+                    }
+                    steps {
+                        script {
+                            if (FRONTEND_SERVICES && FRONTEND_SERVICES.size() > 0) {
+                                def frontendBuilds = [:]
+                                FRONTEND_SERVICES.each { svc ->
+                                    def serviceName = svc
+                                    frontendBuilds[serviceName] = {
+                                        echo "🚀 Building Frontend: ${serviceName}"
+                                        buildFrontend(serviceName)
+                                    }
+                                }
+                                parallel frontendBuilds
+                            } else {
+                                echo "⚠️ No frontend services configured"
+                            }
+                        }
+                    }
+                }
+                
+                stage('Backend') {
+                    when {
+                        expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend' }
+                    }
+                    steps {
+                        script {
+                            if (BACKEND_SERVICES && BACKEND_SERVICES.size() > 0) {
+                                def backendBuilds = [:]
+                                BACKEND_SERVICES.each { svc ->
+                                    def serviceName = svc
+                                    backendBuilds[serviceName] = {
+                                        echo "🚀 Building Backend: ${serviceName}"
+                                        buildBackend(serviceName)
+                                    }
+                                }
+                                parallel backendBuilds
+                            } else {
+                                echo "⚠️ No backend services configured"
+                            }
+                        }
+                    }
+                }
+            }
+        }
         
         stage('Artifacts Generation') {
             steps {
@@ -179,7 +187,7 @@ pipeline {
                                     cp -r \$svc/dist ${env.FRONTEND_WORKSPACE}/\$svc/
                                     cp -r \$svc/*.sh ${env.FRONTEND_WORKSPACE}/\$svc/ 2>/dev/null || true
                                     cp \$svc/Dockerfile ${env.FRONTEND_WORKSPACE}/\$svc/ 2>/dev/null || true
-                                    echo "✅ Copied \$svc"
+                                    echo "✅ Copied \$svc (dist, scripts, Dockerfile)"
                                 else
                                     echo "❌ \$svc/dist not found!"
                                     exit 1
@@ -199,13 +207,62 @@ pipeline {
                                 rm -rf ${env.BACKEND_WORKSPACE}/${service}
                                 mkdir -p ${env.BACKEND_WORKSPACE}/${service}
                                 
-                                cp -r Backend/${service}/dist ${env.BACKEND_WORKSPACE}/${service}/
-                                cp -r Backend/${service}/data ${env.BACKEND_WORKSPACE}/${service}/
-                                cp -r Backend/${service}/dist/data ${env.BACKEND_WORKSPACE}/${service}/ || true
-                                cp Backend/${service}/Dockerfile ${env.BACKEND_WORKSPACE}/${service}/ 2>/dev/null || true
-                                cp Backend/${service}/package*.json ${env.BACKEND_WORKSPACE}/${service}/ 2>/dev/null || true
-                                cp Backend/${service}/system-packages.txt ${env.BACKEND_WORKSPACE}/${service}/ 2>/dev/null || true
-                                echo "✅ Copied ${service}"
+                                case "${service}" in
+                                    "tbpam-backend")
+                                        # Copy only specific items for tbpam-backend
+                                        echo "📦 Copying selective artifacts for tbpam-backend..."
+                                        
+                                        # Required directories and files
+                                        if [ -d "Backend/${service}/dist" ]; then
+                                            cp -r Backend/${service}/dist ${env.BACKEND_WORKSPACE}/${service}/
+                                            echo "✅ Copied dist/"
+                                        else
+                                            echo "❌ dist/ not found!"
+                                            exit 1
+                                        fi
+                                        
+                                        if [ -d "Backend/${service}/data" ]; then
+                                            cp -r Backend/${service}/data ${env.BACKEND_WORKSPACE}/${service}/
+                                            echo "✅ Copied data/"
+                                        else
+                                            echo "⚠️ data/ not found"
+                                        fi
+                                        
+                                        # Copy files if they exist
+                                        [ -f "Backend/${service}/Dockerfile" ] && cp Backend/${service}/Dockerfile ${env.BACKEND_WORKSPACE}/${service}/ && echo "✅ Copied Dockerfile"
+                                        [ -f "Backend/${service}/package.json" ] && cp Backend/${service}/package.json ${env.BACKEND_WORKSPACE}/${service}/ && echo "✅ Copied package.json"
+                                        [ -f "Backend/${service}/package-lock.json" ] && cp Backend/${service}/package-lock.json ${env.BACKEND_WORKSPACE}/${service}/ && echo "✅ Copied package-lock.json"
+                                        [ -f "Backend/${service}/system-packages.txt" ] && cp Backend/${service}/system-packages.txt ${env.BACKEND_WORKSPACE}/${service}/ && echo "✅ Copied system-packages.txt"
+                                        [ -f "Backend/${service}/discover_account.yml" ] && cp Backend/${service}/discover_account.yml ${env.BACKEND_WORKSPACE}/${service}/ && echo "✅ Copied discover_account.yml"
+                                        
+                                        echo "✅ Complete - tbpam-backend artifacts prepared"
+                                        ;;
+                                        
+                                    "tbpam-core")
+                                        # Copy entire tbpam-core directory
+                                        echo "📦 Copying complete tbpam-core directory..."
+                                        cp -r Backend/${service}/* ${env.BACKEND_WORKSPACE}/${service}/
+                                        echo "✅ Complete - tbpam-core artifacts prepared"
+                                        ;;
+                                        
+                                    "tbpam-hsm")
+                                        # Copy entire tbpam-hsm directory
+                                        echo "📦 Copying complete tbpam-hsm directory..."
+                                        cp -r Backend/${service}/* ${env.BACKEND_WORKSPACE}/${service}/
+                                        echo "✅ Complete - tbpam-hsm artifacts prepared"
+                                        ;;
+                                        
+                                    "tbpam-vault")
+                                        # Copy entire tbpam-vault directory
+                                        echo "📦 Copying complete tbpam-vault directory..."
+                                        cp -r Backend/${service}/* ${env.BACKEND_WORKSPACE}/${service}/
+                                        echo "✅ Complete - tbpam-vault artifacts prepared"
+                                        ;;
+                                        
+                                    *)
+                                        echo "⚠️ Unknown service: ${service}, skipping..."
+                                        ;;
+                                esac
                             """
                         }
                     }
@@ -213,54 +270,76 @@ pipeline {
             }
         }
 
-        stage('Core Directories Transportation') {
+        stage('Copy to Infra Directory') {
+            when {
+                expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend' }
+            }
             steps {
                 script {
-                    sh '''
+                    def infraCopyMap = [
+                        "tbpam-backend": [
+                            [source: "discover_account.yml", dest: "discover_account.yml"]
+                        ],
+                        "tbpam-core": [
+                            [source: "config", dest: "config"],
+                            [source: "schema", dest: "schema"]
+                        ],
+                        "tbpam-hsm": [
+                            [source: "tokens", dest: "tokens"]
+                        ],
+                        "tbpam-vault": [
+                            [source: "data", dest: "data"],
+                            [source: "local-config", dest: "local-config"]
+                        ]
+                    ]
+                    
+                    sh """
                         set -e
+                        echo "[\\\$(date +%Y-%m-%d_%H:%M:%S)] 📁 Copying backend services to Infra directory..."
                         
-                        echo "📂 Starting Core directory copy process..."
+                        rm -rf ${env.INFRA_WORKSPACE}
+                        mkdir -p ${env.INFRA_WORKSPACE}
                         
-                        SOURCE_DIR="Core/tbpam-core"
-                        TARGET_DIR="/home/jenkins/workspace/tb-PAM/Backend/tbpam-core"
+                        for service in ${infraCopyMap.keySet().join(' ')}; do
+                            mkdir -p ${env.INFRA_WORKSPACE}/\$service
+                            echo "📁 Created directory: ${env.INFRA_WORKSPACE}/\$service"
+                        done
+                    """
+                    
+                    infraCopyMap.each { service, items ->
+                        sh """
+                            if [ ! -d "Backend/${service}" ]; then
+                                echo "⚠️ ${service} directory not found in Backend/"
+                                exit 0
+                            fi
+                        """
                         
-                        # Check if source directories exist
-                        if [ ! -d "${SOURCE_DIR}/client" ]; then
-                            echo "❌ Source client directory not found: ${SOURCE_DIR}/client"
-                            exit 1
-                        fi
-                        
-                        if [ ! -d "${SOURCE_DIR}/server" ]; then
-                            echo "❌ Source server directory not found: ${SOURCE_DIR}/server"
-                            exit 1
-                        fi
-                        
-                        # Create target directory if it doesn't exist
-                        echo "📁 Creating target directory: ${TARGET_DIR}"
-                        mkdir -p ${TARGET_DIR}
-                        
-                        # Remove existing client directory in VM
-                        echo "🗑️ Removing existing client directory..."
-                        rm -rf ${TARGET_DIR}/client
-                        
-                        # Remove existing server directory in VM
-                        echo "🗑️ Removing existing server directory..."
-                        rm -rf ${TARGET_DIR}/server
-                        
-                        # Copy client directory
-                        echo "📋 Copying client directory..."
-                        cp -r ${SOURCE_DIR}/client ${TARGET_DIR}/
-                        
-                        # Copy server directory
-                        echo "📋 Copying server directory..."
-                        cp -r ${SOURCE_DIR}/server ${TARGET_DIR}/
-                        
-                        # Verify copy
-                        echo "✅ Verification:"
-                        ls -la ${TARGET_DIR}/
-                        
-                        echo "✅ Core directories copied successfully to ${TARGET_DIR}"
-                    '''
+                        items.each { item ->
+                            sh """
+                                SOURCE="Backend/${service}/${item.source}"
+                                DEST="${env.INFRA_WORKSPACE}/${service}/${item.dest}"
+                                
+                                if [ -e "\$SOURCE" ]; then
+                                    if [ -d "\$SOURCE" ]; then
+                                        cp -r "\$SOURCE" "\$DEST"
+                                    else
+                                        cp "\$SOURCE" "\$DEST"
+                                    fi
+                                    echo "✅ Copied ${service}/${item.source} to Infra/${service}/${item.dest}"
+                                else
+                                    echo "⚠️ ${service}/${item.source} not found, skipping..."
+                                fi
+                            """
+                        }
+                    }
+                    
+                    sh """
+                        echo ""
+                        echo "[\\\$(date +%Y-%m-%d_%H:%M:%S)] 📁 Infra directory contents:"
+                        ls -laR ${env.INFRA_WORKSPACE}/
+                        echo ""
+                        echo "[\\\$(date +%Y-%m-%d_%H:%M:%S)] ✅ Copy to Infra completed successfully"
+                    """
                 }
             }
         }
@@ -299,7 +378,6 @@ pipeline {
         stage('Docker Build') {
             steps {
                 script {
-                    // FIXED: BACKEND_SERVICES is already a list of strings, no .name needed
                     def backendNames = BACKEND_SERVICES.join(" ")
                     def frontendNames = FRONTEND_SERVICES.join(" ")
         
@@ -329,7 +407,8 @@ pipeline {
                             fi
                         
                         else
-                            docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel
+                            # Build all services (frontend + all backend services)
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel ${frontendNames} ${backendNames}
                         fi
                     """
                 }
@@ -339,7 +418,6 @@ pipeline {
         stage('Docker Run & Validate') {
             steps {
                 script {
-                    // FIXED: BACKEND_SERVICES is already a list of strings, no .name needed
                     def backendNames = BACKEND_SERVICES.join(" ")
                     def frontendNames = FRONTEND_SERVICES.join(" ")
         
@@ -353,7 +431,7 @@ pipeline {
                         elif [ "${env.BUILD_TYPE}" = "Backend" ]; then
                             SERVICES="${backendNames}"
                         else
-                            SERVICES=""
+                            SERVICES="${frontendNames} ${backendNames}"
                         fi
                         
                         if [ -z "\$SERVICES" ]; then
@@ -372,34 +450,39 @@ pipeline {
                         elif [ "${env.BUILD_TYPE}" = "Backend" ]; then
                             SERVICES="${backendNames}"
                         else
-                            SERVICES=""
+                            SERVICES="${frontendNames} ${backendNames}"
                         fi
         
                         if [ -z "\$SERVICES" ]; then
+                            echo "⚠️ No services specified, starting all services including postgres"
                             docker compose -f ${env.DOCKER_COMPOSE_FILE} up -d
                         else
+                            echo "Starting services: \$SERVICES"
                             docker compose -f ${env.DOCKER_COMPOSE_FILE} up -d \$SERVICES
                         fi
         
                         echo "⏳ Waiting for containers to be healthy/running..."
         
-                        TIMEOUT=60
+                        TIMEOUT=180
                         INTERVAL=5
                         ELAPSED=0
         
                         while [ \$ELAPSED -lt \$TIMEOUT ]; do
                             echo "🔍 Checking container status... (\$ELAPSED/\$TIMEOUT sec)"
         
+                            # Get status for all containers or specific services
                             if [ -z "\$SERVICES" ]; then
                                 STATUS=\$(docker compose -f ${env.DOCKER_COMPOSE_FILE} ps --format json)
                             else
                                 STATUS=\$(docker compose -f ${env.DOCKER_COMPOSE_FILE} ps --format json \$SERVICES)
                             fi
         
-                            NOT_RUNNING=\$(echo "\$STATUS" | jq -s -r '.[] | select(.State != "running")')
+                            # Check if any container is not running
+                            NOT_RUNNING=\$(echo "\$STATUS" | jq -s -r '.[] | select(.State != "running" and .State != "healthy")')
         
                             if [ -z "\$NOT_RUNNING" ]; then
                                 echo "✅ All containers are running!"
+                                docker compose -f ${env.DOCKER_COMPOSE_FILE} ps
                                 exit 0
                             fi
         
