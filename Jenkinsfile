@@ -92,73 +92,68 @@ pipeline {
         stage('Git Info') {
             steps {
                 sh '''
-                pwd
-                git status
-                git branch
-                git log --oneline -5
-                git rev-parse HEAD
+                    pwd
+                    git status
+                    git branch
+                    git log --oneline -5
+                    git rev-parse HEAD
                 '''
             }
         }
         
         stage('Build') {
-          parallel {
-      
-              stage('Frontend') {
-                  when {
-                      expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Frontend' }
-                  }
-                  steps {
-                      script {
-                          if (FRONTEND_SERVICES && FRONTEND_SERVICES.size() > 0) {
-      
-                              def frontendBuilds = [:]
-      
-                              FRONTEND_SERVICES.each { svc ->
-                                  def serviceName = svc
-                                  frontendBuilds[serviceName] = {
-                                      echo "🚀 Building Frontend: ${serviceName}"
-                                      buildFrontend(serviceName)
-                                  }
-                              }
-      
-                              parallel frontendBuilds
-      
-                          } else {
-                              echo "⚠️ No frontend services configured"
-                          }
-                      }
-                  }
-              }
-      
-              stage('Backend') {
-                  when {
-                      expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend' }
-                  }
-                  steps {
-                      script {
-                          if (BACKEND_SERVICES && BACKEND_SERVICES.size() > 0) {
-      
-                              def backendBuilds = [:]
-      
-                              BACKEND_SERVICES.each { svc ->
-                                  def serviceName = svc
-                                  backendBuilds[serviceName] = {
-                                      echo "🚀 Building Backend: ${serviceName}"
-                                      buildBackend(serviceName)
-                                  }
-                              }
-      
-                              parallel backendBuilds
-      
-                          } else {
-                              echo "⚠️ No backend services configured"
-                          }
-                      }
-                  }
-              }
-          }
-      }
+            parallel {
+                stage('Frontend') {
+                    when {
+                        expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Frontend' }
+                    }
+                    steps {
+                        script {
+                            if (FRONTEND_SERVICES && FRONTEND_SERVICES.size() > 0) {
+                                def frontendBuilds = [:]
+                                
+                                FRONTEND_SERVICES.each { svc ->
+                                    def serviceName = svc
+                                    frontendBuilds[serviceName] = {
+                                        echo "🚀 Building Frontend: ${serviceName}"
+                                        buildFrontend(serviceName)
+                                    }
+                                }
+                                
+                                parallel frontendBuilds
+                            } else {
+                                echo "⚠️ No frontend services configured"
+                            }
+                        }
+                    }
+                }
+                
+                stage('Backend') {
+                    when {
+                        expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend' }
+                    }
+                    steps {
+                        script {
+                            if (BACKEND_SERVICES && BACKEND_SERVICES.size() > 0) {
+                                def backendBuilds = [:]
+                                
+                                BACKEND_SERVICES.each { svc ->
+                                    def serviceName = svc
+                                    backendBuilds[serviceName] = {
+                                        echo "🚀 Building Backend: ${serviceName}"
+                                        buildBackend(serviceName)
+                                    }
+                                }
+                                
+                                parallel backendBuilds
+                            } else {
+                                echo "⚠️ No backend services configured"
+                            }
+                        }
+                    }
+                }
+            }
+        }
         
         stage('Artifacts Generation') {
             steps {
@@ -243,7 +238,7 @@ pipeline {
                     
                     sh """
                         set -e
-                        echo "[$(date +%Y-%m-%d_%H:%M:%S)] 📁 Copying backend services to Infra directory..."
+                        echo "[\\\$(date +%Y-%m-%d_%H:%M:%S)] 📁 Copying backend services to Infra directory..."
                         
                         # Clean and create Infra directory structure
                         rm -rf ${env.INFRA_WORKSPACE}
@@ -260,7 +255,7 @@ pipeline {
                     infraCopyMap.each { service, items ->
                         sh """
                             set -e
-                            echo "[$(date +%Y-%m-%d_%H:%M:%S)] 📦 Processing ${service}..."
+                            echo "[\\\$(date +%Y-%m-%d_%H:%M:%S)] 📦 Processing ${service}..."
                             
                             if [ ! -d "Backend/${service}" ]; then
                                 echo "⚠️ ${service} directory not found in Backend/"
@@ -290,18 +285,18 @@ pipeline {
                     
                     sh """
                         echo ""
-                        echo "[$(date +%Y-%m-%d_%H:%M:%S)] 📁 Infra directory structure:"
+                        echo "[\\\$(date +%Y-%m-%d_%H:%M:%S)] 📁 Infra directory structure:"
                         find ${env.INFRA_WORKSPACE} -type f -o -type d | sort
                         echo ""
-                        echo "[$(date +%Y-%m-%d_%H:%M:%S)] 📄 Infra directory contents:"
+                        echo "[\\\$(date +%Y-%m-%d_%H:%M:%S)] 📄 Infra directory contents:"
                         ls -laR ${env.INFRA_WORKSPACE}/
                         echo ""
-                        echo "[$(date +%Y-%m-%d_%H:%M:%S)] ✅ Copy to Infra completed successfully"
+                        echo "[\\\$(date +%Y-%m-%d_%H:%M:%S)] ✅ Copy to Infra completed successfully"
                     """
                 }
             }
         }
-
+        
         stage('Certificate Generation') {
             steps {
                 script {
@@ -338,7 +333,7 @@ pipeline {
                 script {
                     def backendNames = BACKEND_SERVICES.join(" ")
                     def frontendNames = FRONTEND_SERVICES.join(" ")
-        
+                    
                     sh """
                         if [ ! -f "${env.DOCKER_COMPOSE_FILE}" ]; then
                             echo "❌ docker-compose.yaml not found"
@@ -377,7 +372,7 @@ pipeline {
                 script {
                     def backendNames = BACKEND_SERVICES.join(" ")
                     def frontendNames = FRONTEND_SERVICES.join(" ")
-        
+                    
                     sh """
                         set -e
 
