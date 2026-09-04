@@ -1,5 +1,5 @@
 def FRONTEND_SERVICES = ["tb-pam-ui"]
-def BACKEND_SERVICES = ["tbpam-backend"]
+def BACKEND_SERVICES = ["tbpam-backend", "tbpam-core", "tbpam-hsm", "tbpam-vault"]
 
 /* =========================
    BUILD FUNCTIONS
@@ -28,8 +28,25 @@ def buildBackend(serviceName) {
         sh '''
             set -e
 
-            npm ci --legacy-peer-deps --no-audit --no-fund
-            npm run build
+            # Check if package.json exists (Node.js service)
+            if [ -f package.json ]; then
+                if [ -f package-lock.json ]; then
+                    echo "Using npm ci for ${serviceName}"
+                    npm ci --legacy-peer-deps --no-audit --no-fund
+                else
+                    echo "No lockfile, using npm install for ${serviceName}"
+                    npm install --legacy-peer-deps --no-audit --no-fund
+                fi
+                
+                # Check if build script exists in package.json
+                if grep -q '"build"' package.json; then
+                    npm run build
+                else
+                    echo "⚠️ No build script found in package.json for ${serviceName}, skipping build"
+                fi
+            else
+                echo "⚠️ No package.json found for ${serviceName}, skipping npm build"
+            fi
         '''
     }
 }
@@ -92,11 +109,11 @@ pipeline {
         stage('Git Info') {
             steps {
                 sh '''
-                    pwd
-                    git status
-                    git branch
-                    git log --oneline -5
-                    git rev-parse HEAD
+                pwd
+                git status
+                git branch
+                git log --oneline -5
+                git rev-parse HEAD
                 '''
             }
         }
@@ -111,7 +128,6 @@ pipeline {
                         script {
                             if (FRONTEND_SERVICES && FRONTEND_SERVICES.size() > 0) {
                                 def frontendBuilds = [:]
-                                
                                 FRONTEND_SERVICES.each { svc ->
                                     def serviceName = svc
                                     frontendBuilds[serviceName] = {
@@ -119,7 +135,6 @@ pipeline {
                                         buildFrontend(serviceName)
                                     }
                                 }
-                                
                                 parallel frontendBuilds
                             } else {
                                 echo "⚠️ No frontend services configured"
@@ -136,7 +151,6 @@ pipeline {
                         script {
                             if (BACKEND_SERVICES && BACKEND_SERVICES.size() > 0) {
                                 def backendBuilds = [:]
-                                
                                 BACKEND_SERVICES.each { svc ->
                                     def serviceName = svc
                                     backendBuilds[serviceName] = {
@@ -144,7 +158,6 @@ pipeline {
                                         buildBackend(serviceName)
                                     }
                                 }
-                                
                                 parallel backendBuilds
                             } else {
                                 echo "⚠️ No backend services configured"
@@ -174,7 +187,7 @@ pipeline {
                                     cp -r \$svc/dist ${env.FRONTEND_WORKSPACE}/\$svc/
                                     cp -r \$svc/*.sh ${env.FRONTEND_WORKSPACE}/\$svc/ 2>/dev/null || true
                                     cp \$svc/Dockerfile ${env.FRONTEND_WORKSPACE}/\$svc/ 2>/dev/null || true
-                                    echo "✅ Copied \$svc"
+                                    echo "✅ Copied \$svc (dist, scripts, Dockerfile)"
                                 else
                                     echo "❌ \$svc/dist not found!"
                                     exit 1
@@ -194,17 +207,62 @@ pipeline {
                                 rm -rf ${env.BACKEND_WORKSPACE}/${service}
                                 mkdir -p ${env.BACKEND_WORKSPACE}/${service}
                                 
-                                cp -r Backend/${service}/dist ${env.BACKEND_WORKSPACE}/${service}/
-                                cp -r Backend/${service}/data ${env.BACKEND_WORKSPACE}/${service}/
-                                cp -r Backend/${service}/dist/data ${env.BACKEND_WORKSPACE}/${service}/ || true
-                                cp Backend/${service}/Dockerfile ${env.BACKEND_WORKSPACE}/${service}/ 2>/dev/null || true
-                                cp Backend/${service}/package*.json ${env.BACKEND_WORKSPACE}/${service}/ 2>/dev/null || true
-                                cp Backend/${service}/system-packages.txt ${env.BACKEND_WORKSPACE}/${service}/ 2>/dev/null || true
-                                cp -r Backend/tbpam-hsm ${env.BACKEND_WORKSPACE}/tbpam-hsm/
-                                cp -r Backend/tbpam-vault ${env.BACKEND_WORKSPACE}/tbpam-vault/
-                                cp -r Backend/tbpam-core ${env.BACKEND_WORKSPACE}/tbpam-core/
-                                
-                                echo "✅ Copied ${service}"
+                                case "${service}" in
+                                    "tbpam-backend")
+                                        # Copy only specific items for tbpam-backend
+                                        echo "📦 Copying selective artifacts for tbpam-backend..."
+                                        
+                                        # Required directories and files
+                                        if [ -d "Backend/${service}/dist" ]; then
+                                            cp -r Backend/${service}/dist ${env.BACKEND_WORKSPACE}/${service}/
+                                            echo "✅ Copied dist/"
+                                        else
+                                            echo "❌ dist/ not found!"
+                                            exit 1
+                                        fi
+                                        
+                                        if [ -d "Backend/${service}/data" ]; then
+                                            cp -r Backend/${service}/data ${env.BACKEND_WORKSPACE}/${service}/
+                                            echo "✅ Copied data/"
+                                        else
+                                            echo "⚠️ data/ not found"
+                                        fi
+                                        
+                                        # Copy files if they exist
+                                        [ -f "Backend/${service}/Dockerfile" ] && cp Backend/${service}/Dockerfile ${env.BACKEND_WORKSPACE}/${service}/ && echo "✅ Copied Dockerfile"
+                                        [ -f "Backend/${service}/package.json" ] && cp Backend/${service}/package.json ${env.BACKEND_WORKSPACE}/${service}/ && echo "✅ Copied package.json"
+                                        [ -f "Backend/${service}/package-lock.json" ] && cp Backend/${service}/package-lock.json ${env.BACKEND_WORKSPACE}/${service}/ && echo "✅ Copied package-lock.json"
+                                        [ -f "Backend/${service}/system-packages.txt" ] && cp Backend/${service}/system-packages.txt ${env.BACKEND_WORKSPACE}/${service}/ && echo "✅ Copied system-packages.txt"
+                                        [ -f "Backend/${service}/discover_account.yml" ] && cp Backend/${service}/discover_account.yml ${env.BACKEND_WORKSPACE}/${service}/ && echo "✅ Copied discover_account.yml"
+                                        
+                                        echo "✅ Complete - tbpam-backend artifacts prepared"
+                                        ;;
+                                        
+                                    "tbpam-core")
+                                        # Copy entire tbpam-core directory
+                                        echo "📦 Copying complete tbpam-core directory..."
+                                        cp -r Backend/${service}/* ${env.BACKEND_WORKSPACE}/${service}/
+                                        echo "✅ Complete - tbpam-core artifacts prepared"
+                                        ;;
+                                        
+                                    "tbpam-hsm")
+                                        # Copy entire tbpam-hsm directory
+                                        echo "📦 Copying complete tbpam-hsm directory..."
+                                        cp -r Backend/${service}/* ${env.BACKEND_WORKSPACE}/${service}/
+                                        echo "✅ Complete - tbpam-hsm artifacts prepared"
+                                        ;;
+                                        
+                                    "tbpam-vault")
+                                        # Copy entire tbpam-vault directory
+                                        echo "📦 Copying complete tbpam-vault directory..."
+                                        cp -r Backend/${service}/* ${env.BACKEND_WORKSPACE}/${service}/
+                                        echo "✅ Complete - tbpam-vault artifacts prepared"
+                                        ;;
+                                        
+                                    *)
+                                        echo "⚠️ Unknown service: ${service}, skipping..."
+                                        ;;
+                                esac
                             """
                         }
                     }
@@ -218,7 +276,6 @@ pipeline {
             }
             steps {
                 script {
-                    // Define the mapping of services to their source directories/files
                     def infraCopyMap = [
                         "tbpam-backend": [
                             [source: "discover_account.yml", dest: "discover_account.yml"]
@@ -228,7 +285,8 @@ pipeline {
                             [source: "schema", dest: "schema"]
                         ],
                         "tbpam-hsm": [
-                            [source: "tokens", dest: "tokens"]
+                            [source: "tokens", dest: "tokens"],
+                            [source: "config", dest: "config"]
                         ],
                         "tbpam-vault": [
                             [source: "data", dest: "data"],
@@ -240,23 +298,17 @@ pipeline {
                         set -e
                         echo "[\\\$(date +%Y-%m-%d_%H:%M:%S)] 📁 Copying backend services to Infra directory..."
                         
-                        # Clean and create Infra directory structure
                         rm -rf ${env.INFRA_WORKSPACE}
                         mkdir -p ${env.INFRA_WORKSPACE}
                         
-                        # Create directories for each service
                         for service in ${infraCopyMap.keySet().join(' ')}; do
                             mkdir -p ${env.INFRA_WORKSPACE}/\$service
                             echo "📁 Created directory: ${env.INFRA_WORKSPACE}/\$service"
                         done
                     """
                     
-                    // Copy files using the map
                     infraCopyMap.each { service, items ->
                         sh """
-                            set -e
-                            echo "[\\\$(date +%Y-%m-%d_%H:%M:%S)] 📦 Processing ${service}..."
-                            
                             if [ ! -d "Backend/${service}" ]; then
                                 echo "⚠️ ${service} directory not found in Backend/"
                                 exit 0
@@ -265,7 +317,6 @@ pipeline {
                         
                         items.each { item ->
                             sh """
-                                set -e
                                 SOURCE="Backend/${service}/${item.source}"
                                 DEST="${env.INFRA_WORKSPACE}/${service}/${item.dest}"
                                 
@@ -285,10 +336,7 @@ pipeline {
                     
                     sh """
                         echo ""
-                        echo "[\\\$(date +%Y-%m-%d_%H:%M:%S)] 📁 Infra directory structure:"
-                        find ${env.INFRA_WORKSPACE} -type f -o -type d | sort
-                        echo ""
-                        echo "[\\\$(date +%Y-%m-%d_%H:%M:%S)] 📄 Infra directory contents:"
+                        echo "[\\\$(date +%Y-%m-%d_%H:%M:%S)] 📁 Infra directory contents:"
                         ls -laR ${env.INFRA_WORKSPACE}/
                         echo ""
                         echo "[\\\$(date +%Y-%m-%d_%H:%M:%S)] ✅ Copy to Infra completed successfully"
@@ -296,7 +344,7 @@ pipeline {
                 }
             }
         }
-        
+
         stage('Certificate Generation') {
             steps {
                 script {
@@ -333,7 +381,7 @@ pipeline {
                 script {
                     def backendNames = BACKEND_SERVICES.join(" ")
                     def frontendNames = FRONTEND_SERVICES.join(" ")
-                    
+        
                     sh """
                         if [ ! -f "${env.DOCKER_COMPOSE_FILE}" ]; then
                             echo "❌ docker-compose.yaml not found"
@@ -360,7 +408,8 @@ pipeline {
                             fi
                         
                         else
-                            docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel
+                            # Build all services (frontend + all backend services)
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel ${frontendNames} ${backendNames}
                         fi
                     """
                 }
@@ -372,7 +421,7 @@ pipeline {
                 script {
                     def backendNames = BACKEND_SERVICES.join(" ")
                     def frontendNames = FRONTEND_SERVICES.join(" ")
-                    
+        
                     sh """
                         set -e
 
@@ -383,7 +432,7 @@ pipeline {
                         elif [ "${env.BUILD_TYPE}" = "Backend" ]; then
                             SERVICES="${backendNames}"
                         else
-                            SERVICES=""
+                            SERVICES="${frontendNames} ${backendNames}"
                         fi
                         
                         if [ -z "\$SERVICES" ]; then
@@ -402,34 +451,39 @@ pipeline {
                         elif [ "${env.BUILD_TYPE}" = "Backend" ]; then
                             SERVICES="${backendNames}"
                         else
-                            SERVICES=""
+                            SERVICES="${frontendNames} ${backendNames}"
                         fi
         
                         if [ -z "\$SERVICES" ]; then
+                            echo "⚠️ No services specified, starting all services including postgres"
                             docker compose -f ${env.DOCKER_COMPOSE_FILE} up -d
                         else
+                            echo "Starting services: \$SERVICES"
                             docker compose -f ${env.DOCKER_COMPOSE_FILE} up -d \$SERVICES
                         fi
         
                         echo "⏳ Waiting for containers to be healthy/running..."
         
-                        TIMEOUT=60
+                        TIMEOUT=180
                         INTERVAL=5
                         ELAPSED=0
         
                         while [ \$ELAPSED -lt \$TIMEOUT ]; do
                             echo "🔍 Checking container status... (\$ELAPSED/\$TIMEOUT sec)"
         
+                            # Get status for all containers or specific services
                             if [ -z "\$SERVICES" ]; then
                                 STATUS=\$(docker compose -f ${env.DOCKER_COMPOSE_FILE} ps --format json)
                             else
                                 STATUS=\$(docker compose -f ${env.DOCKER_COMPOSE_FILE} ps --format json \$SERVICES)
                             fi
         
-                            NOT_RUNNING=\$(echo "\$STATUS" | jq -s -r '.[] | select(.State != "running")')
+                            # Check if any container is not running
+                            NOT_RUNNING=\$(echo "\$STATUS" | jq -s -r '.[] | select(.State != "running" and .State != "healthy")')
         
                             if [ -z "\$NOT_RUNNING" ]; then
                                 echo "✅ All containers are running!"
+                                docker compose -f ${env.DOCKER_COMPOSE_FILE} ps
                                 exit 0
                             fi
         
