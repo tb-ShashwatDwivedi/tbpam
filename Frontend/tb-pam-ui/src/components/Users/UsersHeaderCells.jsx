@@ -21,12 +21,12 @@ import { resolveUserRoleFromRow } from "../../utils/userSystemPermissions";
       flex: 1,
       renderCell: (row) => <span className="whitespace-normal">{row?.row?.attributes?.['guac-full-name'] || "-"}</span>
     },
-    {
-      key: 'guac-organization',
-      header: 'Organization',
-      flex: 1,
-      renderCell: (row) => <span className="whitespace-normal">{row?.row?.attributes?.['guac-organization'] || "-"}</span>
-    },
+    // {
+    //   key: 'guac-organization', 
+    //   header: 'Organization',
+    //   flex: 1,
+    //   renderCell: (row) => <span className="whitespace-normal">{row?.row?.attributes?.['guac-organization'] || "-"}</span>
+    // },
     {
       key: 'role',
       header: 'Role',

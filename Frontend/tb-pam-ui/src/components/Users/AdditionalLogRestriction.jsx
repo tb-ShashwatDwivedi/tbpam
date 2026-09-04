@@ -1,9 +1,12 @@
 import React from "react";
-import { Trash2 } from "lucide-react";
+import { X } from "lucide-react";
 import {
+  WEEKDAY_OPTIONS,
   emptyTimeRow,
+  getAccountValidityError,
   getMinEndTime,
   getTimeRangeError,
+  getTimeSlotConflicts,
 } from "../../utils/timeRestrictionUtils";
 
 const patchTimeRow = (rows, index, field, fieldValue) => {
@@ -15,84 +18,118 @@ const patchTimeRow = (rows, index, field, fieldValue) => {
 const fieldLabelClass =
   "text-[11px] font-medium text-gray-500 dark:text-gray-400";
 
+const addEntryButtonClass =
+  "bg-gray-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm px-3 py-1.5 rounded";
+
 const TimeRestrictionRows = ({
   rows,
   onDayChange,
   onStartChange,
   onEndChange,
-  onClear,
+  onRemove,
   ariaPrefix,
-}) =>
-  rows.map((row, idx) => {
-    const minEndTime = getMinEndTime(row?.start);
-    const timeError = getTimeRangeError(row);
-
-    return (
-      <div key={idx} className="mb-2">
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="flex flex-col gap-1 min-w-[148px]">
-            <label className={fieldLabelClass}>Date</label>
-            <input
-              type="date"
-              aria-label={`${ariaPrefix} date`}
-              className="border rounded px-2 py-1 dark:bg-slate-800 dark:border-slate-600"
-              value={row?.day || ""}
-              onChange={(e) => onDayChange(idx, e.target.value)}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1 min-w-[112px]">
-            <label className={fieldLabelClass}>Start time</label>
-            <input
-              type="time"
-              aria-label={`${ariaPrefix} start time`}
-              className="border rounded px-2 py-1 dark:bg-slate-800 dark:border-slate-600"
-              value={row?.start || ""}
-              step={300}
-              onChange={(e) => onStartChange(idx, e.target.value)}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1 min-w-[112px]">
-            <label className={fieldLabelClass}>End time</label>
-            <input
-              type="time"
-              aria-label={`${ariaPrefix} end time`}
-              className={`border rounded px-2 py-1 dark:bg-slate-800 ${
-                timeError
-                  ? "border-red-500 dark:border-red-500"
-                  : "dark:border-slate-600"
-              }`}
-              value={row?.end || ""}
-              min={minEndTime}
-              max="23:59"
-              step={300}
-              onChange={(e) => onEndChange(idx, e.target.value)}
-            />
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onClear(idx)}
-            className="p-1.5 mb-0.5 rounded text-gray-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
-            aria-label={`Remove ${ariaPrefix.toLowerCase()} time entry`}
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-        </div>
-
-        {timeError && (
-          <p className="text-xs text-red-500 mt-1">{timeError}</p>
-        )}
+}) => (
+  <div>
+    {rows.length > 0 && (
+      <div className="hidden sm:grid grid-cols-[minmax(140px,1fr)_112px_112px_32px] gap-2 mb-1 px-0.5">
+        <span className={fieldLabelClass}>Day</span>
+        <span className={fieldLabelClass}>Start Time</span>
+        <span className={fieldLabelClass}>End Time</span>
+        <span />
       </div>
-    );
-  });
+    )}
 
-const AdditionalLoginRestrictions = ({ value, onChange }) => {
-  const allowedTimes = value?.allowedTimes?.length ? value.allowedTimes : [emptyTimeRow];
-  const deniedTimes = value?.deniedTimes?.length ? value.deniedTimes : [emptyTimeRow];
+    {rows.map((row, idx) => {
+      const minEndTime = getMinEndTime(row?.start);
+      const timeError = getTimeRangeError(row);
+
+      return (
+        <div key={idx} className="mb-2">
+          <div className="flex flex-wrap sm:grid sm:grid-cols-[minmax(140px,1fr)_112px_112px_32px] items-end gap-2">
+            <div className="flex flex-col gap-1 min-w-[140px]">
+              <label className={`${fieldLabelClass} sm:hidden`}>Day</label>
+              <select
+                aria-label={`${ariaPrefix} day`}
+                className="border rounded px-2 py-1 dark:bg-slate-800 dark:border-slate-600"
+                value={row?.day || ""}
+                onChange={(e) => onDayChange(idx, e.target.value)}
+              >
+                <option value="">Select day</option>
+                {WEEKDAY_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex flex-col gap-1 min-w-[112px]">
+              <label className={`${fieldLabelClass} sm:hidden`}>Start time</label>
+              <input
+                type="time"
+                aria-label={`${ariaPrefix} start time`}
+                className="border rounded px-2 py-1 dark:bg-slate-800 dark:border-slate-600"
+                value={row?.start || ""}
+                step={60}
+                onChange={(e) => onStartChange(idx, e.target.value)}
+              />
+            </div>
+
+            <div className="flex flex-col gap-1 min-w-[112px]">
+              <label className={`${fieldLabelClass} sm:hidden`}>End time</label>
+              <input
+                type="time"
+                aria-label={`${ariaPrefix} end time`}
+                className={`border rounded px-2 py-1 dark:bg-slate-800 ${
+                  timeError
+                    ? "border-red-500 dark:border-red-500"
+                    : "dark:border-slate-600"
+                }`}
+                value={row?.end || ""}
+                min={minEndTime || undefined}
+                max="23:59"
+                step={60}
+                onChange={(e) => onEndChange(idx, e.target.value)}
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onRemove(idx)}
+              className="p-1 mb-0.5 rounded text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+              aria-label={`Remove ${ariaPrefix.toLowerCase()} time entry`}
+            >
+              <X className="w-4 h-4" strokeWidth={3} />
+            </button>
+          </div>
+
+          {timeError && (
+            <p className="text-xs text-red-500 mt-1">{timeError}</p>
+          )}
+        </div>
+      );
+    })}
+  </div>
+);
+
+const AdditionalLoginRestrictions = ({
+  value,
+  onChange,
+  showAccountValidity = false,
+}) => {
+  const allowedTimes = Array.isArray(value?.allowedTimes) ? value.allowedTimes : [];
+  const deniedTimes = Array.isArray(value?.deniedTimes) ? value.deniedTimes : [];
   const allowedHosts = value?.allowedHosts?.length ? value.allowedHosts : [""];
   const deniedHosts = value?.deniedHosts?.length ? value.deniedHosts : [""];
+  const accessWindowStart = value?.accessWindowStart || "";
+  const accessWindowEnd = value?.accessWindowEnd || "";
+  const validFrom = value?.validFrom || "";
+  const validUntil = value?.validUntil || "";
+
+  const slotConflicts = getTimeSlotConflicts(allowedTimes, deniedTimes);
+  const accountValidityError = showAccountValidity
+    ? getAccountValidityError({ validFrom, validUntil })
+    : "";
 
   const emitChange = (patch) => {
     onChange({
@@ -100,6 +137,9 @@ const AdditionalLoginRestrictions = ({ value, onChange }) => {
       deniedTimes,
       allowedHosts,
       deniedHosts,
+      ...(showAccountValidity
+        ? { accessWindowStart, accessWindowEnd, validFrom, validUntil }
+        : {}),
       ...patch,
     });
   };
@@ -112,12 +152,70 @@ const AdditionalLoginRestrictions = ({ value, onChange }) => {
 
   const removeHostRow = (key, index) => {
     const source = key === "allowedHosts" ? allowedHosts : deniedHosts;
+    const next = source.filter((_, i) => i !== index);
+    emitChange({ [key]: next.length ? next : [""] });
+  };
+
+  const removeTimeRow = (key, index) => {
+    const source = key === "allowedTimes" ? allowedTimes : deniedTimes;
     emitChange({ [key]: source.filter((_, i) => i !== index) });
   };
 
   return (
     <div className="space-y-6 border p-4 rounded-md">
       <h3 className="font-semibold text-lg">Additional Restrictions</h3>
+
+      {showAccountValidity && (
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,220px)_minmax(0,220px)] gap-x-4 gap-y-3 items-center">
+            <label className="text-sm font-medium">Allow access after:</label>
+            <input
+              type="time"
+              aria-label="Allow access after"
+              className="border rounded px-2 py-1 dark:bg-slate-800 dark:border-slate-600"
+              value={accessWindowStart}
+              step={60}
+              onChange={(e) => emitChange({ accessWindowStart: e.target.value })}
+            />
+
+            <label className="text-sm font-medium">Do not allow access after:</label>
+            <input
+              type="time"
+              aria-label="Do not allow access after"
+              className="border rounded px-2 py-1 dark:bg-slate-800 dark:border-slate-600"
+              value={accessWindowEnd}
+              step={60}
+              onChange={(e) => emitChange({ accessWindowEnd: e.target.value })}
+            />
+
+            <label className="text-sm font-medium">Enable account after:</label>
+            <input
+              type="date"
+              aria-label="Enable account after"
+              className="border rounded px-2 py-1 dark:bg-slate-800 dark:border-slate-600"
+              value={validFrom}
+              onChange={(e) => emitChange({ validFrom: e.target.value })}
+            />
+
+            <label className="text-sm font-medium">Disable account after:</label>
+            <input
+              type="date"
+              aria-label="Disable account after"
+              className={`border rounded px-2 py-1 dark:bg-slate-800 ${
+                accountValidityError
+                  ? "border-red-500 dark:border-red-500"
+                  : "dark:border-slate-600"
+              }`}
+              value={validUntil}
+              min={validFrom || undefined}
+              onChange={(e) => emitChange({ validUntil: e.target.value })}
+            />
+          </div>
+          {accountValidityError && (
+            <p className="text-xs text-red-500">{accountValidityError}</p>
+          )}
+        </div>
+      )}
 
       <div>
         <label className="block text-sm font-medium mb-2">
@@ -135,12 +233,15 @@ const AdditionalLoginRestrictions = ({ value, onChange }) => {
           onEndChange={(idx, end) =>
             emitChange({ allowedTimes: patchTimeRow(allowedTimes, idx, "end", end) })
           }
-          onClear={(idx) => {
-            const copy = [...allowedTimes];
-            copy[idx] = emptyTimeRow;
-            emitChange({ allowedTimes: copy });
-          }}
+          onRemove={(idx) => removeTimeRow("allowedTimes", idx)}
         />
+        <button
+          type="button"
+          className={addEntryButtonClass}
+          onClick={() => emitChange({ allowedTimes: [...allowedTimes, { ...emptyTimeRow }] })}
+        >
+          Add Entry
+        </button>
       </div>
 
       <div>
@@ -159,13 +260,26 @@ const AdditionalLoginRestrictions = ({ value, onChange }) => {
           onEndChange={(idx, end) =>
             emitChange({ deniedTimes: patchTimeRow(deniedTimes, idx, "end", end) })
           }
-          onClear={(idx) => {
-            const copy = [...deniedTimes];
-            copy[idx] = emptyTimeRow;
-            emitChange({ deniedTimes: copy });
-          }}
+          onRemove={(idx) => removeTimeRow("deniedTimes", idx)}
         />
+        <button
+          type="button"
+          className={addEntryButtonClass}
+          onClick={() => emitChange({ deniedTimes: [...deniedTimes, { ...emptyTimeRow }] })}
+        >
+          Add Entry
+        </button>
       </div>
+
+      {slotConflicts.length > 0 && (
+        <div className="space-y-1" role="alert">
+          {slotConflicts.map((message) => (
+            <p key={message} className="text-xs text-red-500">
+              {message}
+            </p>
+          ))}
+        </div>
+      )}
 
       <div>
         <label className="block text-sm font-medium mb-2">
@@ -182,19 +296,19 @@ const AdditionalLoginRestrictions = ({ value, onChange }) => {
             <button
               type="button"
               onClick={() => removeHostRow("allowedHosts", idx)}
-              className="p-1.5 rounded text-gray-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+              className="p-1.5 rounded text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
               aria-label="Remove allowed host"
             >
-              <Trash2 className="w-4 h-4" />
+              <X className="w-4 h-4" strokeWidth={3} />
             </button>
           </div>
         ))}
         <button
           type="button"
-          className="text-blue-500 text-sm"
+          className={addEntryButtonClass}
           onClick={() => emitChange({ allowedHosts: [...allowedHosts, ""] })}
         >
-          + Add Entry
+          Add Entry
         </button>
       </div>
 
@@ -213,19 +327,19 @@ const AdditionalLoginRestrictions = ({ value, onChange }) => {
             <button
               type="button"
               onClick={() => removeHostRow("deniedHosts", idx)}
-              className="p-1.5 rounded text-gray-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+              className="p-1.5 rounded text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
               aria-label="Remove denied host"
             >
-              <Trash2 className="w-4 h-4" />
+              <X className="w-4 h-4" strokeWidth={3} />
             </button>
           </div>
         ))}
         <button
           type="button"
-          className="text-blue-500 text-sm"
+          className={addEntryButtonClass}
           onClick={() => emitChange({ deniedHosts: [...deniedHosts, ""] })}
         >
-          + Add Entry
+          Add Entry
         </button>
       </div>
     </div>

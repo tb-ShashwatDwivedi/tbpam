@@ -12,11 +12,11 @@ import { validateAssetForm } from "../../validations/assetValidation";
 import { PAM_BACKEND_API } from "../../constants/pam_backend_api";
 import AdditionalLoginRestrictions from "../Users/AdditionalLogRestriction";
 import {
-  filterValidTimeRows,
-  formatTimeForBackend,
+  getTimeSlotConflicts,
   hasTimeRestrictionErrors,
   parseTimeRestrictions,
   sanitizeTimeRows,
+  serializeTimeRestrictions,
 } from "../../utils/timeRestrictionUtils";
 
 const protocolOptions = [
@@ -85,8 +85,8 @@ const getInitialFormValues = () => ({
 });
 
 const getInitialLoginRestrictions = () => ({
-  allowedTimes: [{ day: "", start: "", end: "" }],
-  deniedTimes: [{ day: "", start: "", end: "" }],
+  allowedTimes: [],
+  deniedTimes: [],
   allowedHosts: [""],
   deniedHosts: [""],
 });
@@ -167,27 +167,25 @@ const AssetsForm = ({
     setFormValues((prev) => ({ ...prev, [key]: value }));
   };
 
+  const timeSlotConflicts = getTimeSlotConflicts(
+    loginRestrictions.allowedTimes,
+    loginRestrictions.deniedTimes
+  );
   const timeRestrictionsInvalid =
     hasTimeRestrictionErrors(loginRestrictions.allowedTimes) ||
-    hasTimeRestrictionErrors(loginRestrictions.deniedTimes);
+    hasTimeRestrictionErrors(loginRestrictions.deniedTimes) ||
+    timeSlotConflicts.length > 0;
 
   const handleSubmit = async () => {
     if (timeRestrictionsInvalid) {
-      toast.error("Fix invalid time restrictions before saving.");
+      toast.error(
+        timeSlotConflicts[0] || "Fix invalid time restrictions before saving."
+      );
       return;
     }
 
     /* -------- LOGIN RESTRICTIONS PAYLOAD -------- */
 
-    const allowedTimes = filterValidTimeRows(loginRestrictions.allowedTimes).map(
-      (r) => `${r.day}:${formatTimeForBackend(r.start)}-${formatTimeForBackend(r.end)}`
-    );
-
-    const deniedTimes = filterValidTimeRows(loginRestrictions.deniedTimes).map(
-      (r) => `${r.day}:${formatTimeForBackend(r.start)}-${formatTimeForBackend(r.end)}`
-    );
-
-    // Filter empty hosts
     const allowedHosts = loginRestrictions.allowedHosts
       .filter(host => host && host.trim() !== "");
 
@@ -197,9 +195,12 @@ const AssetsForm = ({
 
     const attributes = {};
 
-    // Always send restriction keys; use empty string when all are cleared
-    attributes["guac-restrict-time-allowed"] = allowedTimes.length > 0 ? allowedTimes.join(",") : "";
-    attributes["guac-restrict-time-denied"] = deniedTimes.length > 0 ? deniedTimes.join(",") : "";
+    attributes["guac-restrict-time-allowed"] = serializeTimeRestrictions(
+      loginRestrictions.allowedTimes
+    );
+    attributes["guac-restrict-time-denied"] = serializeTimeRestrictions(
+      loginRestrictions.deniedTimes
+    );
     attributes["guac-restrict-hosts-allowed"] = allowedHosts.length > 0 ? allowedHosts.join(",") : "";
     attributes["guac-restrict-hosts-denied"] = deniedHosts.length > 0 ? deniedHosts.join(",") : "";
 

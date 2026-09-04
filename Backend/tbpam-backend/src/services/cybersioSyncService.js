@@ -1,5 +1,11 @@
 import axios from 'axios';
 import https from 'https';
+import {
+    buildFallbackEmail,
+    extractCybersioEmail,
+    isPlaceholderEmail,
+    resolveCanonicalEmail,
+} from './emailSync.js';
 
 const CYBERSIO_BASE_URL = process.env.CYBERSIO_API_URL || 'https://localhost:5002';
 
@@ -11,8 +17,6 @@ const cybersioClient = axios.create({
     headers: { 'Content-Type': 'application/json' }
 });
 
-const buildFallbackEmail = (username) => `${username}@tbpam.local`;
-
 const authHeaders = (token) => ({
     Authorization: `Bearer ${token}`,
     'Content-Type': 'application/json',
@@ -22,23 +26,22 @@ const authHeaders = (token) => ({
  * Fetch basic Cybersio user info by TBPAM username.
  * GET /api/auth/users/by-username/:username
  */
-const cybersioGetUserByUsername = async (username) => {
+export const cybersioGetUserByUsername = async (username) => {
     const url = `${CYBERSIO_BASE_URL}/api/auth/users/by-username/${encodeURIComponent(username)}`;
-    console.log("----------------url--------------------", url);
     const response = await cybersioClient.get(url, { timeout: 15000 });
     return response.data;
 };
 
 /**
  * Create a new user in Cybersio via the register API.
- * Uses username@tbpam.local as a placeholder email for users sourced from tbpam.
+ * Uses the tbPAM email when present; otherwise username@tbpam.local.
  * NOTE: bcrypt hashing at BCRYPT_ROUNDS=12 takes ~11s - use a generous timeout.
  */
-const cybersioRegisterApi = async (username, password) => {
+const cybersioRegisterApi = async (username, password, email) => {
     const url = `${CYBERSIO_BASE_URL}/api/auth/register`;
     const payload = {
         username,
-        email: buildFallbackEmail(username),
+        email: email || buildFallbackEmail(username),
         password,
         first_name: username,
         last_name: '',
@@ -160,6 +163,55 @@ export const updateCybersioUserEmail = async (username, email) => {
 };
 
 /**
+ * Align emails between tbPAM (guacamole) and Cyber SIO.
+ * Placeholder addresses (empty / username@tbpam.local) yield to a real address.
+ */
+export const reconcileEmailsWithCybersio = async (
+    username,
+    guacamoleEmail,
+    lookupResult = null,
+) => {
+    if (!username) {
+        return { canonicalEmail: guacamoleEmail || '', cybersioEmail: '', synced: false };
+    }
+
+    try {
+        const resolvedLookup = lookupResult || await cybersioGetUserByUsername(username);
+        const cybersioEmail = extractCybersioEmail(resolvedLookup);
+        const canonicalEmail = resolveCanonicalEmail({
+            username,
+            guacamoleEmail,
+            cybersioEmail,
+        });
+
+        if (
+            canonicalEmail &&
+            !isPlaceholderEmail(canonicalEmail, username) &&
+            isPlaceholderEmail(cybersioEmail, username)
+        ) {
+            await updateCybersioUserEmail(username, canonicalEmail);
+        }
+
+        return {
+            canonicalEmail,
+            cybersioEmail,
+            synced: true,
+        };
+    } catch (error) {
+        if (!isUserNotFoundError(error)) {
+            console.warn(
+                `[CybersioSync] Email reconcile for "${username}" failed: ${extractErrorMessage(error)}`
+            );
+        }
+        return {
+            canonicalEmail: guacamoleEmail || '',
+            cybersioEmail: '',
+            synced: false,
+        };
+    }
+};
+
+/**
  * Syncs a TBPAM-authenticated user with Cybersio.
  *
  * Flow:
@@ -168,21 +220,28 @@ export const updateCybersioUserEmail = async (username, email) => {
  *   3. If register reports duplicate → GET by username (user already exists)
  *   4. All failures are non-fatal; tbpam/guacamole auth is the primary authority
  *
- * @returns {{ cybersioToken: string|null, cybersioUser: object|null, synced: boolean }}
+ * @returns {{ cybersioToken: string|null, cybersioUser: object|null, synced: boolean, canonicalEmail?: string }}
  */
-export const syncUserWithCybersio = async (username, password) => {
+export const syncUserWithCybersio = async (username, password, email) => {
     if (!username || !password) {
         return { cybersioToken: null, cybersioUser: null, synced: false };
     }
+
+    const registerEmail = email && !isPlaceholderEmail(email, username)
+        ? email
+        : buildFallbackEmail(username);
 
     // Step 1: look up existing Cybersio user by username
     try {
         const lookupResult = await cybersioGetUserByUsername(username);
         console.log(`[CybersioSync] User "${username}" found in Cybersio`);
-        return toSyncResult(lookupResult);
+        const reconcile = await reconcileEmailsWithCybersio(username, email, lookupResult);
+        return {
+            ...toSyncResult(lookupResult),
+            canonicalEmail: reconcile.canonicalEmail,
+        };
     } catch (lookupError) {
         if (!isUserNotFoundError(lookupError)) {
-            console.log("----------------lookupError--------------------", lookupError);
             const lookupErrMsg = extractErrorMessage(lookupError);
             console.warn(`[CybersioSync] Cybersio lookup for "${username}" failed: ${lookupErrMsg}`);
             return { cybersioToken: null, cybersioUser: null, synced: false };
@@ -192,13 +251,16 @@ export const syncUserWithCybersio = async (username, password) => {
 
     // Step 2: user not found — register, assign role with JWT, then look up again
     try {
-        const registerResult = await cybersioRegisterApi(username, password);
+        const registerResult = await cybersioRegisterApi(username, password, registerEmail);
         const authToken = registerResult?.token || null;
 
         await assignDefaultRoleToUser(username, authToken);
 
         const lookupAfterRegister = await cybersioGetUserByUsername(username);
-        return toSyncResult(lookupAfterRegister, authToken);
+        return {
+            ...toSyncResult(lookupAfterRegister, authToken),
+            canonicalEmail: registerEmail,
+        };
     } catch (registerError) {
         const registerErrMsg = extractErrorMessage(registerError);
 
@@ -208,7 +270,11 @@ export const syncUserWithCybersio = async (username, password) => {
             try {
                 const lookupResult = await cybersioGetUserByUsername(username);
                 console.log(`[CybersioSync] User "${username}" already exists in Cybersio; linked by username`);
-                return toSyncResult(lookupResult);
+                const reconcile = await reconcileEmailsWithCybersio(username, email, lookupResult);
+                return {
+                    ...toSyncResult(lookupResult),
+                    canonicalEmail: reconcile.canonicalEmail,
+                };
             } catch (lookupError) {
                 console.warn(`[CybersioSync] User "${username}" exists in Cybersio but lookup failed: ${extractErrorMessage(lookupError)}`);
             }

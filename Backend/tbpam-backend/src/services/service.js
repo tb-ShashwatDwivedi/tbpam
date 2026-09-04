@@ -1,5 +1,13 @@
 import { getHelperFunction, pathcHelperFunction, vaultPostHelperFunction, vaultGetHelperFunction, vaultPutHelperFunction, vaultDeleteHelperFunction, vaultPostJsonHelperFunction, logLogout, resolvePamTokenInfo } from "../helpers/apiHelperFunction.js";
 import { getLinuxCreds } from "../vault/vaultBroker.js";
+import {
+    buildEscrowListCommand,
+    buildSoftHsmSlotsCommand,
+    hsmCommandEnv,
+    isMissingEscrowListing,
+    parseEscrowDirectoryEntries,
+    parseSoftHsmSlots,
+} from "../vault/hsmHostCommands.js";
 import { BACKEND_API, JIRA_BASE_URL, JIRA_USERNAME, JIRA_AUTH_TOKEN, JIRA_API } from "../constants/backend_api.js";
 import {
     postHelperFunction,
@@ -8,7 +16,7 @@ import {
 } from "../helpers/apiHelperFunction.js";
 import { getAuthToken } from "../helpers/apiHelperFunction.js";
 import { getNetDataHelperFunction } from "../helpers/netDataHelperFunction.js";
-import { query } from "../config/db.js";
+import { query, queryCybersio } from "../config/db.js";
 import { script } from "../constants/Scripts.js";
 import axios from "axios";
 import { paginationHelper } from "../helpers/serviceHelper.js";
@@ -24,7 +32,8 @@ import { log } from "console";
 import SSH from "ssh2-promise";
 import { v4 as uuidv4 } from "uuid";
 
-import { syncUserWithCybersio, updateCybersioUserPassword } from "./cybersioSyncService.js";
+import { syncUserWithCybersio, updateCybersioUserPassword, updateCybersioUserEmail, reconcileEmailsWithCybersio } from "./cybersioSyncService.js";
+import { isPlaceholderEmail, resolveCanonicalEmail } from "./emailSync.js";
 import { getAdminToken } from "./itsmService.js";
 import { normalizeClientIp } from "../helpers/ipUtils.js";
 import {
@@ -99,16 +108,16 @@ service.getAuthToken = async ({ url, form_data, source_ip }) => {
     const authFailed = !result?.authToken && result?.success === false;
     const authStatus = result?.status || result?.data?.status || null;
     if (authFailed || authStatus === 401 || authStatus === 403) {
-        notificationService.triggerNotification('breach_attempt', {
-            username: form_data?.username || 'unknown',
-            source_ip: source_ip || 'unknown',
-            status: 'login_failed',
-            severity: 'high',
-            action: 'authentication',
-            reason: result?.message || result?.data?.message || 'Authentication failed',
-            detail: `Failed login attempt for user: ${form_data?.username || 'unknown'} from ${source_ip || 'unknown'}: ${result?.message || result?.data?.message || 'Authentication failed'}`,
-            attempted_at: new Date().toISOString(),
-        }).catch(() => { });
+        // notificationService.triggerNotification('breach_attempt', {
+        //     username: form_data?.username || 'unknown',
+        //     source_ip: source_ip || 'unknown',
+        //     status: 'login_failed',
+        //     severity: 'high',
+        //     action: 'authentication',
+        //     reason: result?.message || result?.data?.message || 'Authentication failed',
+        //     detail: `Failed login attempt for user: ${form_data?.username || 'unknown'} from ${source_ip || 'unknown'}: ${result?.message || result?.data?.message || 'Authentication failed'}`,
+        //     attempted_at: new Date().toISOString(),
+        // }).catch(() => { });
     }
 
     // Secondary authentication/sync with Cybersio (non-fatal):
@@ -118,7 +127,49 @@ service.getAuthToken = async ({ url, form_data, source_ip }) => {
     if (result?.authToken) {
         let cybersioSyncResult = { cybersioToken: null, cybersioUser: null, synced: false };
         try {
-            cybersioSyncResult = await syncUserWithCybersio(form_data?.username, form_data?.password);
+            const username = form_data?.username;
+            let guacamoleUser = null;
+            let guacamoleEmail = '';
+            try {
+                const detailRes = await getHelperFunction({
+                    url: BACKEND_API.USER_DETAIL(username),
+                    token: result.authToken,
+                });
+                guacamoleUser = detailRes?.data || null;
+                guacamoleEmail = getUserEmailFromRecord(guacamoleUser);
+            } catch (detailError) {
+                console.warn('[CybersioSync] Failed to load guacamole email before sync:', detailError?.message);
+            }
+
+            cybersioSyncResult = await syncUserWithCybersio(
+                username,
+                form_data?.password,
+                guacamoleEmail,
+            );
+
+            const canonicalEmail = cybersioSyncResult?.canonicalEmail;
+            if (
+                guacamoleUser &&
+                canonicalEmail &&
+                !isPlaceholderEmail(canonicalEmail, username) &&
+                isPlaceholderEmail(guacamoleEmail, username)
+            ) {
+                await putHelperFunction({
+                    url: BACKEND_API.UPDATE_USER(username),
+                    data: {
+                        ...guacamoleUser,
+                        attributes: {
+                            ...(guacamoleUser.attributes || {}),
+                            'guac-email-address': canonicalEmail,
+                        },
+                    },
+                    token: result.authToken,
+                }).catch((persistError) => {
+                    console.warn(
+                        `[CybersioSync] Failed to persist canonical email for "${username}": ${persistError?.message}`,
+                    );
+                });
+            }
         } catch (syncError) {
             console.error('[CybersioSync] Unexpected error during cybersio sync:', syncError);
         }
@@ -981,6 +1032,37 @@ const getUserEmailFromRecord = (user) => {
 
 const normalizeEmailAddress = (email) => String(email || '').trim().toLowerCase();
 
+const loadCybersioEmailsByUsername = async () => {
+    try {
+        const result = await queryCybersio(`
+            SELECT LOWER(user_name) AS username, email
+            FROM users
+            WHERE COALESCE(is_deleted, false) = false
+        `);
+        const emailsByUsername = new Map();
+        for (const row of result?.rows || []) {
+            const username = String(row.username || '').trim().toLowerCase();
+            const email = String(row.email || '').trim();
+            if (username && email) emailsByUsername.set(username, email);
+        }
+        return emailsByUsername;
+    } catch (error) {
+        console.warn('[users] Failed to load Cybersio emails:', error?.message);
+        return new Map();
+    }
+};
+
+const applyCanonicalEmailToUser = (user, canonicalEmail) => {
+    if (!user || !canonicalEmail) return user;
+    return {
+        ...user,
+        attributes: {
+            ...(user.attributes || {}),
+            'guac-email-address': canonicalEmail,
+        },
+    };
+};
+
 const loadMergedUsers = async (token) => {
     const usersData = await getHelperFunction({ url: BACKEND_API.GET_USERS, token });
     if (usersData.status !== 200) {
@@ -1045,8 +1127,21 @@ service.users = async ({ token, page = 0, limit = 10, search = '' }) => {
         console.warn('[users] Failed to fetch roles:', roleErr.message);
     }
 
+    const cybersioEmails = await loadCybersioEmailsByUsername();
+
     for (const [username, user] of mergedUsersMap) {
         user.role = roleMap.get(username) || 'User';
+        const guacamoleEmail = getUserEmailFromRecord(user);
+        const cybersioEmail = cybersioEmails.get(String(username).trim().toLowerCase()) || '';
+        const canonicalEmail = resolveCanonicalEmail({
+            username,
+            guacamoleEmail,
+            cybersioEmail,
+        });
+        if (canonicalEmail && canonicalEmail !== guacamoleEmail) {
+            const updated = applyCanonicalEmailToUser(user, canonicalEmail);
+            user.attributes = updated.attributes;
+        }
     }
 
     const usersArray = Array.from(mergedUsersMap.values()).sort((a, b) =>
@@ -1094,7 +1189,8 @@ const addISTOffset = (hhmm) => {
 // Transforms "dayOfWeek:HHMM-HHMM,..." by subtracting IST offset from each time part
 const addISTOffsetToTimeRestriction = (timeStr) => {
     if (!timeStr || typeof timeStr !== 'string' || !timeStr.trim()) return timeStr;
-    return timeStr.split(',').map(range => {
+    const entries = timeStr.split(/[;,]/).map((range) => range.trim()).filter(Boolean);
+    return entries.map(range => {
         const colonIdx = range.indexOf(':');
         if (colonIdx === -1) return range;
 
@@ -1114,7 +1210,7 @@ const addISTOffsetToTimeRestriction = (timeStr) => {
         else if (day > 7) day -= 7;
 
         return `${day}:${startResult.time}-${endResult.time}`;
-    }).join(',');
+    }).join(';');
 };
 // Applies IST (-5:30) offset to guac-restrict-time fields in data.attributes
 const applyTimeOffsetToParams = (data) => {
@@ -1162,6 +1258,14 @@ service.createUser = async (data, token, currentUser) => {
             detail: `New user created: ${data?.username}`,
             ...activityActor(currentUser)
         }, { before: null, after: transformedData });
+
+        if (data?.username && data?.password && email) {
+            syncUserWithCybersio(data.username, data.password, email).catch((syncError) => {
+                console.warn(
+                    `[CybersioSync] Failed to sync new user "${data.username}" to Cybersio: ${syncError?.message}`,
+                );
+            });
+        }
     }
     return result;
 }
@@ -1200,7 +1304,8 @@ const removeISTOffset = (hhmm) => {
 // Transforms "dayOfWeek:HHMM-HHMM,..." by adding IST offset to each time part
 const removeISTOffsetFromTimeRestriction = (timeStr) => {
     if (!timeStr || typeof timeStr !== 'string' || !timeStr.trim()) return timeStr;
-    return timeStr.split(',').map(range => {
+    const entries = timeStr.split(/[;,]/).map((range) => range.trim()).filter(Boolean);
+    return entries.map(range => {
         const colonIdx = range.indexOf(':');
         if (colonIdx === -1) return range;
 
@@ -1220,7 +1325,7 @@ const removeISTOffsetFromTimeRestriction = (timeStr) => {
         else if (day > 7) day -= 7;
 
         return `${day}:${startResult.time}-${endResult.time}`;
-    }).join(',');
+    }).join(';');
 };
 
 const applyReverseTimeOffsetToParams = (data) => {
@@ -1271,7 +1376,7 @@ service.getUser = async (id, token) => {
         return null;
     });
 
-    let user_detail_data = user_detail_res?.data;``
+    let user_detail_data = user_detail_res?.data;
 
     if (dataSource === 'ldap') {
         const ldapUsersData = await getHelperFunction({ url: BACKEND_API.GET_LDAP_USERS, token });
@@ -1286,6 +1391,33 @@ service.getUser = async (id, token) => {
     }
 
     if (user_detail_data) {
+        const guacamoleEmail = getUserEmailFromRecord(user_detail_data);
+        try {
+            const reconcile = await reconcileEmailsWithCybersio(id, guacamoleEmail);
+            const canonicalEmail = reconcile.canonicalEmail;
+            if (
+                canonicalEmail &&
+                canonicalEmail !== guacamoleEmail &&
+                !isPlaceholderEmail(canonicalEmail, id)
+            ) {
+                const persistPayload = applyCanonicalEmailToUser(user_detail_data, canonicalEmail);
+                await putHelperFunction({
+                    url: BACKEND_API.UPDATE_USER(id),
+                    data: persistPayload,
+                    token,
+                }).catch((persistError) => {
+                    console.warn(
+                        `[CybersioSync] Failed to persist canonical email for "${id}": ${persistError?.message}`,
+                    );
+                });
+                user_detail_data = persistPayload;
+            }
+        } catch (reconcileError) {
+            console.warn(
+                `[CybersioSync] Failed to reconcile email for "${id}": ${reconcileError?.message}`,
+            );
+        }
+
         user_detail_data = applyReverseTimeOffsetToParams(user_detail_data);
     }
 
@@ -1331,6 +1463,20 @@ service.updateUser = async (id, data, token, currentUser, options = {}) => {
                 await updateCybersioUserPassword(username, data.password);
             } catch (syncError) {
                 console.error('[CybersioSync] Unexpected error during password sync:', syncError);
+            }
+        }
+
+        if (!options.skipCybersioSync) {
+            const username = data.username || before?.username || id;
+            const email = data?.attributes?.['guac-email-address']
+                || getUserEmailFromRecord(transformedData)
+                || getUserEmailFromRecord(before);
+            if (email && !isPlaceholderEmail(email, username)) {
+                try {
+                    await updateCybersioUserEmail(username, email);
+                } catch (syncError) {
+                    console.error('[CybersioSync] Unexpected error during email sync:', syncError);
+                }
             }
         }
     }
@@ -2799,59 +2945,6 @@ const runVaultVmCommand = async (command) => {
     }
 };
 
-const parseSoftHsmSlots = (stdout = '') => {
-    const slots = [];
-    const blocks = stdout.split(/^Slot /m).slice(1);
-
-    for (const block of blocks) {
-        const slotId = block.match(/^(\S+)/)?.[1] || null;
-        const tokenPresentMatch = block.match(/Token present:\s*(yes|no)/i);
-        const initializedMatch = block.match(/Initialized:\s*(yes|no)/i);
-        const labelMatch = block.match(/Label:\s*(.*)$/m);
-
-        slots.push({
-            slot_id: slotId,
-            token_present: tokenPresentMatch?.[1]?.toLowerCase() === 'yes',
-            initialized: initializedMatch?.[1]?.toLowerCase() === 'yes',
-            label: (labelMatch?.[1] || '').trim(),
-        });
-    }
-
-    return slots;
-};
-
-const parseEscrowDirectoryEntries = (stdout = '') => {
-    const entries = [];
-
-    for (const line of stdout.split('\n')) {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith('total ')) continue;
-
-        // Prefer directory entries from `ls -la` (skip `.` / `..`).
-        const match = trimmed.match(
-            /^d[rwx-]{9}\s+\d+\s+\S+\s+\S+\s+\d+\s+\S+\s+\S+\s+\S+\s+(.+)$/,
-        );
-        if (!match) continue;
-
-        const name = match[1].trim();
-        if (!name || name === '.' || name === '..') continue;
-        entries.push(name);
-    }
-
-    // Fallback: plain `ls -1` style listing if `-la` parsing found nothing.
-    if (entries.length === 0) {
-        for (const line of stdout.split('\n')) {
-            const name = line.trim();
-            if (!name || name === '.' || name === '..' || name.startsWith('total ')) {
-                continue;
-            }
-            if (name.includes(' ')) continue;
-            entries.push(name);
-        }
-    }
-
-    return entries;
-};
 
 service.getTotalManagedCredentials = async () => {
     try {
@@ -2933,9 +3026,25 @@ service.getRotationToday = async () => {
 
 service.getEscrowEntries = async () => {
     try {
+        const { container, escrowDir } = hsmCommandEnv();
         const { code, stdout, stderr } = await runVaultVmCommand(
-            'ls -la /opt/escrow/ 2>/dev/null || ls -la /opt/escrow 2>/dev/null',
+            buildEscrowListCommand({ container, escrowDir }),
         );
+        const listingOutput = `${stdout || ''}\n${stderr || ''}`;
+
+        if (isMissingEscrowListing(listingOutput, code)) {
+            return {
+                status: 200,
+                success: true,
+                message: 'Escrow entries in HSM counted successfully',
+                data: {
+                    escrow_entries: 0,
+                    entries: [],
+                    by_entry: {},
+                    by_mount: {},
+                },
+            };
+        }
 
         if (code !== 0) {
             const detail = (stderr || stdout || '').trim();
@@ -2980,7 +3089,7 @@ service.getEscrowEntries = async () => {
 service.getBreakGlassReadiness = async () => {
     try {
         const [softHsmResult, eventsRes] = await Promise.all([
-            runVaultVmCommand('softhsm2-util --show-slots'),
+            runVaultVmCommand(buildSoftHsmSlotsCommand({ container: hsmCommandEnv().container })),
             query(
                 `
                 SELECT COUNT(*)::int AS events_today

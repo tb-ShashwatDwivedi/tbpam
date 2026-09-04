@@ -964,7 +964,7 @@ export const operationsSwaggerDocs = {
         tags: ['Vault HSM'],
         summary: 'Count escrow entries on the vault VM',
         description:
-          'SSHs to the vault VM and counts directories under /opt/escrow (one entry per host directory).',
+          'SSHs to the Vault/HSM Docker host and lists ESCROW_DIR inside HSM_CONTAINER_NAME (docker exec). A missing directory counts as zero entries.',
         security: tbpamTokenSecurity,
         responses: {
           200: openApiJsonResponse(
@@ -979,7 +979,7 @@ export const operationsSwaggerDocs = {
         tags: ['Vault HSM'],
         summary: 'Get break-glass SoftHSM readiness',
         description:
-          'SSHs to the vault VM, runs softhsm2-util --show-slots, and treats readiness as true when any slot has Token present: yes. Also returns glass-break HSM events for today.',
+          'SSHs to the Vault/HSM Docker host and runs softhsm2-util --show-slots inside HSM_CONTAINER_NAME. Readiness is true when any slot has Token present: yes. Also returns glass-break HSM events for today.',
         security: tbpamTokenSecurity,
         responses: {
           200: openApiJsonResponse(

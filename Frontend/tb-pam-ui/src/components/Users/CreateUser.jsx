@@ -14,10 +14,14 @@ import { scrollToFirstError } from "../../utils/scroll_to_error";
 import AdditionalLoginRestrictions from "./AdditionalLogRestriction";
 import ActionsSelector from "../AssetPolicies/ActionsSelector";
 import {
-  filterValidTimeRows,
-  formatTimeForBackend,
+  formatAccessWindowForBackend,
+  getAccountValidityError,
+  getTimeSlotConflicts,
   hasTimeRestrictionErrors,
+  parseAccessWindowForInput,
+  parseDateAttribute,
   parseTimeRestrictions,
+  serializeTimeRestrictions,
 } from "../../utils/timeRestrictionUtils";
 import {
   applyUserSystemPermissions,
@@ -51,22 +55,16 @@ const clearFieldError = (errors, field) => {
   return next;
 };
 
-const formatDateForInput = (dateString) => {
-  if (!dateString) return "";
-  const date = new Date(dateString);
-  if (Number.isNaN(date.getTime())) return "";
-  date.setDate(date.getDate() - 1);
-  return date.toISOString().slice(0, 10);
-};
-
-const formatDateForBackend = (dateString) => {
-  if (!dateString) return null;
-
-  const date = new Date(dateString);
-  date.setDate(date.getDate() + 1);
-
-  return date.toISOString().slice(0, 10);
-};
+const getEmptyLoginRestrictions = () => ({
+  accessWindowStart: "",
+  accessWindowEnd: "",
+  validFrom: "",
+  validUntil: "",
+  allowedTimes: [],
+  deniedTimes: [],
+  allowedHosts: [""],
+  deniedHosts: [""],
+});
 
 const parseHostRestrictions = (hostString) => {
   if (!hostString || hostString.trim() === "") {
@@ -108,18 +106,11 @@ const CreateUser = ({
     email: "",
     password: "",
     organization: "",
-    date_expired: "",
-    // role: "user",
-    // secret_key_generated: false,
-    // authentication_device_confirmed: false,
   });
 
-  const [loginRestrictions, setLoginRestrictions] = useState({
-    allowedTimes: [{ day: "", start: "", end: "" }],
-    deniedTimes: [{ day: "", start: "", end: "" }],
-    allowedHosts: [""],
-    deniedHosts: [""],
-  });
+  const [loginRestrictions, setLoginRestrictions] = useState(
+    getEmptyLoginRestrictions
+  );
 
   const [errors, setErrors] = useState({});
   const [showPassword, setShowPassword] = useState(false);
@@ -139,9 +130,6 @@ const CreateUser = ({
         email: attrs["guac-email-address"] || "",
         password: "",
         organization: attrs["guac-organization"] || "",
-        date_expired: formatDateForInput(attrs["valid-until"]),
-        // role: attrs["guac-organization-role"] || "user",
-
       });
 
       const allowedTimes = parseTimeRestrictions(attrs["guac-restrict-time-allowed"]);
@@ -151,6 +139,10 @@ const CreateUser = ({
       const perms = resolveSystemPermissionsFromUserRecord(userDetails);
 
       setLoginRestrictions({
+        accessWindowStart: parseAccessWindowForInput(attrs["access-window-start"]),
+        accessWindowEnd: parseAccessWindowForInput(attrs["access-window-end"]),
+        validFrom: parseDateAttribute(attrs["valid-from"]),
+        validUntil: parseDateAttribute(attrs["valid-until"]),
         allowedTimes,
         deniedTimes,
         allowedHosts,
@@ -166,15 +158,8 @@ const CreateUser = ({
         password: "",
         organization: "",
         system_roles: "",
-        date_expired: "",
-        // role: "user",
       });
-      setLoginRestrictions({
-        allowedTimes: [{ day: "", start: "", end: "" }],
-        deniedTimes: [{ day: "", start: "", end: "" }],
-        allowedHosts: [""],
-        deniedHosts: [""],
-      });
+      setLoginRestrictions(getEmptyLoginRestrictions());
       setSystemPermissions([]);
       setOriginalSystemPermissions([]);
       setErrors({});
@@ -183,13 +168,24 @@ const CreateUser = ({
 
   /* ------------------ SUBMIT ------------------ */
 
+  const timeSlotConflicts = getTimeSlotConflicts(
+    loginRestrictions.allowedTimes,
+    loginRestrictions.deniedTimes
+  );
+  const accountValidityError = getAccountValidityError(loginRestrictions);
   const timeRestrictionsInvalid =
     hasTimeRestrictionErrors(loginRestrictions.allowedTimes) ||
-    hasTimeRestrictionErrors(loginRestrictions.deniedTimes);
+    hasTimeRestrictionErrors(loginRestrictions.deniedTimes) ||
+    timeSlotConflicts.length > 0 ||
+    Boolean(accountValidityError);
 
   const handleSubmit = async () => {
     if (timeRestrictionsInvalid) {
-      toast.error("Fix invalid time restrictions before saving.");
+      toast.error(
+        accountValidityError ||
+          timeSlotConflicts[0] ||
+          "Fix invalid time restrictions before saving."
+      );
       return;
     }
 
@@ -197,40 +193,33 @@ const CreateUser = ({
       "guac-full-name": formValues.name,
       "guac-email-address": formValues.email,
       timezone: "Indian/Antananarivo",
-      "valid-from": "",
       "guac-organization": formValues.organization,
-      // "guac-organization-role": formValues.role,
+      "access-window-start": formatAccessWindowForBackend(
+        loginRestrictions.accessWindowStart
+      ),
+      "access-window-end": formatAccessWindowForBackend(
+        loginRestrictions.accessWindowEnd
+      ),
+      "valid-from": loginRestrictions.validFrom || "",
+      "valid-until": loginRestrictions.validUntil || "",
     };
 
     /* -------- LOGIN RESTRICTIONS PAYLOAD -------- */
 
-    // Filter and format allowed times
-    const allowedTimes = filterValidTimeRows(loginRestrictions.allowedTimes).map(
-      (r) => `${r.day}:${formatTimeForBackend(r.start)}-${formatTimeForBackend(r.end)}`
-    );
-
-    const deniedTimes = filterValidTimeRows(loginRestrictions.deniedTimes).map(
-      (r) => `${r.day}:${formatTimeForBackend(r.start)}-${formatTimeForBackend(r.end)}`
-    );
-
-    // Filter empty hosts
     const allowedHosts = loginRestrictions.allowedHosts
       .filter(host => host && host.trim() !== "");
 
     const deniedHosts = loginRestrictions.deniedHosts
       .filter(host => host && host.trim() !== "");
 
-
-    // Always send restriction keys; use empty string when all are cleared
-    attributes["guac-restrict-time-allowed"] = allowedTimes.length > 0 ? allowedTimes.join(",") : "";
-    attributes["guac-restrict-time-denied"] = deniedTimes.length > 0 ? deniedTimes.join(",") : "";
+    attributes["guac-restrict-time-allowed"] = serializeTimeRestrictions(
+      loginRestrictions.allowedTimes
+    );
+    attributes["guac-restrict-time-denied"] = serializeTimeRestrictions(
+      loginRestrictions.deniedTimes
+    );
     attributes["guac-restrict-hosts-allowed"] = allowedHosts.length > 0 ? allowedHosts.join(",") : "";
     attributes["guac-restrict-hosts-denied"] = deniedHosts.length > 0 ? deniedHosts.join(",") : "";
-
-
-    attributes["valid-until"] = formValues.date_expired
-      ? formatDateForBackend(formValues.date_expired)
-      : "";
 
     const submitData = {
       username: formValues.username.trim(),
@@ -415,20 +404,9 @@ const CreateUser = ({
               })
             }
           />
-          <FormInput
-            label="Date Expired"
-            type="date"
-            value={formValues.date_expired || ""}
-            onChange={(e) =>
-              setFormValues({
-                ...formValues,
-                date_expired: e.target.value,
-              })
-            }
-          />
-
 
           <AdditionalLoginRestrictions
+            showAccountValidity
             value={loginRestrictions}
             onChange={setLoginRestrictions}
           />
