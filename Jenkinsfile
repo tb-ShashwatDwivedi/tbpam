@@ -205,62 +205,14 @@ pipeline {
                                 cp Backend/${service}/Dockerfile ${env.BACKEND_WORKSPACE}/${service}/ 2>/dev/null || true
                                 cp Backend/${service}/package*.json ${env.BACKEND_WORKSPACE}/${service}/ 2>/dev/null || true
                                 cp Backend/${service}/system-packages.txt ${env.BACKEND_WORKSPACE}/${service}/ 2>/dev/null || true
+                                cp -r Backend/tbpam-hsm ${env.BACKEND_WORKSPACE}/tbpam-hsm/
+                                cp -r Backend/tbpam-vault ${env.BACKEND_WORKSPACE}/tbpam-vault/
+                                cp -r Backend/tbpam-core ${env.BACKEND_WORKSPACE}/tbpam-core/
+                                
                                 echo "✅ Copied ${service}"
                             """
                         }
                     }
-                }
-            }
-        }
-
-        stage('Core Directories Transportation') {
-            steps {
-                script {
-                    sh '''
-                        set -e
-                        
-                        echo "📂 Starting Core directory copy process..."
-                        
-                        SOURCE_DIR="Core/tbpam-core"
-                        TARGET_DIR="/home/jenkins/workspace/tb-PAM/Backend/tbpam-core"
-                        
-                        # Check if source directories exist
-                        if [ ! -d "${SOURCE_DIR}/client" ]; then
-                            echo "❌ Source client directory not found: ${SOURCE_DIR}/client"
-                            exit 1
-                        fi
-                        
-                        if [ ! -d "${SOURCE_DIR}/server" ]; then
-                            echo "❌ Source server directory not found: ${SOURCE_DIR}/server"
-                            exit 1
-                        fi
-                        
-                        # Create target directory if it doesn't exist
-                        echo "📁 Creating target directory: ${TARGET_DIR}"
-                        mkdir -p ${TARGET_DIR}
-                        
-                        # Remove existing client directory in VM
-                        echo "🗑️ Removing existing client directory..."
-                        rm -rf ${TARGET_DIR}/client
-                        
-                        # Remove existing server directory in VM
-                        echo "🗑️ Removing existing server directory..."
-                        rm -rf ${TARGET_DIR}/server
-                        
-                        # Copy client directory
-                        echo "📋 Copying client directory..."
-                        cp -r ${SOURCE_DIR}/client ${TARGET_DIR}/
-                        
-                        # Copy server directory
-                        echo "📋 Copying server directory..."
-                        cp -r ${SOURCE_DIR}/server ${TARGET_DIR}/
-                        
-                        # Verify copy
-                        echo "✅ Verification:"
-                        ls -la ${TARGET_DIR}/
-                        
-                        echo "✅ Core directories copied successfully to ${TARGET_DIR}"
-                    '''
                 }
             }
         }
