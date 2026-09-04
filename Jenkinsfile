@@ -285,8 +285,7 @@ pipeline {
                             [source: "schema", dest: "schema"]
                         ],
                         "tbpam-hsm": [
-                            [source: "tokens", dest: "tokens"],
-                            [source: "config", dest: "config"]
+                            [source: "tokens", dest: "tokens"]
                         ],
                         "tbpam-vault": [
                             [source: "data", dest: "data"],
