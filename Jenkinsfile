@@ -54,7 +54,6 @@ pipeline {
             choices: ['Default', 'Frontend', 'Backend'],
             description: 'Select build scope'
         )
-        
     }
     
     environment {
@@ -218,60 +217,86 @@ pipeline {
             }
         }
 
-       stage('Copy to Infra Directory') {
+        stage('Copy to Infra Directory') {
             when {
                 expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend' }
             }
             steps {
                 script {
+                    // Define the mapping of services to their source directories/files
+                    def infraCopyMap = [
+                        "tbpam-backend": [
+                            [source: "discover_account.yml", dest: "discover_account.yml"]
+                        ],
+                        "tbpam-core": [
+                            [source: "config", dest: "config"],
+                            [source: "schema", dest: "schema"]
+                        ],
+                        "tbpam-hsm": [
+                            [source: "tokens", dest: "tokens"]
+                        ],
+                        "tbpam-vault": [
+                            [source: "data", dest: "data"],
+                            [source: "local-config", dest: "local-config"]
+                        ]
+                    ]
+                    
                     sh """
                         set -e
-                        echo "📁 Copying backend services to Infra directory..."
+                        echo "[$(date +%Y-%m-%d_%H:%M:%S)] 📁 Copying backend services to Infra directory..."
                         
-                        # Create Infra directory if it doesn't exist
+                        # Clean and create Infra directory structure
                         rm -rf ${env.INFRA_WORKSPACE}
                         mkdir -p ${env.INFRA_WORKSPACE}
-                        mkdir -p ${env.INFRA_WORKSPACE}/tbpam-backend
-                        mkdir -p ${env.INFRA_WORKSPACE}/tbpam-core
-                        mkdir -p ${env.INFRA_WORKSPACE}/tbpam-hsm
-                        mkdir -p ${env.INFRA_WORKSPACE}tbpam-vault
                         
-                        # Copy tbpam-backend
-                        if [ -d "Backend/tbpam-backend" ]; then
-                            cp -r Backend/tbpam-backend/discover_account.yml ${env.INFRA_WORKSPACE}/tbpam-backend/
-                            echo "✅ Copied tbpam-backend to Infra/tbpam-backend"
-                        else
-                            echo "⚠️ tbpam-backend not found"
-                        fi
+                        # Create directories for each service
+                        for service in ${infraCopyMap.keySet().join(' ')}; do
+                            mkdir -p ${env.INFRA_WORKSPACE}/\$service
+                            echo "📁 Created directory: ${env.INFRA_WORKSPACE}/\$service"
+                        done
+                    """
+                    
+                    // Copy files using the map
+                    infraCopyMap.each { service, items ->
+                        sh """
+                            set -e
+                            echo "[$(date +%Y-%m-%d_%H:%M:%S)] 📦 Processing ${service}..."
+                            
+                            if [ ! -d "Backend/${service}" ]; then
+                                echo "⚠️ ${service} directory not found in Backend/"
+                                exit 0
+                            fi
+                        """
                         
-                        # Copy tbpam-core
-                        if [ -d "Backend/tbpam-core" ]; then
-                            cp -r Backend/tbpam-core/config ${env.INFRA_WORKSPACE}/tbpam-core/
-                            cp -r Backend/tbpam-core/schema ${env.INFRA_WORKSPACE}/tbpam-core/
-                            echo "✅ Copied tbpam-core to Infra/tbpam-core"
-                        else
-                            echo "⚠️ tbpam-core not found"
-                        fi
-                        
-                        # Copy tbpam-hsm
-                        if [ -d "Backend/tbpam-hsm" ]; then
-                            cp -r Backend/tbpam-hsm/tokens ${env.INFRA_WORKSPACE}/tbpam-hsm/
-                            echo "✅ Copied tbpam-hsm to Infra/tbpam-hsm"
-                        else
-                            echo "⚠️ tbpam-hsm not found"
-                        fi
-                        
-                        # Copy tbpam-vault
-                        if [ -d "Backend/tbpam-vault" ]; then
-                            cp -r Backend/tbpam-vault/data ${env.INFRA_WORKSPACE}/tbpam-vault/
-                            cp -r Backend/tbpam-vault/local-config ${env.INFRA_WORKSPACE}/tbbpam-vault/
-                            echo "✅ Copied tbpam-vault to Infra/tbpam-vault"
-                        else
-                            echo "⚠️ tbpam-vault not found"
-                        fi
-                        
-                        echo "📁 Infra directory contents:"
-                        ls -la ${env.INFRA_WORKSPACE}/
+                        items.each { item ->
+                            sh """
+                                set -e
+                                SOURCE="Backend/${service}/${item.source}"
+                                DEST="${env.INFRA_WORKSPACE}/${service}/${item.dest}"
+                                
+                                if [ -e "\$SOURCE" ]; then
+                                    if [ -d "\$SOURCE" ]; then
+                                        cp -r "\$SOURCE" "\$DEST"
+                                    else
+                                        cp "\$SOURCE" "\$DEST"
+                                    fi
+                                    echo "✅ Copied ${service}/${item.source} to Infra/${service}/${item.dest}"
+                                else
+                                    echo "⚠️ ${service}/${item.source} not found, skipping..."
+                                fi
+                            """
+                        }
+                    }
+                    
+                    sh """
+                        echo ""
+                        echo "[$(date +%Y-%m-%d_%H:%M:%S)] 📁 Infra directory structure:"
+                        find ${env.INFRA_WORKSPACE} -type f -o -type d | sort
+                        echo ""
+                        echo "[$(date +%Y-%m-%d_%H:%M:%S)] 📄 Infra directory contents:"
+                        ls -laR ${env.INFRA_WORKSPACE}/
+                        echo ""
+                        echo "[$(date +%Y-%m-%d_%H:%M:%S)] ✅ Copy to Infra completed successfully"
                     """
                 }
             }
@@ -311,7 +336,6 @@ pipeline {
         stage('Docker Build') {
             steps {
                 script {
-                    // FIXED: BACKEND_SERVICES is already a list of strings, no .name needed
                     def backendNames = BACKEND_SERVICES.join(" ")
                     def frontendNames = FRONTEND_SERVICES.join(" ")
         
@@ -351,7 +375,6 @@ pipeline {
         stage('Docker Run & Validate') {
             steps {
                 script {
-                    // FIXED: BACKEND_SERVICES is already a list of strings, no .name needed
                     def backendNames = BACKEND_SERVICES.join(" ")
                     def frontendNames = FRONTEND_SERVICES.join(" ")
         
