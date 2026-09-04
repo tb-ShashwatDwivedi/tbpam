@@ -60,6 +60,7 @@ pipeline {
     environment {
         FRONTEND_WORKSPACE = "/home/jenkins/workspace/tb-PAM/Frontend"
         BACKEND_WORKSPACE = "/home/jenkins/workspace/tb-PAM/Backend"
+        INFRA_WORKSPACE = "/home/jenkins/workspace/tb-PAM/Infra"
         DOCKER_COMPOSE_FILE = "/home/jenkins/workspace/tb-PAM/docker-compose.yaml"
         
         VERSION = "${params.VERSION}"
@@ -213,6 +214,65 @@ pipeline {
                             """
                         }
                     }
+                }
+            }
+        }
+
+       stage('Copy to Infra Directory') {
+            when {
+                expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend' }
+            }
+            steps {
+                script {
+                    sh """
+                        set -e
+                        echo "📁 Copying backend services to Infra directory..."
+                        
+                        # Create Infra directory if it doesn't exist
+                        rm -rf ${env.INFRA_WORKSPACE}
+                        mkdir -p ${env.INFRA_WORKSPACE}
+                        mkdir -p ${env.INFRA_WORKSPACE}/tbpam-backend
+                        mkdir -p ${env.INFRA_WORKSPACE}/tbpam-core
+                        mkdir -p ${env.INFRA_WORKSPACE}/tbpam-hsm
+                        mkdir -p ${env.INFRA_WORKSPACE}tbpam-vault
+                        
+                        # Copy tbpam-backend
+                        if [ -d "Backend/tbpam-backend" ]; then
+                            cp -r Backend/tbpam-backend/discover_account.yml ${env.INFRA_WORKSPACE}/tbpam-backend/
+                            echo "✅ Copied tbpam-backend to Infra/tbpam-backend"
+                        else
+                            echo "⚠️ tbpam-backend not found"
+                        fi
+                        
+                        # Copy tbpam-core
+                        if [ -d "Backend/tbpam-core" ]; then
+                            cp -r Backend/tbpam-core/config ${env.INFRA_WORKSPACE}/tbpam-core/
+                            cp -r Backend/tbpam-core/schema ${env.INFRA_WORKSPACE}/tbpam-core/
+                            echo "✅ Copied tbpam-core to Infra/tbpam-core"
+                        else
+                            echo "⚠️ tbpam-core not found"
+                        fi
+                        
+                        # Copy tbpam-hsm
+                        if [ -d "Backend/tbpam-hsm" ]; then
+                            cp -r Backend/tbpam-hsm/tokens ${env.INFRA_WORKSPACE}/tbpam-hsm/
+                            echo "✅ Copied tbpam-hsm to Infra/tbpam-hsm"
+                        else
+                            echo "⚠️ tbpam-hsm not found"
+                        fi
+                        
+                        # Copy tbpam-vault
+                        if [ -d "Backend/tbpam-vault" ]; then
+                            cp -r Backend/tbpam-vault/data ${env.INFRA_WORKSPACE}/tbpam-vault/
+                            cp -r Backend/tbpam-vault/local-config ${env.INFRA_WORKSPACE}/tbbpam-vault/
+                            echo "✅ Copied tbpam-vault to Infra/tbpam-vault"
+                        else
+                            echo "⚠️ tbpam-vault not found"
+                        fi
+                        
+                        echo "📁 Infra directory contents:"
+                        ls -la ${env.INFRA_WORKSPACE}/
+                    """
                 }
             }
         }
