@@ -1,5 +1,9 @@
 import { query } from '../config/db.js';
 import { createSSHConnection, executeSSHCommand } from '../helpers/helpers.js';
+import {
+    restartTbpamCoreCommand,
+    wrapTbpamCoreCommand,
+} from '../vault/hsmHostCommands.js';
 
 export const adConfigurationService = {};
 
@@ -119,31 +123,20 @@ const updateLdapConfiguration = (fileContent, adConfig) => {
 };
 
 const writeRemoteFile = async (conn, remotePath, content) => {
-    const tempPath = '/tmp/guacamole_ad_temp.properties';
+    const tempPath = `${remotePath}.tmp`;
+    const base64Content = Buffer.from(content, 'utf8').toString('base64');
 
-    await new Promise((resolve, reject) => {
-        conn.sftp((err, sftp) => {
-            if (err) return reject(err);
-
-            const stream = sftp.createWriteStream(tempPath);
-
-            stream.on('error', (streamErr) => {
-                sftp.end();
-                reject(streamErr);
-            });
-
-            stream.on('close', () => {
-                sftp.end();
-                resolve();
-            });
-
-            stream.end(content);
-        });
-    });
+    const writeResult = await executeSSHCommand(
+        conn,
+        wrapTbpamCoreCommand(`echo '${base64Content}' | base64 -d > ${tempPath}`),
+    );
+    if (writeResult.code !== 0) {
+        throw new Error(writeResult.stderr || writeResult.stdout || 'Failed to write temp file');
+    }
 
     const moveResult = await executeSSHCommand(
         conn,
-        `mv ${tempPath} ${remotePath} && echo "SUCCESS" || echo "FAILED"`,
+        wrapTbpamCoreCommand(`mv ${tempPath} ${remotePath} && echo "SUCCESS" || echo "FAILED"`),
     );
 
     if (moveResult.code !== 0 || !moveResult.stdout.includes('SUCCESS')) {
@@ -242,7 +235,7 @@ const applyAdConfigToGuacamole = async (adConfig, remoteServer) => {
 
         const readResult = await executeSSHCommand(
             conn,
-            `cat ${GUACAMOLE_PROPERTIES_PATH} 2>/dev/null || echo ""`,
+            wrapTbpamCoreCommand(`cat ${GUACAMOLE_PROPERTIES_PATH} 2>/dev/null || echo ""`),
         );
 
         if (readResult.code !== 0) {
@@ -271,7 +264,7 @@ const applyAdConfigToGuacamole = async (adConfig, remoteServer) => {
 
         const verifyResult = await executeSSHCommand(
             conn,
-            `grep -E '^ldap-hostname[:=]' ${GUACAMOLE_PROPERTIES_PATH} | tail -1`,
+            wrapTbpamCoreCommand(`grep -E '^ldap-hostname[:=]' ${GUACAMOLE_PROPERTIES_PATH} | tail -1`),
         );
         const expectedHostname = buildLdapPropertyMap(adConfig)['ldap-hostname'];
         const verifyLine = verifyResult.stdout.trim();
@@ -282,6 +275,39 @@ const applyAdConfigToGuacamole = async (adConfig, remoteServer) => {
                 success: false,
                 outcome: 'failed',
                 message: `guacamole.properties write verification failed. Expected ldap-hostname "${expectedHostname}", got "${verifyLine || 'empty'}"`,
+            };
+        }
+
+        if (process.env.TBPAM_CORE_CONTAINER_NAME) {
+            const restartResult = await executeSSHCommand(conn, restartTbpamCoreCommand());
+            conn.end();
+            const container = process.env.TBPAM_CORE_CONTAINER_NAME;
+            const ok = (restartResult.stdout || '').includes('RESTART_SUCCESS');
+            if (!ok) {
+                return {
+                    status: 207,
+                    success: false,
+                    outcome: 'partially_successful',
+                    message:
+                        `AD configuration saved to guacamole.properties, but failed to restart ${container}`,
+                    warning: (restartResult.stderr || restartResult.stdout || 'docker restart failed').trim(),
+                    data: {
+                        config_saved: true,
+                        services_restarted: [],
+                        services_failed: [{ unit: container, detail: restartResult.stderr || restartResult.stdout }],
+                    },
+                };
+            }
+            return {
+                status: 200,
+                success: true,
+                outcome: 'successful',
+                message: `AD configuration applied and ${container} restarted successfully`,
+                data: {
+                    config_saved: true,
+                    services_restarted: [container],
+                    services_failed: [],
+                },
             };
         }
 

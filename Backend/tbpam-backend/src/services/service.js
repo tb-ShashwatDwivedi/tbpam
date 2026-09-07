@@ -7,6 +7,8 @@ import {
     isMissingEscrowListing,
     parseEscrowDirectoryEntries,
     parseSoftHsmSlots,
+    wrapTbpamCoreCommand,
+    restartGuacdCommand,
 } from "../vault/hsmHostCommands.js";
 import { BACKEND_API, JIRA_BASE_URL, JIRA_USERNAME, JIRA_AUTH_TOKEN, JIRA_API } from "../constants/backend_api.js";
 import {
@@ -32,7 +34,14 @@ import { log } from "console";
 import SSH from "ssh2-promise";
 import { v4 as uuidv4 } from "uuid";
 
-import { syncUserWithCybersio, updateCybersioUserPassword, updateCybersioUserEmail, reconcileEmailsWithCybersio } from "./cybersioSyncService.js";
+import {
+    syncUserWithCybersio,
+    reconcileEmailsWithCybersio,
+    isCybersioPeerConfigured,
+    provisionCybersioUserStrict,
+    pushCybersioProfileStrict,
+    deleteCybersioUserStrict,
+} from "./cybersioSyncService.js";
 import { isPlaceholderEmail, resolveCanonicalEmail } from "./emailSync.js";
 import { getAdminToken } from "./itsmService.js";
 import { normalizeClientIp } from "../helpers/ipUtils.js";
@@ -42,6 +51,7 @@ import {
     removeCoreToken,
 } from "./coreTokenService.js";
 import { buildCoreClientUrl, buildRecordingUrl } from "../helpers/coreUrlBuilder.js";
+import { toReportFilePayload } from "../helpers/reportFilePayload.js";
 
 // services
 export const service = {}
@@ -1226,7 +1236,7 @@ const applyTimeOffsetToParams = (data) => {
 };
 
 // createUser
-service.createUser = async (data, token, currentUser) => {
+service.createUser = async (data, token, currentUser, options = {}) => {
     console.log("createUser called with data:", data, "currentUser:", currentUser , token);
 
     const email = data?.attributes?.['guac-email-address'] || data?.email;
@@ -1248,24 +1258,40 @@ service.createUser = async (data, token, currentUser) => {
         }
     }
 
+    const skipPeer = options.skipCybersioSync || !isCybersioPeerConfigured();
+    let createdOnCybersio = false;
+    if (!skipPeer) {
+        const gate = await provisionCybersioUserStrict({
+            username: data?.username,
+            password: data?.password,
+            email: normalizedEmail || email,
+            fullName: data?.attributes?.['guac-full-name'],
+        });
+        if (!gate.ok) {
+            return {
+                status: gate.status || 502,
+                success: false,
+                message: gate.message || 'Failed to sync user with CyberSIO',
+            };
+        }
+        createdOnCybersio = Boolean(gate.created);
+    }
+
     const transformedData = applyTimeOffsetToParams(data);
     const result = await postHelperFunction({ url: BACKEND_API.GET_USERS, data: transformedData, token });
 
-    if (result?.status === 200 || result?.status === 201) {
+    const created = result?.status === 200 || result?.status === 201;
+    if (!created && createdOnCybersio) {
+        await deleteCybersioUserStrict(data?.username);
+    }
+
+    if (created) {
         logAdminActivity({
             action: 'CREATE_USER',
             target: data?.username || 'unknown',
             detail: `New user created: ${data?.username}`,
             ...activityActor(currentUser)
         }, { before: null, after: transformedData });
-
-        if (data?.username && data?.password && email) {
-            syncUserWithCybersio(data.username, data.password, email).catch((syncError) => {
-                console.warn(
-                    `[CybersioSync] Failed to sync new user "${data.username}" to Cybersio: ${syncError?.message}`,
-                );
-            });
-        }
     }
     return result;
 }
@@ -1275,7 +1301,7 @@ service.createUser = async (data, token, currentUser) => {
 service.createUserWithAdminToken = async (data, currentUser) => {
     const token = await getAdminToken();
     console.log("createUserWithAdminToken called with data:", data, "currentUser:", currentUser , token);
-    return service.createUser(data, token, currentUser);
+    return service.createUser(data, token, currentUser, { skipCybersioSync: true });
 }
 
 // Adds 5 hours 30 minutes (IST offset) to a HHMM time string, wrapping around midnight
@@ -1446,6 +1472,32 @@ service.updateUser = async (id, data, token, currentUser, options = {}) => {
     const transformedData = options.skipTimeOffset ? data : applyTimeOffsetToParams(data);
     const beforeRes = await getHelperFunction({ url: BACKEND_API.USER_DETAIL(id), token }).catch(() => null);
     const before = beforeRes?.data ?? null;
+
+    if (!options.skipCybersioSync && isCybersioPeerConfigured()) {
+        const username = data.username || before?.username || id;
+        const password = Object.prototype.hasOwnProperty.call(data, 'password') && data.password
+            ? data.password
+            : undefined;
+        const email = data?.attributes?.['guac-email-address']
+            || getUserEmailFromRecord(transformedData)
+            || getUserEmailFromRecord(before);
+        const emailToPush = email && !isPlaceholderEmail(email, username) ? email : undefined;
+        if (password || emailToPush) {
+            const pushed = await pushCybersioProfileStrict({
+                username,
+                password,
+                email: emailToPush,
+            });
+            if (!pushed.ok) {
+                return {
+                    status: pushed.status || 502,
+                    success: false,
+                    message: pushed.message || 'Failed to sync user with CyberSIO',
+                };
+            }
+        }
+    }
+
     const result = await putHelperFunction({ url: BACKEND_API.UPDATE_USER(id), data: transformedData, token });
 
     if (result?.status === 200 || result?.status === 204) {
@@ -1456,29 +1508,6 @@ service.updateUser = async (id, data, token, currentUser, options = {}) => {
             detail: options.auditDetail || `User updated: ID ${id}`,
             ...activityActor(currentUser)
         }, { before, after });
-
-        if (!options.skipCybersioSync && Object.prototype.hasOwnProperty.call(data, 'password') && data.password) {
-            const username = data.username || before?.username || id;
-            try {
-                await updateCybersioUserPassword(username, data.password);
-            } catch (syncError) {
-                console.error('[CybersioSync] Unexpected error during password sync:', syncError);
-            }
-        }
-
-        if (!options.skipCybersioSync) {
-            const username = data.username || before?.username || id;
-            const email = data?.attributes?.['guac-email-address']
-                || getUserEmailFromRecord(transformedData)
-                || getUserEmailFromRecord(before);
-            if (email && !isPlaceholderEmail(email, username)) {
-                try {
-                    await updateCybersioUserEmail(username, email);
-                } catch (syncError) {
-                    console.error('[CybersioSync] Unexpected error during email sync:', syncError);
-                }
-            }
-        }
     }
     return result;
 }
@@ -1508,14 +1537,36 @@ service.updateCybersioUserByUsername = async (payload = {}, currentUser = null) 
 
     const token = await getAdminToken();
     const existingRes = await getHelperFunction({ url: BACKEND_API.USER_DETAIL(username), token }).catch(() => null);
-    const existing = existingRes?.data ?? null;
+    let existing = existingRes?.data ?? null;
 
     if (!existing) {
-        return {
-            success: false,
-            status: 404,
-            message: `User not found for username: ${username}`,
-        };
+        if (!password) {
+            return {
+                success: false,
+                status: 404,
+                message: `User not found for username: ${username}`,
+            };
+        }
+        const created = await service.createUser(
+            {
+                username,
+                password,
+                attributes: {
+                    'guac-email-address': email || '',
+                },
+            },
+            token,
+            currentUser,
+            { skipCybersioSync: true },
+        );
+        if (created?.status !== 200 && created?.status !== 201) {
+            return created;
+        }
+        const createdRes = await getHelperFunction({ url: BACKEND_API.USER_DETAIL(username), token }).catch(() => null);
+        existing = createdRes?.data ?? { username, attributes: { 'guac-email-address': email || '' } };
+        if (!payload.disabled && !(payload.attributes && Object.keys(payload.attributes).length)) {
+            return created;
+        }
     }
 
     const updatePayload = {
@@ -3605,7 +3656,7 @@ service.configureSyslog = async (syslogConfig) => {
             clearTimeout(timeoutHandler);
 
             // Read existing file content or create new
-            conn.exec(`cat ${GUACAMOLE_PROPERTIES_PATH} 2>/dev/null || echo ""`, (err, stream) => {
+            conn.exec(wrapTbpamCoreCommand(`cat ${GUACAMOLE_PROPERTIES_PATH} 2>/dev/null || echo ""`), (err, stream) => {
                 if (err) {
                     errorOccurred = true;
                     conn.end();
@@ -3641,7 +3692,9 @@ service.configureSyslog = async (syslogConfig) => {
                     // Write to temp file first, then move to target location for atomicity
                     const tempFile = '/tmp/guacamole_temp.properties';
                     const base64Content = Buffer.from(updatedContent).toString('base64');
-                    const writeCommand = 'echo "' + base64Content + '" | base64 -d > ' + tempFile + ' && mv ' + tempFile + ' ' + GUACAMOLE_PROPERTIES_PATH + ' && echo "SUCCESS" || echo "FAILED"';
+                    const writeCommand = wrapTbpamCoreCommand(
+                        'echo "' + base64Content + '" | base64 -d > ' + tempFile + ' && mv ' + tempFile + ' ' + GUACAMOLE_PROPERTIES_PATH + ' && echo "SUCCESS" || echo "FAILED"',
+                    );
 
                     conn.exec(writeCommand, (writeErr, writeStream) => {
                         if (writeErr) {
@@ -3676,7 +3729,7 @@ service.configureSyslog = async (syslogConfig) => {
                             }
 
                             // Restart guacd service after successful configuration update
-                            const restartCommand = 'systemctl restart guacd.service && echo "RESTART_SUCCESS" || echo "RESTART_FAILED"';
+                            const restartCommand = restartGuacdCommand();
 
 
                             conn.exec(restartCommand, (restartErr, restartStream) => {
@@ -4226,7 +4279,7 @@ service.getCommandMonitoringData = async ({ connection_id, page = 0, limit = 10,
             const logFilePath = `${monitoringPath}/${connection_id}.log`;
 
             // Read log file content
-            const readCommand = `cat ${logFilePath} 2>/dev/null || echo "FILE_NOT_FOUND"`;
+            const readCommand = wrapTbpamCoreCommand(`cat ${logFilePath} 2>/dev/null || echo "FILE_NOT_FOUND"`);
             const result = await executeSSHCommand(conn, readCommand);
 
             // Close SSH connection
@@ -6434,7 +6487,10 @@ service.readAclFileSections = async () => {
 
         conn = await createSSHConnection(sshConfig);
         const aclFilePath = process.env.TBPAM_CORE_COMMAND_ACL_PATH || '/etc/guacamole/command-acl.conf';
-        const readResult = await executeSSHCommand(conn, `cat ${aclFilePath} 2>/dev/null || echo ""`);
+        const readResult = await executeSSHCommand(
+            conn,
+            wrapTbpamCoreCommand(`cat ${aclFilePath} 2>/dev/null || echo ""`),
+        );
         conn.end();
 
         return service.parseAclFile(readResult.stdout || '');
@@ -7037,14 +7093,17 @@ service.writeAclFileContent = async (newContent) => {
 
         const writeResult = await executeSSHCommand(
             conn,
-            `echo '${base64Content}' | base64 -d > ${tempFile}`,
+            wrapTbpamCoreCommand(`echo '${base64Content}' | base64 -d > ${tempFile}`),
         );
         if (writeResult.code !== 0) {
             throw new Error(
                 `ACL file write failed: ${writeResult.stderr || writeResult.stdout || 'non-zero exit'}`,
             );
         }
-        const mvResult = await executeSSHCommand(conn, `mv ${tempFile} ${aclFilePath}`);
+        const mvResult = await executeSSHCommand(
+            conn,
+            wrapTbpamCoreCommand(`mv ${tempFile} ${aclFilePath}`),
+        );
         if (mvResult.code !== 0) {
             throw new Error(
                 `ACL file mv failed: ${mvResult.stderr || mvResult.stdout || 'non-zero exit'}`,
@@ -7274,7 +7333,10 @@ service.updateAclConfigFile = async () => {
             newContent = service.generateAclFileContent({});
         } else {
             // Read existing ACL file and preserve unmanaged sections (file syncs from DB)
-            const readResult = await executeSSHCommand(conn, `cat ${aclFilePath} 2>/dev/null || echo ""`);
+            const readResult = await executeSSHCommand(
+                conn,
+                wrapTbpamCoreCommand(`cat ${aclFilePath} 2>/dev/null || echo ""`),
+            );
             const existingContent = readResult.stdout;
             const existingSections = service.parseAclFile(existingContent);
             // console.log('Existing sections:', Object.keys(existingSections));
@@ -7299,14 +7361,20 @@ service.updateAclConfigFile = async () => {
         const tempFile = `${aclFilePath}.tmp`;
         const base64Content = Buffer.from(newContent, 'utf8').toString('base64');
 
-        const writeResult = await executeSSHCommand(conn, `echo '${base64Content}' | base64 -d > ${tempFile}`);
+        const writeResult = await executeSSHCommand(
+            conn,
+            wrapTbpamCoreCommand(`echo '${base64Content}' | base64 -d > ${tempFile}`),
+        );
         if (writeResult.code !== 0) {
             throw new Error(`ACL file write failed: ${writeResult.stderr || writeResult.stdout || 'non-zero exit'}`);
         }
         if (writeResult.stderr && writeResult.stderr.trim()) {
             console.warn('ACL file write stderr:', writeResult.stderr);
         }
-        const mvResult = await executeSSHCommand(conn, `mv ${tempFile} ${aclFilePath}`);
+        const mvResult = await executeSSHCommand(
+            conn,
+            wrapTbpamCoreCommand(`mv ${tempFile} ${aclFilePath}`),
+        );
         if (mvResult.code !== 0) {
             throw new Error(`ACL file mv failed: ${mvResult.stderr || mvResult.stdout || 'non-zero exit'}`);
         }
@@ -8619,18 +8687,21 @@ const runReportGeneration = async ({
         const sentTo = recipients.length > 0 ? recipients.join(', ') : null;
         let status = 'completed';
         let emailError = null;
-
-        if (recipients.length > 0) {
-            const subject = `[tbPAM] ${typeLabel} — ${monthLabel}`;
-            const body = buildReportEmailBody(typeLabel, format, resolvedDateRange, rowCount, generatedBy, monthLabel);
-            const attachment = await buildReportAttachment({
+        const includeDownload = trigger === 'On-demand';
+        const attachment = (includeDownload || recipients.length > 0)
+            ? await buildReportAttachment({
                 format,
                 rows: reportRows,
                 reportName,
                 typeLabel,
                 dateRange: resolvedDateRange,
                 generatedBy,
-            });
+            })
+            : null;
+
+        if (recipients.length > 0) {
+            const subject = `[tbPAM] ${typeLabel} — ${monthLabel}`;
+            const body = buildReportEmailBody(typeLabel, format, resolvedDateRange, rowCount, generatedBy, monthLabel);
             const emailResult = await notificationService.sendEmail(recipients, subject, body, [attachment]);
             if (!emailResult?.success) {
                 status = 'failed';
@@ -8659,6 +8730,7 @@ const runReportGeneration = async ({
             success: status === 'completed',
             data: historyRecord,
             message: emailError || undefined,
+            file: includeDownload ? toReportFilePayload(attachment) : undefined,
         };
     } catch (error) {
         console.error('[Reports] generateReport error:', error);

@@ -63,7 +63,7 @@ export const operationsSwaggerDocs = {
       required: ['type', 'format', 'dateRange'],
       properties: {
         type: { type: 'string', example: 'security_summary' },
-        format: { type: 'string', enum: ['PDF', 'XLSX'], example: 'PDF' },
+        format: { type: 'string', enum: ['PDF', 'CSV', 'XLSX'], example: 'PDF' },
         dateRange: { type: 'string', example: 'last_30_days' },
         table: { type: 'string', example: 'login_logs' },
         emailDistribution: {

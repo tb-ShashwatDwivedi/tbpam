@@ -302,6 +302,9 @@ controller.users = async (req, res) => {
 controller.createUser = async (req, res) => {
     try {
         const response = await service.createUser(req.body, req.pam_auth_token, req.pam_current_user);
+        if (response?.success === false && response?.status) {
+            return res.status(response.status).json({ message: response.message });
+        }
         if (response?.status === 400 || response?.status === 409) {
             return res.status(response.status).json({ message: response.message });
         }
@@ -311,11 +314,34 @@ controller.createUser = async (req, res) => {
     }
 }
 
+controller.upsertUserFromInternal = async (req, res) => {
+    try {
+        const currentUser = {
+            username: process.env.TBPAM_CORE_API_ADMIN_USER || 'guacadmin',
+            source_ip: req.headers?.['x-forwarded-for'] || req.ip || req.connection?.remoteAddress || 'unknown',
+        };
+        const body = { ...req.body };
+        if (req.params?.username && !body.username) {
+            body.username = req.params.username;
+        }
+        const response = await service.updateCybersioUserByUsername(body, currentUser);
+        if (response?.status === 400 || response?.success === 400) {
+            return res.status(400).json({ message: response.message });
+        }
+        if (response?.status === 404) {
+            return res.status(404).json({ message: response.message });
+        }
+        res.status(response.status || 200).json(response);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+}
+
 controller.createUserWithAdminToken = async (req, res) => {
     try {
         const currentUser = {
             username: process.env.TBPAM_CORE_API_ADMIN_USER || 'guacadmin',
-            source_ip: req.headers['x-forwarded-for'] || req.ip || req.connection?.remoteAddress || 'unknown',
+            source_ip: req.headers?.['x-forwarded-for'] || req.ip || req.connection?.remoteAddress || 'unknown',
         };
         const data = req?.body
         const normalized_payload = {
@@ -371,6 +397,9 @@ controller.updateUser = async (req, res) => {
         const id = req.params.id;
         const data = req.body;
         const response = await service.updateUser(id, data, req.pam_auth_token, req.pam_current_user);
+        if (response?.success === false && response?.status) {
+            return res.status(response.status).json({ message: response.message });
+        }
         if (response.success === 400){
             return res.status(400).json({ message: response.message });
         }
@@ -386,7 +415,7 @@ controller.updateUserWithAdminToken = async (req, res) => {
         const data = req.body;
         const currentUser = {
             username: process.env.TBPAM_CORE_API_ADMIN_USER || 'guacadmin',
-            source_ip: req.headers['x-forwarded-for'] || req.ip || req.connection?.remoteAddress || 'unknown',
+            source_ip: req.headers?.['x-forwarded-for'] || req.ip || req.connection?.remoteAddress || 'unknown',
         };
         const response = await service.updateUserWithAdminToken(id, data, currentUser);
         if (response.success === 400) {
@@ -402,7 +431,7 @@ controller.updateCybersioUserByUsername = async (req, res) => {
     try {
         const currentUser = req.pam_current_user || {
             username: req.body?.updated_by || process.env.TBPAM_CORE_API_ADMIN_USER || 'cybersio',
-            source_ip: req.headers['x-forwarded-for'] || req.ip || req.connection?.remoteAddress || 'unknown',
+            source_ip: req.headers?.['x-forwarded-for'] || req.ip || req.connection?.remoteAddress || 'unknown',
         };
         const response = await service.updateCybersioUserByUsername(req.body, currentUser);
         if (response?.status === 400 || response?.success === 400) {

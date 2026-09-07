@@ -17,6 +17,38 @@ export const dockerExecCommand = (container, command) => {
   return `docker exec ${container} sh -lc ${shellSingleQuote(command)}`;
 };
 
+export const wrapTbpamCoreCommand = (command) =>
+  dockerExecCommand(process.env.TBPAM_CORE_CONTAINER_NAME || '', command);
+
+export const restartTbpamCoreCommand = () => {
+  const container = process.env.TBPAM_CORE_CONTAINER_NAME || '';
+  if (!container) {
+    return 'systemctl restart guacd.service && echo RESTART_SUCCESS || echo RESTART_FAILED';
+  }
+  if (!CONTAINER_NAME_RE.test(container)) {
+    throw new Error('Invalid HSM_CONTAINER_NAME');
+  }
+  return `docker restart ${container} && echo RESTART_SUCCESS || echo RESTART_FAILED`;
+};
+
+// Syslog is read by guacd. Restarting Tomcat/the whole container expires Guacamole tokens.
+export const restartGuacdCommand = () => {
+  const container = process.env.TBPAM_CORE_CONTAINER_NAME || '';
+  if (!container) {
+    return 'systemctl restart guacd.service && echo RESTART_SUCCESS || echo RESTART_FAILED';
+  }
+  const port = String(parseInt(process.env.TBPAM_CORE_GUACD_PORT || '4822', 10) || 4822);
+  const inner = [
+    'pkill -x guacd || true',
+    'sleep 1',
+    `nohup /usr/local/sbin/guacd -f -b 0.0.0.0 -p ${port} >/dev/null 2>&1 &`,
+    'i=0',
+    `while [ "$i" -lt 15 ]; do ss -tln | grep -q ":${port} " && echo RESTART_SUCCESS && exit 0; i=$((i+1)); sleep 1; done`,
+    'echo RESTART_FAILED; exit 1',
+  ].join('; ');
+  return wrapTbpamCoreCommand(inner);
+};
+
 export const buildSoftHsmSlotsCommand = ({ container } = {}) => (
   dockerExecCommand(container, 'softhsm2-util --show-slots')
 );

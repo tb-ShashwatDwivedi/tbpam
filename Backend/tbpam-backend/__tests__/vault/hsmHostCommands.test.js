@@ -6,6 +6,9 @@ import {
   parseSoftHsmSlots,
   parseEscrowDirectoryEntries,
   isMissingEscrowListing,
+  wrapTbpamCoreCommand,
+  restartTbpamCoreCommand,
+  restartGuacdCommand,
 } from '../../src/vault/hsmHostCommands.js';
 
 describe('hsmHostCommands', () => {
@@ -24,6 +27,49 @@ describe('hsmHostCommands', () => {
   it('leaves commands unwrapped when no container is configured', () => {
     expect(buildSoftHsmSlotsCommand({})).toBe('softhsm2-util --show-slots');
     expect(dockerExecCommand('', 'echo hi')).toBe('echo hi');
+  });
+
+  it('restarts only guacd inside the core container for syslog', () => {
+    const previous = process.env.TBPAM_CORE_CONTAINER_NAME;
+    process.env.TBPAM_CORE_CONTAINER_NAME = 'tbpam-core';
+    try {
+      const cmd = restartGuacdCommand();
+      expect(cmd).toMatch(/^docker exec tbpam-core /);
+      expect(cmd).toContain('pkill -x guacd');
+      expect(cmd).toContain('/usr/local/sbin/guacd');
+      expect(cmd).not.toContain('docker restart');
+      expect(cmd).not.toContain('catalina');
+    } finally {
+      if (previous === undefined) delete process.env.TBPAM_CORE_CONTAINER_NAME;
+      else process.env.TBPAM_CORE_CONTAINER_NAME = previous;
+    }
+  });
+
+  it('restarts the core container instead of systemd when TBPAM_CORE_CONTAINER_NAME is set', () => {
+    const previous = process.env.TBPAM_CORE_CONTAINER_NAME;
+    process.env.TBPAM_CORE_CONTAINER_NAME = 'tbpam-core';
+    try {
+      expect(restartTbpamCoreCommand()).toBe(
+        'docker restart tbpam-core && echo RESTART_SUCCESS || echo RESTART_FAILED',
+      );
+      expect(restartTbpamCoreCommand()).not.toContain('docker exec');
+    } finally {
+      if (previous === undefined) delete process.env.TBPAM_CORE_CONTAINER_NAME;
+      else process.env.TBPAM_CORE_CONTAINER_NAME = previous;
+    }
+  });
+
+  it('wraps tbPAM core file commands when TBPAM_CORE_CONTAINER_NAME is set', () => {
+    const previous = process.env.TBPAM_CORE_CONTAINER_NAME;
+    process.env.TBPAM_CORE_CONTAINER_NAME = 'tbpam-core';
+    try {
+      expect(wrapTbpamCoreCommand('cat /etc/guacamole/command-acl.conf')).toBe(
+        "docker exec tbpam-core sh -lc 'cat /etc/guacamole/command-acl.conf'",
+      );
+    } finally {
+      if (previous === undefined) delete process.env.TBPAM_CORE_CONTAINER_NAME;
+      else process.env.TBPAM_CORE_CONTAINER_NAME = previous;
+    }
   });
 
   it('rejects unsafe container names', () => {

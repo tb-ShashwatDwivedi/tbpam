@@ -53,7 +53,7 @@ export const TBPAM_VAULT_BASE_URL = process.env.TBPAM_VAULT_BASE_URL || 'http://
 export const X_API_KEY_TOKEN = process.env.X_API_KEY
 export const X_VAULT_TOKEN = decodeEnvSecret(process.env.X_VAULT_TOKEN)
 
-export const HASHICORP_VAULT_BASE_URL = process.env.HASHICORP_VAULT_BASE_URL || 'http://192.168.0.184:8200/v1/';
+export const HASHICORP_VAULT_BASE_URL = `${process.env.TBPAM_VAULT_BASE_URL}/v1/` || 'http://192.168.0.166:8200/v1/';
 
 export const VAULT_API = {
     GET_HA_STATUS: 'sys/leader',

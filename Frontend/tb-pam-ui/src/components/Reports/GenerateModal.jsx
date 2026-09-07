@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { X, Play, Mail, Plus, Trash2, FileText, Loader2 } from 'lucide-react';
+import { X, Mail, Plus, Trash2, FileText, Loader2, Download } from 'lucide-react';
 
 const inputCls = 'w-full rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
 const labelCls = 'block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1.5 uppercase tracking-wide';
@@ -25,10 +25,9 @@ const getInvalidRecipients = (recipients) =>
     .filter((r) => !EMAIL_REGEX.test(r));
 
 const GenerateModal = ({ isOpen, onClose, reportType, onGenerate }) => {
-  const [format, setFormat] = useState('PDF');
   const [dateRange, setDateRange] = useState('last_7_days');
+  const [downloadFormat, setDownloadFormat] = useState(null);
   const [table, setTable] = useState('');
-  const [emailEnabled, setEmailEnabled] = useState(true);
   const [recipients, setRecipients] = useState(['']);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -51,8 +50,7 @@ const GenerateModal = ({ isOpen, onClose, reportType, onGenerate }) => {
     setRecipients(prev => prev.map((r, idx) => idx === i ? val : r));
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleDownload = async (format) => {
     setError(null);
 
     const resolvedTable = table || getTableForReportType(reportType?.id);
@@ -69,12 +67,13 @@ const GenerateModal = ({ isOpen, onClose, reportType, onGenerate }) => {
     }
 
     setLoading(true);
+    setDownloadFormat(format);
     const payload = {
       type: reportType?.id,
       format,
       dateRange,
       table: resolvedTable,
-      emailDistribution: emailEnabled ? filledRecipients : [],
+      emailDistribution: filledRecipients,
     };
     try {
       if (onGenerate) await onGenerate(payload);
@@ -85,6 +84,7 @@ const GenerateModal = ({ isOpen, onClose, reportType, onGenerate }) => {
       setError('Failed to generate report. Please try again.');
     } finally {
       setLoading(false);
+      setDownloadFormat(null);
     }
   };
 
@@ -111,57 +111,28 @@ const GenerateModal = ({ isOpen, onClose, reportType, onGenerate }) => {
         {/* Body */}
         <div className="overflow-y-auto flex-1 px-6 py-5 space-y-5">
 
-          {/* Format + Date Range */}
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className={labelCls}>Format</label>
-              <select className={inputCls} value={format} onChange={e => setFormat(e.target.value)}>
-                <option value="PDF">PDF</option>
-                <option value="CSV">CSV</option>
-                <option value="XLSX">XLSX</option>
-              </select>
-            </div>
-            <div>
-              <label className={labelCls}>Date Range</label>
-              <select className={inputCls} value={dateRange} onChange={e => setDateRange(e.target.value)}>
-                <option value="last_7_days">Last 7 days</option>
-                <option value="last_30_days">Last 30 days</option>
-                <option value="last_90_days">Last 90 days</option>
-                <option value="last_year">Last year</option>
-              </select>
-            </div>
+          <div>
+            <label className={labelCls}>Date Range</label>
+            <select className={inputCls} value={dateRange} onChange={e => setDateRange(e.target.value)}>
+              <option value="last_7_days">Last 7 days</option>
+              <option value="last_30_days">Last 30 days</option>
+              <option value="last_90_days">Last 90 days</option>
+              <option value="last_year">Last year</option>
+            </select>
           </div>
 
-          {/* Data Source */}
-          {/* <div>
-            <label className={labelCls}>Data Source / Table</label>
-            <select className={inputCls} value={table} onChange={e => setTable(e.target.value)} required>
-              <option value="">Select data source...</option>
-              <option value="login_logs">Login Logs</option>
-              <option value="operation_logs">Operation Logs</option>
-              <option value="password_change_logs">Password Change Logs</option>
-              <option value="command_logs">Command Logs</option>
-              <option value="file_transfer_logs">File Transfer Logs</option>
-              <option value="session_logs">Session Logs</option>
-              <option value="online_sessions">Active Sessions</option>
-              <option value="historical_sessions">Historical Sessions</option>
-            </select>
-          </div> */}
-
-          {/* Email Distribution Toggle */}
+          {/* Email Distribution */}
           <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-4 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Mail className="w-4 h-4 text-gray-500" />
                 <span className="text-sm font-medium text-gray-800 dark:text-white">Email Distribution</span>
               </div>
-            
             </div>
 
-            {emailEnabled && (
-              <div className="space-y-2 pt-1">
+            <div className="space-y-2 pt-1">
                 <p className="text-xs text-gray-500 dark:text-gray-400">
-                  Optional — leave blank to generate without email. Enter valid addresses to receive the report on completion.
+                  Optional — leave blank to download only. Enter valid addresses to also receive the report by email.
                 </p>
                 {recipients.map((r, i) => (
                   <div key={i} className="flex gap-2">
@@ -190,7 +161,6 @@ const GenerateModal = ({ isOpen, onClose, reportType, onGenerate }) => {
                   Add recipient
                 </button>
               </div>
-            )}
           </div>
         </div>
 
@@ -200,9 +170,9 @@ const GenerateModal = ({ isOpen, onClose, reportType, onGenerate }) => {
             <p className="text-xs text-red-500 dark:text-red-400">{error}</p>
           )}
           {success && (
-            <p className="text-xs text-green-600 dark:text-green-400 font-medium">Report generated successfully!</p>
+            <p className="text-xs text-green-600 dark:text-green-400 font-medium">Report downloaded successfully!</p>
           )}
-          <div className="flex items-center justify-end gap-3">
+          <div className="flex items-center justify-end gap-3 flex-wrap">
             <button
               type="button"
               onClick={onClose}
@@ -213,12 +183,21 @@ const GenerateModal = ({ isOpen, onClose, reportType, onGenerate }) => {
             </button>
             <button
               type="button"
-              onClick={handleSubmit}
+              onClick={() => handleDownload('CSV')}
+              disabled={loading}
+              className="flex items-center gap-2 px-4 py-2 text-sm rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {loading && downloadFormat === 'CSV' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+              {loading && downloadFormat === 'CSV' ? 'Downloading...' : 'Download CSV'}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDownload('PDF')}
               disabled={loading}
               className="flex items-center gap-2 px-4 py-2 text-sm rounded-md bg-blue-600 hover:bg-blue-700 text-white font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-              {loading ? 'Generating...' : 'Generate Now'}
+              {loading && downloadFormat === 'PDF' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+              {loading && downloadFormat === 'PDF' ? 'Downloading...' : 'Download PDF'}
             </button>
           </div>
         </div>

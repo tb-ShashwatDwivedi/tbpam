@@ -1,4 +1,4 @@
-export const ReportHistoryHeaderCells = () => {
+export const ReportHistoryHeaderCells = (onDownload) => {
     return [
         {
             key: "report_name",
@@ -105,7 +105,7 @@ export const ReportHistoryHeaderCells = () => {
                 const status = row?.row?.status;
                 return (
                     <span
-                        className={`text-xs font-medium px-2 py-0.5 rounded ${status === "success"
+                        className={`text-xs font-medium px-2 py-0.5 rounded ${status === "success" || status === "completed"
                                 ? "bg-green-100 text-green-600"
                                 : status === "failed"
                                     ? "bg-red-100 text-red-500"
@@ -116,6 +116,29 @@ export const ReportHistoryHeaderCells = () => {
                     </span>
                 );
             },
+        },
+        {
+            key: "download",
+            header: "Download",
+            flex: 1,
+            renderCell: (row) => (
+                <div className="flex items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={() => onDownload?.(row?.row, 'CSV')}
+                        className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                    >
+                        CSV
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => onDownload?.(row?.row, 'PDF')}
+                        className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                    >
+                        PDF
+                    </button>
+                </div>
+            ),
         },
     ];
 };

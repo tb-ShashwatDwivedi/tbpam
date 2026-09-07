@@ -12,6 +12,7 @@ const mockExecuteSSHCommand = jest.fn();
 
 await jest.unstable_mockModule('../../src/config/db.js', () => ({
   query: mockQuery,
+  queryCybersio: jest.fn(),
 }));
 
 await jest.unstable_mockModule('../../src/helpers/apiHelperFunction.js', () => ({
@@ -27,6 +28,7 @@ await jest.unstable_mockModule('../../src/helpers/apiHelperFunction.js', () => (
   vaultPostJsonHelperFunction: jest.fn(),
   getAuthToken: jest.fn(),
   logLogout: jest.fn(),
+  resolvePamTokenInfo: jest.fn(),
 }));
 
 await jest.unstable_mockModule('../../src/helpers/netDataHelperFunction.js', () => ({
@@ -316,6 +318,26 @@ describe('Command ACL — policy create/update API behavior', () => {
     mockQuery.mockResolvedValue({ rows: [] });
     mockCreateSSHConnection.mockResolvedValue({ end: jest.fn() });
     mockExecuteSSHCommand.mockResolvedValue({ stdout: '', stderr: '' });
+  });
+
+  it('writeAclFileContent docker-execs into TBPAM_CORE_CONTAINER_NAME', async () => {
+    const previous = process.env.TBPAM_CORE_CONTAINER_NAME;
+    process.env.TBPAM_CORE_CONTAINER_NAME = 'tbpam-core';
+    mockExecuteSSHCommand.mockResolvedValue({ code: 0, stdout: '', stderr: '' });
+
+    try {
+      await service.writeAclFileContent('# acl\n');
+      const commands = mockExecuteSSHCommand.mock.calls.map(([, command]) => command);
+      expect(commands).toHaveLength(2);
+      expect(commands[0]).toMatch(/^docker exec tbpam-core /);
+      expect(commands[0]).toContain('/etc/guacamole/command-acl.conf.tmp');
+      expect(commands[1]).toMatch(/^docker exec tbpam-core /);
+      expect(commands[1]).toContain('mv ');
+      expect(commands[1]).toContain('/etc/guacamole/command-acl.conf');
+    } finally {
+      if (previous === undefined) delete process.env.TBPAM_CORE_CONTAINER_NAME;
+      else process.env.TBPAM_CORE_CONTAINER_NAME = previous;
+    }
   });
 
   it('createCommandAclPolicy validates required devices', async () => {

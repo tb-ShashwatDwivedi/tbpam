@@ -259,7 +259,7 @@ router.delete("/reports/schedules/:id", controller.deleteReportSchedule);
 router.patch("/reports/schedules/:id/toggle", controller.toggleReportScheduleStatus);
 
 // Jira routes
-router.get("/jira/verify/:issueKey", controller.verifyJiraTicket);
+// router.get("/jira/verify/:issueKey", controller.verifyJiraTicket);
 
 // Asset access request routes
 router.post("/asset-requests", assetRequestController.createRequest);

@@ -8,12 +8,29 @@ import { Table, DebouncedSearchBox } from '@tb/cybersio-platform-shared';
 import GenerateModal from './GenerateModal';
 import ScheduleReportModal from './ScheduleReportModal';
 import { PAM_BACKEND_API } from '../../constants/pam_backend_api';
-import { getApiData, postApiData, putApiData, deleteApiData, patchApiData } from '../../utils/api_new';
+import { getApiData, postApiData, putApiData, deleteApiData } from '../../utils/api_new';
 import { ScheduleReportHeaderCells } from './ScheduleReportHeaderCells';
 import toast from 'react-hot-toast';
 import { ReportHistoryHeaderCells } from './ReportHistoryHeaderCells';
 
 const TABS = ['Report Types', 'Scheduled Reports', 'Report History'];
+
+const downloadBase64File = ({ filename, contentType, content } = {}) => {
+  if (!content) return false;
+  const binary = atob(content);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  const blob = new Blob([bytes], { type: contentType || 'application/octet-stream' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename || 'report';
+  link.click();
+  URL.revokeObjectURL(url);
+  return true;
+};
 
 const DAY_OPTIONS = [
   { value: '1d', label: 'Last 1 day' },
@@ -148,9 +165,17 @@ const Reports = () => {
 
   const handleGenerate = async (payload) => {
     const username = localStorage.getItem('username') || 'system';
-    await postApiData(PAM_BACKEND_API.REPORTS_GENERATE, { ...payload, generated_by: username });
+    const res = await postApiData(PAM_BACKEND_API.REPORTS_GENERATE, { ...payload, generated_by: username });
+    if (!res?.success) {
+      throw new Error(res?.message || 'Failed to generate report');
+    }
+    const downloaded = downloadBase64File(res.file);
+    if (!downloaded) {
+      throw new Error('Report generated but the file could not be downloaded');
+    }
+    toast.success(`${payload.format} downloaded`);
     fetchStats();
-
+    setReload((prev) => !prev);
   };
 
   const handleSaveSchedule = async (data) => {
@@ -196,6 +221,20 @@ const Reports = () => {
     }
   };
 
+
+  const handleHistoryDownload = async (row, format) => {
+    try {
+      await handleGenerate({
+        type: row?.type,
+        format,
+        dateRange: row?.date_range,
+        table: row?.data_source,
+        emailDistribution: [],
+      });
+    } catch (err) {
+      toast.error(err?.message || 'Failed to download report');
+    }
+  };
 
   const openEditModal = (id) => {
     setEditSchedule(id);
@@ -377,7 +416,7 @@ const Reports = () => {
                   apiEndpoint={PAM_BACKEND_API.REPORTS_HISTORY}
                   showColumnSelector={false}
                   max={10}
-                  columns={ReportHistoryHeaderCells(setReportId, openEditModal, onDeleteClick)}
+                  columns={ReportHistoryHeaderCells(handleHistoryDownload)}
                   pagination={true}
                   emptyMessage={"No report history found"}
                   searchQuery={searchQuery}

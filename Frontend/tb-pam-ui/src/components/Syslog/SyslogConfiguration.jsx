@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Loader, Modal } from "@tb/cybersio-platform-shared";
+import { Pencil } from "lucide-react";
 import { getApiData } from "../../utils/api_new";
 import { PAM_BACKEND_API } from "../../constants/pam_backend_api";
 import CreateSyslog from "./CreateSyslog";
@@ -8,7 +9,8 @@ const SyslogConfiguration = () => {
   const [configs, setConfigs] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editConfig, setEditConfig] = useState(null);
 
   const fetchSyslogConfigurations = async () => {
     try {
@@ -24,6 +26,11 @@ const SyslogConfiguration = () => {
             : [];
       setConfigs(normalized);
     } catch (err) {
+      if (err?.response?.status === 404) {
+        setConfigs([]);
+        setError("");
+        return;
+      }
       console.error("Fetch syslog configuration failed:", err);
       const message =
         err?.response?.data?.message ||
@@ -38,6 +45,21 @@ const SyslogConfiguration = () => {
     fetchSyslogConfigurations();
   }, []);
 
+  const openCreate = () => {
+    setEditConfig(null);
+    setIsFormOpen(true);
+  };
+
+  const openEdit = (item) => {
+    setEditConfig(item);
+    setIsFormOpen(true);
+  };
+
+  const closeForm = () => {
+    setIsFormOpen(false);
+    setEditConfig(null);
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between mb-4">
@@ -47,7 +69,7 @@ const SyslogConfiguration = () => {
         <button
           type="button"
           className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
-          onClick={() => setIsCreateOpen(true)}
+          onClick={openCreate}
         >
           Create Syslog
         </button>
@@ -87,6 +109,9 @@ const SyslogConfiguration = () => {
                   <th className="px-4 py-2 text-left font-medium text-gray-700 dark:text-gray-200">
                     Updated At
                   </th>
+                  <th className="px-4 py-2 text-left font-medium text-gray-700 dark:text-gray-200">
+                    Actions
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -115,6 +140,16 @@ const SyslogConfiguration = () => {
                         ? new Date(item.updatedAt).toLocaleString()
                         : "-"}
                     </td>
+                    <td className="px-4 py-2">
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 dark:text-blue-400"
+                        onClick={() => openEdit(item)}
+                      >
+                        <Pencil className="h-4 w-4" />
+                        Edit
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -124,15 +159,16 @@ const SyslogConfiguration = () => {
       )}
 
       <Modal
-        isOpen={isCreateOpen}
-        onClose={() => setIsCreateOpen(false)}
-        title="Create Syslog"
+        isOpen={isFormOpen}
+        onClose={closeForm}
+        title={editConfig ? "Edit Syslog" : "Create Syslog"}
         size="lg"
       >
         <CreateSyslog
+          initialConfig={editConfig}
           onSuccess={() => {
             fetchSyslogConfigurations();
-            setIsCreateOpen(false);
+            closeForm();
           }}
         />
       </Modal>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FormInput, FormSelect } from "@tb/cybersio-platform-shared";
 import toast from "react-hot-toast";
 import { validateCreateSyslogForm } from "../../validations/sysLogValidation";
@@ -16,17 +16,38 @@ const formatOptions = [
   { label: "CEF", value: "cef" },
 ];
 
-const CreateSyslog = ({ onSuccess }) => {
-  const [formData, setFormData] = useState({
-    name: "",
-    protocol: null,
-    host: "",
-    port: 514,
-    format: null,
-  });
+const emptyForm = {
+  name: "",
+  protocol: null,
+  host: "",
+  port: 514,
+  format: null,
+};
 
+const optionFromValue = (options, value) =>
+  options.find((opt) => opt.value === String(value || "").toLowerCase()) || null;
+
+const formFromConfig = (config) => {
+  if (!config) return emptyForm;
+  return {
+    name: config.syslogName || config.name || "",
+    protocol: optionFromValue(protocolOptions, config.protocol),
+    host: config.host || "",
+    port: config.port ?? 514,
+    format: optionFromValue(formatOptions, config.format),
+  };
+};
+
+const CreateSyslog = ({ onSuccess, initialConfig = null }) => {
+  const isEdit = Boolean(initialConfig);
+  const [formData, setFormData] = useState(() => formFromConfig(initialConfig));
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    setFormData(formFromConfig(initialConfig));
+    setErrors({});
+  }, [initialConfig]);
 
   const handleChange = (key, value) => {
     setFormData((prev) => ({
@@ -61,7 +82,7 @@ const CreateSyslog = ({ onSuccess }) => {
       syslogName: formData.name.trim(),
       protocol: formData.protocol?.value,
       host: formData.host.trim(),
-      port: formData.port,
+      port: Number(formData.port),
       format: formData.format?.value,
     };
 
@@ -78,14 +99,15 @@ const CreateSyslog = ({ onSuccess }) => {
 
       await postApiData(PAM_BACKEND_API.SYSLOG_CONFIGURE, payload);
 
-      toast.success("Syslog created successfully");
+      toast.success(isEdit ? "Syslog updated successfully" : "Syslog created successfully");
       onSuccess?.();
-      handleReset();
+      if (!isEdit) handleReset();
     } catch (error) {
-      console.error("Create syslog failed:", error);
+      console.error("Save syslog failed:", error);
 
       const message =
-        error?.response?.data?.message || "Failed to create syslog";
+        error?.response?.data?.message ||
+        `Failed to ${isEdit ? "update" : "create"} syslog`;
 
       toast.error(message);
     } finally {
@@ -94,13 +116,7 @@ const CreateSyslog = ({ onSuccess }) => {
   };
 
   const handleReset = () => {
-    setFormData({
-      name: "",
-      protocol: null,
-      host: "",
-      port: 514,
-      format: null,
-    });
+    setFormData(formFromConfig(initialConfig));
     setErrors({});
   };
 
@@ -137,8 +153,17 @@ const CreateSyslog = ({ onSuccess }) => {
           placeholder="Enter host address 192.168.0.0"
           disabled={loading}
         />
-        <span className="text-sm text-gray-500 dark:text-red-400 text-red-500">{errors.host}</span>
-       
+
+        <FormInput
+          label="Port"
+          type="number"
+          value={formData.port}
+          onChange={(e) => handleChange("port", e.target.value)}
+          error={errors.port || ""}
+          required
+          placeholder="514"
+          disabled={loading}
+        />
 
         <FormSelect
           label="Format"
@@ -168,7 +193,13 @@ const CreateSyslog = ({ onSuccess }) => {
           onClick={handleSubmit}
           disabled={loading}
         >
-          {loading ? "Creating..." : "Create"}
+          {loading
+            ? isEdit
+              ? "Saving..."
+              : "Creating..."
+            : isEdit
+              ? "Save"
+              : "Create"}
         </button>
       </div>
     </div>
@@ -176,4 +207,3 @@ const CreateSyslog = ({ onSuccess }) => {
 };
 
 export default CreateSyslog;
-
