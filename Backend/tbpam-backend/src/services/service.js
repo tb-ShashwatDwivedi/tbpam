@@ -3051,7 +3051,7 @@ service.getRotationToday = async () => {
           )
     `;
         const res = await query(rotationQuery, []);
-        console.log("this is response",res)
+       
         const row = res.rows[0] || {};
 
         return {
@@ -3325,7 +3325,7 @@ service.getDashboardData = async () => {
 service.getHealthStatus = async () => {
     const response = await vaultGetHelperFunction({ url: BACKEND_API.GET_HEALTH_STATUS });
     // Vault is sealed (503) or uninitialized (501)
-    console.log("-----------this is response--------------------", response);
+    // console.log("-----------this is response--------------------", response);
     if (response?.status === 503 || response?.status === 501) {
         notificationService.triggerNotification('vault_failure', {
             action: 'VAULT_UNHEALTHY',

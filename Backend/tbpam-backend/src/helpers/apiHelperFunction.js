@@ -530,6 +530,10 @@ export const vaultGetHelperFunction = async ({ url, raw_response = false }) => {
     try {
         const api_url = `${HASHICORP_VAULT_BASE_URL}${url}`;
 
+    
+       
+        
+
         const agent = new https.Agent({
             rejectUnauthorized: false,
             requestCert: false,
@@ -544,6 +548,8 @@ export const vaultGetHelperFunction = async ({ url, raw_response = false }) => {
             headers,
             httpsAgent: agent,
         });
+      
+
 
         if (raw_response) return response;
 

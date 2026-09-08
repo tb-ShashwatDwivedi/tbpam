@@ -1469,7 +1469,7 @@ const updatePrimaryAndSecondary = async () => {
 
     for (const host of HOSTS) {
         if (!pools[host]) {
-            pools[host] = new Pool({ ...DB_CONFIG, host });
+            pools[host] = await __createPool(host);
         }
 
         const pool = pools[host];

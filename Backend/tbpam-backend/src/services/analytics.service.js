@@ -191,7 +191,7 @@ analyticsService.getUser = async (id, token) => {
 
         const [access, sessions, anomalies] = await Promise.all([
             query(script.ANALYTICS_LIST_ACCESS_FOR_USER, [id]),
-            query(`${script.ANALYTICS_LIST_SESSIONS} WHERE h.user_id = $1 ORDER BY h.start_date DESC LIMIT 50`, [id]),
+            query(`${script.ANALYTICS_LIST_SESSIONS} AND h.user_id = $1 ORDER BY h.start_date DESC LIMIT 50`, [id]),
             query(`SELECT * FROM anomalies WHERE user_id = $1 ORDER BY detected_at DESC LIMIT 50`, [id]),
         ]);
         return ok('User fetched successfully', {
@@ -369,15 +369,17 @@ analyticsService.listSessions = async ({
             idx++;
         }
 
-        const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+        const filterClause = conditions.length ? conditions.join(' AND ') : '';
+        const listWhere = filterClause ? `AND ${filterClause}` : '';
+        const countWhere = filterClause ? `WHERE ${filterClause}` : '';
         const pageNum = parseInt(page, 10) || 0;
         const pageLimit = Math.min(parseInt(limit, 10) || 20, 100);
         const offset = pageNum * pageLimit;
 
-        const listSql = `${script.ANALYTICS_LIST_SESSIONS} ${where} ORDER BY h.start_date DESC LIMIT $${idx++} OFFSET $${idx}`;
+        const listSql = `${script.ANALYTICS_LIST_SESSIONS} ${listWhere} ORDER BY h.start_date DESC LIMIT $${idx++} OFFSET $${idx}`;
         
         const res = await query(listSql, [...values, pageLimit, offset]);
-        const countRes = await query(`${script.ANALYTICS_SESSIONS_COUNT_BASE} ${where}`, values);
+        const countRes = await query(`${script.ANALYTICS_SESSIONS_COUNT_BASE} ${countWhere}`, values);
         const total = countRes.rows[0]?.total || 0;
         const rows = await withKillIdentifiers(res.rows || [], token);
 
@@ -399,7 +401,7 @@ analyticsService.listSessions = async ({
 
 analyticsService.listActiveSessions = async (token) => {
     try {
-        const res = await query(`${script.ANALYTICS_LIST_SESSIONS} WHERE h.end_date IS NULL ORDER BY h.start_date DESC`);
+        const res = await query(`${script.ANALYTICS_LIST_SESSIONS} AND h.end_date IS NULL ORDER BY h.start_date DESC`);
         const rows = await withKillIdentifiers(res.rows || [], token);
         return ok('Active sessions fetched successfully', rows);
     } catch (error) {
@@ -437,7 +439,7 @@ analyticsService.getSession = async (id, token) => {
             const historyRes = Number.isFinite(connectionId)
                 ? await query(
                     `${script.ANALYTICS_LIST_SESSIONS}
-                     WHERE h.end_date IS NULL
+                     AND h.end_date IS NULL
                        AND LOWER(h.username) = $1
                        AND h.connection_id = $2
                      ORDER BY h.start_date DESC
@@ -465,7 +467,7 @@ analyticsService.getSession = async (id, token) => {
             return ok('Session fetched successfully', row);
         }
 
-        const res = await query(`${script.ANALYTICS_LIST_SESSIONS} WHERE h.history_id = $1`, [id]);
+        const res = await query(`${script.ANALYTICS_LIST_SESSIONS} AND h.history_id = $1`, [id]);
         if (!res.rows.length) return err(404, 'Session not found');
         const [row] = await withKillIdentifiers(res.rows, token);
         return ok('Session fetched successfully', row);
