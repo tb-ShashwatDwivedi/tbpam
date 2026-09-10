@@ -3,7 +3,7 @@ import { HostHeaderCells } from './HostHeaderCells';
 import AssetsForm from '../AssetsForm';
 import AssetsBulkUpload from '../AssetsBulkUpload';
 import { HostPlatformsContext } from '../Assets';
-import { useCallback, useContext, useState } from 'react';
+import { useContext, useState } from 'react';
 import EditHost from './EditHost';
 import { PAM_BACKEND_API } from '../../../constants/pam_backend_api';
 import ConfirmDialog, { handleDeleteRow } from '../../../utils/delete_table_item';
@@ -13,8 +13,6 @@ const Host = () => {
   const [bulkUploadOpen, setBulkUploadOpen] = useState(false)
   const [reload, setReload] = useState(false)
   const [isEdit, setIsEdit] = useState(false)
-  const [selectedConnectionIds, setSelectedConnectionIds] = useState(new Set());
-  const [currentPageRows, setCurrentPageRows] = useState([]);
   const [hostId, setHostId] = useState(null)
   const { hostPlatforms, nodes, processing } = useContext(HostPlatformsContext)
   const [searchQuery, setSearchQuery] = useState('')
@@ -22,42 +20,6 @@ const Host = () => {
 
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [pendingDelete, setPendingDelete] = useState({ id: null, name: '' })
-
-  const onToggleSelection = useCallback((connectionId) => {
-    setSelectedConnectionIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(connectionId)) next.delete(connectionId);
-      else next.add(connectionId);
-      return next;
-    });
-  }, []);
-  
-
-  const onSelectAll = useCallback(() => {
-    if (!currentPageRows.length) return;
-    const ids = currentPageRows
-      .map((r) => r?.identifier ?? "r?.id")
-      .filter((id) => id != null);
-    const allSelected = ids.every((id) => selectedConnectionIds.has(id));
-    setSelectedConnectionIds((prev) => {
-      const next = new Set(prev);
-      if (allSelected) ids.forEach((id) => next.delete(id));
-      else ids.forEach((id) => next.add(id));
-      return next;
-    });
-  }, [currentPageRows, selectedConnectionIds]);
-
-  const selectAllChecked =
-    currentPageRows.length > 0 &&
-    currentPageRows
-      .map((r) => r?.identifier || "")
-      .every((identifier) => identifier != null && selectedConnectionIds.has(identifier));
-  const selectAllIndeterminate =
-    currentPageRows.length > 0 &&
-    !selectAllChecked &&
-    currentPageRows.some(
-      (r) => selectedConnectionIds.has(r?.identifier ?? "")
-    );
 
   const onDeleteClick = (id, name) => {
     setPendingDelete({ id, name })
@@ -76,12 +38,6 @@ const Host = () => {
   }
 
   const columns = HostHeaderCells({
-    selectedConnectionIds,
-    onToggleSelection,
-    currentPageRows,
-    onSelectAll,
-    selectAllChecked,
-    selectAllIndeterminate,
     setIsOpen,
     setIsEdit,
     setHostId,
@@ -144,7 +100,6 @@ const Host = () => {
         refreshTrigger={reload}
         emptyMessage="No Assets found"
         searchQuery={searchQuery}
-        setRowsData={setCurrentPageRows}
       />
     </>
   );

@@ -99,7 +99,7 @@ const Domain = () => {
             Domain
           </h1>
           <p className="text-gray-500 dark:text-gray-400">
-            Manage Active Directory integration for TbPam-Core
+            Manage Active Directory integration for tbPAM
           </p>
         </div>
 
@@ -164,7 +164,7 @@ const Domain = () => {
         title="Delete AD Configuration"
         message={
           pendingDelete?.name
-            ? `Are you sure you want to delete "${pendingDelete.name}"? This removes the database record only and does not revert guacamole.properties.`
+            ? `Are you sure you want to delete "${pendingDelete.name}"? This removes the database record only and does not revert the applied configuration.`
             : "Are you sure you want to delete this AD configuration?"
         }
         onConfirm={confirmDelete}

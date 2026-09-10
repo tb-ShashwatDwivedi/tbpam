@@ -168,7 +168,7 @@ const AdditionalLoginRestrictions = ({
       {showAccountValidity && (
         <div className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,220px)_minmax(0,220px)] gap-x-4 gap-y-3 items-center">
-            <label className="text-sm font-medium">Allow access after:</label>
+            {/* <label className="text-sm font-medium">Allow access after:</label>
             <input
               type="time"
               aria-label="Allow access after"
@@ -183,10 +183,10 @@ const AdditionalLoginRestrictions = ({
               type="time"
               aria-label="Do not allow access after"
               className="border rounded px-2 py-1 dark:bg-slate-800 dark:border-slate-600"
-              value={accessWindowEnd}
+              value={accessWindowEnd} 
               step={60}
               onChange={(e) => emitChange({ accessWindowEnd: e.target.value })}
-            />
+            /> */}
 
             <label className="text-sm font-medium">Enable account after:</label>
             <input

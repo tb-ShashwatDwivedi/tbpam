@@ -36,14 +36,11 @@ const sanitizeLeadingLetterOnly = (value) => {
   return value.replace(/^[^a-zA-Z]+/, "");
 };
 
-const getFirstLastLetterError = (value, fieldLabel) => {
+const getLeadingLetterError = (value, fieldLabel) => {
   const trimmed = typeof value === "string" ? value.trim() : "";
   if (!trimmed) return null;
   if (!/^[a-zA-Z]/.test(trimmed)) {
     return `${fieldLabel} must start with a letter`;
-  }
-  if (!/[a-zA-Z]$/.test(trimmed)) {
-    return `${fieldLabel} cannot end with a number or special character`;
   }
   return null;
 };
@@ -139,8 +136,8 @@ const CreateUser = ({
       const perms = resolveSystemPermissionsFromUserRecord(userDetails);
 
       setLoginRestrictions({
-        accessWindowStart: parseAccessWindowForInput(attrs["access-window-start"]),
-        accessWindowEnd: parseAccessWindowForInput(attrs["access-window-end"]),
+        // accessWindowStart: parseAccessWindowForInput(attrs["access-window-start"]),
+        // accessWindowEnd: parseAccessWindowForInput(attrs["access-window-end"]),
         validFrom: parseDateAttribute(attrs["valid-from"]),
         validUntil: parseDateAttribute(attrs["valid-until"]),
         allowedTimes,
@@ -194,12 +191,12 @@ const CreateUser = ({
       "guac-email-address": formValues.email,
       timezone: "Indian/Antananarivo",
       "guac-organization": formValues.organization,
-      "access-window-start": formatAccessWindowForBackend(
-        loginRestrictions.accessWindowStart
-      ),
-      "access-window-end": formatAccessWindowForBackend(
-        loginRestrictions.accessWindowEnd
-      ),
+      // "access-window-start": formatAccessWindowForBackend(
+      //   loginRestrictions.accessWindowStart
+      // ),
+      // "access-window-end": formatAccessWindowForBackend(
+      //   loginRestrictions.accessWindowEnd
+      // ),
       "valid-from": loginRestrictions.validFrom || "",
       "valid-until": loginRestrictions.validUntil || "",
     };
@@ -317,7 +314,7 @@ const CreateUser = ({
               );
             }}
             onBlur={(e) => {
-              const msg = getFirstLastLetterError(e.target.value, "Name");
+              const msg = getLeadingLetterError(e.target.value, "Name");
               if (msg) {
                 setErrors((prev) => ({
                   ...prev,
@@ -342,7 +339,7 @@ const CreateUser = ({
               setErrors((prev) => clearFieldError(prev, "username"));
             }}
             onBlur={(e) => {
-              const msg = getFirstLastLetterError(e.target.value, "Username");
+              const msg = getLeadingLetterError(e.target.value, "Username");
               if (msg) {
                 setErrors((prev) => ({ ...prev, username: msg }));
               }

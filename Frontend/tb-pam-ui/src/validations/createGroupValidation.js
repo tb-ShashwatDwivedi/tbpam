@@ -1,16 +1,25 @@
 import * as yup from 'yup';
 import {
-  nameField,
   usersArrayField,
   commentField,
 } from './fieldSchemas';
+
+const trimString = (value, originalValue) =>
+  typeof originalValue === 'string' ? originalValue.trim() : originalValue;
+
+const groupNameField = yup
+  .string()
+  .transform(trimString)
+  .trim()
+  .required('Group Name is required')
+  .matches(/^[a-zA-Z]/, 'Group Name must start with a letter');
 
 /**
  * CreateGroup form validation schema
  * Used for creating and editing groups
  */
 export const createGroupValidationSchema = yup.object().shape({
-  name: nameField,
+  name: groupNameField,
   users: usersArrayField,
   comment: commentField,
 });
@@ -27,7 +36,9 @@ export const validateCreateGroupForm = async (data) => {
     const errors = {};
     if (error.inner) {
       error.inner.forEach((err) => {
-        errors[err.path] = err.message;
+        if (!errors[err.path]) {
+          errors[err.path] = err.message;
+        }
       });
     }
     return {

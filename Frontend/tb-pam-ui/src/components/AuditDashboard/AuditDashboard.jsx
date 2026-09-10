@@ -596,7 +596,7 @@ const AuditDashboard = () => {
                 sublabel="Last 24h login sessions"
                 trend={metrics.trends.ssh}
                 Icon={Terminal}
-                onClick={() => navigate("/pam/audit/logs")}
+                onClick={() => navigate("/pam/audit/active-connection")}
               />
               <MetricCard
                 label="Active RDP Sessions"
@@ -604,7 +604,7 @@ const AuditDashboard = () => {
                 sublabel="Remote desktop sessions"
                 trend={metrics.trends.rdp}
                 Icon={Monitor}
-                onClick={() => navigate("/pam/audit/logs")}
+                onClick={() => navigate("/pam/audit/active-connection")}
               />
             </MetricSection>
 

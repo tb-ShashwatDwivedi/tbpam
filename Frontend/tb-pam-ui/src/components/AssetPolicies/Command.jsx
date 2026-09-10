@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { List, Shield, Terminal } from "lucide-react";
 import CommandGroup from "./CommandACL/CommandGroup";
 import { LinearAccordion } from "@tb/cybersio-platform-shared";
@@ -32,30 +32,48 @@ const cardConfig = [
   {
     title: "Command Groups",
     dataKey: "commandgroup",
+    sectionKey: "command-group",
     icon: List,
     color: "#06b6d4",
   },
   {
     title: "ACL Policies",
     dataKey: "commandacl",
+    sectionKey: "acl-policies",
     icon: Shield,
     color: "#3b82f6",
   },
   {
     title: "Command Audit Logs",
     dataKey: "commandlog",
+    sectionKey: "command-audit-logs",
     icon: Terminal,
     color: "#f59e0b",
   },
 ];
 
 const Command = () => {
+  const accordionRef = useRef(null);
   const [dashboardData, setDashboardData] = useState({
     commandgroup: null,
     commandacl: null,
     commandlog: null,
   });
   const [loading, setLoading] = useState(true);
+
+  const openSection = useCallback((sectionKey) => {
+    const item = commandItems.find((entry) => entry.key === sectionKey);
+    if (!item || !accordionRef.current) return;
+
+    const buttons = accordionRef.current.querySelectorAll("button");
+    const match = Array.from(buttons).find((btn) =>
+      btn.textContent?.trim().includes(item.label),
+    );
+    if (match) {
+      match.click();
+      match.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, []);
 
   useEffect(() => {
     const fetchDashboard = async () => {
@@ -93,10 +111,19 @@ const Command = () => {
         {cardConfig.map((card, i) => (
           <div
             key={i}
+            role="button"
+            tabIndex={0}
+            onClick={() => openSection(card.sectionKey)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                openSection(card.sectionKey);
+              }
+            }}
             className="
               rounded-2xl p-6 shadow-sm border border-slate-200 dark:border-slate-700
               bg-slate-100 dark:bg-slate-800
-              hover:shadow-md transition
+              hover:shadow-md transition cursor-pointer
             "
           >
             <div className="flex items-center gap-4">
@@ -119,7 +146,9 @@ const Command = () => {
         ))}
       </div>
 
-      <LinearAccordion allOptions={commandItems} />
+      <div ref={accordionRef}>
+        <LinearAccordion allOptions={commandItems} />
+      </div>
     </>
   );
 };

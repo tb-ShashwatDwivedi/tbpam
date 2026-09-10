@@ -45,7 +45,9 @@ export const validateCreateUserForm = async (data, isEdit = false) => {
   } catch (error) {
     if (error.inner) {
       error.inner.forEach((err) => {
-        errors[err.path] = err.message;
+        if (!errors[err.path]) {
+          errors[err.path] = err.message;
+        }
       });
     }
   }

@@ -159,7 +159,7 @@ const CreateScriptModal = ({ script, onClose, onSuccess }) => {
             <FormSelect
               label="Type"
               value={form.type}
-              onChange={v => set('type', v)}
+              onChange={e => set('type', e.target.value)}
               options={SCRIPT_TYPES}
             />
           </div>

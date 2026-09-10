@@ -18,14 +18,11 @@ const sanitizeLeadingLetterOnly = (value) => {
   return value.replace(/^[^a-zA-Z]+/, "");
 };
 
-const getFirstLastLetterError = (value, fieldLabel) => {
+const getLeadingLetterError = (value, fieldLabel) => {
   const trimmed = typeof value === "string" ? value.trim() : "";
   if (!trimmed) return null;
   if (!/^[a-zA-Z]/.test(trimmed)) {
     return `${fieldLabel} must start with a letter`;
-  }
-  if (!/[a-zA-Z]$/.test(trimmed)) {
-    return `${fieldLabel} cannot end with a number or special character`;
   }
   return null;
 };
@@ -581,7 +578,7 @@ const CreateGroup = ({
               });
             }}
             onBlur={(e) => {
-              const msg = getFirstLastLetterError(e.target.value, "Group Name");
+              const msg = getLeadingLetterError(e.target.value, "Group Name");
               if (msg) {
                 setErrors((prev) => ({ ...prev, name: msg }));
               }
