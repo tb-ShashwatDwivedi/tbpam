@@ -164,16 +164,22 @@ const Reports = () => {
   ];
 
   const handleGenerate = async (payload) => {
+    const { emailOnly, ...requestPayload } = payload;
     const username = localStorage.getItem('username') || 'system';
-    const res = await postApiData(PAM_BACKEND_API.REPORTS_GENERATE, { ...payload, generated_by: username });
+    const res = await postApiData(PAM_BACKEND_API.REPORTS_GENERATE, { ...requestPayload, generated_by: username });
     if (!res?.success) {
       throw new Error(res?.message || 'Failed to generate report');
     }
-    const downloaded = downloadBase64File(res.file);
-    if (!downloaded) {
-      throw new Error('Report generated but the file could not be downloaded');
+    if (emailOnly) {
+      const count = requestPayload.emailDistribution?.length || 0;
+      toast.success(`Report emailed to ${count} recipient${count === 1 ? '' : 's'}`);
+    } else {
+      const downloaded = downloadBase64File(res.file);
+      if (!downloaded) {
+        throw new Error('Report generated but the file could not be downloaded');
+      }
+      toast.success(`${payload.format} downloaded`);
     }
-    toast.success(`${payload.format} downloaded`);
     fetchStats();
     setReload((prev) => !prev);
   };

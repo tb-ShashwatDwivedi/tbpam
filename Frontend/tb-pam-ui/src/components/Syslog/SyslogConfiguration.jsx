@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Loader, Modal } from "@tb/cybersio-platform-shared";
 import { Pencil } from "lucide-react";
-import { getApiData } from "../../utils/api_new";
+import toast from "react-hot-toast";
+import { deleteApiData, getApiData } from "../../utils/api_new";
 import { PAM_BACKEND_API } from "../../constants/pam_backend_api";
 import CreateSyslog from "./CreateSyslog";
 
@@ -11,6 +12,14 @@ const SyslogConfiguration = () => {
   const [error, setError] = useState("");
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editConfig, setEditConfig] = useState(null);
+  const [syncStatus, setSyncStatus] = useState("");
+
+  const syncStatusLabel = {
+    in_sync: "In sync",
+    reconciled_from_file: "Synced from server file",
+    cleared: "Disabled",
+    file_only: "Applied to file only",
+  };
 
   const fetchSyslogConfigurations = async () => {
     try {
@@ -18,6 +27,10 @@ const SyslogConfiguration = () => {
       setError("");
       const response = await getApiData(PAM_BACKEND_API.SYSLOG_CONFIGURATION);
       const data = response?.data;
+      setSyncStatus(response?.syncStatus || "");
+      if (response?.syncStatus === "reconciled_from_file") {
+        toast.success("Syslog settings were updated from guacamole.properties");
+      }
       const normalized =
         Array.isArray(data) && data.length
           ? data
@@ -60,16 +73,45 @@ const SyslogConfiguration = () => {
     setEditConfig(null);
   };
 
+  const handleDelete = async (item) => {
+    const name = item?.syslogName || item?.name || "this syslog configuration";
+    if (!window.confirm(`Remove ${name}? This disables syslog in guacamole.properties.`)) {
+      return;
+    }
+
+    try {
+      setLoading(true);
+      await deleteApiData(PAM_BACKEND_API.SYSLOG_CONFIGURATION);
+      toast.success("Syslog configuration removed");
+      setSyncStatus("cleared");
+      setConfigs([]);
+    } catch (err) {
+      const message =
+        err?.response?.data?.message || "Failed to remove syslog configuration";
+      toast.error(message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between mb-4">
-        <p className="text-lg font-semibold text-gray-700 dark:text-white">
-          Syslog Configuration
-        </p>
+      <div className="flex items-center justify-between mb-4 gap-4">
+        <div>
+          <p className="text-lg font-semibold text-gray-700 dark:text-white">
+            Syslog Configuration
+          </p>
+          {syncStatus && (
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+              Sync: {syncStatusLabel[syncStatus] || syncStatus}
+            </p>
+          )}
+        </div>
         <button
           type="button"
           className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
           onClick={openCreate}
+          disabled={configs.length > 0}
         >
           Create Syslog Configuration
         </button>
@@ -141,14 +183,23 @@ const SyslogConfiguration = () => {
                         : "-"}
                     </td>
                     <td className="px-4 py-2">
-                      <button
-                        type="button"
-                        className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 dark:text-blue-400"
-                        onClick={() => openEdit(item)}
-                      >
-                        <Pencil className="h-4 w-4" />
-                        Edit
-                      </button>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 dark:text-blue-400"
+                          onClick={() => openEdit(item)}
+                        >
+                          <Pencil className="h-4 w-4" />
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="text-red-600 hover:text-red-800 dark:text-red-400 text-sm"
+                          onClick={() => handleDelete(item)}
+                        >
+                          Remove
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

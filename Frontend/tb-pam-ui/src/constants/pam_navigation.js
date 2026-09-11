@@ -79,7 +79,7 @@ const Syslog = lazy(() => import('../components/Syslog/Syslog'))
 const SettingsPage = lazy(() => import('../components/Settings/Settings'))
 const CommandMonitoring = lazy(() => import('../components/CommandMonitoring/CommandMonitoring.jsx'))
 const IpMonitoring = lazy(() => import('../components/IpMonitoring/IpMonitoring.jsx'))
-const Email = lazy(() => import('../components/Syslog/Email/Email.jsx'))
+const Email = lazy(() => import('../components/Syslog/Email/Email'))
 const SftpFileTransferAuditLogs = lazy(() => import('../components/Syslog/SftpFileTransferAuditLogs/SftpFileTransferAuditLogs.jsx'))
 const Discover = lazy(() => import('../components/DiscoverAccounts/Discover.jsx'));
 const DiscoverAccounts = lazy(() => import('../components/DiscoverAccounts/AccountDiscovery.jsx'))

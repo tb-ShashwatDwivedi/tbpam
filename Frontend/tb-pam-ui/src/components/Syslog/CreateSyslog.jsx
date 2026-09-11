@@ -97,8 +97,11 @@ const CreateSyslog = ({ onSuccess, initialConfig = null }) => {
       setLoading(true);
       setErrors({});
 
-      await postApiData(PAM_BACKEND_API.SYSLOG_CONFIGURE, payload);
+      const response = await postApiData(PAM_BACKEND_API.SYSLOG_CONFIGURE, payload);
 
+      if (response?.warning) {
+        toast.error(response.warning);
+      }
       toast.success(isEdit ? "Syslog updated successfully" : "Syslog created successfully");
       onSuccess?.();
       if (!isEdit) handleReset();

@@ -11,6 +11,8 @@ import { startReportScheduler } from "../services/service.js";
 import { registerSwaggerRoutes } from "../swagger/router.js";
 import { commandRequestController } from "../controllers/commandRequestController.js";
 import { adConfigurationController } from "../controllers/adConfigurationController.js";
+import { syslogConfigurationController } from "../controllers/syslogConfigurationController.js";
+import { syncSyslogOnStartup } from "../services/syslogConfigurationService.js";
 import { analyticsController } from "../controllers/analytics.controller.js";
 import { startAnalyticsScheduler } from "../services/analytics.service.js";
 import { startHostAuthIngestion, ingestHostAuthHttp } from "../hostAuth/index.js";
@@ -22,6 +24,7 @@ startReportScheduler();
 startAnalyticsScheduler();
 // Start Linux rsyslog / host auth ingestion pipeline
 startHostAuthIngestion();
+syncSyslogOnStartup();
 
 registerSwaggerRoutes(router);
 router.get("/health",(req,res)=>{return res.status(200).json({status:200,message:"Data fetched successfully",data:{
@@ -170,8 +173,9 @@ router.post("/vault/:secret/:path", controller.createSecret);
 router.delete("/vault/:secret/:path", controller.deleteSecretMetadata);
 
 // Syslog routes
-router.post("/syslog/configure", controller.configureSyslog);
-router.get("/syslog/configuration", controller.getSyslogConfiguration);
+router.post("/syslog/configure", syslogConfigurationController.configureSyslog);
+router.get("/syslog/configuration", syslogConfigurationController.getSyslogConfiguration);
+router.delete("/syslog/configuration", syslogConfigurationController.deleteSyslogConfiguration);
 
 // AD Configuration routes
 router.post("/ad-configuration", adConfigurationController.createAdConfiguration);
@@ -222,6 +226,7 @@ router.get("/history-connections-export", controller.historyConnectionsExport);
 router.get("/sftp-export",controller.sftpExport)
 
 // Notification routes
+router.get("/notifications/email-setup", notificationController.getEmailProvider);
 router.post("/notifications/email-setup", notificationController.setupEmailProvider);
 router.post("/notifications/sms-setup", notificationController.setupSmsProvider);
 router.get("/notifications/settings", notificationController.getSettings);

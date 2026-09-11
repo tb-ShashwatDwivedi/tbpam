@@ -154,6 +154,41 @@ export const notificationsSwaggerDocs = {
   },
   paths: {
     '/notifications/email-setup': {
+      get: {
+        tags: ['Notifications'],
+        summary: 'Get the email notification provider configuration',
+        description:
+          'Fetches the current SMTP provider settings from the notification engine. Password is not returned.',
+        security: tbpamTokenSecurity,
+        responses: {
+          200: openApiJsonResponse(
+            'Email configuration retrieved successfully',
+            {
+              type: 'object',
+              properties: {
+                success: { type: 'boolean', example: true },
+                data: {
+                  type: 'object',
+                  properties: {
+                    smtp_provider: { type: 'string', example: 'outlook' },
+                    host: { type: 'string', example: 'smtp.office365.com' },
+                    port: { type: 'integer', example: 587 },
+                    secure: { type: 'boolean', example: false },
+                    tls_mode: { type: 'string', example: 'starttls' },
+                    username: { type: 'string', example: 'alerts@example.com' },
+                    from_address: { type: 'string', example: 'alerts@example.com' },
+                    from_name: { type: 'string', example: 'tbPAM Alerts' },
+                    updated_at: { type: 'string', format: 'date-time' },
+                  },
+                },
+              },
+            },
+          ),
+          404: openApiJsonResponse('No email configuration found'),
+          503: openApiJsonResponse('Notification engine unavailable'),
+          500: openApiJsonResponse('Failed to fetch email configuration'),
+        },
+      },
       post: {
         tags: ['Notifications'],
         summary: 'Configure the email notification provider',
@@ -213,6 +248,22 @@ export const notificationsSwaggerDocs = {
             },
           ),
           500: openApiJsonResponse('Failed to fetch notification settings'),
+        },
+      },
+    },
+    '/notifications/smtp-config': {
+      get: {
+        tags: ['Notifications'],
+        summary: 'Get current SMTP configuration',
+        description:
+          'Reads SMTP settings from guacamole.properties on the PAM core host. Password is masked in the response.',
+        security: tbpamTokenSecurity,
+        responses: {
+          200: openApiJsonResponse(
+            'SMTP configuration retrieved successfully',
+            { type: 'object', additionalProperties: true },
+          ),
+          500: openApiJsonResponse('Failed to fetch SMTP configuration'),
         },
       },
     },

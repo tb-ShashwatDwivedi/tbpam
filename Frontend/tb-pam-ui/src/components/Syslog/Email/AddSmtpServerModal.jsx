@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Modal, FormInput } from "@tb/cybersio-platform-shared";
 import { validateSmtpForm } from "../../../validations/smtpValidation";
 import { postApiData } from "../../../utils/api_new";
@@ -9,7 +9,6 @@ const SMTP_PROVIDER_OPTIONS = [
   { value: "gmail", label: "Gmail" },
   { value: "outlook", label: "Outlook" },
 ];
-
 
 const SMTP_PROVIDER_DEFAULTS = {
   gmail: {
@@ -54,16 +53,49 @@ const defaultForm = {
   password: "",
 };
 
-const AddSmtpServerModal = ({ isOpen, onClose, onSuccess }) => {
+const mapConfigToForm = (config) => {
+  if (!config) return defaultForm;
+
+  const provider = config.smtp_provider || "gmail";
+  return {
+    smtp_provider: provider,
+    host: config.host || getDefaultsForProvider(provider).host,
+    port: config.port ?? getDefaultsForProvider(provider).port,
+    username: config.username || "",
+    password: "",
+    from_address: config.from_address || getDefaultsForProvider(provider).from_address,
+    from_name: config.from_name || getDefaultsForProvider(provider).from_name,
+  };
+};
+
+const AddSmtpServerModal = ({ isOpen, onClose, onSuccess, initialConfig = null, mode = "add" }) => {
+  const isEdit = mode === "edit";
+  const providerOptions = useMemo(() => {
+    const current = initialConfig?.smtp_provider;
+    if (current && !SMTP_PROVIDER_OPTIONS.some((opt) => opt.value === current)) {
+      return [
+        ...SMTP_PROVIDER_OPTIONS,
+        { value: current, label: current.charAt(0).toUpperCase() + current.slice(1) },
+      ];
+    }
+    return SMTP_PROVIDER_OPTIONS;
+  }, [initialConfig]);
   const [formData, setFormData] = useState(defaultForm);
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    setFormData(mapConfigToForm(isEdit ? initialConfig : null));
+    setErrors({});
+    setShowPassword(false);
+  }, [isOpen, isEdit, initialConfig]);
+
   const handleChange = (key, value) => {
     setFormData((prev) => {
       const next = { ...prev, [key]: value };
-      if (key === "smtp_provider") {
+      if (key === "smtp_provider" && !isEdit) {
         const providerDefaults = getDefaultsForProvider(value);
         next.host = providerDefaults.host;
         next.port = providerDefaults.port;
@@ -82,14 +114,22 @@ const AddSmtpServerModal = ({ isOpen, onClose, onSuccess }) => {
       host: formData.host.trim(),
       port: formData.port == null || formData.port === "" ? undefined : Number(formData.port),
       username: formData.username.trim(),
-      password: formData.password,
       from_address: formData.from_address.trim(),
       from_name: formData.from_name?.trim() || undefined,
     };
 
-    const { isValid, errors: validationErrors } = await validateSmtpForm(payload);
+    if (formData.password) {
+      payload.password = formData.password;
+    }
+
+    const { isValid, errors: validationErrors } = await validateSmtpForm(payload, { isEdit });
     if (!isValid) {
       setErrors(validationErrors);
+      return;
+    }
+
+    if (!isEdit && !payload.password) {
+      setErrors({ password: "Password is required" });
       return;
     }
 
@@ -97,12 +137,12 @@ const AddSmtpServerModal = ({ isOpen, onClose, onSuccess }) => {
       setLoading(true);
       setErrors({});
       await postApiData(PAM_BACKEND_API.EMAIL_SETUP, payload);
-      toast.success("SMTP server added successfully");
+      toast.success(isEdit ? "SMTP server updated successfully" : "SMTP server added successfully");
       setFormData(defaultForm);
       onSuccess?.();
       onClose?.();
     } catch (err) {
-      const msg = err?.response?.data?.message || "Failed to add SMTP server";
+      const msg = err?.response?.data?.message || `Failed to ${isEdit ? "update" : "add"} SMTP server`;
       toast.error(msg);
     } finally {
       setLoading(false);
@@ -119,7 +159,7 @@ const AddSmtpServerModal = ({ isOpen, onClose, onSuccess }) => {
     <Modal
       isOpen={isOpen}
       onClose={handleClose}
-      title="Add SMTP Server"
+      title={isEdit ? "Edit SMTP Server" : "Add SMTP Server"}
       size="lg"
     >
       <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
@@ -137,7 +177,7 @@ const AddSmtpServerModal = ({ isOpen, onClose, onSuccess }) => {
             className="block w-full rounded-md border border-gray-300 bg-white dark:bg-slate-800 px-3 py-2 text-sm text-gray-700 dark:text-gray-200 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600"
             aria-label="SMTP Provider"
           >
-            {SMTP_PROVIDER_OPTIONS.map((opt) => (
+            {providerOptions.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
               </option>
@@ -205,13 +245,11 @@ const AddSmtpServerModal = ({ isOpen, onClose, onSuccess }) => {
             type="password"
             value={formData.password}
             onChange={(e) => handleChange("password", e.target.value)}
-            placeholder="SMTP password"
+            placeholder={isEdit ? "Leave blank to keep current password" : "SMTP password"}
             showPasswordToggle
             showPassword={showPassword}
-            onTogglePassword={() =>
-              setShowPassword((prev) => !prev)
-            }
-            required
+            onTogglePassword={() => setShowPassword((prev) => !prev)}
+            required={!isEdit}
             disabled={loading}
           />
           {errors.password && (
@@ -261,7 +299,7 @@ const AddSmtpServerModal = ({ isOpen, onClose, onSuccess }) => {
             Cancel
           </button>
           <button type="button" className="btn btn-primary" disabled={loading} onClick={handleSubmit}>
-            {loading ? "Adding..." : "Add SMTP Server"}
+            {loading ? (isEdit ? "Saving..." : "Adding...") : isEdit ? "Save Changes" : "Add SMTP Server"}
           </button>
         </div>
       </div>

@@ -5,6 +5,19 @@ export const notificationController = {};
 // ─── Provider Setup ───────────────────────────────────────────────────────────
 
 /**
+ * GET /notifications/email-setup
+ * Fetch SMTP configuration from the Notification Engine
+ */
+notificationController.getEmailProvider = async (req, res) => {
+    try {
+        const response = await notificationService.getEmailProvider();
+        res.status(response.status || 200).json(response);
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message || "Internal Server Error" });
+    }
+};
+
+/**
  * POST /notifications/email-setup
  * Configure SMTP credentials and persist to DB via the Notification Engine
  */

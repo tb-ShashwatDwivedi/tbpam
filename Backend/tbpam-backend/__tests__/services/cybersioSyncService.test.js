@@ -73,6 +73,20 @@ describe('cybersioSyncService strict peer calls', () => {
     expect(result.status).toBe(503);
   });
 
+  it('push profile returns friendly message on duplicate email', async () => {
+    internalRequest.mockResolvedValue({
+      status: 409,
+      data: { message: 'A user with this email address already exists' },
+    });
+    const result = await pushCybersioProfileStrict({
+      username: 'alice',
+      email: 'taken@example.com',
+    });
+    expect(result.ok).toBe(false);
+    expect(result.status).toBe(409);
+    expect(result.message).toBe('A user with this email address already exists');
+  });
+
   it('push profile upserts when user is missing (404 then POST)', async () => {
     internalRequest
       .mockResolvedValueOnce({ status: 404, data: { message: 'User not found' } })

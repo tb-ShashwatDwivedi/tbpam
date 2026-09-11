@@ -9,8 +9,7 @@ const extractErrorMessage = (errorOrBody) =>
     errorOrBody?.response?.data?.error?.message ||
     errorOrBody?.response?.data?.message ||
     errorOrBody?.data?.message ||
-    errorOrBody?.message ||
-    'Unknown error';
+    errorOrBody?.message 
 
 const splitName = (fullName, username) => {
     const trimmed = String(fullName || '').trim();

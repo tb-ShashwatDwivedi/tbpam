@@ -526,6 +526,14 @@ export const pathcHelperFunction = async ({url, data, token, raw_response=false}
     }
 }
 
+/** vaultGetHelperFunction masks HTTP status as 200; real Vault status is in vault_status. */
+export const getVaultHttpStatus = (response) => response?.vault_status ?? response?.status;
+
+export const isVaultUnhealthy = (response) => {
+    const status = getVaultHttpStatus(response);
+    return status === 503 || status === 501;
+};
+
 export const vaultGetHelperFunction = async ({ url, raw_response = false }) => {
     try {
         const api_url = `${HASHICORP_VAULT_BASE_URL}${url}`;

@@ -38,14 +38,18 @@ export const restartGuacdCommand = () => {
     return 'systemctl restart guacd.service && echo RESTART_SUCCESS || echo RESTART_FAILED';
   }
   const port = String(parseInt(process.env.TBPAM_CORE_GUACD_PORT || '4822', 10) || 4822);
+  // ponytail: newline-separated script — dash rejects `&;` when joined with `;`
   const inner = [
-    'pkill -x guacd || true',
+    'export LD_LIBRARY_PATH=/usr/local/lib:/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}',
+    'pkill -x guacd 2>/dev/null || true',
     'sleep 1',
-    `nohup /usr/local/sbin/guacd -f -b 0.0.0.0 -p ${port} >/dev/null 2>&1 &`,
+    `/usr/local/sbin/guacd -f -b 0.0.0.0 -p ${port} >/dev/null 2>&1 &`,
+    'sleep 1',
     'i=0',
     `while [ "$i" -lt 15 ]; do ss -tln | grep -q ":${port} " && echo RESTART_SUCCESS && exit 0; i=$((i+1)); sleep 1; done`,
-    'echo RESTART_FAILED; exit 1',
-  ].join('; ');
+    'echo RESTART_FAILED',
+    'exit 1',
+  ].join('\n');
   return wrapTbpamCoreCommand(inner);
 };
 

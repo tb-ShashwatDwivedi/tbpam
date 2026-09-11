@@ -37,6 +37,8 @@ describe('hsmHostCommands', () => {
       expect(cmd).toMatch(/^docker exec tbpam-core /);
       expect(cmd).toContain('pkill -x guacd');
       expect(cmd).toContain('/usr/local/sbin/guacd');
+      expect(cmd).toContain('LD_LIBRARY_PATH');
+      expect(cmd).not.toContain('&;');
       expect(cmd).not.toContain('docker restart');
       expect(cmd).not.toContain('catalina');
     } finally {

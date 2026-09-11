@@ -1,4 +1,4 @@
-import { getHelperFunction, pathcHelperFunction, vaultPostHelperFunction, vaultGetHelperFunction, vaultPutHelperFunction, vaultDeleteHelperFunction, vaultPostJsonHelperFunction, logLogout, resolvePamTokenInfo } from "../helpers/apiHelperFunction.js";
+import { getHelperFunction, pathcHelperFunction, vaultPostHelperFunction, vaultGetHelperFunction, vaultPutHelperFunction, vaultDeleteHelperFunction, vaultPostJsonHelperFunction, logLogout, resolvePamTokenInfo, getVaultHttpStatus, isVaultUnhealthy } from "../helpers/apiHelperFunction.js";
 import { getLinuxCreds } from "../vault/vaultBroker.js";
 import {
     buildEscrowListCommand,
@@ -8,7 +8,6 @@ import {
     parseEscrowDirectoryEntries,
     parseSoftHsmSlots,
     wrapTbpamCoreCommand,
-    restartGuacdCommand,
 } from "../vault/hsmHostCommands.js";
 import { BACKEND_API, JIRA_BASE_URL, JIRA_USERNAME, JIRA_AUTH_TOKEN, JIRA_API } from "../constants/backend_api.js";
 import {
@@ -1045,7 +1044,7 @@ const normalizeEmailAddress = (email) => String(email || '').trim().toLowerCase(
 const loadCybersioEmailsByUsername = async () => {
     try {
         const result = await queryCybersio(`
-            SELECT LOWER(user_name) AS username, email
+            SELECT LOWER(user_name) AS username, user_email
             FROM users
             WHERE COALESCE(is_deleted, false) = false
         `);
@@ -1472,15 +1471,31 @@ service.updateUser = async (id, data, token, currentUser, options = {}) => {
     const transformedData = options.skipTimeOffset ? data : applyTimeOffsetToParams(data);
     const beforeRes = await getHelperFunction({ url: BACKEND_API.USER_DETAIL(id), token }).catch(() => null);
     const before = beforeRes?.data ?? null;
+    const username = String(data.username || before?.username || id || '').trim();
+    const email = data?.attributes?.['guac-email-address']
+        || getUserEmailFromRecord(transformedData)
+        || getUserEmailFromRecord(before);
+    const normalizedEmail = normalizeEmailAddress(email);
+
+    if (normalizedEmail) {
+        const usersResult = await loadMergedUsers(token);
+        if (!usersResult.ok) {
+            return usersResult.response;
+        }
+        const existingUser = findUserByEmail(usersResult.users, normalizedEmail, { excludeUsername: username });
+        if (existingUser) {
+            return {
+                status: 409,
+                success: false,
+                message: 'A user with this email address already exists',
+            };
+        }
+    }
 
     if (!options.skipCybersioSync && isCybersioPeerConfigured()) {
-        const username = data.username || before?.username || id;
         const password = Object.prototype.hasOwnProperty.call(data, 'password') && data.password
             ? data.password
             : undefined;
-        const email = data?.attributes?.['guac-email-address']
-            || getUserEmailFromRecord(transformedData)
-            || getUserEmailFromRecord(before);
         const emailToPush = email && !isPlaceholderEmail(email, username) ? email : undefined;
         if (password || emailToPush) {
             const pushed = await pushCybersioProfileStrict({
@@ -2339,17 +2354,7 @@ service.deleteConnection = async (id, token, currentUser) => {
 }
 
 // vault
-service.getConnectionVault = async (id, protocol, token) => {
-
-    const vault_enabled = process.env.VAULT_ENABLED;
-    if (!vault_enabled || vault_enabled === 'false') {
-        return {
-            status: 200,
-            message: "Vault integration is not enabled",
-            success: true,
-        }
-    }
-
+service.getConnectionVault = async (id, protocol, token, currentUser) => {
     if (!protocol || protocol === '') {
         return {
             status: 400,
@@ -2369,6 +2374,29 @@ service.getConnectionVault = async (id, protocol, token) => {
     }
 
     connection_ip = connection_ip.rows[0].parameter_value;
+
+    const notifyTargetAccessed = () => {
+        const username = currentUser?.username || 'unknown';
+        notificationService.triggerNotification('target_accessed', {
+            action: 'TARGET_ACCESSED',
+            connection_id: id,
+            asset_ip: connection_ip,
+            protocol: protocol.toLowerCase(),
+            username,
+            target: `Connection ID: ${id}`,
+            detail: `User ${username} accessed target ${connection_ip} via ${protocol}`,
+        }).catch(() => { });
+    };
+
+    const vault_enabled = process.env.VAULT_ENABLED;
+    if (!vault_enabled || vault_enabled === 'false') {
+        notifyTargetAccessed();
+        return {
+            status: 200,
+            message: "Vault integration is not enabled",
+            success: true,
+        }
+    }
 
     const toVaultResponse = (creds) => ({
         status: 200,
@@ -2423,6 +2451,8 @@ service.getConnectionVault = async (id, protocol, token) => {
 
     await query(script.SET_CONNECTION_VAULT_PASSWORD, [id, vault_data?.data?.password || '']);
     await query(script.SET_CONNECTION_VAULT_USERNAME, [id, vault_data?.data?.username || '']);
+
+    notifyTargetAccessed();
 
     return {
         status: 200,
@@ -3324,13 +3354,13 @@ service.getDashboardData = async () => {
 
 service.getHealthStatus = async () => {
     const response = await vaultGetHelperFunction({ url: BACKEND_API.GET_HEALTH_STATUS });
+    const vaultStatus = getVaultHttpStatus(response);
     // Vault is sealed (503) or uninitialized (501)
-    // console.log("-----------this is response--------------------", response);
-    if (response?.status === 503 || response?.status === 501) {
+    if (isVaultUnhealthy(response)) {
         notificationService.triggerNotification('vault_failure', {
             action: 'VAULT_UNHEALTHY',
-            status: `HTTP ${response.status}`,
-            detail: response?.status === 503
+            status: `HTTP ${vaultStatus}`,
+            detail: vaultStatus === 503
                 ? 'Vault is sealed — secrets are inaccessible'
                 : 'Vault is uninitialized'
         }).catch(() => { });
@@ -3606,255 +3636,6 @@ service.deleteSecretMetadata = async (secret, path, currentUser) => {
         }, { before: { secret, path }, after: null });
     }
     return result;
-}
-
-// Syslog Configuration Service
-service.configureSyslog = async (syslogConfig) => {
-    const { syslogName, protocol, host, port, format, remoteServer } = syslogConfig;
-
-    console.log(syslogConfig);
-
-    // Validate required fields
-    if (!syslogName || !protocol || !host || !port || !format) {
-        return {
-            status: 400,
-            success: false,
-            message: "Missing required fields: syslogName, protocol, host, port, format"
-        };
-    }
-
-    // Validate remote server credentials
-    if (!remoteServer?.ip || !remoteServer?.username || !remoteServer?.password) {
-        return {
-            status: 400,
-            success: false,
-            message: "Missing remote server credentials: ip, username, password"
-        };
-    }
-
-    const GUACAMOLE_PROPERTIES_PATH = process.env.TBPAM_CORE_PROPERTIES_PATH || "/etc/guacamole/guacamole.properties";
-    // const GUACAMOLE_PROPERTIES_PATH = "/etc/guacamole/guacamole.properties";
-
-    return new Promise((resolve) => {
-        const conn = new Client();
-        let errorOccurred = false;
-
-        // SSH connection timeout handler
-        const timeoutHandler = setTimeout(() => {
-            if (!errorOccurred) {
-                errorOccurred = true;
-                conn.end();
-                resolve({
-                    status: 504,
-                    success: false,
-                    message: "SSH connection timeout"
-                });
-            }
-        }, 30000); // 30 seconds timeout
-
-        conn.on('ready', () => {
-            clearTimeout(timeoutHandler);
-
-            // Read existing file content or create new
-            conn.exec(wrapTbpamCoreCommand(`cat ${GUACAMOLE_PROPERTIES_PATH} 2>/dev/null || echo ""`), (err, stream) => {
-                if (err) {
-                    errorOccurred = true;
-                    conn.end();
-                    return resolve({
-                        status: 500,
-                        success: false,
-                        message: `Failed to read file: ${err.message}`
-                    });
-                }
-
-                let fileContent = '';
-                let stderrData = '';
-
-                stream.on('data', (data) => {
-                    fileContent += data.toString();
-                });
-
-                stream.stderr.on('data', (data) => {
-                    stderrData += data.toString();
-                });
-
-                stream.on('close', (code) => {
-                    if (errorOccurred) return;
-
-                    // Parse and update configuration
-                    const updatedContent = updateSyslogConfiguration(fileContent, {
-                        protocol: protocol.toLowerCase(),
-                        host,
-                        port,
-                        format: format.toLowerCase()
-                    });
-
-                    // Write to temp file first, then move to target location for atomicity
-                    const tempFile = '/tmp/guacamole_temp.properties';
-                    const base64Content = Buffer.from(updatedContent).toString('base64');
-                    const writeCommand = wrapTbpamCoreCommand(
-                        'echo "' + base64Content + '" | base64 -d > ' + tempFile + ' && mv ' + tempFile + ' ' + GUACAMOLE_PROPERTIES_PATH + ' && echo "SUCCESS" || echo "FAILED"',
-                    );
-
-                    conn.exec(writeCommand, (writeErr, writeStream) => {
-                        if (writeErr) {
-                            errorOccurred = true;
-                            conn.end();
-                            return resolve({
-                                status: 500,
-                                success: false,
-                                message: `Failed to write file: ${writeErr.message}`
-                            });
-                        }
-
-                        let writeStderr = '';
-                        let writeStdout = '';
-
-                        writeStream.on('data', (data) => {
-                            writeStdout += data.toString();
-                        });
-
-                        writeStream.stderr.on('data', (data) => {
-                            writeStderr += data.toString();
-                        });
-
-                        writeStream.on('close', (writeCode) => {
-                            if (writeCode !== 0 || !writeStdout.includes('SUCCESS')) {
-                                conn.end();
-                                return resolve({
-                                    status: 500,
-                                    success: false,
-                                    message: `Write failed with exit code ${writeCode}: ${writeStderr || 'Unknown error'}`
-                                });
-                            }
-
-                            // Restart guacd service after successful configuration update
-                            const restartCommand = restartGuacdCommand();
-
-
-                            conn.exec(restartCommand, (restartErr, restartStream) => {
-                                if (restartErr) {
-                                    conn.end();
-                                    return resolve({
-                                        status: 500,
-                                        success: false,
-                                        message: `Configuration updated but failed to restart guacd: ${restartErr.message}`
-                                    });
-                                }
-
-                                let restartStdout = '';
-                                let restartStderr = '';
-
-                                restartStream.on('data', (data) => {
-                                    restartStdout += data.toString();
-                                });
-
-                                restartStream.stderr.on('data', (data) => {
-                                    restartStderr += data.toString();
-                                });
-
-                                restartStream.on('close', (restartCode) => {
-                                    conn.end();
-
-                                    if (restartCode !== 0 || !restartStdout.includes('RESTART_SUCCESS')) {
-                                        return resolve({
-                                            status: 207,
-                                            success: true,
-                                            message: `Syslog configuration updated successfully but failed to restart guacd service: ${restartStderr || 'Unknown error'}`,
-                                            warning: 'Service restart failed. Please restart guacd manually.',
-                                            data: {
-                                                syslogName,
-                                                protocol,
-                                                host,
-                                                port,
-                                                format
-                                            }
-                                        });
-                                    }
-
-                                    // Store configuration in database
-                                    const configData = {
-                                        syslogName,
-                                        protocol,
-                                        host,
-                                        port,
-                                        format,
-                                        updatedAt: new Date().toISOString()
-                                    };
-
-                                    // Delete old configurations and insert new one
-                                    query(
-                                        'DELETE FROM syslog_configuration WHERE true',
-                                        [],
-                                        { isWrite: true }
-                                    ).then(() => {
-                                        return query(
-                                            'INSERT INTO syslog_configuration (config) VALUES ($1)',
-                                            [JSON.stringify(configData)],
-                                            { isWrite: true }
-                                        );
-                                    }).then(() => {
-                                        resolve({
-                                            status: 200,
-                                            success: true,
-                                            message: "Syslog configuration updated and guacd service restarted successfully",
-                                            data: configData
-                                        });
-                                    }).catch((dbError) => {
-                                        console.error('Error storing syslog configuration in database:', dbError);
-                                        resolve({
-                                            status: 200,
-                                            success: true,
-                                            message: "Syslog configuration updated successfully but failed to store in database",
-                                            warning: "Configuration not saved to database",
-                                            data: configData
-                                        });
-                                    });
-                                });
-                            });
-                        });
-                    });
-                });
-            });
-        });
-
-        conn.on('error', (err) => {
-            clearTimeout(timeoutHandler);
-            if (!errorOccurred) {
-                errorOccurred = true;
-
-
-                let message = "SSH connection failed";
-                let status = 500;
-
-                if (err.message.includes("ENOTFOUND") || err.message.includes("ECONNREFUSED")) {
-                    message = `Cannot reach remote server ${remoteServer.ip}`;
-                    status = 503;
-                } else if (err.message.includes("authentication")) {
-                    message = "Authentication failed: Invalid credentials";
-                    status = 401;
-                } else if (err.message.includes("ETIMEDOUT")) {
-                    message = "Connection timeout";
-                    status = 504;
-                }
-
-                resolve({
-                    status,
-                    success: false,
-                    message: `${message}: ${err.message}`
-                });
-            }
-        });
-
-        // Establish SSH connection
-        conn.connect({
-            host: remoteServer.ip,
-            port: remoteServer.port || 22,
-            username: remoteServer.username,
-            password: remoteServer.password,
-            readyTimeout: 20000
-        });
-    });
 }
 
 function updatePasswordPolicy(content, policies) {
@@ -4159,85 +3940,6 @@ service.getPasswordPolicy = async (remoteServer) => {
     });
 };
 
-// Helper function to update syslog configuration in file content
-function updateSyslogConfiguration(fileContent, config) {
-    const lines = fileContent.split('\n');
-    const syslogSection = '#Syslog';
-    const syslogKeys = [
-        'audit.enable',
-        'audit.format',
-        'audit.syslog.transport',
-        'audit.syslog.host',
-        'audit.syslog.port'
-    ];
-
-    // Find if #Syslog section exists
-    let syslogStartIndex = -1;
-    let syslogEndIndex = -1;
-
-    for (let i = 0; i < lines.length; i++) {
-        if (lines[i].trim() === syslogSection) {
-            syslogStartIndex = i;
-
-
-            // Find end of syslog section (next comment section or end of file)
-            for (let j = i + 1; j < lines.length; j++) {
-                if (lines[j].trim().startsWith('#') && !syslogKeys.some(key => lines[j].includes(key))) {
-                    syslogEndIndex = j;
-                    break;
-                }
-            }
-
-
-            if (syslogEndIndex === -1) {
-                // Section extends to end of file
-                let lastLineIndex = lines.length - 1;
-                while (lastLineIndex > i && lines[lastLineIndex].trim() === '') {
-                    lastLineIndex--;
-                }
-                syslogEndIndex = lastLineIndex + 1;
-            }
-            break;
-        }
-    }
-
-    // Build new syslog configuration
-    const newSyslogConfig = [
-        syslogSection,
-        'audit.enable=true',
-        `audit.format=${config.format}`,
-        `audit.syslog.transport=${config.protocol}`,
-        `audit.syslog.host=${config.host}`,
-        `audit.syslog.port=${config.port}`
-    ];
-
-    if (syslogStartIndex !== -1) {
-        // Replace existing syslog section
-        const beforeSection = lines.slice(0, syslogStartIndex);
-        const afterSection = lines.slice(syslogEndIndex);
-
-
-        // Remove trailing empty lines from beforeSection
-        while (beforeSection.length > 0 && beforeSection[beforeSection.length - 1].trim() === '') {
-            beforeSection.pop();
-        }
-
-        return [...beforeSection, '', ...newSyslogConfig, '', ...afterSection].join('\n');
-    } else {
-        // Append new syslog section at end
-        const trimmedLines = [...lines];
-
-
-        // Remove trailing empty lines
-        while (trimmedLines.length > 0 && trimmedLines[trimmedLines.length - 1].trim() === '') {
-            trimmedLines.pop();
-        }
-
-        return [...trimmedLines, '', ...newSyslogConfig, ''].join('\n');
-    }
-}
-
-// command monitoring services 
 service.getCommandMonitoringData = async ({ connection_id, page = 0, limit = 10, search = '' }) => {
     try {
         // Validate connection_id
@@ -4336,38 +4038,6 @@ service.getCommandMonitoringData = async ({ connection_id, page = 0, limit = 10,
     }
 }
 
-// Get Syslog Configuration Service
-service.getSyslogConfiguration = async () => {
-    try {
-        const result = await query(
-            'SELECT config FROM syslog_configuration ORDER BY id DESC LIMIT 1',
-            [],
-            { isWrite: false }
-        );
-
-        if (result.rows.length === 0) {
-            return {
-                status: 404,
-                success: false,
-                message: "No syslog configuration found"
-            };
-        }
-
-        return {
-            status: 200,
-            success: true,
-            message: "Syslog configuration retrieved successfully",
-            data: result.rows[0].config
-        };
-    } catch (error) {
-        console.error('Error retrieving syslog configuration:', error);
-        return {
-            status: 500,
-            success: false,
-            message: `Failed to retrieve syslog configuration: ${error.message}`
-        };
-    }
-}
 
 /**
  * Parses commands from Guacamole typescript log content

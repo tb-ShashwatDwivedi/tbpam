@@ -46,9 +46,15 @@ export const smtpValidationSchema = yup.object().shape({
   from_name: yup.string().trim().nullable(),
 });
 
-export const validateSmtpForm = async (data) => {
+export const validateSmtpForm = async (data, { isEdit = false } = {}) => {
+  const schema = isEdit
+    ? smtpValidationSchema.shape({
+        password: yup.string().nullable().optional(),
+      })
+    : smtpValidationSchema;
+
   try {
-    await smtpValidationSchema.validate(data, { abortEarly: false });
+    await schema.validate(data, { abortEarly: false });
     return { isValid: true, errors: {} };
   } catch (error) {
     const errors = {};

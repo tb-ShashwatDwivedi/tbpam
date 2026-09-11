@@ -400,8 +400,8 @@ controller.updateUser = async (req, res) => {
         if (response?.success === false && response?.status) {
             return res.status(response.status).json({ message: response.message });
         }
-        if (response.success === 400){
-            return res.status(400).json({ message: response.message });
+        if (response?.status === 400 || response?.status === 409) {
+            return res.status(response.status).json({ message: response.message });
         }
         res.status(response.status || 200).json(response);
     } catch (error) {
@@ -648,7 +648,7 @@ controller.getConnectionVault = async (req, res) => {
         const id = req.params.id;
         const protocol = req.query.protocol || '';
 
-        const response = await service.getConnectionVault(id, protocol, req.pam_auth_token);
+        const response = await service.getConnectionVault(id, protocol, req.pam_auth_token, req.pam_current_user);
         res.status(response.status || 200).json(response);
     } catch (error) {
         res.status(500).json({ message: error.message || 'Internal Server error' });
@@ -1237,36 +1237,6 @@ controller.deleteSecretMetadata = async (req, res) => {
     }
 }
 
-// Syslog Configuration Controller
-controller.configureSyslog = async (req, res) => {
-    try {
-        const { syslogName, protocol, host, port, format } = req.body;
-
-        // Remote server credentials (can be from env or hardcoded as per requirement)
-        const remoteServer = {
-            ip: process.env.TBPAM_CORE_HOST || "192.168.0.184",
-            username: process.env.TBPAM_CORE_USERNAME || "root",
-            password: process.env.TBPAM_CORE_PASSWORD || "1234",
-            port: parseInt(process.env.TBPAM_CORE_SSH_PORT || "22")
-        };
-
-        const response = await service.configureSyslog({
-            syslogName,
-            protocol,
-            host,
-            port,
-            format,
-            remoteServer
-        });
-
-        res.status(response.status || 500).json(response);
-    } catch (error) {
-        res.status(500).json({
-            success: false,
-            message: error.message || 'Internal Server Error'
-        });
-    }
-}
 controller.saveScript = async (req, res) => {
     try {
         const { policies } = req.body;
@@ -1454,19 +1424,6 @@ controller.deleteLoginLog = async (req, res) => {
         res.status(response.status || 200).json(response);
     } catch (error) {
         res.status(500).json({ message: error.message });
-    }
-}
-
-// Get Syslog Configuration Controller
-controller.getSyslogConfiguration = async (req, res) => {
-    try {
-        const response = await service.getSyslogConfiguration();
-        res.status(response.status || 200).json(response);
-    } catch (error) {
-        res.status(500).json({
-            success: false,
-            message: error.message || 'Internal Server Error'
-        });
     }
 }
 

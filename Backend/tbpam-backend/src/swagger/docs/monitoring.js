@@ -330,7 +330,9 @@ export const monitoringSwaggerDocs = {
     '/syslog/configuration': {
       get: {
         tags: ['Syslog'],
-        summary: 'Fetch the saved syslog configuration',
+        summary: 'Fetch syslog configuration (file is source of truth)',
+        description:
+          'Always reads guacamole.properties over SSH, reconciles the database to match, and returns the active configuration with syncStatus.',
         security: tbpamTokenSecurity,
         responses: {
           200: openApiJsonResponse(
@@ -338,6 +340,19 @@ export const monitoringSwaggerDocs = {
             { $ref: '#/components/schemas/FreeFormObject' },
           ),
           404: openApiJsonResponse('No syslog configuration exists'),
+        },
+      },
+      delete: {
+        tags: ['Syslog'],
+        summary: 'Remove syslog configuration',
+        description:
+          'Removes syslog settings from guacamole.properties, restarts guacd, and clears the database mirror.',
+        security: tbpamTokenSecurity,
+        responses: {
+          200: openApiJsonResponse(
+            'Syslog configuration removed successfully',
+            { $ref: '#/components/schemas/FreeFormObject' },
+          ),
         },
       },
     },
