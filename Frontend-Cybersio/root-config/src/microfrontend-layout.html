@@ -1,0 +1,101 @@
+<single-spa-router>
+  <!--
+    This is the single-spa Layout Definition for your microfrontends.
+    See https://single-spa.js.org/docs/layout-definition/ for more information.
+  -->
+
+  <!-- Root Container - Entry point with auth, contexts, and providers -->
+  <main>
+    <route default>
+      <application name="@tb/root-container-cybersio"></application>
+    </route>
+
+    <route path="siem">
+      <application name="@tb/siem-ui"></application>
+    </route>
+    <route path="ueba">
+      <application name="@tb/ueba-ui"></application>
+    </route>
+    <!-- <route path="syslog">
+      <application name="@tb/syslog-ui"></application>
+    </route> -->
+    <route path="va">
+      <application name="@tb/va-ui"></application>
+    </route>
+    <route path="pam">
+      <application name="@tb/pam-ui"></application>
+    </route>
+    <route path="settings">
+      <application name="@tb/rbac"></application>
+    </route>
+    <route path="iam">
+      <application name="@tb/iam-ui"></application>
+    </route>
+    <route path="iamuser">
+      <application name="@tb/iamuser-ui"></application>
+    </route>
+    <route path="nac">
+      <application name="@tb/nac-ui"></application>
+    </route>
+    <route path="soar">
+      <application name="@tb/soar-ui"></application>
+    </route>
+    <!-- <route path="patch">
+      <application name="@tb/patch-ui"></application>
+    </route> -->
+    <route path="thirdParty">
+      <application name="@tb/thirdParty-ui"></application>
+    </route>
+    <route path="cybersio">
+      <application name="@tb/cybersio-ui"></application>
+    </route>
+    <route path="tbpatchmanager">
+      <application name="@tb/patchmanager-ui"></application>
+    </route>
+
+    <!-- Cybersio Platform UI Routes -->
+    <!-- <route path="login">
+      <application name="@tb/cybersio-platform-shared"></application>
+    </route>
+    
+    <route path="signup">
+      <application name="@tb/cybersio-platform-ui"></application>
+    </route>
+    
+    <route path="dashboard">
+      <application name="@tb/cybersio-platform-ui"></application>
+    </route>
+    
+    <route path="iam">
+      <application name="@tb/cybersio-platform-ui"></application>
+    </route>
+    
+    <route path="siem">
+      <application name="@tb/cybersio-platform-ui"></application>
+    </route>
+    
+    <route path="pam">
+      <application name="@tb/cybersio-platform-ui"></application>
+    </route>
+    
+    <route path="nac">
+      <application name="@tb/cybersio-platform-ui"></application>
+    </route>
+    
+    <route path="soar">
+      <application name="@tb/cybersio-platform-ui"></application>
+    </route>
+    
+    <route path="ueba">
+      <application name="@tb/cybersio-platform-ui"></application>
+    </route>
+    
+    <route path="va">
+      <application name="@tb/cybersio-platform-ui"></application>
+    </route>
+    
+    <route path="logs">
+      <application name="@tb/cybersio-platform-ui"></application>
+    </route> -->
+  </main>
+</single-spa-router>

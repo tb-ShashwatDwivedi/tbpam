@@ -1,0 +1,173 @@
+services:
+   dist-api-gateway:
+      image: cybersio/dist-api-gateway:${VERSION}
+      build:
+        context: .
+      environment:
+        # Server Configuration
+        PORT: 9007
+        NODE_ENV: ${NODE_ENV}
+        
+        # Database Configuration
+        PGUSER: ${PGUSER}
+        PGHOST: ${PGHOST}
+        PGPASSWORD: ${PGPASSWORD}
+        PGDATABASE: ${PGDATABASE}
+        PGPORT: ${PGPORT}
+        
+        # Gateway Settings
+        GATEWAY_NAME: ${GATEWAY_NAME}
+        GATEWAY_VERSION: ${GATEWAY_VERSION}
+        
+        # Rate Limiting
+        RATE_LIMIT_WINDOW_MS: ${RATE_LIMIT_WINDOW_MS}
+        RATE_LIMIT_MAX_REQUESTS: ${RATE_LIMIT_MAX_REQUESTS}
+        
+        # Logging
+        LOG_LEVEL: ${LOG_LEVEL}
+        LOG_FILE: ${LOG_FILE}
+        
+        # Cache Configuration
+        CACHE_TTL: ${CACHE_TTL}
+        CACHE_MAX_SIZE: ${CACHE_MAX_SIZE}
+        
+        # CORS
+        ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
+        
+        # Service URLs
+        RBAC_SERVICE_URL: ${RBAC_SERVICE_URL}
+        TBSIEM_SERVICE_URL: ${TBSIEM_SERVICE_URL}
+        TBIAM_SERVICE_URL: ${TBIAM_SERVICE_URL}
+        TBUEBA_SERVICE_URL: ${TBUEBA_SERVICE_URL}
+        SYSLOG_SERVICE_URL: ${SYSLOG_SERVICE_URL}
+        TBPATCH_SERVICE_URL: ${TBPATCH_SERVICE_URL}
+        TBVA_SERVICE_URL: ${TBVA_SERVICE_URL}
+        TBNAC_SERVICE_URL: ${TBNAC_SERVICE_URL}
+        TBCHATBOT_SERVICE_URL: ${TBCHATBOT_SERVICE_URL}
+        TBSOAR_SERVICE_URL: ${TBSOAR_SERVICE_URL}
+        TBPAM_SERVICE_URL: ${TBPAM_SERVICE_URL}
+        
+        # Health Check
+        HEALTH_CHECK_INTERVAL: ${HEALTH_CHECK_INTERVAL}
+        HEALTH_CHECK_TIMEOUT: ${HEALTH_CHECK_TIMEOUT}
+        
+        # Circuit Breaker
+        CIRCUIT_BREAKER_THRESHOLD: ${CIRCUIT_BREAKER_THRESHOLD}
+        CIRCUIT_BREAKER_TIMEOUT: ${CIRCUIT_BREAKER_TIMEOUT}
+        CIRCUIT_BREAKER_RESET_TIMEOUT: ${CIRCUIT_BREAKER_RESET_TIMEOUT}
+        
+        # Load Balancing
+        LOAD_BALANCE_STRATEGY: ${LOAD_BALANCE_STRATEGY}
+        MAX_RETRIES: ${MAX_RETRIES}
+        RETRY_DELAY: ${RETRY_DELAY}
+        
+        # JWT Configuration
+        JWT_SECRET: ${JWT_SECRET}
+        JWT_EXPIRES_IN: ${JWT_EXPIRES_IN}
+        
+        # SSL Certificates
+        HTTPS_CERT: ${HTTPS_CERT}
+        HTTPS_KEY: ${HTTPS_KEY}
+        
+        # License Configuration
+        LICENSE_HMAC_SECRET: ${LICENSE_HMAC_SECRET}
+        LICENSE_EMAIL: ${LICENSE_EMAIL}
+        
+        # Product IDs
+        TBSIEM_PRODUCT_ID: ${TBSIEM_PRODUCT_ID}
+        TBSYSLOG_PRODUCT_ID: ${TBSYSLOG_PRODUCT_ID}
+        TBUEBA_PRODUCT_ID: ${TBUEBA_PRODUCT_ID}
+        TBSOAR_PRODUCT_ID: ${TBSOAR_PRODUCT_ID}
+        TBVA_PRODUCT_ID: ${TBVA_PRODUCT_ID}
+        TBIAM_PRODUCT_ID: ${TBIAM_PRODUCT_ID}
+        TBNAC_PRODUCT_ID: ${TBNAC_PRODUCT_ID}
+        TBPATCH_PRODUCT_ID: ${TBPATCH_PRODUCT_ID}
+        TBPAM_PRODUCT_ID: ${TBPAM_PRODUCT_ID}
+        TBPATCHMANAGER_PRODUCT_ID: ${TBPATCHMANAGER_PRODUCT_ID}
+        
+        # IAM Configuration
+        IAM_BASE_URL: ${IAM_BASE_URL}
+        IAM_REALM: ${IAM_REALM}
+        IAM_CLIENT_ID: ${IAM_CLIENT_ID}
+        IAM_CLIENT_SECRET: ${IAM_CLIENT_SECRET}
+        IAM_REDIRECT_URI: ${IAM_REDIRECT_URI}
+        
+        # Host IP
+        HOST_IP: ${CYB_MS_HOST_IP}
+        
+        # SMTP Configuration
+        SMTP_LOCAL_SERVER: ${SMTP_LOCAL_SERVER}
+        SMTP_SERVICE: ${SMTP_SERVICE}
+        SMTP_SERVICE_PORT: ${SMTP_SERVICE_PORT}
+        SMTP_SENDER_NAME: ${SMTP_SENDER_NAME}
+        SMTP_PASSWORD: ${SMTP_PASSWORD}
+        SMTP_ALERT_SENDER_EMAIL: ${SMTP_ALERT_SENDER_EMAIL}
+        ALERT_RECIPIENT_EMAIL: ${ALERT_RECIPIENT_EMAIL}
+        
+        # SIEM Configuration
+        TBSIEM_INDEXER: ${TBSIEM_INDEXER}
+        USERNAME_SIEM: ${USERNAME_SIEM}
+        PASSWORD_SIEM: ${PASSWORD_SIEM}
+        SIEM_RULE_LEVEL: ${SIEM_RULE_LEVEL}
+        SIEM_NOTIFICATION_INTERVAL: ${SIEM_NOTIFICATION_INTERVAL}
+        EMAIL_UEBA_ENABLED: ${EMAIL_UEBA_ENABLED}
+        EMAIL_SIEM_ENABLED: ${EMAIL_SIEM_ENABLED}
+        
+        # ITSM Configuration
+        NAME: ${NAME}
+        TBITSM_UEBA_INTEGRATION: ${TBITSM_UEBA_INTEGRATION}
+        TBITSM_SIEM_INTEGRATION: ${TBITSM_SIEM_INTEGRATION}
+        ITSM_BASE_URL: ${ITSM_BASE_URL}
+        TBITSM_USERNAME: ${TBITSM_USERNAME}
+        TBITSM_PASSWORD: ${TBITSM_PASSWORD}
+        TBITSM_ORG_ID: ${TBITSM_ORG_ID}
+        TBITSM_CALLER_ID: ${TBITSM_CALLER_ID}
+        TBITSM_SERVICE_ID: ${TBITSM_SERVICE_ID}
+        TBITSM_SERVICESUBCATEGORY_ID: ${TBITSM_SERVICESUBCATEGORY_ID}
+        TBITSM_FUNCTIONALCI_ID: ${TBITSM_FUNCTIONALCI_ID}
+        TBITSM_SERVICE_FAMILY_ID: ${TBITSM_SERVICE_FAMILY_ID}
+        ITSM_VERSION: ${ITSM_VERSION}
+        
+        # Schedule Configuration
+        SCHEDULE_TIME: ${SCHEDULE_TIME}
+        TIMEZONE: ${TIMEZONE}
+        
+        # Encryption Configuration
+        BCRYPT_ROUNDS: ${BCRYPT_ROUNDS}
+        ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+        
+        # Version
+        CYBERSIO_VERSION: v${CYBERSIO_VERSION}
+        
+      network_mode: host
+      restart: unless-stopped
+
+   tb-rbac-backend:
+    image: cybersio/tb-rbac-backend:${VERSION}
+    build:
+      context: .
+    environment:
+      PORT: 9006
+      NODE_ENV: development
+      CONFIG_PATH: config.env
+      DB_HOST: ${RBAC_DB_HOST}
+      DB_PORT: ${RBAC_DB_PORT}
+      DB_NAME: ${RBAC_DB_NAME}
+      DB_USER: ${RBAC_DB_USER}
+      DB_PASSWORD: ${RBAC_DB_PASSWORD}
+      DB_DIALECT: postgres
+      JWT_SECRET: supersecretkey
+      JWT_ALGORITHM: HS256
+      MAIN_BACKEND_URL: ${RBAC_MAIN_BACKEND_URL}
+      RATE_LIMIT_WINDOW_MS: 900000
+      RATE_LIMIT_MAX_REQUESTS: 100
+      LOG_LEVEL: info
+      LOG_FILE: logs/auth-service.log
+      CACHE_TTL: 300
+      POLICY_CACHE_SIZE: 1000
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
+      HTTPS_CERT: /opt/certificate.pem
+      HTTPS_KEY: /opt/key.pem
+      HOST_IP: ${CYB_MS_HOST_IP}
+    network_mode: host
+    restart: unless-stopped

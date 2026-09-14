@@ -1,0 +1,352 @@
+/* Import shared package styles to ensure FormInput and other components work properly */
+/* @import url('http://localhost:8080/tb-shared.css'); */
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Enhanced Form Input Styles for consistent sizing across the app */
+@layer components {
+
+  /* Base input styling */
+  .form-input {
+    @apply w-full rounded-lg border transition-all duration-200 ease-in-out;
+    @apply px-4 py-3 text-base min-h-[44px];
+    @apply border-gray-300 dark:border-gray-800;
+    @apply bg-white dark:bg-gray-900;
+    @apply text-gray-900 dark:text-white;
+    @apply placeholder-gray-500 dark:placeholder-gray-500;
+    @apply focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-400/20;
+    @apply focus:border-blue-500 dark:focus:border-blue-400;
+    @apply shadow-sm;
+    @apply hover:border-gray-400 dark:hover:border-gray-700;
+  }
+
+  /* Select styling */
+  .form-select {
+    @apply form-input appearance-none pr-12 cursor-pointer;
+  }
+
+  /* Textarea styling */
+  .form-textarea {
+    @apply form-input resize-y;
+  }
+
+
+  /* Search input styling */
+  .form-search {
+    @apply form-input pl-12;
+  }
+
+  /* Small size variant */
+  .form-input-sm {
+    @apply px-3 py-2 text-sm min-h-[36px];
+  }
+
+  /* Large size variant */
+  .form-input-lg {
+    @apply px-4 py-4 text-lg min-h-[52px];
+  }
+
+  /* Error state */
+  .form-input-error {
+    @apply border-red-500 dark:border-red-400;
+    @apply bg-red-50 dark:bg-red-950/30;
+    @apply focus:border-red-500 focus:ring-red-500/20;
+  }
+
+  /* Disabled state */
+  .form-input-disabled {
+    @apply opacity-60 cursor-not-allowed;
+    @apply bg-gray-100 dark:bg-gray-950;
+    @apply border-gray-200 dark:border-gray-800;
+  }
+
+  /* Label styling */
+  .form-label {
+    @apply block text-sm font-medium text-gray-700 dark:text-gray-200 mb-3;
+  }
+
+  /* Button styling for consistency */
+  .btn-primary {
+    @apply px-6 py-3 bg-blue-600 text-white rounded-lg;
+    @apply hover:bg-blue-700 focus:ring-2 focus:ring-blue-500/20;
+    @apply transition-colors min-h-[44px] text-base font-medium;
+    @apply focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-secondary {
+    @apply px-6 py-3 text-gray-700 dark:text-gray-200;
+    @apply bg-gray-200 dark:bg-gray-800 rounded-lg;
+    @apply hover:bg-gray-300 dark:hover:bg-gray-700;
+    @apply transition-colors min-h-[44px] text-base font-medium;
+    @apply focus:outline-none focus:ring-2 focus:ring-gray-500/20;
+  }
+
+  /* Checkbox and radio styling */
+  .form-checkbox,
+  .form-radio {
+    @apply h-4 w-4 rounded border-gray-300 dark:border-gray-800;
+    @apply bg-white dark:bg-gray-900 text-blue-600;
+    @apply focus:ring-blue-500 focus:ring-2 focus:ring-offset-0;
+  }
+
+  /* Dropdown arrow for select elements */
+  .select-arrow::after {
+    content: '';
+    @apply absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3e%3c/svg%3e");
+    background-position: right 0.75rem center;
+    background-repeat: no-repeat;
+    background-size: 1.25rem 1.25rem;
+  }
+
+  /* Text truncation utilities */
+  .line-clamp-1 {
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .line-clamp-2 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .line-clamp-3 {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .line-clamp-4 {
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .line-clamp-5 {
+    display: -webkit-box;
+    -webkit-line-clamp: 5;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .line-clamp-6 {
+    display: -webkit-box;
+    -webkit-line-clamp: 6;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+
+/* Performance Optimizations */
+* {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Hardware acceleration for smooth animations */
+/* .animate-spin,
+.animate-pulse,
+.animate-ping,
+.animate-bounce {
+  will-change: transform;
+  transform: translateZ(0);
+} */
+
+/* Smooth transitions for better UX */
+*,
+*::before,
+*::after {
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Focus ring improvements */
+:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Command palette specific optimizations */
+.command-palette-backdrop {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* Faster hover states */
+button,
+a,
+[role="button"] {
+  transition: all 0.15s ease-in-out;
+}
+
+/* Prevent layout shifts */
+img,
+svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Pagination specific enhancements */
+.pagination-button {
+  transition: all 0.15s ease-in-out;
+  transform: translateZ(0);
+}
+
+.pagination-button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+}
+
+.pagination-button:active {
+  transform: translateY(0);
+}
+
+/* Enhanced table row animations */
+tbody tr {
+  transition: background-color 0.15s ease-in-out, transform 0.1s ease-in-out;
+}
+
+tbody tr:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+}
+
+/* Custom Scrollbar Styles */
+/* Firefox */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #3b82f6 transparent;
+}
+
+html.dark * {
+  scrollbar-color: #60a5fa #1f2937;
+}
+
+/* Webkit browsers (Chrome, Safari, Edge) */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+  border-radius: 4px;
+  border: 1px solid rgba(59, 130, 246, 0.2);
+  transition: all 0.2s ease-in-out;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(135deg, #2563eb, #1e40af);
+  border-color: rgba(37, 99, 235, 0.4);
+  box-shadow: 0 2px 4px rgba(59, 130, 246, 0.3);
+}
+
+::-webkit-scrollbar-thumb:active {
+  background: linear-gradient(135deg, #1d4ed8, #1e3a8a);
+}
+
+/* Dark mode scrollbar */
+html.dark ::-webkit-scrollbar-track {
+  background: rgba(31, 41, 55, 0.3);
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: linear-gradient(135deg, #60a5fa, #3b82f6);
+  border: 1px solid rgba(96, 165, 250, 0.2);
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(135deg, #3b82f6, #2563eb);
+  border-color: rgba(59, 130, 246, 0.4);
+  box-shadow: 0 2px 4px rgba(96, 165, 250, 0.3);
+}
+
+html.dark ::-webkit-scrollbar-thumb:active {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+}
+
+/* Corner where vertical and horizontal scrollbars meet */
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Scrollbar for specific containers that need different styling */
+.scrollbar-thin::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.scrollbar-invisible::-webkit-scrollbar {
+  display: none;
+}
+
+.scrollbar-invisible {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.pl-10 {
+  padding-left: 2.5rem !important;
+}
+
+.pr-10 {
+  padding-right: 2.5rem;
+}
+
+.pl-12 {
+  padding-left: 3rem;
+}
+
+.pr-12 {
+  padding-right: 3rem;
+}
+
+.pl-16 {
+  padding-left: 4rem;
+}
+
+.pr-16 {
+  padding-right: 4rem;
+}
+
+/* App.css or index.css */
+.swal-cancel {
+  background: none !important;
+  color: #555 !important;
+  font-size: 16px !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  position: absolute !important;
+  /* top: 4px !important;
+  right: 8px !important; */
+  min-width: auto !important;
+  height: auto !important;
+  line-height: 1 !important;
+  top: 12px;
+  right: 12px;
+  font-weight: bold;
+}
+
+.swal-popup {
+  display: flex !important;
+}
+
+.swal-actions {
+  margin-top: 0 !important;
+}

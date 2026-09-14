@@ -1,0 +1,181 @@
+import { TOTAL_MAPPING_FIELDS } from '../helper/allAvailableColumns';
+import { SIEM_REPORT_CONFIG, SOAR_REPORT_CONFIG } from '../helper/reportsConfig';
+
+const agentInventoryFields = SIEM_REPORT_CONFIG['agent-inventory'].exportColumns.length;
+const networkInventoryFields = SIEM_REPORT_CONFIG['network-inventory'].exportColumns.length;
+const incidentSummaryFields = SOAR_REPORT_CONFIG['incident-summary'].exportColumns.length;
+const playbookExecutionFields = SOAR_REPORT_CONFIG['playbook-execution'].exportColumns.length;
+
+export const REPORT_CATALOG = [
+  {
+    id: 'security-event',
+    title: 'Security Event Report',
+    description: 'Security alerts and events across entitled SIEM sources for the selected window.',
+    category: 'security',
+    fields: TOTAL_MAPPING_FIELDS,
+    formats: ['CSV', 'PDF'],
+    pdfColumnLimit: 9,
+  },
+  {
+    id: 'mitre-attack',
+    title: 'MITRE ATT&CK Report',
+    description: 'Tactic and technique coverage mapped from detections in your environment.',
+    category: 'security',
+    fields: TOTAL_MAPPING_FIELDS,
+    formats: ['CSV', 'PDF'],
+    pdfColumnLimit: 9,
+  },
+  {
+    id: 'authentication-failed',
+    title: 'Authentication Failed Report',
+    description: 'Failed authentication events across entitled SIEM sources for the selected window.',
+    category: 'security',
+    fields: TOTAL_MAPPING_FIELDS,
+    formats: ['CSV', 'PDF'],
+    pdfColumnLimit: 9,
+  },
+  {
+    id: 'authentication-success',
+    title: 'Authentication Success Report',
+    description: 'Successful authentication events across entitled SIEM sources for the selected window.',
+    category: 'security',
+    fields: TOTAL_MAPPING_FIELDS,
+    formats: ['CSV', 'PDF'],
+    pdfColumnLimit: 9,
+  },
+
+  {
+    id: 'agent-inventory',
+    title: 'Agent Inventory Report',
+    description: 'Deployed agents with status, and last check-in details.',
+    category: 'security',
+    fields: agentInventoryFields,
+    formats: ['Excel'],
+  },
+  {
+    id: 'network-inventory',
+    title: 'Network Inventory Report',
+    description: 'Network assets and connectivity summary for operational inventory.',
+    category: 'security',
+    fields: networkInventoryFields,
+    formats: ['Excel'],
+  },
+  {
+    id: 'malware-detection',
+    title: 'Malware Detection Report',
+    description: 'Malware detections with severity, host, and remediation status.',
+    category: 'security',
+    fields: TOTAL_MAPPING_FIELDS,
+    formats: ['CSV', 'PDF'],
+    pdfColumnLimit: 9,
+  },
+  {
+    id: 'file-integrity',
+    title: 'File Integrity Report',
+    description: 'FIM changes on monitored paths including who changed what and when.',
+    category: 'security',
+    fields: TOTAL_MAPPING_FIELDS,
+    formats: ['CSV', 'PDF'],
+    pdfColumnLimit: 9,
+  },
+  {
+    id: 'system-configuration',
+    title: 'System Configuration Report',
+    description: 'SCA policy checks with results, files, and policy coverage for the selected window.',
+    category: 'security',
+    fields: TOTAL_MAPPING_FIELDS,
+    formats: ['CSV', 'PDF'],
+    pdfColumnLimit: 9,
+  },
+  {
+    id: 'incident-summary',
+    title: 'Incident Summary Report',
+    description: 'SOAR incident management overview with severity, status, and resolution metrics.',
+    category: 'security',
+    fields: incidentSummaryFields,
+    formats: ['Excel', 'PDF'],
+  },
+  {
+    id: 'playbook-execution',
+    title: 'Playbook Execution Report',
+    description: 'SOAR playbook execution performance including status, triggers, and duration.',
+    category: 'security',
+    fields: playbookExecutionFields,
+    formats: ['Excel', 'PDF'],
+  },
+  {
+    id: 'pci-dss',
+    title: 'PCI DSS Report',
+    description: 'PCI-DSS requirement-mapped events across entitled SIEM sources.',
+    category: 'compliance',
+    fields: TOTAL_MAPPING_FIELDS,
+    formats: ['CSV', 'PDF'],
+    pdfColumnLimit: 9,
+  },
+  {
+    id: 'nist-800-53',
+    title: 'NIST 800-53 Report',
+    description: 'NIST 800-53 control-mapped detections for compliance review.',
+    category: 'compliance',
+    fields: TOTAL_MAPPING_FIELDS,
+    formats: ['CSV', 'PDF'],
+    pdfColumnLimit: 9,
+  },
+  {
+    id: 'gdpr',
+    title: 'GDPR Report',
+    description: 'GDPR article-mapped security events for data-protection audits.',
+    category: 'compliance',
+    fields: TOTAL_MAPPING_FIELDS,
+    formats: ['CSV', 'PDF'],
+    pdfColumnLimit: 9,
+  },
+  {
+    id: 'hipaa',
+    title: 'HIPAA Report',
+    description: 'HIPAA rule-mapped events for healthcare compliance monitoring.',
+    category: 'compliance',
+    fields: TOTAL_MAPPING_FIELDS,
+    formats: ['CSV', 'PDF'],
+    pdfColumnLimit: 9,
+  },
+  {
+    id: 'gpg-13',
+    title: 'GPG 13 Report',
+    description: 'GPG 13 requirement-mapped events for protective monitoring compliance.',
+    category: 'compliance',
+    fields: TOTAL_MAPPING_FIELDS,
+    formats: ['CSV', 'PDF'],
+    pdfColumnLimit: 9,
+  },
+  // {
+  //   id: 'DPDP',
+  //   title: 'DPDP Report',
+  //   description: 'DPDP Act–mapped security events for data protection compliance.',
+  //   category: 'compliance',
+  //   fields: TOTAL_MAPPING_FIELDS,
+  //   formats: ['CSV', 'PDF'],
+  //   pdfColumnLimit: 9,
+  // },
+  // {
+  //   id: 'CERT',
+  //   title: 'CERT Report',
+  //   description: 'CERT-In guideline–mapped security events for compliance monitoring.',
+  //   category: 'compliance',
+  //   fields: TOTAL_MAPPING_FIELDS,
+  //   formats: ['CSV', 'PDF'],
+  //   pdfColumnLimit: 9,
+  // },
+];
+
+export const REPORT_SUMMARY = {
+  entitled: REPORT_CATALOG.length,
+  security: REPORT_CATALOG.filter((r) => r.category === 'security').length,
+  compliance: REPORT_CATALOG.filter((r) => r.category === 'compliance').length,
+};
+
+export const EXPORT_AUDIT_LOGS = [
+  { id: 1, user: 'admin@techbridge.com', action: 'Downloaded', report: 'Security Event Report', at: '2026-07-24 10:13' },
+  { id: 2, user: 'analyst@techbridge.com', action: 'Scheduled', report: 'MITRE ATT&CK Report', at: '2026-07-23 14:22' },
+  { id: 3, user: 'admin@techbridge.com', action: 'Exported', report: 'Agent Inventory Report', at: '2026-07-22 11:08' },
+];

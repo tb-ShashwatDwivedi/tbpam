@@ -690,10 +690,15 @@ notificationService.triggerNotification = async (eventType, context = {}) => {
         });
         const eventId = eventInsert?.rows?.[0]?.id ?? null;
 
-        // Load all enabled rules for this event type
+        // Load all enabled rules for this event type (include UI/backend aliases)
+        const eventTypes = eventType === 'command_executed'
+            ? ['command_executed', 'command_execution']
+            : eventType === 'command_execution'
+                ? ['command_execution', 'command_executed']
+                : [eventType];
         const rulesResult = await query(
-            `SELECT * FROM notification_rules WHERE event_type = $1 AND enabled = TRUE`,
-            [eventType]
+            `SELECT * FROM notification_rules WHERE event_type = ANY($1) AND enabled = TRUE`,
+            [eventTypes]
         );
         const rules = rulesResult.rows;
         if (rules.length === 0) return { eventId };

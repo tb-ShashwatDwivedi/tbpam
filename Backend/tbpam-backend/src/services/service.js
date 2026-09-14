@@ -51,6 +51,7 @@ import {
 } from "./coreTokenService.js";
 import { buildCoreClientUrl, buildRecordingUrl } from "../helpers/coreUrlBuilder.js";
 import { toReportFilePayload } from "../helpers/reportFilePayload.js";
+import { syncCommandLogs as syncCommandLogsFromService } from "./commandLogService.js";
 
 // services
 export const service = {}
@@ -4875,6 +4876,8 @@ service.getCommandLogUsers = async ({ search = '' }) => {
         };
     }
 };
+
+service.syncCommandLogs = syncCommandLogsFromService;
 
 service.getCommandMonitoringByInterval = async ({ interval = '1d', type, search = '' }) => {
     try {

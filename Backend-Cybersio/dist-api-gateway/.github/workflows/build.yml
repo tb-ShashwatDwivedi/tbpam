@@ -1,0 +1,41 @@
+name: Build dist-api-gateway Tool
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_node:
+        description: "Select the runner"
+        required: true
+
+jobs:
+  build:
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Setup Node.js 24.5.0
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.5.0
+          cache: npm
+          
+      - name: Install Dependencies
+        run: |
+          npm cache clean --force
+          npm install
+          npm install argon2 pg
+
+      - name: Build Application
+        run: |
+          npm run build
+
+      - name: Verify Build Artifacts
+        run: |
+          echo "Build completed on runner:"
+          pwd
+          ls -lah
+          ls -lah dist

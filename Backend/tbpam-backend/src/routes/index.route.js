@@ -13,6 +13,7 @@ import { commandRequestController } from "../controllers/commandRequestControlle
 import { adConfigurationController } from "../controllers/adConfigurationController.js";
 import { syslogConfigurationController } from "../controllers/syslogConfigurationController.js";
 import { syncSyslogOnStartup } from "../services/syslogConfigurationService.js";
+import { startCommandLogSyncOnStartup } from "../services/commandLogService.js";
 import { analyticsController } from "../controllers/analytics.controller.js";
 import { startAnalyticsScheduler } from "../services/analytics.service.js";
 import { startHostAuthIngestion, ingestHostAuthHttp } from "../hostAuth/index.js";
@@ -25,6 +26,7 @@ startAnalyticsScheduler();
 // Start Linux rsyslog / host auth ingestion pipeline
 startHostAuthIngestion();
 syncSyslogOnStartup();
+startCommandLogSyncOnStartup();
 
 registerSwaggerRoutes(router);
 router.get("/health",(req,res)=>{return res.status(200).json({status:200,message:"Data fetched successfully",data:{

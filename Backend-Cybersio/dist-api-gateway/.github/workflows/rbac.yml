@@ -1,0 +1,39 @@
+name: Build tb-RBAC Microbackend
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          repository: SOC-Product/cybersio-microbackend
+          ref: rbac
+#          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Setup Node.js 24.5.0
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.5.0
+
+      - name: Install dependencies
+        run: |
+          npm cache clean --force
+          npm install
+          npm install copy-webpack-plugin
+          npm install webpack-node-externals
+          npm install babel-loader @babel/core @babel/preset-env --save-dev
+
+
+      - name: Build application
+        run: npm run build
+
+      - name: Verify build output
+        run: |
+          echo "Build output:"
+          ls -lah
+          ls -lah dist
+
