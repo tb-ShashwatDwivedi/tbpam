@@ -1,17 +1,15 @@
 import React, { Suspense, useEffect, useState } from "react"
 import { Toaster } from 'react-hot-toast'
-import { CommonLayout, Loader, SharedThemeProvider, useSharedUser as useUser, SharedUserProvider, SharedConfigProvider } from "@tb/cybersio-platform-shared"
+import { CommonLayout, Loader, SharedThemeProvider, SharedUserProvider, SharedConfigProvider } from "@tb/cybersio-platform-shared"
 import { BrowserRouter as Router, Routes, Route, useNavigate, useLocation } from "react-router-dom";
 import { pamNavigation as navigation, pamNavigationRoutes, PermissionProtectedRoute, filterNavigationByPermissions } from './constants/pam_navigation.js'
-import { normalizePamRoles } from './constants/constants.js'
-import { Command } from 'lucide-react';
+import { SIDEBAR_USER_ROLE } from './constants/constants.js'
 import { fetchUserSystemPermissions, setUserSystemPermissionsToStorage, getUserSystemPermissionsFromStorage } from './utils/userPermissions.js'
 import './App.css'
 
 function LayoutWithContext({ children }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user_info } = useUser();
   const [filteredNavigation, setFilteredNavigation] = useState(navigation);
   const [loading, setLoading] = useState(true);
 
@@ -85,9 +83,7 @@ function LayoutWithContext({ children }) {
       navigation={filteredNavigation}
       onNavigate={handleNavigate}
       currentPath={location.pathname}
-      userRole={normalizePamRoles(
-        user_info?.iam_roles?.length ? user_info.iam_roles : user_info?.roles || []
-      )}
+      userRole={SIDEBAR_USER_ROLE}
     >
       {children}
     </CommonLayout>
@@ -95,7 +91,6 @@ function LayoutWithContext({ children }) {
 }
 
 function AppRoutes() {
-  const { user_info } = useUser();
   return (
     <LayoutWithContext>
       <Suspense fallback={

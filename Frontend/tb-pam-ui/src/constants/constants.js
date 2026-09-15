@@ -29,6 +29,9 @@ export const DEFAULT_REDIRECT = {
 }
 
 
+/** Bypass shared Sidebar CyberSIO role gate; nav is already filtered by Guacamole perms */
+export const SIDEBAR_USER_ROLE = [ROLE.SUPER_ADMIN];
+
 export const ADMIN_ROLES = [ROLE.SUPER_ADMIN]
 export const AUDIT_ROLES = [ROLE.SUPER_ADMIN, ROLE.AUDITOR]
 export const USER_ROLES = [ROLE.SUPER_ADMIN, ROLE.USER]
