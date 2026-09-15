@@ -531,7 +531,7 @@ export const getVaultHttpStatus = (response) => response?.vault_status ?? respon
 
 export const isVaultUnhealthy = (response) => {
     const status = getVaultHttpStatus(response);
-    return status === 503 || status === 501;
+    return status === 503 || status === 501 || status === 500 || status === 502;
 };
 
 export const vaultGetHelperFunction = async ({ url, raw_response = false }) => {

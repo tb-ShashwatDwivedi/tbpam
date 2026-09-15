@@ -15,6 +15,11 @@ const SERVER_TYPE = process.env.SERVER_TYPE || "http";
 const KEY_PATH = process.env.KEY_PATH;
 const CERT_PATH = process.env.CERT_PATH;
 
+// Disable X-Powered-By header
+app.disable("x-powered-by");
+
+
+
 app.use(cors({
   origin: '*',
   methods: ALLOWED_METHODS,

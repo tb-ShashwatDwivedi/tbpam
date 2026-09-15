@@ -2356,7 +2356,10 @@ service.deleteConnection = async (id, token, currentUser) => {
 
 // vault
 service.getConnectionVault = async (id, protocol, token, currentUser) => {
+
+   
     if (!protocol || protocol === '') {
+        
         return {
             status: 400,
             message: "Protocol is required",
@@ -2366,6 +2369,7 @@ service.getConnectionVault = async (id, protocol, token, currentUser) => {
 
     let connection_ip = await query(script.GET_CONNECTION_IP(id));
     if (connection_ip?.rows?.length === 0) {
+      
         return {
             status: 404,
             message: "Connection ip not found",
@@ -2377,7 +2381,10 @@ service.getConnectionVault = async (id, protocol, token, currentUser) => {
     connection_ip = connection_ip.rows[0].parameter_value;
 
     const vault_enabled = process.env.VAULT_ENABLED;
+   
     if (!vault_enabled || vault_enabled === 'false') {
+
+       
         return {
             status: 200,
             message: "Vault integration is not enabled",
