@@ -2480,10 +2480,48 @@ service.getUserEffectivePermissions = async (id, token) => {
     };
 };
 
-// assignConnectionToUser
-service.assignConnectionToUser = async (userId, connectionData, token) => {
-    return await pathcHelperFunction({ url: BACKEND_API.ASSIGN_CONNECTION_TO_USER(userId), data: connectionData, token });
-}
+/** Guacamole PATCH permissions returns 404 when the target user entity is missing. */
+export const isGuacamoleUserNotFound = (response, username) => {
+    if (response?.status !== 404) return false;
+    const safe = String(username || '').trim();
+    if (!safe) return false;
+    const body = response?.message;
+    const text = typeof body === 'string' ? body : body?.message || '';
+    return text.includes(`Not found: "${safe}"`);
+};
+
+// assignConnectionToUser — auto-creates missing Guacamole user, then retries permission PATCH
+service.assignConnectionToUser = async (userId, connectionData, token, currentUser = null) => {
+    const username = String(userId || '').trim();
+    if (!username) {
+        return { status: 400, success: false, message: 'Username is required', data: null };
+    }
+
+    const url = BACKEND_API.ASSIGN_CONNECTION_TO_USER(username);
+    let result = await pathcHelperFunction({ url, data: connectionData, token });
+
+    if (!isGuacamoleUserNotFound(result, username)) {
+        return result;
+    }
+
+    const createResult = await service.createUser(
+        { username, attributes: {} },
+        token,
+        currentUser || { username: 'system' },
+        { skipCybersioSync: true },
+    );
+
+    const userReady =
+        createResult?.status === 200
+        || createResult?.status === 201
+        || createResult?.status === 409;
+
+    if (!userReady) {
+        return createResult;
+    }
+
+    return pathcHelperFunction({ url, data: connectionData, token });
+};
 
 service.assignGroupToUser = async (userId, groupData, token) => {
     return await pathcHelperFunction({ url: BACKEND_API.ASSIGN_USER_GROUPS(userId), data: groupData, token });

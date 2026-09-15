@@ -659,7 +659,12 @@ controller.assignConnectionToUser = async (req, res) => {
     try {
         const userId = req.params.id;
         const payload = req.body;
-        const response = await service.assignConnectionToUser(userId, payload, req.pam_auth_token);
+        const response = await service.assignConnectionToUser(
+            userId,
+            payload,
+            req.pam_auth_token,
+            req.pam_current_user,
+        );
         res.status(response?.status || 500).json(response);
     } catch (error) {
         res.status(error.status || 500).json({ message: error.message || 'Internal Server Error' });
