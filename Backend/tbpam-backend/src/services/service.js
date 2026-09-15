@@ -2376,22 +2376,8 @@ service.getConnectionVault = async (id, protocol, token, currentUser) => {
 
     connection_ip = connection_ip.rows[0].parameter_value;
 
-    const notifyTargetAccessed = () => {
-        const username = currentUser?.username || 'unknown';
-        notificationService.triggerNotification('target_accessed', {
-            action: 'TARGET_ACCESSED',
-            connection_id: id,
-            asset_ip: connection_ip,
-            protocol: protocol.toLowerCase(),
-            username,
-            target: `Connection ID: ${id}`,
-            detail: `User ${username} accessed target ${connection_ip} via ${protocol}`,
-        }).catch(() => { });
-    };
-
     const vault_enabled = process.env.VAULT_ENABLED;
     if (!vault_enabled || vault_enabled === 'false') {
-        notifyTargetAccessed();
         return {
             status: 200,
             message: "Vault integration is not enabled",
@@ -2452,8 +2438,6 @@ service.getConnectionVault = async (id, protocol, token, currentUser) => {
 
     await query(script.SET_CONNECTION_VAULT_PASSWORD, [id, vault_data?.data?.password || '']);
     await query(script.SET_CONNECTION_VAULT_USERNAME, [id, vault_data?.data?.username || '']);
-
-    notifyTargetAccessed();
 
     return {
         status: 200,

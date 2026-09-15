@@ -68,16 +68,16 @@ notificationController.getSettings = async (req, res) => {
  * {
  *   "rule_name": "Vault Failure Alert",
  *   "event_type": "vault_failure",          // vault_failure | breach_attempt | vault_out_of_sync
- *                                           // admin_activity | command_executed | target_accessed
+ *                                           // admin_activity | command_executed
  *   "channels": ["email", "sms"],
  *   "recipients": {
  *     "email": ["admin@example.com"],
  *     "phone": ["+919876543210"]
  *   },
  *   "filters": {                            // optional
- *     "protocols": ["ssh", "telnet"],       // command_executed / target_accessed
- *     "groups": ["Finance", "HR"],          // target_accessed
- *     "lob": ["Banking"],                   // target_accessed
+ *     "protocols": ["ssh", "telnet"],       // command_executed
+ *     "groups": ["Finance", "HR"],
+ *     "lob": ["Banking"],
  *     "command_patterns": ["rm -rf", "shutdown"]  // command_executed
  *   },
  *   "enabled": true

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { Plus } from "lucide-react";
+import { AlertTriangle, Plus } from "lucide-react";
+import toast from "react-hot-toast";
 import { Loader, Table } from "@tb/cybersio-platform-shared";
 import { PAM_BACKEND_API } from "../../../constants/pam_backend_api";
-import { getApiData } from "../../../utils/api_new";
+import { deleteApiData, getApiData } from "../../../utils/api_new";
 import AddSmtpServerModal from "./AddSmtpServerModal";
 import AddNotificationRuleModal from "./AddNotificationRuleModal";
 import ViewNotificationRuleModal from "./ViewNotificationRuleModal";
@@ -18,6 +19,47 @@ const formatProvider = (value) => {
   if (!value) return "—";
   return value.charAt(0).toUpperCase() + value.slice(1);
 };
+
+const ConfirmDeleteRuleModal = ({ rule, onConfirm, onCancel, loading }) => (
+  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+    <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 shadow-2xl p-6 max-w-sm w-full mx-4">
+      <div className="flex items-center gap-3 mb-4">
+        <div className="w-10 h-10 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center shrink-0">
+          <AlertTriangle className="w-5 h-5 text-red-500" />
+        </div>
+        <div>
+          <p className="font-semibold text-gray-800 dark:text-white text-sm">Delete Notification Rule</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400">This action cannot be undone.</p>
+        </div>
+      </div>
+      <p className="text-sm text-gray-600 dark:text-gray-300 mb-5">
+        Are you sure you want to delete{" "}
+        <span className="font-semibold text-gray-800 dark:text-white">
+          &quot;{rule?.rule_name}&quot;
+        </span>
+        ?
+      </p>
+      <div className="flex gap-3 justify-end">
+        <button
+          type="button"
+          onClick={onCancel}
+          disabled={loading}
+          className="px-4 py-2 text-sm rounded-md border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={onConfirm}
+          disabled={loading}
+          className="px-4 py-2 text-sm rounded-md bg-red-600 text-white font-medium hover:bg-red-700 disabled:opacity-60"
+        >
+          {loading ? "Deleting..." : "Delete"}
+        </button>
+      </div>
+    </div>
+  </div>
+);
 
 const SmtpConfigCard = ({ config }) => {
   const fields = [
@@ -61,8 +103,11 @@ const Email = () => {
   const [smtpLoading, setSmtpLoading] = useState(true);
   const [smtpError, setSmtpError] = useState("");
   const [ruleModalOpen, setRuleModalOpen] = useState(false);
+  const [editRule, setEditRule] = useState(null);
   const [viewRuleModalOpen, setViewRuleModalOpen] = useState(false);
   const [selectedRule, setSelectedRule] = useState(null);
+  const [deleteRule, setDeleteRule] = useState(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
   const [rulesReload, setRulesReload] = useState(0);
 
   const fetchSmtpConfig = useCallback(async () => {
@@ -90,13 +135,37 @@ const Email = () => {
     fetchSmtpConfig();
   }, [fetchSmtpConfig]);
 
-  const openAddSmtpModal = () => {
-    setSmtpModalOpen(true);
-  };
+  const refreshRules = () => setRulesReload((prev) => prev + 1);
 
   const handleViewRule = (rule) => {
     setSelectedRule(rule);
     setViewRuleModalOpen(true);
+  };
+
+  const handleEditRule = (rule) => {
+    setViewRuleModalOpen(false);
+    setSelectedRule(null);
+    setEditRule(rule);
+    setRuleModalOpen(true);
+  };
+
+  const handleDeleteRule = (rule) => {
+    setDeleteRule(rule);
+  };
+
+  const confirmDeleteRule = async () => {
+    if (!deleteRule?.id) return;
+    try {
+      setDeleteLoading(true);
+      const res = await deleteApiData(PAM_BACKEND_API.NOTIFICATION_RULE(deleteRule.id));
+      toast.success(res?.message || "Notification rule deleted");
+      setDeleteRule(null);
+      refreshRules();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to delete notification rule");
+    } finally {
+      setDeleteLoading(false);
+    }
   };
 
   return (
@@ -111,7 +180,7 @@ const Email = () => {
               <button
                 type="button"
                 className="mr-4 inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white text-sm font-medium bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 transition-all shadow-sm"
-                onClick={openAddSmtpModal}
+                onClick={() => setSmtpModalOpen(true)}
               >
                 <Plus className="w-4 h-4" />
                 Add SMTP Server
@@ -120,7 +189,10 @@ const Email = () => {
             <button
               type="button"
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white text-sm font-medium bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 transition-all shadow-sm"
-              onClick={() => setRuleModalOpen(true)}
+              onClick={() => {
+                setEditRule(null);
+                setRuleModalOpen(true);
+              }}
             >
               <Plus className="w-4 h-4" />
               Add Rule
@@ -156,7 +228,7 @@ const Email = () => {
         <div className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900/50 shadow-sm overflow-hidden">
           <Table
             apiEndpoint={PAM_BACKEND_API.NOTIFICATION_RULES}
-            columns={NotificationRulesHeaderCells(handleViewRule)}
+            columns={NotificationRulesHeaderCells(handleViewRule, handleEditRule, handleDeleteRule)}
             showColumnSelector={false}
             max={10}
             pagination
@@ -174,10 +246,15 @@ const Email = () => {
 
       <AddNotificationRuleModal
         isOpen={ruleModalOpen}
-        onClose={() => setRuleModalOpen(false)}
-        onSuccess={() => {
-          setRulesReload((prev) => prev + 1);
+        editRule={editRule}
+        onClose={() => {
           setRuleModalOpen(false);
+          setEditRule(null);
+        }}
+        onSuccess={() => {
+          refreshRules();
+          setRuleModalOpen(false);
+          setEditRule(null);
         }}
       />
 
@@ -188,7 +265,17 @@ const Email = () => {
           setSelectedRule(null);
         }}
         rule={selectedRule}
+        onEdit={handleEditRule}
       />
+
+      {deleteRule && (
+        <ConfirmDeleteRuleModal
+          rule={deleteRule}
+          loading={deleteLoading}
+          onConfirm={confirmDeleteRule}
+          onCancel={() => setDeleteRule(null)}
+        />
+      )}
     </div>
   );
 };

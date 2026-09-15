@@ -1,0 +1,1441 @@
+2026-08-31 10:32:32 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3314,
+  "nextAttempt": "2026-08-31T05:03:32.258Z"
+}
+2026-08-31 10:32:32 [ERROR]: Service Health Check Failed
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.33:3001",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:32:32 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3314,
+  "nextAttempt": "2026-08-31T05:03:32.265Z"
+}
+2026-08-31 10:32:32 [ERROR]: Service Health Check Failed
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.61:9005",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:32:32 [WARN]: Circuit Breaker State Change
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3314,
+  "nextAttempt": "2026-08-31T05:03:32.513Z"
+}
+2026-08-31 10:32:32 [ERROR]: Service Health Check Failed
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "Request failed with status code 502",
+  "code": "ERR_BAD_RESPONSE"
+}
+2026-08-31 10:32:32 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3314,
+  "nextAttempt": "2026-08-31T05:03:32.541Z"
+}
+2026-08-31 10:32:32 [ERROR]: Service Health Check Failed
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.188:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:32:32 [WARN]: Circuit Breaker State Change
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3314,
+  "nextAttempt": "2026-08-31T05:03:32.547Z"
+}
+2026-08-31 10:32:32 [ERROR]: Service Health Check Failed
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.20:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:33:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 2459,
+  "nextAttempt": "2026-08-31T05:04:02.527Z"
+}
+2026-08-31 10:33:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.161:2003",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:33:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3315,
+  "nextAttempt": "2026-08-31T05:04:02.531Z"
+}
+2026-08-31 10:33:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.33:3001",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:33:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3315,
+  "nextAttempt": "2026-08-31T05:04:02.535Z"
+}
+2026-08-31 10:33:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.61:9005",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:33:03 [WARN]: Circuit Breaker State Change
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3315,
+  "nextAttempt": "2026-08-31T05:04:03.046Z"
+}
+2026-08-31 10:33:03 [ERROR]: Service Health Check Failed
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "Request failed with status code 502",
+  "code": "ERR_BAD_RESPONSE"
+}
+2026-08-31 10:33:03 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3315,
+  "nextAttempt": "2026-08-31T05:04:03.068Z"
+}
+2026-08-31 10:33:03 [ERROR]: Service Health Check Failed
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.188:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:33:03 [WARN]: Circuit Breaker State Change
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3315,
+  "nextAttempt": "2026-08-31T05:04:03.072Z"
+}
+2026-08-31 10:33:03 [ERROR]: Service Health Check Failed
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.20:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:34:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 2460,
+  "nextAttempt": "2026-08-31T05:05:02.256Z"
+}
+2026-08-31 10:34:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.161:2003",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:34:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3316,
+  "nextAttempt": "2026-08-31T05:05:02.262Z"
+}
+2026-08-31 10:34:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.33:3001",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:34:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3316,
+  "nextAttempt": "2026-08-31T05:05:02.266Z"
+}
+2026-08-31 10:34:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.61:9005",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:34:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3316,
+  "nextAttempt": "2026-08-31T05:05:02.955Z"
+}
+2026-08-31 10:34:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "Request failed with status code 502",
+  "code": "ERR_BAD_RESPONSE"
+}
+2026-08-31 10:34:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3316,
+  "nextAttempt": "2026-08-31T05:05:02.974Z"
+}
+2026-08-31 10:34:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.188:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:34:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3316,
+  "nextAttempt": "2026-08-31T05:05:02.980Z"
+}
+2026-08-31 10:34:02 [ERROR]: Service Health Check Failed
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.20:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:35:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 2461,
+  "nextAttempt": "2026-08-31T05:06:02.243Z"
+}
+2026-08-31 10:35:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.161:2003",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:35:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3317,
+  "nextAttempt": "2026-08-31T05:06:02.247Z"
+}
+2026-08-31 10:35:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.33:3001",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:35:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3317,
+  "nextAttempt": "2026-08-31T05:06:02.253Z"
+}
+2026-08-31 10:35:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.61:9005",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:35:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3317,
+  "nextAttempt": "2026-08-31T05:06:02.869Z"
+}
+2026-08-31 10:35:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "Request failed with status code 502",
+  "code": "ERR_BAD_RESPONSE"
+}
+2026-08-31 10:35:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3317,
+  "nextAttempt": "2026-08-31T05:06:02.896Z"
+}
+2026-08-31 10:35:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.188:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:35:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3317,
+  "nextAttempt": "2026-08-31T05:06:02.901Z"
+}
+2026-08-31 10:35:02 [ERROR]: Service Health Check Failed
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.20:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:35:55 [WARN]: Route not found
+{
+  "service": "cybersio-api-gateway",
+  "version": "1.0.0",
+  "method": "GET",
+  "url": "/favicon.ico",
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Edg/150.0.0.0",
+  "ip": "::ffff:192.168.7.41"
+}
+2026-08-31 10:36:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 2462,
+  "nextAttempt": "2026-08-31T05:07:02.262Z"
+}
+2026-08-31 10:36:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.161:2003",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:36:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3318,
+  "nextAttempt": "2026-08-31T05:07:02.266Z"
+}
+2026-08-31 10:36:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.33:3001",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:36:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3318,
+  "nextAttempt": "2026-08-31T05:07:02.272Z"
+}
+2026-08-31 10:36:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.61:9005",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:36:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3318,
+  "nextAttempt": "2026-08-31T05:07:02.807Z"
+}
+2026-08-31 10:36:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "Request failed with status code 502",
+  "code": "ERR_BAD_RESPONSE"
+}
+2026-08-31 10:36:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3318,
+  "nextAttempt": "2026-08-31T05:07:02.834Z"
+}
+2026-08-31 10:36:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.188:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:36:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3318,
+  "nextAttempt": "2026-08-31T05:07:02.840Z"
+}
+2026-08-31 10:36:02 [ERROR]: Service Health Check Failed
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.20:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:37:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 2463,
+  "nextAttempt": "2026-08-31T05:08:02.259Z"
+}
+2026-08-31 10:37:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.161:2003",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:37:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3319,
+  "nextAttempt": "2026-08-31T05:08:02.264Z"
+}
+2026-08-31 10:37:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.33:3001",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:37:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3319,
+  "nextAttempt": "2026-08-31T05:08:02.269Z"
+}
+2026-08-31 10:37:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.61:9005",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:37:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3319,
+  "nextAttempt": "2026-08-31T05:08:02.751Z"
+}
+2026-08-31 10:37:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "Request failed with status code 502",
+  "code": "ERR_BAD_RESPONSE"
+}
+2026-08-31 10:37:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3319,
+  "nextAttempt": "2026-08-31T05:08:02.770Z"
+}
+2026-08-31 10:37:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.188:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:37:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3319,
+  "nextAttempt": "2026-08-31T05:08:02.778Z"
+}
+2026-08-31 10:37:02 [ERROR]: Service Health Check Failed
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.20:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:38:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 2464,
+  "nextAttempt": "2026-08-31T05:09:02.287Z"
+}
+2026-08-31 10:38:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.161:2003",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:38:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3320,
+  "nextAttempt": "2026-08-31T05:09:02.292Z"
+}
+2026-08-31 10:38:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.33:3001",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:38:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3320,
+  "nextAttempt": "2026-08-31T05:09:02.296Z"
+}
+2026-08-31 10:38:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.61:9005",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:38:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3320,
+  "nextAttempt": "2026-08-31T05:09:02.657Z"
+}
+2026-08-31 10:38:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "Request failed with status code 502",
+  "code": "ERR_BAD_RESPONSE"
+}
+2026-08-31 10:38:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3320,
+  "nextAttempt": "2026-08-31T05:09:02.679Z"
+}
+2026-08-31 10:38:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.188:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:38:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3320,
+  "nextAttempt": "2026-08-31T05:09:02.684Z"
+}
+2026-08-31 10:38:02 [ERROR]: Service Health Check Failed
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.20:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:39:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 2465,
+  "nextAttempt": "2026-08-31T05:10:02.281Z"
+}
+2026-08-31 10:39:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.161:2003",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:39:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3321,
+  "nextAttempt": "2026-08-31T05:10:02.293Z"
+}
+2026-08-31 10:39:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.33:3001",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:39:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3321,
+  "nextAttempt": "2026-08-31T05:10:02.300Z"
+}
+2026-08-31 10:39:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.61:9005",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:39:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3321,
+  "nextAttempt": "2026-08-31T05:10:02.584Z"
+}
+2026-08-31 10:39:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "Request failed with status code 502",
+  "code": "ERR_BAD_RESPONSE"
+}
+2026-08-31 10:39:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3321,
+  "nextAttempt": "2026-08-31T05:10:02.612Z"
+}
+2026-08-31 10:39:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.188:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:39:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3321,
+  "nextAttempt": "2026-08-31T05:10:02.622Z"
+}
+2026-08-31 10:39:02 [ERROR]: Service Health Check Failed
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.20:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:40:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 2466,
+  "nextAttempt": "2026-08-31T05:11:02.264Z"
+}
+2026-08-31 10:40:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.161:2003",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:40:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3322,
+  "nextAttempt": "2026-08-31T05:11:02.268Z"
+}
+2026-08-31 10:40:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.33:3001",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:40:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3322,
+  "nextAttempt": "2026-08-31T05:11:02.273Z"
+}
+2026-08-31 10:40:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.61:9005",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:40:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3322,
+  "nextAttempt": "2026-08-31T05:11:02.525Z"
+}
+2026-08-31 10:40:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "Request failed with status code 502",
+  "code": "ERR_BAD_RESPONSE"
+}
+2026-08-31 10:40:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3322,
+  "nextAttempt": "2026-08-31T05:11:02.546Z"
+}
+2026-08-31 10:40:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.188:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:40:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3322,
+  "nextAttempt": "2026-08-31T05:11:02.553Z"
+}
+2026-08-31 10:40:02 [ERROR]: Service Health Check Failed
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.20:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:41:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 2467,
+  "nextAttempt": "2026-08-31T05:12:02.295Z"
+}
+2026-08-31 10:41:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.161:2003",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:41:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3323,
+  "nextAttempt": "2026-08-31T05:12:02.301Z"
+}
+2026-08-31 10:41:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.33:3001",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:41:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3323,
+  "nextAttempt": "2026-08-31T05:12:02.306Z"
+}
+2026-08-31 10:41:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.61:9005",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:41:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3323,
+  "nextAttempt": "2026-08-31T05:12:02.465Z"
+}
+2026-08-31 10:41:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "Request failed with status code 502",
+  "code": "ERR_BAD_RESPONSE"
+}
+2026-08-31 10:41:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3323,
+  "nextAttempt": "2026-08-31T05:12:02.536Z"
+}
+2026-08-31 10:41:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.188:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:41:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3323,
+  "nextAttempt": "2026-08-31T05:12:02.542Z"
+}
+2026-08-31 10:41:02 [ERROR]: Service Health Check Failed
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.20:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:42:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 2468,
+  "nextAttempt": "2026-08-31T05:13:02.325Z"
+}
+2026-08-31 10:42:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.161:2003",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:42:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3324,
+  "nextAttempt": "2026-08-31T05:13:02.334Z"
+}
+2026-08-31 10:42:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.33:3001",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:42:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3324,
+  "nextAttempt": "2026-08-31T05:13:02.341Z"
+}
+2026-08-31 10:42:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.61:9005",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:42:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3324,
+  "nextAttempt": "2026-08-31T05:13:02.425Z"
+}
+2026-08-31 10:42:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "Request failed with status code 502",
+  "code": "ERR_BAD_RESPONSE"
+}
+2026-08-31 10:42:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbsoar",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.19:8001",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:42:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3324,
+  "nextAttempt": "2026-08-31T05:13:02.436Z"
+}
+2026-08-31 10:42:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.188:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:42:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3324,
+  "nextAttempt": "2026-08-31T05:13:02.442Z"
+}
+2026-08-31 10:42:02 [ERROR]: Service Health Check Failed
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.20:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:43:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 2469,
+  "nextAttempt": "2026-08-31T05:14:02.288Z"
+}
+2026-08-31 10:43:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.161:2003",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:43:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3325,
+  "nextAttempt": "2026-08-31T05:14:02.298Z"
+}
+2026-08-31 10:43:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.33:3001",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:43:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3325,
+  "nextAttempt": "2026-08-31T05:14:02.303Z"
+}
+2026-08-31 10:43:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.61:9005",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:43:03 [WARN]: Circuit Breaker State Change
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3325,
+  "nextAttempt": "2026-08-31T05:14:03.372Z"
+}
+2026-08-31 10:43:03 [ERROR]: Service Health Check Failed
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "Request failed with status code 502",
+  "code": "ERR_BAD_RESPONSE"
+}
+2026-08-31 10:43:03 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3325,
+  "nextAttempt": "2026-08-31T05:14:03.428Z"
+}
+2026-08-31 10:43:03 [ERROR]: Service Health Check Failed
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.188:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:43:03 [WARN]: Circuit Breaker State Change
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3325,
+  "nextAttempt": "2026-08-31T05:14:03.434Z"
+}
+2026-08-31 10:43:03 [ERROR]: Service Health Check Failed
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.20:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:44:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 2470,
+  "nextAttempt": "2026-08-31T05:15:02.299Z"
+}
+2026-08-31 10:44:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.161:2003",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:44:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3326,
+  "nextAttempt": "2026-08-31T05:15:02.308Z"
+}
+2026-08-31 10:44:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.33:3001",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:44:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3326,
+  "nextAttempt": "2026-08-31T05:15:02.315Z"
+}
+2026-08-31 10:44:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.61:9005",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:44:03 [WARN]: Circuit Breaker State Change
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3326,
+  "nextAttempt": "2026-08-31T05:15:03.289Z"
+}
+2026-08-31 10:44:03 [ERROR]: Service Health Check Failed
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "Request failed with status code 502",
+  "code": "ERR_BAD_RESPONSE"
+}
+2026-08-31 10:44:03 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3326,
+  "nextAttempt": "2026-08-31T05:15:03.312Z"
+}
+2026-08-31 10:44:03 [ERROR]: Service Health Check Failed
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.188:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:44:03 [WARN]: Circuit Breaker State Change
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3326,
+  "nextAttempt": "2026-08-31T05:15:03.320Z"
+}
+2026-08-31 10:44:03 [ERROR]: Service Health Check Failed
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.20:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:45:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 2471,
+  "nextAttempt": "2026-08-31T05:16:02.293Z"
+}
+2026-08-31 10:45:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.161:2003",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:45:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3327,
+  "nextAttempt": "2026-08-31T05:16:02.299Z"
+}
+2026-08-31 10:45:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.33:3001",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:45:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3327,
+  "nextAttempt": "2026-08-31T05:16:02.305Z"
+}
+2026-08-31 10:45:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.61:9005",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:45:03 [WARN]: Circuit Breaker State Change
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3327,
+  "nextAttempt": "2026-08-31T05:16:03.222Z"
+}
+2026-08-31 10:45:03 [ERROR]: Service Health Check Failed
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "Request failed with status code 502",
+  "code": "ERR_BAD_RESPONSE"
+}
+2026-08-31 10:45:03 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3327,
+  "nextAttempt": "2026-08-31T05:16:03.255Z"
+}
+2026-08-31 10:45:03 [ERROR]: Service Health Check Failed
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.188:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:45:03 [WARN]: Circuit Breaker State Change
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3327,
+  "nextAttempt": "2026-08-31T05:16:03.261Z"
+}
+2026-08-31 10:45:03 [ERROR]: Service Health Check Failed
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.20:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:46:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 2472,
+  "nextAttempt": "2026-08-31T05:17:02.313Z"
+}
+2026-08-31 10:46:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbpatch",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.161:2003",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:46:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3328,
+  "nextAttempt": "2026-08-31T05:17:02.320Z"
+}
+2026-08-31 10:46:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbva",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.33:3001",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:46:02 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3328,
+  "nextAttempt": "2026-08-31T05:17:02.325Z"
+}
+2026-08-31 10:46:02 [ERROR]: Service Health Check Failed
+{
+  "service": "tbnac",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.61:9005",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:46:03 [WARN]: Circuit Breaker State Change
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3328,
+  "nextAttempt": "2026-08-31T05:17:03.151Z"
+}
+2026-08-31 10:46:03 [ERROR]: Service Health Check Failed
+{
+  "service": "tba",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "Request failed with status code 502",
+  "code": "ERR_BAD_RESPONSE"
+}
+2026-08-31 10:46:03 [WARN]: Circuit Breaker State Change
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3328,
+  "nextAttempt": "2026-08-31T05:17:03.183Z"
+}
+2026-08-31 10:46:03 [ERROR]: Service Health Check Failed
+{
+  "service": "tbconnector",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.188:8080",
+  "code": "ECONNREFUSED"
+}
+2026-08-31 10:46:03 [WARN]: Circuit Breaker State Change
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "circuitState": "OPEN",
+  "failureCount": 3328,
+  "nextAttempt": "2026-08-31T05:17:03.191Z"
+}
+2026-08-31 10:46:03 [ERROR]: Service Health Check Failed
+{
+  "service": "log_forwarding",
+  "version": "1.0.0",
+  "status": "unhealthy",
+  "error": "connect ECONNREFUSED 192.168.0.20:8080",
+  "code": "ECONNREFUSED"
+}

@@ -153,6 +153,7 @@ export const PAM_BACKEND_API = {
     }, THREAT_LOGS_EXPORT: `/v1/tbpam/threat/logs/export`,
     GROUP_PERMISSIONS: (identifier) => `/v1/tbpam/groups/userGroups/${identifier}`,
     NOTIFICATION_RULES: `/v1/tbpam/notifications/rules`,
+    NOTIFICATION_RULE: (id) => `/v1/tbpam/notifications/rules/${id}`,
     SFTP_FILE_LOGS: `/v1/tbpam/sftp-file-logs`,
     SFTP_FILE_LOGS_STATS: `/v1/tbpam/sftp-file-logs/stats`,
     EXPORT_SFTP: `/v1/tbpam/sftp-export`,

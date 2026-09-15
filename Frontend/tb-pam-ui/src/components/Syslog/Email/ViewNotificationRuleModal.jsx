@@ -1,13 +1,5 @@
 import { Modal } from "@tb/cybersio-platform-shared";
-
-const EVENT_TYPE_LABELS = {
-  breach_attempt: "Security Alert",
-  vault_failure: "Vault Failure",
-  admin_activity: "Admin Activity",
-  command_execution: "Command Execution",
-  target_accessed: "Target Accessed",
-  vault_out_of_sync: "Vault Out of Sync",
-};
+import { EVENT_TYPE_LABELS } from "./notificationRuleConstants";
 
 const PRIORITY_LABELS = {
   high: "High",
@@ -15,7 +7,7 @@ const PRIORITY_LABELS = {
   low: "Low",
 };
 
-const ViewNotificationRuleModal = ({ isOpen, onClose, rule }) => {
+const ViewNotificationRuleModal = ({ isOpen, onClose, rule, onEdit }) => {
   if (!rule) return null;
 
   const emails = Array.isArray(rule?.recipients?.email) ? rule.recipients.email : [];
@@ -92,7 +84,7 @@ const ViewNotificationRuleModal = ({ isOpen, onClose, rule }) => {
             </ul>
           )}
         </div>
-       
+
         {rule.filters && Object.keys(rule.filters).length > 0 && (
           <div>
             <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">
@@ -103,7 +95,7 @@ const ViewNotificationRuleModal = ({ isOpen, onClose, rule }) => {
             </pre>
           </div>
         )}
-        <div className="flex justify-end pt-4 border-t border-gray-200 dark:border-gray-700">
+        <div className="flex justify-end gap-2 pt-4 border-t border-gray-200 dark:border-gray-700">
           <button
             type="button"
             className="btn btn-secondary"
@@ -111,6 +103,15 @@ const ViewNotificationRuleModal = ({ isOpen, onClose, rule }) => {
           >
             Close
           </button>
+          {onEdit && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => onEdit(rule)}
+            >
+              Edit
+            </button>
+          )}
         </div>
       </div>
     </Modal>

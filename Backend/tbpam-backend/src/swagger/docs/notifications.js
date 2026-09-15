@@ -71,7 +71,6 @@ export const notificationsSwaggerDocs = {
             'vault_out_of_sync',
             'admin_activity',
             'command_executed',
-            'target_accessed',
           ],
         },
         channels: {

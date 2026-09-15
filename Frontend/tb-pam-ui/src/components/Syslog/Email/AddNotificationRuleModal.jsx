@@ -1,17 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Modal, FormInput, FormSelect } from "@tb/cybersio-platform-shared";
 import toast from "react-hot-toast";
-import { postApiData } from "../../../utils/api_new";
+import { postApiData, putApiData } from "../../../utils/api_new";
 import { PAM_BACKEND_API } from "../../../constants/pam_backend_api";
-
-const EVENT_TYPE_OPTIONS = [
-  { value: "breach_attempt", label: "Breach Attempt" },
-  {value:"vault_failure", label: "Vault Failure"},
-  {value:"admin_activity", label: "Admin Activity"},
-  {value:"command_execution", label: "Command Execution"},
-  {value:"target_accessed",label:"Target Accessed"},
-  {value:"vault_out_of_sync",label:"Vault Out of Sync"},
-];
+import { EVENT_TYPE_OPTIONS } from "./notificationRuleConstants";
 
 const PRIORITY_OPTIONS = [
   { value: "high", label: "High" },
@@ -27,23 +19,41 @@ const defaultForm = {
   enabled: true,
 };
 
-const AddNotificationRuleModal = ({ isOpen, onClose, onSuccess }) => {
+const AddNotificationRuleModal = ({ isOpen, onClose, onSuccess, editRule = null }) => {
   const [formData, setFormData] = useState(defaultForm);
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
+  const isEdit = Boolean(editRule?.id);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (editRule) {
+      const emails = Array.isArray(editRule?.recipients?.email)
+        ? editRule.recipients.email.join(", ")
+        : "";
+      setFormData({
+        rule_name: editRule.rule_name || "",
+        event_type: editRule.event_type || "breach_attempt",
+        priority: editRule.priority || "high",
+        recipients: emails,
+        enabled: editRule.enabled !== false,
+      });
+    } else {
+      setFormData(defaultForm);
+    }
+    setErrors({});
+  }, [isOpen, editRule]);
 
   const handleChange = (key, value) => {
     setFormData((prev) => ({ ...prev, [key]: value }));
     if (errors[key]) setErrors((prev) => ({ ...prev, [key]: "" }));
   };
 
-  const parseRecipients = () => {
-    const parts = (formData.recipients || "")
+  const parseRecipients = () =>
+    (formData.recipients || "")
       .split(",")
       .map((p) => p.trim())
       .filter(Boolean);
-    return parts;
-  };
 
   const validate = () => {
     const newErrors = {};
@@ -56,8 +66,7 @@ const AddNotificationRuleModal = ({ isOpen, onClose, onSuccess }) => {
       newErrors.event_type = "Event Type is required";
     }
 
-    const emails = parseRecipients();
-    if (emails.length === 0) {
+    if (parseRecipients().length === 0) {
       newErrors.recipients = "At least one recipient is required";
     }
 
@@ -68,34 +77,36 @@ const AddNotificationRuleModal = ({ isOpen, onClose, onSuccess }) => {
   const handleSubmit = async () => {
     if (!validate()) return;
 
-    const emailList = parseRecipients();
-
     const payload = {
       rule_name: formData.rule_name.trim(),
       event_type: formData.event_type,
       channels: ["email"],
       recipients: {
-        email: emailList,
+        email: parseRecipients(),
       },
-      // filters are omitted, backend will use defaults
       enabled: formData.enabled,
     };
 
     try {
       setLoading(true);
-      await postApiData(PAM_BACKEND_API.NOTIFICATION_RULES, payload);
-      toast.success("Notification rule created");
+      if (isEdit) {
+        await putApiData(PAM_BACKEND_API.NOTIFICATION_RULE(editRule.id), payload);
+        toast.success("Notification rule updated");
+      } else {
+        await postApiData(PAM_BACKEND_API.NOTIFICATION_RULES, payload);
+        toast.success("Notification rule created");
+      }
 
       onSuccess?.();
       setFormData(defaultForm);
       setErrors({});
       onClose?.();
     } catch (error) {
-      console.error("Create notification rule error:", error);
-      const message =
+      console.error("Save notification rule error:", error);
+      toast.error(
         error?.response?.data?.message ||
-        "Failed to create notification rule. Please try again.";
-      toast.error(message);
+          `Failed to ${isEdit ? "update" : "create"} notification rule. Please try again.`,
+      );
     } finally {
       setLoading(false);
     }
@@ -111,7 +122,7 @@ const AddNotificationRuleModal = ({ isOpen, onClose, onSuccess }) => {
     <Modal
       isOpen={isOpen}
       onClose={handleClose}
-      title="Add Notification Rule"
+      title={isEdit ? "Edit Notification Rule" : "Add Notification Rule"}
       size="lg"
     >
       <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
@@ -191,7 +202,7 @@ const AddNotificationRuleModal = ({ isOpen, onClose, onSuccess }) => {
             disabled={loading}
           />
           <span className="text-sm text-gray-700 dark:text-gray-200">
-            Send Immediately
+            Enabled
           </span>
         </label>
       </div>
@@ -211,7 +222,7 @@ const AddNotificationRuleModal = ({ isOpen, onClose, onSuccess }) => {
           onClick={handleSubmit}
           disabled={loading}
         >
-          {loading ? "Adding..." : "Add Notification Rule"}
+          {loading ? (isEdit ? "Saving..." : "Adding...") : isEdit ? "Save Changes" : "Add Notification Rule"}
         </button>
       </div>
     </Modal>
@@ -219,4 +230,3 @@ const AddNotificationRuleModal = ({ isOpen, onClose, onSuccess }) => {
 };
 
 export default AddNotificationRuleModal;
-

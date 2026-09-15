@@ -2,7 +2,7 @@ import express from 'express';
 import request from 'supertest';
 
 const { buildSwaggerSpec } = await import('../../src/swagger/spec.js');
-const { registerSwaggerRoutes } = await import('../../src/swagger/router.js');
+const { registerSwaggerRoutes, isSwaggerEnabled } = await import('../../src/swagger/router.js');
 
 describe('Swagger integration', () => {
   test('builds a spec for backend-owned routes only', () => {
@@ -36,7 +36,10 @@ describe('Swagger integration', () => {
     expect(spec.paths['/getAuthToken']).toBeUndefined();
   });
 
-  test('registers swagger json and ui routes', async () => {
+  test('registers swagger json and ui routes when TYPE is development', async () => {
+    const previousType = process.env.TYPE;
+    process.env.TYPE = 'development';
+
     const app = express();
     const router = express.Router();
 
@@ -54,5 +57,28 @@ describe('Swagger integration', () => {
     expect(uiResponse.status).toBe(200);
     expect(uiResponse.headers['content-type']).toContain('text/html');
     expect(uiResponse.text).toContain('Swagger UI');
+
+    process.env.TYPE = previousType;
+  });
+
+  test('does not register swagger routes when TYPE is production', async () => {
+    const previousType = process.env.TYPE;
+    process.env.TYPE = 'production';
+
+    expect(isSwaggerEnabled()).toBe(false);
+
+    const app = express();
+    const router = express.Router();
+
+    registerSwaggerRoutes(router);
+    app.use('/v1/tbpam', router);
+
+    const specResponse = await request(app).get('/v1/tbpam/docs/swagger.json');
+    const uiResponse = await request(app).get('/v1/tbpam/docs/');
+
+    expect(specResponse.status).toBe(404);
+    expect(uiResponse.status).toBe(404);
+
+    process.env.TYPE = previousType;
   });
 });

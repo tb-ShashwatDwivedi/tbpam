@@ -288,12 +288,27 @@ notificationService.getNotificationSettings = async () => {
 
 // ─── Rules CRUD ───────────────────────────────────────────────────────────────
 
+const REMOVED_EVENT_TYPES = new Set(['target_accessed']);
+
+const rejectRemovedEventType = (eventType) => {
+    if (eventType && REMOVED_EVENT_TYPES.has(eventType)) {
+        return {
+            status: 400,
+            success: false,
+            message: `Event type '${eventType}' is no longer supported`,
+        };
+    }
+    return null;
+};
+
 notificationService.createNotificationRule = async (rule) => {
     try {
         const { rule_name, event_type, channels, recipients, filters, enabled } = rule;
         if (!rule_name || !event_type) {
             return { status: 400, success: false, message: "rule_name and event_type are required" };
         }
+        const removed = rejectRemovedEventType(event_type);
+        if (removed) return removed;
 
         const result = await query(
             `INSERT INTO notification_rules (rule_name, event_type, channels, recipients, filters, enabled)
@@ -340,6 +355,8 @@ notificationService.getNotificationRules = async ({ page = 0, limit = 50, event_
 notificationService.updateNotificationRule = async (id, updates) => {
     try {
         const { rule_name, event_type, channels, recipients, filters, enabled } = updates;
+        const removed = rejectRemovedEventType(event_type);
+        if (removed) return removed;
         const result = await query(
             `UPDATE notification_rules
              SET rule_name   = COALESCE($1, rule_name),
@@ -640,13 +657,12 @@ const buildAlertMessage = (eventType, context) => {
  * Returns true if the rule should fire.
  */
 const matchesFilters = (filters = {}, context = {}) => {
-    // Protocol filter (applies to command_executed, target_accessed)
+    // Protocol filter (applies to command_executed)
     if (filters.protocols && filters.protocols.length > 0 && context.protocol) {
         const proto = context.protocol.toLowerCase();
         if (!filters.protocols.map((p) => p.toLowerCase()).includes(proto)) return false;
     }
 
-    // Group / LOB filter (applies to target_accessed)
     if (filters.groups && filters.groups.length > 0 && context.group_name) {
         if (!filters.groups.includes(context.group_name)) return false;
     }
@@ -671,7 +687,7 @@ const matchesFilters = (filters = {}, context = {}) => {
  * Loads matching enabled rules for eventType, filters them, and dispatches
  * email + SMS asynchronously. Always fire-and-forget safe.
  *
- * @param {string} eventType  - e.g. 'vault_failure', 'breach_attempt', 'admin_activity', 'command_executed', 'target_accessed', 'vault_out_of_sync'
+ * @param {string} eventType  - e.g. 'vault_failure', 'breach_attempt', 'admin_activity', 'command_executed', 'vault_out_of_sync'
  * @param {object} context    - Event-specific payload for building the message
  */
 notificationService.triggerNotification = async (eventType, context = {}) => {

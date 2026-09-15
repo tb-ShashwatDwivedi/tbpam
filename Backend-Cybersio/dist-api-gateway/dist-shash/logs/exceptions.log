@@ -1,0 +1,338 @@
+2026-06-18 11:35:51 [ERROR]: uncaughtException: listen EADDRINUSE: address already in use :::5002
+Error: listen EADDRINUSE: address already in use :::5002
+    at Server.setupListenHandle [as _listen2] (node:net:1908:16)
+    at listenInCluster (node:net:1965:12)
+    at Server.listen (node:net:2067:7)
+    at startServer (/root/tb-CyberSIO/Backend/dist-api-gateway/dist-shash/bundle.js:315:12)
+    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+Error: listen EADDRINUSE: address already in use :::5002
+    at Server.setupListenHandle [as _listen2] (node:net:1908:16)
+    at listenInCluster (node:net:1965:12)
+    at Server.listen (node:net:2067:7)
+    at startServer (/root/tb-CyberSIO/Backend/dist-api-gateway/dist-shash/bundle.js:315:12)
+    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+{
+  "error": {
+    "code": "EADDRINUSE",
+    "errno": -98,
+    "syscall": "listen",
+    "address": "::",
+    "port": 5002
+  },
+  "exception": true,
+  "date": "Thu Jun 18 2026 11:35:51 GMT+0530 (India Standard Time)",
+  "process": {
+    "pid": 3603177,
+    "uid": 0,
+    "gid": 0,
+    "cwd": "/root/tb-CyberSIO/Backend/dist-api-gateway/dist-shash",
+    "execPath": "/root/.nvm/versions/node/v20.20.2/bin/node",
+    "version": "v20.20.2",
+    "argv": [
+      "/root/.nvm/versions/node/v20.20.2/bin/node",
+      "/root/tb-CyberSIO/Backend/dist-api-gateway/dist-shash/bundle.js"
+    ],
+    "memoryUsage": {
+      "rss": 92606464,
+      "heapTotal": 58839040,
+      "heapUsed": 24663952,
+      "external": 3537785,
+      "arrayBuffers": 135011
+    }
+  },
+  "os": {
+    "loadavg": [
+      5.29,
+      3.58,
+      2.72
+    ],
+    "uptime": 1103187.02
+  },
+  "trace": [
+    {
+      "column": 16,
+      "file": "node:net",
+      "function": "Server.setupListenHandle [as _listen2]",
+      "line": 1908,
+      "method": "setupListenHandle [as _listen2]",
+      "native": false
+    },
+    {
+      "column": 12,
+      "file": "node:net",
+      "function": "listenInCluster",
+      "line": 1965,
+      "method": null,
+      "native": false
+    },
+    {
+      "column": 7,
+      "file": "node:net",
+      "function": "Server.listen",
+      "line": 2067,
+      "method": "listen",
+      "native": false
+    },
+    {
+      "column": 12,
+      "file": "/root/tb-CyberSIO/Backend/dist-api-gateway/dist-shash/bundle.js",
+      "function": "startServer",
+      "line": 315,
+      "method": null,
+      "native": false
+    },
+    {
+      "column": 5,
+      "file": "node:internal/process/task_queues",
+      "function": "process.processTicksAndRejections",
+      "line": 95,
+      "method": "processTicksAndRejections",
+      "native": false
+    }
+  ],
+  "service": "cybersio-api-gateway",
+  "version": "1.0.0"
+}
+2026-06-23 10:21:42 [ERROR]: uncaughtException: listen EADDRINUSE: address already in use :::5006
+Error: listen EADDRINUSE: address already in use :::5006
+    at Server.setupListenHandle [as _listen2] (node:net:1908:16)
+    at listenInCluster (node:net:1965:12)
+    at Server.listen (node:net:2067:7)
+    at startServer (/root/tb-CyberSIO/Backend/dist-api-gateway/dist-shash/bundle.js:315:12)
+    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+Error: listen EADDRINUSE: address already in use :::5006
+    at Server.setupListenHandle [as _listen2] (node:net:1908:16)
+    at listenInCluster (node:net:1965:12)
+    at Server.listen (node:net:2067:7)
+    at startServer (/root/tb-CyberSIO/Backend/dist-api-gateway/dist-shash/bundle.js:315:12)
+    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+{
+  "error": {
+    "code": "EADDRINUSE",
+    "errno": -98,
+    "syscall": "listen",
+    "address": "::",
+    "port": 5006
+  },
+  "exception": true,
+  "date": "Tue Jun 23 2026 10:21:42 GMT+0530 (India Standard Time)",
+  "process": {
+    "pid": 2110159,
+    "uid": 0,
+    "gid": 0,
+    "cwd": "/root/tb-CyberSIO/Backend/dist-api-gateway/dist-shash",
+    "execPath": "/root/.nvm/versions/node/v20.20.2/bin/node",
+    "version": "v20.20.2",
+    "argv": [
+      "/root/.nvm/versions/node/v20.20.2/bin/node",
+      "/root/tb-CyberSIO/Backend/dist-api-gateway/dist-shash/bundle.js"
+    ],
+    "memoryUsage": {
+      "rss": 88571904,
+      "heapTotal": 55169024,
+      "heapUsed": 23261312,
+      "external": 3537785,
+      "arrayBuffers": 135011
+    }
+  },
+  "os": {
+    "loadavg": [
+      2.2,
+      2.1,
+      2.11
+    ],
+    "uptime": 1530738.72
+  },
+  "trace": [
+    {
+      "column": 16,
+      "file": "node:net",
+      "function": "Server.setupListenHandle [as _listen2]",
+      "line": 1908,
+      "method": "setupListenHandle [as _listen2]",
+      "native": false
+    },
+    {
+      "column": 12,
+      "file": "node:net",
+      "function": "listenInCluster",
+      "line": 1965,
+      "method": null,
+      "native": false
+    },
+    {
+      "column": 7,
+      "file": "node:net",
+      "function": "Server.listen",
+      "line": 2067,
+      "method": "listen",
+      "native": false
+    },
+    {
+      "column": 12,
+      "file": "/root/tb-CyberSIO/Backend/dist-api-gateway/dist-shash/bundle.js",
+      "function": "startServer",
+      "line": 315,
+      "method": null,
+      "native": false
+    },
+    {
+      "column": 5,
+      "file": "node:internal/process/task_queues",
+      "function": "process.processTicksAndRejections",
+      "line": 95,
+      "method": "processTicksAndRejections",
+      "native": false
+    }
+  ],
+  "service": "cybersio-api-gateway",
+  "version": "1.0.0"
+}
+2026-06-30 21:44:45 [ERROR]: uncaughtException: write EIO
+Error: write EIO
+    at WriteWrap.onWriteComplete [as oncomplete] (node:internal/stream_base_commons:95:16)
+Error: write EIO
+    at WriteWrap.onWriteComplete [as oncomplete] (node:internal/stream_base_commons:95:16)
+{
+  "error": {
+    "errno": -5,
+    "code": "EIO",
+    "syscall": "write"
+  },
+  "exception": true,
+  "date": "Tue Jun 30 2026 21:44:45 GMT+0530 (India Standard Time)",
+  "process": {
+    "pid": 1542335,
+    "uid": 0,
+    "gid": 0,
+    "cwd": "/root/tb-CyberSIO/Backend/dist-api-gateway/dist-shash",
+    "execPath": "/root/.nvm/versions/node/v20.20.2/bin/node",
+    "version": "v20.20.2",
+    "argv": [
+      "/root/.nvm/versions/node/v20.20.2/bin/node",
+      "/root/tb-CyberSIO/Backend/dist-api-gateway/dist-shash/bundle.js"
+    ],
+    "memoryUsage": {
+      "rss": 79331328,
+      "heapTotal": 37498880,
+      "heapUsed": 29275504,
+      "external": 4248787,
+      "arrayBuffers": 845016
+    }
+  },
+  "os": {
+    "loadavg": [
+      16.09,
+      16.41,
+      16.39
+    ],
+    "uptime": 2176521.01
+  },
+  "trace": [
+    {
+      "column": 16,
+      "file": "node:internal/stream_base_commons",
+      "function": "WriteWrap.onWriteComplete [as oncomplete]",
+      "line": 95,
+      "method": "onWriteComplete [as oncomplete]",
+      "native": false
+    }
+  ],
+  "service": "cybersio-api-gateway",
+  "version": "1.0.0"
+}
+2026-07-09 15:12:11 [ERROR]: uncaughtException: listen EADDRINUSE: address already in use :::5002
+Error: listen EADDRINUSE: address already in use :::5002
+    at Server.setupListenHandle [as _listen2] (node:net:1908:16)
+    at listenInCluster (node:net:1965:12)
+    at Server.listen (node:net:2067:7)
+    at startServer (/root/tb-CyberSIO/Backend/dist-api-gateway/dist-shash/bundle.js:315:12)
+    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+Error: listen EADDRINUSE: address already in use :::5002
+    at Server.setupListenHandle [as _listen2] (node:net:1908:16)
+    at listenInCluster (node:net:1965:12)
+    at Server.listen (node:net:2067:7)
+    at startServer (/root/tb-CyberSIO/Backend/dist-api-gateway/dist-shash/bundle.js:315:12)
+    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+{
+  "error": {
+    "code": "EADDRINUSE",
+    "errno": -98,
+    "syscall": "listen",
+    "address": "::",
+    "port": 5002
+  },
+  "exception": true,
+  "date": "Thu Jul 09 2026 15:12:11 GMT+0530 (India Standard Time)",
+  "process": {
+    "pid": 2784898,
+    "uid": 0,
+    "gid": 0,
+    "cwd": "/root/tb-CyberSIO/Backend/dist-api-gateway/dist-shash",
+    "execPath": "/root/.nvm/versions/node/v20.20.2/bin/node",
+    "version": "v20.20.2",
+    "argv": [
+      "/root/.nvm/versions/node/v20.20.2/bin/node",
+      "/root/tb-CyberSIO/Backend/dist-api-gateway/dist-shash/bundle.js"
+    ],
+    "memoryUsage": {
+      "rss": 85266432,
+      "heapTotal": 54906880,
+      "heapUsed": 23468432,
+      "external": 3537785,
+      "arrayBuffers": 135011
+    }
+  },
+  "os": {
+    "loadavg": [
+      2.38,
+      2.64,
+      2.57
+    ],
+    "uptime": 616623.16
+  },
+  "trace": [
+    {
+      "column": 16,
+      "file": "node:net",
+      "function": "Server.setupListenHandle [as _listen2]",
+      "line": 1908,
+      "method": "setupListenHandle [as _listen2]",
+      "native": false
+    },
+    {
+      "column": 12,
+      "file": "node:net",
+      "function": "listenInCluster",
+      "line": 1965,
+      "method": null,
+      "native": false
+    },
+    {
+      "column": 7,
+      "file": "node:net",
+      "function": "Server.listen",
+      "line": 2067,
+      "method": "listen",
+      "native": false
+    },
+    {
+      "column": 12,
+      "file": "/root/tb-CyberSIO/Backend/dist-api-gateway/dist-shash/bundle.js",
+      "function": "startServer",
+      "line": 315,
+      "method": null,
+      "native": false
+    },
+    {
+      "column": 5,
+      "file": "node:internal/process/task_queues",
+      "function": "process.processTicksAndRejections",
+      "line": 95,
+      "method": "processTicksAndRejections",
+      "native": false
+    }
+  ],
+  "service": "cybersio-api-gateway",
+  "version": "1.0.0"
+}
