@@ -37,6 +37,7 @@ import {
   CommandIcon,
   ShieldAlert,
   LayoutDashboard,
+  ScanLine,
 } from "lucide-react";
 
 import { Navigate } from "react-router-dom";
@@ -99,6 +100,7 @@ const AnomalyDetail = lazy(() => import('../components/Anomalies/Triage/AnomalyD
 const ActiveSessions = lazy(() => import('../components/Anomalies/ActiveSessions/ActiveSessions.jsx'));
 const PrivilegedUsers = lazy(() => import('../components/Anomalies/PrivilegedUsers/PrivilegedUsers.jsx'));
 const SecurityDashboardOverview = lazy(() => import('../components/Anomalies/Overview/SecurityDashboardOverview.jsx'));
+const ScannerIntegration = lazy(() => import('../components/ScannerIntegration/ScannerIntegration.jsx'));
 const defaultRedirect = (userRole) => {
   console.log("userrole?", userRole);
   console.log("userrole?", userRole);
@@ -307,7 +309,8 @@ export const pamNavigation = [
     childList: [
       { id: 1, name: "Syslog Configuration", href: "/pam/syslog", icon: FileLock, roles: ADMIN_ROLES },
       { id: 2, name: "Email", href: "/pam/email", icon: Mail, roles: ADMIN_ROLES },
-      { id: 3, name: "Domain", href: "/pam/domain", icon: Route, roles: ADMIN_ROLES }
+      { id: 3, name: "Domain", href: "/pam/domain", icon: Route, roles: ADMIN_ROLES },
+      // { id: 4, name: "Scanner Integration", href: "/pam/scanner-integration", icon: ScanLine, roles: ADMIN_ROLES },
     ]
   },
   {
@@ -429,6 +432,7 @@ export const pamNavigationRoutes = [
   { path: "/pam/anomalies/sessions", element: <ActiveSessions />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/anomalies/privileged-users", element: <PrivilegedUsers />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/anomalies/configuration", element: <AnomalyConfiguration />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+  { path: "/pam/scanner-integration", element: <ScannerIntegration />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
 ]
 
 

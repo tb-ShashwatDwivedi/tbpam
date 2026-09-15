@@ -157,7 +157,7 @@ const ScriptManager = () => {
         <div className="flex items-start justify-between">
           <div>
             <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
-              <Terminal className="w-6 h-6 text-blue-500" />
+              {/* <Terminal className="w-6 h-6 text-blue-500" /> */}
               Script Manager
             </h1>
             <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
@@ -201,11 +201,11 @@ const ScriptManager = () => {
               >
                 {tab === 'Scripts' ? <FileCode className="w-4 h-4" /> : <History className="w-4 h-4" />}
                 {tab}
-                {tab === 'Scripts' && (
+                {/* {tab === 'Scripts' && (
                   <span className="ml-1 px-1.5 py-0.5 text-xs rounded-full bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400">
                     {scripts.length}
                   </span>
-                )}
+                )} */}
               </button>
             ))}
           </div>
