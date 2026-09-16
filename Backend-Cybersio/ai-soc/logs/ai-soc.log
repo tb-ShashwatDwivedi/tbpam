@@ -1,0 +1,4 @@
+{"level":"info","logLevel":"info","message":"HTTPS Server running at https://localhost:9010","service":"ai-soc-service","timestamp":"2026-07-15 17:10:24","version":"1.0.0"}
+{"level":"info","logLevel":"info","message":"HTTPS Server running at https://localhost:9010","service":"ai-soc-service","timestamp":"2026-07-15 17:10:31","version":"1.0.0"}
+{"level":"info","message":"logger ok","service":"ai-soc-service","timestamp":"2026-07-15 17:10:33","version":"1.0.0"}
+{"error":"boom","level":"error","message":"err sample","service":"ai-soc-service","stack":"Error: boom\n    at [eval]:1:124\n    at runScriptInThisContext (node:internal/vm:209:10)\n    at node:internal/process/execution:118:14\n    at [eval]-wrapper:6:24\n    at runScript (node:internal/process/execution:101:62)\n    at evalScript (node:internal/process/execution:133:3)\n    at node:internal/main/eval_string:51:3","timestamp":"2026-07-15 17:10:33","version":"1.0.0"}
