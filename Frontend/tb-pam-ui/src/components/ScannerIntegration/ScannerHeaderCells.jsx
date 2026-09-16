@@ -1,6 +1,5 @@
 import { Edit, Power, Trash2 } from 'lucide-react';
 import {
-  getAuthLabel,
   getFailureActionLabel,
   getHealthStatusMeta,
   getScannerTypeLabel,
@@ -28,25 +27,11 @@ export const ScannerHeaderCells = (onEdit, onDelete, onToggleStatus) => [
     ),
   },
   {
-    key: 'endpoint',
-    header: 'Endpoint',
-    flex: 1.2,
+    key: 'serverEndpoint',
+    header: 'Server Endpoint',
+    flex: 1.4,
     renderCell: (row) => (
-      <span className="whitespace-normal">{row?.row?.endpoint || '-'}</span>
-    ),
-  },
-  {
-    key: 'port',
-    header: 'Port',
-    flex: 0.5,
-    renderCell: (row) => <span>{row?.row?.port ?? '-'}</span>,
-  },
-  {
-    key: 'authentication',
-    header: 'Auth',
-    flex: 0.8,
-    renderCell: (row) => (
-      <span>{getAuthLabel(row?.row?.authentication)}</span>
+      <span className="whitespace-normal">{row?.row?.serverEndpoint || '-'}</span>
     ),
   },
   {
@@ -66,9 +51,15 @@ export const ScannerHeaderCells = (onEdit, onDelete, onToggleStatus) => [
     },
   },
   {
+    key: 'maxFileSizeMb',
+    header: 'Max Size',
+    flex: 0.6,
+    renderCell: (row) => <span>{row?.row?.maxFileSizeMb ?? 1024} MB</span>,
+  },
+  {
     key: 'failureAction',
-    header: 'Failure Action',
-    flex: 0.8,
+    header: 'On Scan Failure',
+    flex: 1,
     renderCell: (row) => (
       <span>{getFailureActionLabel(row?.row?.failureAction)}</span>
     ),

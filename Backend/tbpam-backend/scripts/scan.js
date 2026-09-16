@@ -1,42 +1,45 @@
 #!/usr/bin/env node
 /**
- * Scan a file via ICAP HTTP wrapper.
- *
- * Equivalent to:
- *   curl -s -X POST --data-binary @<file> http://192.168.0.236:8088/scan
+ * Scan a file via antimalware HTTP wrapper.
  *
  * Usage:
  *   node scripts/scan.js /root/eicar.txt
- *   node scripts/scan.js /tmp/clean.txt --url http://192.168.0.236:8088/scan
+ *   node scripts/scan.js /tmp/clean.txt --endpoint 192.168.0.236:8088
+ *   node scripts/scan.js --verify --endpoint 192.168.0.236:8088
  *
- * Env: SCAN_URL
+ * Env: SCANNER_ENDPOINT (host:port, default 192.168.0.236:8088)
  */
 
 import fs from 'fs';
 import path from 'path';
+import { scanBuffer, verifyAntimalwareScanner } from '../src/helpers/antimalwareScannerClient.js';
 
-const DEFAULT_SCAN_URL = process.env.SCAN_URL || 'http://192.168.0.236:8088/scan';
+const DEFAULT_ENDPOINT = process.env.SCANNER_ENDPOINT || 'http://192.168.0.236:8088';
 
 const usage = () => {
-  console.error(`Usage: node scripts/scan.js <file-path> [--url ${DEFAULT_SCAN_URL}]`);
+  console.error(`Usage: node scripts/scan.js <file-path> [--endpoint ${DEFAULT_ENDPOINT}]`);
+  console.error('  Endpoint: full base URL (https://host:port) or host:port shorthand');
   process.exit(1);
 };
 
 const parseArgs = () => {
   const argv = process.argv.slice(2);
   let filePath = null;
-  let scanUrl = DEFAULT_SCAN_URL;
+  let serverEndpoint = DEFAULT_ENDPOINT;
+  let verifyOnly = false;
 
   for (let i = 0; i < argv.length; i += 1) {
-    if (argv[i] === '--url' && argv[i + 1]) {
-      scanUrl = argv[++i];
+    if (argv[i] === '--endpoint' && argv[i + 1]) {
+      serverEndpoint = argv[++i];
+    } else if (argv[i] === '--verify') {
+      verifyOnly = true;
     } else if (!argv[i].startsWith('-')) {
       filePath = argv[i];
     }
   }
 
-  if (!filePath) usage();
-  return { filePath, scanUrl };
+  if (!verifyOnly && !filePath) usage();
+  return { filePath, serverEndpoint, verifyOnly };
 };
 
 const resolveExistingFile = (inputPath) => {
@@ -50,40 +53,32 @@ const resolveExistingFile = (inputPath) => {
   return resolved;
 };
 
-async function scanFile(filePath, scanUrl) {
-  const body = fs.readFileSync(filePath);
-
-  const res = await fetch(scanUrl, {
-    method: 'POST',
-    body,
-    headers: { 'Content-Type': 'application/octet-stream' },
-  });
-
-  const text = await res.text();
-  let verdict;
-  try {
-    verdict = JSON.parse(text);
-  } catch {
-    throw new Error(`Invalid JSON (HTTP ${res.status}): ${text.slice(0, 200)}`);
-  }
-
-  if (!res.ok) {
-    throw new Error(`Scanner HTTP ${res.status}: ${JSON.stringify(verdict)}`);
-  }
-
-  return verdict;
-}
-
 async function main() {
-  const { filePath, scanUrl } = parseArgs();
-  const resolved = resolveExistingFile(filePath);
+  const { filePath, serverEndpoint, verifyOnly } = parseArgs();
 
-  console.log(`Scanning: ${resolved}`);
-  console.log(`URL:      ${scanUrl}`);
+  if (verifyOnly) {
+    console.log(`Verifying scanner at: ${serverEndpoint}`);
+    console.log('(GET /health + clean scan probe + EICAR detection probe)');
+    console.log('---');
+    const result = await verifyAntimalwareScanner({ serverEndpoint });
+    console.log(JSON.stringify(result, null, 2));
+    if (!result.operational) {
+      console.log(`NOT OPERATIONAL — ${result.message}`);
+      process.exit(result.healthStatus === 'degraded' ? 3 : 1);
+    }
+    console.log('OPERATIONAL');
+    return;
+  }
+
+  const resolved = resolveExistingFile(filePath);
+  const body = fs.readFileSync(resolved);
+
+  console.log(`Scanning:  ${resolved}`);
+  console.log(`Endpoint:  ${serverEndpoint}`);
   console.log('---');
 
-  const verdict = await scanFile(resolved, scanUrl);
-  console.log('Response:', JSON.stringify(verdict, null, 2));
+  const verdict = await scanBuffer(body, { serverEndpoint });
+  console.log('Response:', JSON.stringify(verdict.raw, null, 2));
 
   if (verdict.infected) {
     console.log(`BLOCKED — ${verdict.threat || 'malware detected'}`);

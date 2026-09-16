@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp } from 'lucide-react';
-import { getActionMeta, getScanResultMeta } from './fileActivityLogConstants';
+import { formatLogTimestamp, getActionMeta, getScanResultMeta } from './fileActivityLogConstants';
 
 const StatusBadge = ({ dotClass, badgeClass, label }) => (
   <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${badgeClass}`}>
@@ -15,7 +15,7 @@ export const FileActivityLogHeaderCells = () => [
     flex: 0.7,
     renderCell: (row) => (
       <span className="whitespace-nowrap text-slate-600 dark:text-slate-400">
-        {row?.row?.timestamp || '-'}
+        {formatLogTimestamp(row?.row?.timestamp)}
       </span>
     ),
   },

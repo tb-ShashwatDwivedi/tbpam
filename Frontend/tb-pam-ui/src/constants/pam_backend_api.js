@@ -109,6 +109,15 @@ export const PAM_BACKEND_API = {
     SYSLOG_CONFIGURATION: `/v1/tbpam/syslog/configuration`,
     AD_CONFIGURATION: `/v1/tbpam/ad-configuration`,
     AD_CONFIGURATION_BY_ID: (id) => `/v1/tbpam/ad-configuration/${id}`,
+    SCANNERS: `/v1/tbpam/scanners`,
+    SCANNER_BY_ID: (id) => `/v1/tbpam/scanners/${id}`,
+    SCANNER_HEALTH_CHECK: (id) => `/v1/tbpam/scanners/${id}/health-check`,
+    SCANNER_CHECK_ENDPOINT: `/v1/tbpam/scanners/check-endpoint`,
+    FILE_SCAN_EVENTS: (page = 1, limit = 20, params = {}) => {
+        const q = new URLSearchParams({ page, limit, ...params });
+        return `/v1/tbpam/file-scan-events?${q.toString()}`;
+    },
+    FILE_SCAN_EVENT_STATS: `/v1/tbpam/file-scan-events/stats`,
     EMAIL_SETUP: `/v1/tbpam/notifications/email-setup`,
     SECRET_ENGINE: `/v1/tbpam/vault/secret-engine`,
     CREATE_SECRET_ENGINE: (engine_name) => `/v1/tbpam/vault/secret-engine/${engine_name}`,

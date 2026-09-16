@@ -11,6 +11,7 @@ import { startReportScheduler } from "../services/service.js";
 import { registerSwaggerRoutes } from "../swagger/router.js";
 import { commandRequestController } from "../controllers/commandRequestController.js";
 import { adConfigurationController } from "../controllers/adConfigurationController.js";
+import { scannerController } from "../controllers/scannerController.js";
 import { syslogConfigurationController } from "../controllers/syslogConfigurationController.js";
 import { syncSyslogOnStartup } from "../services/syslogConfigurationService.js";
 import { startCommandLogSyncOnStartup } from "../services/commandLogService.js";
@@ -185,6 +186,17 @@ router.get("/ad-configuration", adConfigurationController.getAdConfigurations);
 router.get("/ad-configuration/:id", adConfigurationController.getAdConfigurationById);
 router.put("/ad-configuration/:id", adConfigurationController.updateAdConfiguration);
 router.delete("/ad-configuration/:id", adConfigurationController.deleteAdConfiguration);
+
+// Antimalware scanner configuration (Guacamole SFTP scan API is mounted in index.js)
+router.get("/scanners", scannerController.listScanners);
+router.post("/scanners", scannerController.createScanner);
+router.post("/scanners/check-endpoint", scannerController.checkEndpointHealth);
+router.get("/scanners/:id", scannerController.getScannerById);
+router.put("/scanners/:id", scannerController.updateScanner);
+router.delete("/scanners/:id", scannerController.deleteScanner);
+router.post("/scanners/:id/health-check", scannerController.checkScannerHealth);
+router.get("/file-scan-events", scannerController.listFileScanEvents);
+router.get("/file-scan-events/stats", scannerController.getFileScanEventStats);
 
 // Command Monitoring routes
 router.get("/command-monitoring/get-data", controller.getCommandMonitoringData);

@@ -2,23 +2,51 @@ import { useEffect, useMemo, useState } from 'react';
 import { Modal, FormInput, FormSelect } from '@tb/cybersio-platform-shared';
 import toast from 'react-hot-toast';
 import {
-  AUTH_OPTIONS,
   DEFAULT_SCANNER_FORM,
   FAILURE_ACTION_OPTIONS,
-  SCANNER_ENDPOINTS_BY_TYPE,
   SCANNER_TYPE_OPTIONS,
   STATUS_OPTIONS,
+  getScannerTypeLabel,
+  validateServerEndpoint,
 } from './scannerConstants';
 
-const AddScannerModal = ({ isOpen, onClose, onSubmit, editingScanner = null }) => {
+const Field = ({ error, hint, children }) => (
+  <div className="space-y-1">
+    {children}
+    {error ? (
+      <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+    ) : hint ? (
+      <p className="text-xs text-slate-500 dark:text-slate-400">{hint}</p>
+    ) : null}
+  </div>
+);
+
+const AddScannerModal = ({
+  isOpen,
+  onClose,
+  onSubmit,
+  editingScanner = null,
+  existingScanners = [],
+}) => {
   const isEdit = Boolean(editingScanner?.id);
   const [form, setForm] = useState(DEFAULT_SCANNER_FORM);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
 
-  const endpointOptions = useMemo(
-    () => SCANNER_ENDPOINTS_BY_TYPE[form.scannerType] || [],
-    [form.scannerType]
+  const usedTypes = useMemo(
+    () =>
+      new Set(
+        existingScanners
+          .filter((s) => s.id !== editingScanner?.id)
+          .map((s) => s.scannerType)
+          .filter(Boolean)
+      ),
+    [existingScanners, editingScanner?.id]
+  );
+
+  const scannerTypeOptions = useMemo(
+    () => SCANNER_TYPE_OPTIONS.filter((opt) => !usedTypes.has(opt.value)),
+    [usedTypes]
   );
 
   useEffect(() => {
@@ -27,39 +55,23 @@ const AddScannerModal = ({ isOpen, onClose, onSubmit, editingScanner = null }) =
     if (editingScanner) {
       setForm({
         name: editingScanner.name || '',
-        scannerType: editingScanner.scannerType || 'antivirus',
-        endpoint: editingScanner.endpoint || '',
-        port: String(editingScanner.port ?? '443'),
-        authentication: editingScanner.authentication || 'api_key',
+        scannerType: editingScanner.scannerType || 'antimalware',
+        serverEndpoint: editingScanner.serverEndpoint || '',
         status: editingScanner.status || 'active',
         connectionTimeoutSec: String(editingScanner.connectionTimeoutSec ?? '30'),
         scanTimeoutSec: String(editingScanner.scanTimeoutSec ?? '300'),
         maxFileSizeMb: String(editingScanner.maxFileSizeMb ?? '1024'),
         failureAction: editingScanner.failureAction || 'block',
-        tlsEnabled: Boolean(editingScanner.tlsEnabled),
       });
     } else {
-      const type = DEFAULT_SCANNER_FORM.scannerType;
-      const endpoints = SCANNER_ENDPOINTS_BY_TYPE[type] || [];
-      setForm({
-        ...DEFAULT_SCANNER_FORM,
-        endpoint: endpoints[0]?.value || '',
-      });
+      const defaultType = scannerTypeOptions[0]?.value || DEFAULT_SCANNER_FORM.scannerType;
+      setForm({ ...DEFAULT_SCANNER_FORM, scannerType: defaultType });
     }
     setErrors({});
-  }, [isOpen, editingScanner]);
+  }, [isOpen, editingScanner, scannerTypeOptions]);
 
   const updateField = (key, value) => {
-    setForm((prev) => {
-      const next = { ...prev, [key]: value };
-      if (key === 'scannerType') {
-        const endpoints = SCANNER_ENDPOINTS_BY_TYPE[value] || [];
-        next.endpoint = endpoints.some((opt) => opt.value === prev.endpoint)
-          ? prev.endpoint
-          : endpoints[0]?.value || '';
-      }
-      return next;
-    });
+    setForm((prev) => ({ ...prev, [key]: value }));
     if (errors[key]) {
       setErrors((prev) => ({ ...prev, [key]: '' }));
     }
@@ -69,12 +81,9 @@ const AddScannerModal = ({ isOpen, onClose, onSubmit, editingScanner = null }) =
     const nextErrors = {};
     if (!form.name.trim()) nextErrors.name = 'Scanner name is required';
     if (!form.scannerType) nextErrors.scannerType = 'Scanner type is required';
-    if (!form.endpoint) nextErrors.endpoint = 'Server / endpoint is required';
 
-    const port = Number(form.port);
-    if (!Number.isFinite(port) || port < 1 || port > 65535) {
-      nextErrors.port = 'Enter a valid port (1–65535)';
-    }
+    const endpointError = validateServerEndpoint(form.serverEndpoint);
+    if (endpointError) nextErrors.serverEndpoint = endpointError;
 
     ['connectionTimeoutSec', 'scanTimeoutSec', 'maxFileSizeMb'].forEach((field) => {
       const num = Number(form[field]);
@@ -94,14 +103,14 @@ const AddScannerModal = ({ isOpen, onClose, onSubmit, editingScanner = null }) =
     try {
       await onSubmit?.({
         ...form,
-        port: Number(form.port),
+        serverEndpoint: form.serverEndpoint.trim().replace(/\/+$/, ''),
         connectionTimeoutSec: Number(form.connectionTimeoutSec),
         scanTimeoutSec: Number(form.scanTimeoutSec),
         maxFileSizeMb: Number(form.maxFileSizeMb),
       });
       onClose?.();
     } catch (err) {
-      toast.error(err?.message || 'Failed to save scanner');
+      toast.error(err?.response?.data?.message || err?.message || 'Failed to save scanner');
     } finally {
       setSaving(false);
     }
@@ -115,128 +124,123 @@ const AddScannerModal = ({ isOpen, onClose, onSubmit, editingScanner = null }) =
       size="lg"
     >
       <p className="-mt-2 mb-5 text-sm text-slate-500 dark:text-slate-400">
-        Configure integration with enterprise malware scanning solution
+        Add antimalware and/or sandbox scanners. tbpam-core uses the antimalware scanner for SFTP
+        transfers; sandbox is reserved for deep inspection (phase 2).
       </p>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <FormInput
-          label="Scanner Name"
-          required
-          value={form.name}
-          onChange={(e) => updateField('name', e.target.value)}
-          placeholder="e.g. Enterprise AV - ClamAV Pro"
-          disabled={saving}
-        />
-        <FormSelect
-          label="Scanner Type"
-          required
-          options={SCANNER_TYPE_OPTIONS}
-          value={form.scannerType}
-          onChange={(e) => updateField('scannerType', e.target.value)}
-          disabled={saving}
-        />
-        {errors.name ? <p className="text-sm text-red-600 md:col-span-1">{errors.name}</p> : null}
-        {errors.scannerType ? (
-          <p className="text-sm text-red-600 md:col-span-1">{errors.scannerType}</p>
-        ) : null}
+        <Field error={errors.name}>
+          <FormInput
+            label="Scanner Name"
+            required
+            value={form.name}
+            onChange={(e) => updateField('name', e.target.value)}
+            placeholder="e.g. ClamAV - Production"
+            disabled={saving}
+          />
+        </Field>
 
-        <FormSelect
-          label="Server / Endpoint"
-          required
-          options={endpointOptions}
-          value={form.endpoint}
-          onChange={(e) => updateField('endpoint', e.target.value)}
-          placeholder={
-            endpointOptions.length ? 'Select endpoint' : 'No endpoints for this type'
+        <Field
+          error={errors.scannerType}
+          hint={
+            isEdit
+              ? 'Scanner type cannot be changed to a type that already exists'
+              : usedTypes.size
+                ? `${getScannerTypeLabel([...usedTypes][0])} already configured — pick the other type`
+                : undefined
           }
-          disabled={saving || endpointOptions.length === 0}
-        />
-        <FormInput
-          label="Port"
-          type="number"
-          value={form.port}
-          onChange={(e) => updateField('port', e.target.value)}
-          disabled={saving}
-          min={1}
-          max={65535}
-          onWheel={(e) => e.target.blur()}
-        />
-        {errors.endpoint ? (
-          <p className="text-sm text-red-600 md:col-span-1">{errors.endpoint}</p>
-        ) : null}
-        {errors.port ? <p className="text-sm text-red-600 md:col-span-1">{errors.port}</p> : null}
+        >
+          <FormSelect
+            label="Scanner Type"
+            required
+            options={
+              isEdit
+                ? SCANNER_TYPE_OPTIONS.filter(
+                    (opt) =>
+                      opt.value === editingScanner.scannerType || !usedTypes.has(opt.value)
+                  )
+                : scannerTypeOptions
+            }
+            value={form.scannerType}
+            onChange={(e) => updateField('scannerType', e.target.value)}
+            disabled={saving || (!isEdit && scannerTypeOptions.length === 0)}
+          />
+        </Field>
 
-        <FormSelect
-          label="Authentication"
-          options={AUTH_OPTIONS}
-          value={form.authentication}
-          onChange={(e) => updateField('authentication', e.target.value)}
-          disabled={saving}
-        />
-        <FormSelect
-          label="Status"
-          options={STATUS_OPTIONS}
-          value={form.status}
-          onChange={(e) => updateField('status', e.target.value)}
-          disabled={saving}
-        />
+        <div className="md:col-span-2">
+          <Field
+            error={errors.serverEndpoint}
+            hint="Base URL — no /scan or /health path. Example: http://192.168.0.236:8088"
+          >
+            <FormInput
+              label="Server Endpoint"
+              required
+              value={form.serverEndpoint}
+              onChange={(e) => updateField('serverEndpoint', e.target.value)}
+              placeholder="http://192.168.0.236:8088"
+              disabled={saving}
+            />
+          </Field>
+        </div>
 
-        <FormInput
-          label="Connection Timeout (sec)"
-          type="number"
-          value={form.connectionTimeoutSec}
-          onChange={(e) => updateField('connectionTimeoutSec', e.target.value)}
-          disabled={saving}
-          min={1}
-          onWheel={(e) => e.target.blur()}
-        />
-        <FormInput
-          label="Scan Timeout (sec)"
-          type="number"
-          value={form.scanTimeoutSec}
-          onChange={(e) => updateField('scanTimeoutSec', e.target.value)}
-          disabled={saving}
-          min={1}
-          onWheel={(e) => e.target.blur()}
-        />
-        {errors.connectionTimeoutSec ? (
-          <p className="text-sm text-red-600 md:col-span-1">{errors.connectionTimeoutSec}</p>
-        ) : null}
-        {errors.scanTimeoutSec ? (
-          <p className="text-sm text-red-600 md:col-span-1">{errors.scanTimeoutSec}</p>
-        ) : null}
+        <Field>
+          <FormSelect
+            label="Status"
+            options={STATUS_OPTIONS}
+            value={form.status}
+            onChange={(e) => updateField('status', e.target.value)}
+            disabled={saving}
+          />
+        </Field>
 
-        <FormInput
-          label="Max File Size (MB)"
-          type="number"
-          value={form.maxFileSizeMb}
-          onChange={(e) => updateField('maxFileSizeMb', e.target.value)}
-          disabled={saving}
-          min={1}
-          onWheel={(e) => e.target.blur()}
-        />
-        <FormSelect
-          label="Failure Action"
-          options={FAILURE_ACTION_OPTIONS}
-          value={form.failureAction}
-          onChange={(e) => updateField('failureAction', e.target.value)}
-          disabled={saving}
-        />
-        {errors.maxFileSizeMb ? (
-          <p className="text-sm text-red-600 md:col-span-1">{errors.maxFileSizeMb}</p>
-        ) : null}
+        <Field
+          hint="When scanner is unavailable (not when malware is found). tbpam-core reads allowed from scan API."
+        >
+          <FormSelect
+            label="On Scan Failure"
+            options={FAILURE_ACTION_OPTIONS}
+            value={form.failureAction}
+            onChange={(e) => updateField('failureAction', e.target.value)}
+            disabled={saving}
+          />
+        </Field>
+
+        <Field error={errors.connectionTimeoutSec}>
+          <FormInput
+            label="Connection Timeout (sec)"
+            type="number"
+            value={form.connectionTimeoutSec}
+            onChange={(e) => updateField('connectionTimeoutSec', e.target.value)}
+            disabled={saving}
+            min={1}
+            onWheel={(e) => e.target.blur()}
+          />
+        </Field>
+
+        <Field error={errors.scanTimeoutSec}>
+          <FormInput
+            label="Scan Timeout (sec)"
+            type="number"
+            value={form.scanTimeoutSec}
+            onChange={(e) => updateField('scanTimeoutSec', e.target.value)}
+            disabled={saving}
+            min={1}
+            onWheel={(e) => e.target.blur()}
+          />
+        </Field>
+
+        <Field error={errors.maxFileSizeMb} hint="Files larger than this are rejected before scan.">
+          <FormInput
+            label="Max File Size (MB)"
+            type="number"
+            value={form.maxFileSizeMb}
+            onChange={(e) => updateField('maxFileSizeMb', e.target.value)}
+            disabled={saving}
+            min={1}
+            onWheel={(e) => e.target.blur()}
+          />
+        </Field>
       </div>
-
-      <label className="mt-5 flex cursor-pointer items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-        <input
-          type="checkbox"
-          checked={form.tlsEnabled}
-          onChange={(e) => updateField('tlsEnabled', e.target.checked)}
-          disabled={saving}
-          className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-        />
-        Enable TLS for secure scanner communication
-      </label>
 
       <div className="mt-6 flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-700">
         <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>

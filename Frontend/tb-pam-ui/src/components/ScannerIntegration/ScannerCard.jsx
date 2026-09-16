@@ -1,21 +1,26 @@
 import {
   Shield,
-  Power,
   Pencil,
   Trash2,
   Server,
-  KeyRound,
   Clock,
-  HardDrive,
   AlertTriangle,
+  HardDrive,
   Lock,
 } from 'lucide-react';
 import {
-  getAuthLabel,
+  endpointUsesTls,
   getFailureActionLabel,
   getHealthStatusMeta,
   getScannerTypeLabel,
 } from './scannerConstants';
+
+const formatLastChecked = (value) => {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleString();
+};
 
 const DetailItem = ({ icon: Icon, label, value }) => (
   <div className="min-w-0">
@@ -29,9 +34,9 @@ const DetailItem = ({ icon: Icon, label, value }) => (
   </div>
 );
 
-const ScannerCard = ({ scanner, onEdit, onDelete, onToggleStatus }) => {
+const ScannerCard = ({ scanner, onEdit, onDelete }) => {
   const health = getHealthStatusMeta(scanner.healthStatus);
-  const isActive = scanner.status === 'active';
+  const lastChecked = formatLastChecked(scanner.lastHealthCheckAt);
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900/50">
@@ -47,6 +52,11 @@ const ScannerCard = ({ scanner, onEdit, onDelete, onToggleStatus }) => {
             <p className="text-sm text-slate-500 dark:text-slate-400">
               {getScannerTypeLabel(scanner.scannerType)}
             </p>
+            {lastChecked ? (
+              <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
+                Last checked: {lastChecked}
+              </p>
+            ) : null}
           </div>
         </div>
 
@@ -57,7 +67,7 @@ const ScannerCard = ({ scanner, onEdit, onDelete, onToggleStatus }) => {
             <span className={`h-1.5 w-1.5 rounded-full ${health.dotClass}`} />
             {health.label}
           </span>
-          
+
           <button
             type="button"
             onClick={() => onEdit?.(scanner)}
@@ -77,14 +87,16 @@ const ScannerCard = ({ scanner, onEdit, onDelete, onToggleStatus }) => {
         </div>
       </div>
 
-      <div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
-        <DetailItem icon={Server} label="Endpoint" value={scanner.endpoint} />
-        <DetailItem icon={Server} label="Port" value={String(scanner.port)} />
-        <DetailItem icon={KeyRound} label="Auth" value={getAuthLabel(scanner.authentication)} />
+      <div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
+        <DetailItem
+          icon={Server}
+          label="Server Endpoint"
+          value={scanner.serverEndpoint || '-'}
+        />
         <DetailItem
           icon={Lock}
           label="TLS"
-          value={scanner.tlsEnabled ? 'Enabled' : 'Disabled'}
+          value={endpointUsesTls(scanner.serverEndpoint) || scanner.useTls ? 'Enabled' : 'Disabled'}
         />
         <DetailItem
           icon={Clock}
@@ -95,12 +107,17 @@ const ScannerCard = ({ scanner, onEdit, onDelete, onToggleStatus }) => {
         <DetailItem
           icon={HardDrive}
           label="Max File Size"
-          value={`${scanner.maxFileSizeMb} MB`}
+          value={`${scanner.maxFileSizeMb ?? 1024} MB`}
         />
         <DetailItem
           icon={AlertTriangle}
-          label="Failure Action"
+          label="On Scan Failure"
           value={getFailureActionLabel(scanner.failureAction)}
+        />
+        <DetailItem
+          icon={Shield}
+          label="Status"
+          value={scanner.status === 'active' ? 'Active' : 'Inactive'}
         />
       </div>
     </div>

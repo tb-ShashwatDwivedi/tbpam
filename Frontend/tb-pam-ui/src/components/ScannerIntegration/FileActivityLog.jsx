@@ -1,12 +1,13 @@
-import { useCallback, useMemo, useState } from 'react';
-import { Table, DebouncedSearchBox } from '@tb/cybersio-platform-shared';
-import { FileArchive, LockOpen, Trash2, SlidersHorizontal } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Table, Loader } from '@tb/cybersio-platform-shared';
+import { FileArchive, LockOpen, ShieldAlert } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { getApiData } from '../../utils/api_new';
+import { PAM_BACKEND_API } from '../../constants/pam_backend_api';
 import { FileActivityLogHeaderCells } from './FileActivityLogHeaderCells';
 import {
   ACTION_FILTER_OPTIONS,
   DIRECTION_OPTIONS,
-  FILE_ACTIVITY_STATS,
-  MOCK_FILE_ACTIVITY_LOGS,
   SCAN_RESULT_OPTIONS,
 } from './fileActivityLogConstants';
 
@@ -53,40 +54,44 @@ const FilterSelect = ({ label, value, onChange, options }) => (
 );
 
 const FileActivityLog = () => {
-  const [searchQuery, setSearchQuery] = useState('');
+  const [rows, setRows] = useState([]);
+  const [stats, setStats] = useState({ quarantined: 0, pendingReview: 0, allowed: 0, blocked: 0 });
+  const [loading, setLoading] = useState(true);
   const [scanResultFilter, setScanResultFilter] = useState('');
   const [directionFilter, setDirectionFilter] = useState('');
   const [actionFilter, setActionFilter] = useState('');
   const [page, setPage] = useState(0);
+  const [total, setTotal] = useState(0);
 
-  const filteredRows = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      const params = {};
+      if (scanResultFilter) params.scanResult = scanResultFilter;
+      if (directionFilter) params.direction = directionFilter;
+      if (actionFilter) params.action = actionFilter;
 
-    return MOCK_FILE_ACTIVITY_LOGS.filter((row) => {
-      if (scanResultFilter && row.scanResult !== scanResultFilter) return false;
-      if (directionFilter && row.direction !== directionFilter) return false;
-      if (actionFilter && row.action !== actionFilter) return false;
+      const [eventsRes, statsRes] = await Promise.all([
+        getApiData(PAM_BACKEND_API.FILE_SCAN_EVENTS(page + 1, PAGE_SIZE, params)),
+        getApiData(PAM_BACKEND_API.FILE_SCAN_EVENT_STATS),
+      ]);
 
-      if (!q) return true;
+      setRows(Array.isArray(eventsRes?.data) ? eventsRes.data : []);
+      setTotal(eventsRes?.pagination?.total ?? 0);
+      setStats(statsRes?.data || { quarantined: 0, pendingReview: 0, allowed: 0, blocked: 0 });
+    } catch (err) {
+      console.error('Fetch file scan events failed:', err);
+      toast.error(err?.response?.data?.message || 'Failed to load file activity log');
+      setRows([]);
+      setTotal(0);
+    } finally {
+      setLoading(false);
+    }
+  }, [page, scanResultFilter, directionFilter, actionFilter]);
 
-      return [
-        row.fileName,
-        row.user,
-        row.sessionId,
-        row.hash,
-        row.scanner,
-        row.source,
-        row.destination,
-      ]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(q));
-    });
-  }, [searchQuery, scanResultFilter, directionFilter, actionFilter]);
-
-  const paginatedRows = useMemo(() => {
-    const start = page * PAGE_SIZE;
-    return filteredRows.slice(start, start + PAGE_SIZE);
-  }, [filteredRows, page]);
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
   const handlePageChange = useCallback((...args) => {
     setPage(resolvePageNumber(...args));
@@ -96,58 +101,52 @@ const FileActivityLog = () => {
 
   const columns = useMemo(() => FileActivityLogHeaderCells(), []);
 
+  if (loading && rows.length === 0) {
+    return (
+      <div className="flex min-h-[240px] items-center justify-center">
+        <Loader />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-900 dark:text-white">File Activity Log</h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Track scanned files, scan results, and enforcement actions across sessions
+          SFTP file scans from tbpam-core — malicious, quarantined, pending review, and allowed
+          transfers
         </p>
       </div>
 
-      <div className="grid grid-cols-3 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard
           icon={FileArchive}
-          value={FILE_ACTIVITY_STATS.quarantined}
-          label="Quarantined"
+          value={stats.quarantined ?? 0}
+          label="Quarantined / Malicious"
           iconWrapClass="bg-amber-50 dark:bg-amber-500/10"
           iconClass="text-amber-600 dark:text-amber-400"
         />
         <StatCard
-          icon={LockOpen}
-          value={FILE_ACTIVITY_STATS.released}
-          label="Released"
-          iconWrapClass="bg-emerald-50 dark:bg-emerald-500/10"
-          iconClass="text-emerald-600 dark:text-emerald-400"
+          icon={ShieldAlert}
+          value={stats.pendingReview ?? 0}
+          label="Pending Review"
+          iconWrapClass="bg-blue-50 dark:bg-blue-500/10"
+          iconClass="text-blue-600 dark:text-blue-400"
         />
         <StatCard
-          icon={Trash2}
-          value={FILE_ACTIVITY_STATS.deleted}
-          label="Deleted"
-          iconWrapClass="bg-slate-100 dark:bg-slate-800"
-          iconClass="text-slate-600 dark:text-slate-400"
+          icon={LockOpen}
+          value={stats.allowed ?? 0}
+          label="Allowed (Clean)"
+          iconWrapClass="bg-emerald-50 dark:bg-emerald-500/10"
+          iconClass="text-emerald-600 dark:text-emerald-400"
         />
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900/50">
-        <div className="flex flex-col gap-4 border-b border-slate-200 p-4 dark:border-slate-700 lg:flex-row lg:items-end lg:justify-between">
-          <div className="w-full lg:max-w-xl">
-            <DebouncedSearchBox
-              setSearchQuery={(value) => {
-                setSearchQuery(value);
-                resetPage();
-              }}
-              placeholder="Search file name, user, session ID, or hash..."
-            />
-          </div>
-          <button
-            type="button"
-            className="inline-flex items-center gap-2 self-start rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-          >
-            <SlidersHorizontal className="h-4 w-4" />
-            Filters
-          </button>
-        </div>
+        {/* Search bar disabled for now
+        <DebouncedSearchBox placeholder="Search file name, user, session ID..." />
+        */}
 
         <div className="flex flex-wrap gap-4 border-b border-slate-200 p-4 dark:border-slate-700">
           <FilterSelect
@@ -180,16 +179,16 @@ const FileActivityLog = () => {
         </div>
 
         <Table
-          data={paginatedRows}
+          data={rows}
           columns={columns}
           showColumnSelector={false}
           max={PAGE_SIZE}
           pagination
-          total={filteredRows.length}
+          total={total}
           page={page}
           onPageChange={handlePageChange}
           externalPagination
-          emptyMessage="No file activity found"
+          emptyMessage="No file scan events yet — logs appear when tbpam-core scans SFTP transfers"
         />
       </div>
     </div>

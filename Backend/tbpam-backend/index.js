@@ -34,6 +34,17 @@ app.use(requestLoggingMiddleware);
 import internal_routes from "./src/routes/internal.route.js"
 app.use("/internal", internal_routes);
 
+import { apiKeyAuth } from "./src/middlewares/apiKeyAuth.js";
+import { scannerController } from "./src/controllers/scannerController.js";
+
+// Guacamole core → scan file bytes before SFTP transfer (raw body, API-key auth)
+app.post(
+  "/v1/tbpam/scanners/scan",
+  apiKeyAuth,
+  express.raw({ type: () => true, limit: process.env.SCANNER_MAX_UPLOAD_MB || "1024mb" }),
+  scannerController.scanFileForTransfer,
+);
+
 // Do not parse JSON bodies for GET/HEAD — clients often send Content-Type: application/json
 // with an empty or invalid body on GET (e.g. curl --data), which breaks body-parser.
 const jsonBodyParser = express.json();

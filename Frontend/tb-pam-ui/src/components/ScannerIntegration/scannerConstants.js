@@ -1,32 +1,6 @@
-/** Frontend-only mock endpoints — replace with backend API later. */
-export const SCANNER_ENDPOINTS_BY_TYPE = {
-  antivirus: [
-    { label: 'av-cluster.internal.pam', value: 'av-cluster.internal.pam' },
-    { label: 'clamav-primary.internal.pam', value: 'clamav-primary.internal.pam' },
-    { label: 'crowdstrike-gateway.internal.pam', value: 'crowdstrike-gateway.internal.pam' },
-  ],
-  icap: [
-    { label: 'icap-proxy.internal.pam', value: 'icap-proxy.internal.pam' },
-    { label: 'squid-icap.internal.pam', value: 'squid-icap.internal.pam' },
-    { label: 'c-icap.internal.pam', value: 'c-icap.internal.pam' },
-  ],
-  sandbox: [
-    { label: 'sandbox-fireeye.internal.pam', value: 'sandbox-fireeye.internal.pam' },
-    { label: 'sandbox-anyrun.internal.pam', value: 'sandbox-anyrun.internal.pam' },
-    { label: 'sandbox-cuckoo.internal.pam', value: 'sandbox-cuckoo.internal.pam' },
-  ],
-};
-
 export const SCANNER_TYPE_OPTIONS = [
-  { label: 'Antivirus', value: 'antivirus' },
-  { label: 'ICAP', value: 'icap' },
+  { label: 'Antimalware', value: 'antimalware' },
   { label: 'Sandbox', value: 'sandbox' },
-];
-
-export const AUTH_OPTIONS = [
-  { label: 'API Key', value: 'api_key' },
-  { label: 'Credentials', value: 'credentials' },
-  { label: 'None', value: 'none' },
 ];
 
 export const STATUS_OPTIONS = [
@@ -35,30 +9,55 @@ export const STATUS_OPTIONS = [
 ];
 
 export const FAILURE_ACTION_OPTIONS = [
-  { label: 'Block', value: 'block' },
-  { label: 'Escalate', value: 'escalate' },
-  { label: 'Allow', value: 'allow' },
+  { label: 'Block transfer', value: 'block' },
+  { label: 'Hold for admin review', value: 'escalate' },
+  { label: 'Allow transfer anyway', value: 'allow' },
 ];
 
 export const DEFAULT_SCANNER_FORM = {
   name: '',
-  scannerType: 'antivirus',
-  endpoint: '',
-  port: '443',
-  authentication: 'api_key',
+  scannerType: 'antimalware',
+  serverEndpoint: '',
   status: 'active',
   connectionTimeoutSec: '30',
   scanTimeoutSec: '300',
   maxFileSizeMb: '1024',
   failureAction: 'block',
-  tlsEnabled: true,
+};
+
+const HOST_PORT_RE =
+  /^([a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)*|\d{1,3}(?:\.\d{1,3}){3}):([1-9]\d{0,4})$/;
+
+export const validateServerEndpoint = (value) => {
+  const trimmed = String(value || '').trim().replace(/\/+$/, '');
+  if (!trimmed) return 'Server endpoint is required';
+
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const url = new URL(trimmed);
+      if (!['http:', 'https:'].includes(url.protocol)) {
+        return 'URL scheme must be http or https';
+      }
+      if (url.pathname && url.pathname !== '/') {
+        return 'Use base URL only — no path (e.g. https://192.168.0.236:8088)';
+      }
+      if (url.username || url.password) {
+        return 'Do not include credentials in the URL';
+      }
+      return '';
+    } catch {
+      return 'Enter a valid URL (e.g. https://192.168.0.236:8088)';
+    }
+  }
+
+  if (!HOST_PORT_RE.test(trimmed)) {
+    return 'Enter a valid URL or host:port (e.g. https://192.168.0.236:8088)';
+  }
+  return '';
 };
 
 export const getScannerTypeLabel = (type) =>
   SCANNER_TYPE_OPTIONS.find((opt) => opt.value === type)?.label || type || '-';
-
-export const getAuthLabel = (auth) =>
-  AUTH_OPTIONS.find((opt) => opt.value === auth)?.label || auth || '-';
 
 export const getFailureActionLabel = (action) =>
   FAILURE_ACTION_OPTIONS.find((opt) => opt.value === action)?.label || action || '-';
@@ -89,80 +88,5 @@ export const getHealthStatusMeta = (healthStatus) => {
   return map[healthStatus] || map.unknown;
 };
 
-export const MOCK_SCANNERS = [
-  {
-    id: '1',
-    name: 'Sandbox - FireEye AX',
-    scannerType: 'sandbox',
-    endpoint: 'sandbox-fireeye.internal.pam',
-    port: 443,
-    authentication: 'credentials',
-    status: 'active',
-    connectionTimeoutSec: 60,
-    scanTimeoutSec: 600,
-    maxFileSizeMb: 10240,
-    failureAction: 'escalate',
-    tlsEnabled: true,
-    healthStatus: 'degraded',
-  },
-  {
-    id: '2',
-    name: 'Enterprise AV - CrowdStrike',
-    scannerType: 'antivirus',
-    endpoint: 'av-cluster.internal.pam',
-    port: 443,
-    authentication: 'api_key',
-    status: 'active',
-    connectionTimeoutSec: 45,
-    scanTimeoutSec: 480,
-    maxFileSizeMb: 4096,
-    failureAction: 'block',
-    tlsEnabled: true,
-    healthStatus: 'unknown',
-  },
-  {
-    id: '3',
-    name: 'ICAP Proxy - Primary',
-    scannerType: 'icap',
-    endpoint: 'icap-proxy.internal.pam',
-    port: 1344,
-    authentication: 'none',
-    status: 'active',
-    connectionTimeoutSec: 30,
-    scanTimeoutSec: 300,
-    maxFileSizeMb: 2048,
-    failureAction: 'block',
-    tlsEnabled: false,
-    healthStatus: 'healthy',
-  },
-  {
-    id: '4',
-    name: 'ClamAV Enterprise',
-    scannerType: 'antivirus',
-    endpoint: 'clamav-primary.internal.pam',
-    port: 443,
-    authentication: 'api_key',
-    status: 'active',
-    connectionTimeoutSec: 30,
-    scanTimeoutSec: 300,
-    maxFileSizeMb: 1024,
-    failureAction: 'block',
-    tlsEnabled: true,
-    healthStatus: 'healthy',
-  },
-  {
-    id: '5',
-    name: 'Sandbox - AnyRun',
-    scannerType: 'sandbox',
-    endpoint: 'sandbox-anyrun.internal.pam',
-    port: 443,
-    authentication: 'api_key',
-    status: 'inactive',
-    connectionTimeoutSec: 60,
-    scanTimeoutSec: 600,
-    maxFileSizeMb: 5120,
-    failureAction: 'escalate',
-    tlsEnabled: true,
-    healthStatus: 'unhealthy',
-  },
-];
+export const endpointUsesTls = (endpoint) =>
+  String(endpoint || '').trim().toLowerCase().startsWith('https://');

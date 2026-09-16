@@ -657,6 +657,67 @@ CREATE INDEX IF NOT EXISTS idx_session_metrics_risk       ON session_metrics(ris
     CREATE INDEX IF NOT EXISTS idx_access_bypass_severity
       ON access_bypass_incidents(severity, detected_at DESC);`,
 
+    `CREATE TABLE IF NOT EXISTS scanner_configurations (
+      id                      SERIAL PRIMARY KEY,
+      name                    VARCHAR(255) NOT NULL,
+      scanner_type            VARCHAR(32) NOT NULL DEFAULT 'antimalware'
+                                CHECK (scanner_type IN ('antimalware', 'sandbox')),
+      server_endpoint         VARCHAR(512) NOT NULL,
+      scan_path               VARCHAR(128) NOT NULL DEFAULT '/scan',
+      health_path             VARCHAR(128) NOT NULL DEFAULT '/health',
+      use_tls                 BOOLEAN NOT NULL DEFAULT false,
+      authentication          VARCHAR(32) NOT NULL DEFAULT 'none'
+                                CHECK (authentication IN ('none', 'api_key', 'credentials')),
+      status                  VARCHAR(20) NOT NULL DEFAULT 'active'
+                                CHECK (status IN ('active', 'inactive')),
+      connection_timeout_sec  INTEGER NOT NULL DEFAULT 30 CHECK (connection_timeout_sec > 0),
+      scan_timeout_sec        INTEGER NOT NULL DEFAULT 300 CHECK (scan_timeout_sec > 0),
+      max_file_size_mb        INTEGER NOT NULL DEFAULT 1024 CHECK (max_file_size_mb > 0),
+      failure_action          VARCHAR(32) NOT NULL DEFAULT 'block'
+                                CHECK (failure_action IN ('block', 'escalate', 'allow')),
+      health_status           VARCHAR(32) NOT NULL DEFAULT 'unknown'
+                                CHECK (health_status IN ('healthy', 'degraded', 'unhealthy', 'unknown')),
+      last_health_check_at    TIMESTAMPTZ,
+      health_details          JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at              TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at              TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_scanner_configurations_type_status
+      ON scanner_configurations(scanner_type, status);`,
+
+    `CREATE TABLE IF NOT EXISTS file_scan_events (
+      id                BIGSERIAL PRIMARY KEY,
+      scanner_id        INTEGER REFERENCES scanner_configurations(id) ON DELETE SET NULL,
+      file_name         VARCHAR(512),
+      file_size_bytes   BIGINT,
+      file_hash         VARCHAR(128),
+      content_type      VARCHAR(128),
+      username          VARCHAR(255),
+      session_id        VARCHAR(255),
+      source            VARCHAR(512),
+      destination       VARCHAR(512),
+      direction         VARCHAR(16) CHECK (direction IN ('inbound', 'outbound')),
+      scan_result       VARCHAR(32) NOT NULL DEFAULT 'pending'
+                          CHECK (scan_result IN (
+                            'clean', 'malicious', 'suspicious', 'scan_error',
+                            'cannot_inspect', 'blocked_encrypted', 'pending'
+                          )),
+      threat_name       VARCHAR(512),
+      action_taken      VARCHAR(32) CHECK (action_taken IN (
+                          'allowed', 'blocked', 'quarantined', 'pending_approval', 'skipped'
+                        )),
+      policy_snapshot   JSONB NOT NULL DEFAULT '{}'::jsonb,
+      scan_response     JSONB NOT NULL DEFAULT '{}'::jsonb,
+      scanned_at        TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      created_at        TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_file_scan_events_scanned_at
+      ON file_scan_events(scanned_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_file_scan_events_scanner_id
+      ON file_scan_events(scanner_id, scanned_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_file_scan_events_username
+      ON file_scan_events(username, scanned_at DESC);`,
+
 ];
 
 // Migrations to add new columns to existing tables
