@@ -18,7 +18,6 @@ export const ACTION_FILTER_OPTIONS = [
   { label: 'All actions', value: '' },
   { label: 'Allowed', value: 'allowed' },
   { label: 'Blocked', value: 'blocked' },
-  { label: 'Quarantined', value: 'quarantined' },
   { label: 'Pending Review', value: 'pending_approval' },
   { label: 'Skipped (scan unavailable)', value: 'skipped' },
 ];

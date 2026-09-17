@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createElement, useCallback, useEffect, useMemo, useState } from 'react';
 import { Table, Loader } from '@tb/cybersio-platform-shared';
-import { FileArchive, LockOpen, ShieldAlert } from 'lucide-react';
+import { Ban, Bug, LockOpen, RefreshCw, ShieldAlert } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getApiData } from '../../utils/api_new';
 import { PAM_BACKEND_API } from '../../constants/pam_backend_api';
@@ -14,18 +14,20 @@ import {
 const PAGE_SIZE = 10;
 
 const resolvePageNumber = (arg1, arg2) => {
-  if (typeof arg2 === 'number' && !Number.isNaN(arg2)) return arg2;
-  if (typeof arg1 === 'number' && !Number.isNaN(arg1)) return arg1;
-  if (arg1 && typeof arg1 === 'object' && typeof arg1.selected === 'number') {
-    return arg1.selected;
-  }
+  const candidate =
+    arg2 ??
+    (arg1 && typeof arg1 === 'object'
+      ? arg1.selected ?? arg1.page ?? arg1.currentPage
+      : arg1);
+  const parsed = Number.parseInt(candidate, 10);
+  if (Number.isFinite(parsed)) return Math.max(0, parsed);
   return 0;
 };
 
-const StatCard = ({ icon: Icon, value, label, iconWrapClass, iconClass }) => (
+const StatCard = ({ icon, value, label, iconWrapClass, iconClass }) => (
   <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900/50">
     <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg ${iconWrapClass}`}>
-      <Icon className={`h-5 w-5 ${iconClass}`} />
+      {createElement(icon, { className: `h-5 w-5 ${iconClass}` })}
     </div>
     <div>
       <p className="text-2xl font-bold text-slate-900 dark:text-white">{value}</p>
@@ -55,17 +57,23 @@ const FilterSelect = ({ label, value, onChange, options }) => (
 
 const FileActivityLog = () => {
   const [rows, setRows] = useState([]);
-  const [stats, setStats] = useState({ quarantined: 0, pendingReview: 0, allowed: 0, blocked: 0 });
+  const [stats, setStats] = useState({
+    malicious: 0,
+    pendingReview: 0,
+    allowed: 0,
+    blocked: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [scanResultFilter, setScanResultFilter] = useState('');
   const [directionFilter, setDirectionFilter] = useState('');
   const [actionFilter, setActionFilter] = useState('');
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async ({ silent = false } = {}) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const params = {};
       if (scanResultFilter) params.scanResult = scanResultFilter;
       if (directionFilter) params.direction = directionFilter;
@@ -78,19 +86,26 @@ const FileActivityLog = () => {
 
       setRows(Array.isArray(eventsRes?.data) ? eventsRes.data : []);
       setTotal(eventsRes?.pagination?.total ?? 0);
-      setStats(statsRes?.data || { quarantined: 0, pendingReview: 0, allowed: 0, blocked: 0 });
+      setStats(
+        statsRes?.data || { malicious: 0, pendingReview: 0, allowed: 0, blocked: 0 }
+      );
+      setLastUpdatedAt(new Date());
     } catch (err) {
       console.error('Fetch file scan events failed:', err);
-      toast.error(err?.response?.data?.message || 'Failed to load file activity log');
-      setRows([]);
-      setTotal(0);
+      if (!silent) {
+        toast.error(err?.response?.data?.message || 'Failed to load file activity log');
+        setRows([]);
+        setTotal(0);
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [page, scanResultFilter, directionFilter, actionFilter]);
 
   useEffect(() => {
     fetchData();
+    const interval = window.setInterval(() => fetchData({ silent: true }), 10000);
+    return () => window.clearInterval(interval);
   }, [fetchData]);
 
   const handlePageChange = useCallback((...args) => {
@@ -111,21 +126,42 @@ const FileActivityLog = () => {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">File Activity Log</h1>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          SFTP file scans from tbpam-core — malicious, quarantined, pending review, and allowed
-          transfers
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">File Activity Log</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            SFTP scan decisions and actual transfer outcomes reported by tbpam-core
+          </p>
+          <p className="mt-1 text-xs text-slate-400">
+            Auto-refreshes every 10 seconds
+            {lastUpdatedAt ? ` · Last updated ${lastUpdatedAt.toLocaleTimeString()}` : ''}
+          </p>
+        </div>
+        <button
+          type="button"
+          className="btn btn-secondary whitespace-nowrap"
+          onClick={() => fetchData()}
+          disabled={loading}
+        >
+          <RefreshCw className={`mr-1 inline h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+          Refresh
+        </button>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          icon={FileArchive}
-          value={stats.quarantined ?? 0}
-          label="Quarantined / Malicious"
-          iconWrapClass="bg-amber-50 dark:bg-amber-500/10"
-          iconClass="text-amber-600 dark:text-amber-400"
+          icon={Bug}
+          value={stats.malicious ?? 0}
+          label="Malicious"
+          iconWrapClass="bg-red-50 dark:bg-red-500/10"
+          iconClass="text-red-600 dark:text-red-400"
+        />
+        <StatCard
+          icon={Ban}
+          value={stats.blocked ?? 0}
+          label="Blocked"
+          iconWrapClass="bg-orange-50 dark:bg-orange-500/10"
+          iconClass="text-orange-600 dark:text-orange-400"
         />
         <StatCard
           icon={ShieldAlert}
@@ -188,6 +224,8 @@ const FileActivityLog = () => {
           page={page}
           onPageChange={handlePageChange}
           externalPagination
+          loading={loading}
+          dataLoading={loading}
           emptyMessage="No file scan events yet — logs appear when tbpam-core scans SFTP transfers"
         />
       </div>

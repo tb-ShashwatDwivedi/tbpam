@@ -74,12 +74,12 @@ export const script = {
         WHERE TRIM(COALESCE(p.parameter_value, '')) <> ''
     `,
 
-    GET_CONNECTION_IP: (id) =>
-        `SELECT parameter_value 
-                FROM guacamole_connection_parameter 
-            WHERE 
-                connection_id = ${id} AND 
-                parameter_name = 'hostname' LIMIT 1`,
+    GET_CONNECTION_IP: `
+        SELECT parameter_value
+        FROM guacamole_connection_parameter
+        WHERE connection_id = $1::int
+          AND parameter_name = 'hostname'
+        LIMIT 1`,
 
     GET_CONNECTION_IPS_BY_IDS: `
         SELECT connection_id,

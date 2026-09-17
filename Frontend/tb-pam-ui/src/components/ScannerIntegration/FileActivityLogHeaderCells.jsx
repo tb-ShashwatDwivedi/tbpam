@@ -65,15 +65,17 @@ export const FileActivityLogHeaderCells = () => [
     header: 'Direction',
     flex: 0.8,
     renderCell: (row) => {
-      const inbound = row?.row?.direction === 'inbound';
+      const direction = row?.row?.direction;
+      const inbound = direction === 'inbound';
+      const outbound = direction === 'outbound';
       return (
         <span className="inline-flex items-center gap-1 text-slate-700 dark:text-slate-300">
           {inbound ? (
             <ArrowDown className="h-3.5 w-3.5 text-blue-500" />
-          ) : (
+          ) : outbound ? (
             <ArrowUp className="h-3.5 w-3.5 text-violet-500" />
-          )}
-          {inbound ? 'Inbound' : 'Outbound'}
+          ) : null}
+          {inbound ? 'Inbound' : outbound ? 'Outbound' : 'Unknown'}
         </span>
       );
     },
@@ -94,7 +96,17 @@ export const FileActivityLogHeaderCells = () => [
     flex: 0.9,
     renderCell: (row) => {
       const meta = getScanResultMeta(row?.row?.scanResult);
-      return <StatusBadge {...meta} label={meta.label} />;
+      const detail = row?.row?.threat || row?.row?.reason;
+      return (
+        <div className="min-w-0">
+          <StatusBadge {...meta} label={meta.label} />
+          {detail ? (
+            <p className="mt-1 max-w-[180px] truncate text-xs text-slate-500" title={detail}>
+              {detail}
+            </p>
+          ) : null}
+        </div>
+      );
     },
   },
   {
@@ -106,6 +118,25 @@ export const FileActivityLogHeaderCells = () => [
       return (
         <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${meta.badgeClass}`}>
           {meta.label}
+        </span>
+      );
+    },
+  },
+  {
+    key: 'transferStatus',
+    header: 'Transfer',
+    flex: 0.8,
+    renderCell: (row) => {
+      const value = row?.row?.transferStatus || 'not_started';
+      const labels = {
+        not_started: 'Not started',
+        in_progress: 'In progress',
+        completed: 'Completed',
+        failed: 'Failed',
+      };
+      return (
+        <span title={row?.row?.errorMessage || row?.row?.userMessage}>
+          {labels[value] || value}
         </span>
       );
     },

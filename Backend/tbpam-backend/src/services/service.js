@@ -2367,7 +2367,16 @@ service.getConnectionVault = async (id, protocol, token, currentUser) => {
         }
     }
 
-    let connection_ip = await query(script.GET_CONNECTION_IP(id));
+    const connectionId = Number.parseInt(String(id), 10);
+    if (!Number.isFinite(connectionId)) {
+        return {
+            status: 400,
+            message: 'Connection id must be a numeric Guacamole connection_id',
+            success: false,
+        };
+    }
+
+    let connection_ip = await query(script.GET_CONNECTION_IP, [connectionId]);
     if (connection_ip?.rows?.length === 0) {
       
         return {

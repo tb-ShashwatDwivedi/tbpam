@@ -646,7 +646,10 @@ controller.deleteConnection = async (req, res) => {
 controller.getConnectionVault = async (req, res) => {
     try {
         const id = req.params.id;
-        const protocol = req.query.protocol || '';
+        const rawProtocol = req.query.protocol;
+        const protocol = rawProtocol == null || rawProtocol === '' || rawProtocol === 'undefined'
+            ? ''
+            : String(rawProtocol);
 
         const response = await service.getConnectionVault(id, protocol, req.pam_auth_token, req.pam_current_user);
         res.status(response.status || 200).json(response);

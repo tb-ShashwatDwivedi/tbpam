@@ -121,6 +121,7 @@ export const ActiveConnectionHeaderCells = (onDeleteClick) => {
       // 1. Get live monitoring key
       const liveRes = await getApiData(PAM_BACKEND_API.LIVE_MONITORING(row.identifier));
       const liveKey = liveRes?.data?.monitoring_key;
+      console.log("liveKey>>>>>>>>>>>>>>>", liveKey);
 
       if (!liveKey) {
         toast.dismiss(toastId);
@@ -129,24 +130,22 @@ export const ActiveConnectionHeaderCells = (onDeleteClick) => {
         return;
       }
 
-      // 2. Validate connection
-      const res = await getApiData(PAM_BACKEND_API.CONNECTION_VAULT(row.identifier, row.protocol));
+      // Active sessions already have a live tunnel — join via monitoring key only.
+      // Do not call connection/vault here: row.identifier is the session UUID, not connection_id.
+      const { coreUrl } = await resolveCoreUrl();
+      const redirectUrl = `${coreUrl}?key=${liveKey}`;
 
-      if (res?.success === true) {
-        encodeGuacamoleIdentifierCompatible(row.identifier, "c", "postgresql");
+      console.log("redirectUrl>>>>>>>>>>>>>>>", redirectUrl);
 
-        const { coreUrl } = await resolveCoreUrl();
-        const redirectUrl = `${coreUrl}?key=${liveKey}`;
+      toast.dismiss(toastId);
+      toast.success("Opening connection...");
 
-        toast.dismiss(toastId);
-        toast.success("Opening connection...");
-
-        // ✅ dangerouslySetInnerHTML equivalent — full page iframe
-        // iframe forces Guacamole to load in its own browsing context
-        // so the hash #/client/ is passed directly to Guacamole's router
-        // inside the iframe and NOT intercepted by the popup window's context
-        popup.document.open();
-        popup.document.write(`<!DOCTYPE html>
+      // ✅ dangerouslySetInnerHTML equivalent — full page iframe
+      // iframe forces Guacamole to load in its own browsing context
+      // so the hash #/client/ is passed directly to Guacamole's router
+      // inside the iframe and NOT intercepted by the popup window's context
+      popup.document.open();
+      popup.document.write(`<!DOCTYPE html>
 <html>
   <head>
     <title>Secure Connection</title>
@@ -193,12 +192,6 @@ export const ActiveConnectionHeaderCells = (onDeleteClick) => {
         // Attempt once immediately for same-origin popups and once after iframe load.
         tryClearGuacAuthToken(popup, iframe);
         iframe?.addEventListener("load", handleIframeLoad);
-
-      } else {
-        toast.dismiss(toastId);
-        toast.error("Unable to establish connection");
-        popup.close();
-      }
 
     } catch (error) {
       console.error("Error generating redirect URL:", error);

@@ -57,6 +57,11 @@ router.get("/api-logs/admin-events", apiKeyAuth, controller.getApiKeyAdminEventL
 router.get("/api-logs/session-history", apiKeyAuth, controller.getApiKeySessionHistoryLogs);
 router.get("/api-logs/hsm-events", apiKeyAuth, controller.getApiKeyHsmEventLogs);
 router.post("/ingest/host-auth", apiKeyAuth, ingestHostAuthHttp);
+router.patch(
+  "/file-scan-events/:id/outcome",
+  apiKeyAuth,
+  scannerController.updateFileScanEventOutcome,
+);
 
 // Linux vault broker (API-key auth, same handlers as origin /linux-creds)
 router.use(createVaultBrokerRouter());

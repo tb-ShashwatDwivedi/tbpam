@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { query } from '../config/db.js';
 import {
   buildScannerUrls,
@@ -6,6 +7,12 @@ import {
   scanBuffer,
   verifyAntimalwareScanner,
 } from '../helpers/antimalwareScannerClient.js';
+import {
+  normalizeTransferPath,
+  normalizeTransferStatus,
+  parseFileScanPagination,
+  sanitizeFileScanMetadata,
+} from '../helpers/fileScanEvent.js';
 
 export const scannerService = {};
 
@@ -432,10 +439,13 @@ scannerService.checkScannerHealth = async (id) => {
 
     const row = existingResult.rows[0];
     const health = await runHealthCheckForConfig({
+      scannerType: row.scanner_type,
       serverEndpoint: row.server_endpoint,
       useTls: row.use_tls,
+      scanPath: row.scan_path,
       healthPath: row.health_path,
       connectionTimeoutSec: row.connection_timeout_sec,
+      scanTimeoutSec: row.scan_timeout_sec,
     });
 
     await query(
@@ -527,6 +537,7 @@ const resolveScanErrorPolicy = (failureAction, errorMessage) => {
 
 const buildScanApiResponse = ({
   scanner,
+  eventId = null,
   allowed,
   reason,
   scanResult,
@@ -541,6 +552,7 @@ const buildScanApiResponse = ({
   success: allowed,
   message: message || userMessage,
   data: {
+    eventId,
     scannerId: scanner?.id ?? null,
     allowed,
     reason,
@@ -553,6 +565,81 @@ const buildScanApiResponse = ({
     maxFileSizeMb: scanner?.max_file_size_mb ?? DEFAULT_MAX_FILE_SIZE_MB,
   },
 });
+
+const scannerSnapshot = (scanner) => scanner ? {
+  id: scanner.id,
+  name: scanner.name,
+  type: scanner.scanner_type,
+  endpoint: scanner.server_endpoint,
+  maxFileSizeMb: scanner.max_file_size_mb,
+  failureAction: scanner.failure_action,
+} : {};
+
+const persistFileScanEvent = async ({
+  scanner,
+  metadata,
+  fileSizeBytes,
+  fileHash,
+  scanResult,
+  threat = null,
+  actionTaken,
+  reason,
+  userMessage,
+  scanResponse = {},
+  scanDurationMs = null,
+  scannerHttpStatus = null,
+  errorMessage = null,
+  transferStatus = 'not_started',
+}) => {
+  const result = await query(
+    `INSERT INTO file_scan_events (
+      scanner_id, file_name, file_size_bytes, file_hash, content_type,
+      username, session_id, transfer_id, connection_id, connection_name,
+      asset_hostname, asset_ip, source, destination, direction,
+      scan_result, threat_name, action_taken, decision_reason, user_message,
+      policy_snapshot, scanner_snapshot, scan_response, scan_duration_ms,
+      scanner_http_status, error_message, transfer_status
+    ) VALUES (
+      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,
+      $16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27
+    )
+    RETURNING id`,
+    [
+      scanner?.id ?? null,
+      metadata.fileName,
+      fileSizeBytes,
+      fileHash,
+      metadata.contentType,
+      metadata.username,
+      metadata.sessionId,
+      metadata.transferId,
+      metadata.connectionId,
+      metadata.connectionName,
+      metadata.assetHostname,
+      metadata.assetIp,
+      metadata.source,
+      metadata.destination,
+      metadata.direction,
+      scanResult,
+      threat,
+      actionTaken,
+      reason,
+      userMessage,
+      JSON.stringify({
+        failureAction: scanner?.failure_action ?? 'block',
+        maxFileSizeMb: scanner?.max_file_size_mb ?? DEFAULT_MAX_FILE_SIZE_MB,
+      }),
+      JSON.stringify(scannerSnapshot(scanner)),
+      JSON.stringify(scanResponse || {}),
+      scanDurationMs,
+      scannerHttpStatus,
+      errorMessage,
+      transferStatus,
+    ],
+    { isWrite: true },
+  );
+  return result.rows[0]?.id ?? null;
+};
 
 const resolveActiveScanner = async () => {
   const result = await query(
@@ -567,86 +654,121 @@ const resolveActiveScanner = async () => {
 
 scannerService.scanFileBuffer = async ({
   buffer,
-  scannerId,
-  fileName = null,
   fileSizeBytes = null,
-  username = null,
-  sessionId = null,
+  metadata: rawMetadata = {},
   logEvent = true,
 }) => {
+  const metadata = sanitizeFileScanMetadata(rawMetadata);
+  const actualSize = fileSizeBytes ?? buffer?.length ?? null;
+  const fileHash = Buffer.isBuffer(buffer)
+    ? createHash('sha256').update(buffer).digest('hex')
+    : null;
+  let scanner = null;
+  let scanStartedAt = null;
+
   try {
     if (!buffer || !Buffer.isBuffer(buffer) || buffer.length === 0) {
       return { status: 400, success: false, message: 'Request body must contain file bytes' };
     }
 
-    const scanner = await resolveActiveScanner();
+    scanner = await resolveActiveScanner();
     if (!scanner) {
+      const reason = 'no_scanner';
+      const userMessage =
+        'No malware scanner is configured. Transfer blocked — contact your administrator.';
+      const eventId = logEvent ? await persistFileScanEvent({
+        scanner: null,
+        metadata,
+        fileSizeBytes: actualSize,
+        fileHash,
+        scanResult: 'scan_error',
+        actionTaken: 'blocked',
+        reason,
+        userMessage,
+        errorMessage: 'No active antimalware scanner configured',
+      }) : null;
+
       return buildScanApiResponse({
         scanner: null,
+        eventId,
         allowed: false,
-        reason: 'no_scanner',
+        reason,
         scanResult: 'scan_error',
         actionTaken: 'blocked',
         httpStatus: 503,
         message: 'No active antimalware scanner configured',
-        userMessage: 'No malware scanner is configured. Transfer blocked — contact your administrator.',
+        userMessage,
       });
     }
 
     const maxMb = scanner.max_file_size_mb || DEFAULT_MAX_FILE_SIZE_MB;
     const maxBytes = maxMb * 1024 * 1024;
     if (buffer.length > maxBytes) {
+      const reason = 'too_large';
+      const userMessage = `File is too large to scan (limit ${maxMb} MB). Transfer blocked.`;
+      const eventId = logEvent ? await persistFileScanEvent({
+        scanner,
+        metadata,
+        fileSizeBytes: actualSize,
+        fileHash,
+        scanResult: 'scan_error',
+        actionTaken: 'blocked',
+        reason,
+        userMessage,
+        errorMessage: `File exceeds maximum scan size (${maxMb} MB)`,
+      }) : null;
+
       return buildScanApiResponse({
         scanner,
+        eventId,
         allowed: false,
-        reason: 'too_large',
+        reason,
         scanResult: 'scan_error',
         actionTaken: 'blocked',
         httpStatus: 413,
         message: `File exceeds maximum scan size (${maxMb} MB)`,
-        userMessage: `File is too large to scan (limit ${maxMb} MB). Transfer blocked.`,
+        userMessage,
       });
     }
 
+    scanStartedAt = Date.now();
     const verdict = await scanBuffer(buffer, {
       serverEndpoint: scanner.server_endpoint,
       useTls: scanner.use_tls,
       scanPath: scanner.scan_path,
       scanTimeoutSec: scanner.scan_timeout_sec,
     });
+    const scanDurationMs = Date.now() - scanStartedAt;
 
     const infected = Boolean(verdict.infected);
     const scanResult = infected ? 'malicious' : 'clean';
-    const actionTaken = infected ? 'quarantined' : 'allowed';
+    const actionTaken = infected ? 'blocked' : 'allowed';
+    const reason = infected ? 'malicious' : 'clean';
     const userMessage = infected
       ? `Malware detected${verdict.threat ? `: ${verdict.threat}` : ''}. Transfer blocked.`
       : 'File is clean. Transfer allowed.';
 
-    if (logEvent) {
-      await query(
-        `INSERT INTO file_scan_events (
-          scanner_id, file_name, file_size_bytes, username, session_id,
-          scan_result, threat_name, action_taken, scan_response
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-        [
-          scanner.id,
-          fileName,
-          fileSizeBytes ?? buffer.length,
-          username,
-          sessionId,
-          scanResult,
-          verdict.threat,
-          actionTaken,
-          JSON.stringify(verdict.raw),
-        ],
-        { isWrite: true },
-      );
-    }
+    const eventId = logEvent ? await persistFileScanEvent({
+      scanner,
+      metadata,
+      fileSizeBytes: actualSize,
+      fileHash,
+      scanResult,
+      threat: verdict.threat,
+      actionTaken,
+      reason,
+      userMessage,
+      scanResponse: verdict.raw,
+      scanDurationMs,
+      scannerHttpStatus: verdict.statusCode,
+      transferStatus: infected ? 'not_started' : 'in_progress',
+    }) : null;
 
     return buildScanApiResponse({
       scanner,
+      eventId,
       allowed: !infected,
-      reason: infected ? 'malicious' : 'clean',
+      reason,
       scanResult,
       actionTaken,
       userMessage,
@@ -657,38 +779,37 @@ scannerService.scanFileBuffer = async ({
   } catch (error) {
     console.error('[Scanner] scan error:', error);
 
-    let scanner = null;
-    try {
-      scanner = await resolveActiveScanner();
-    } catch {
-      // ignore
+    if (!scanner) {
+      try {
+        scanner = await resolveActiveScanner();
+      } catch {
+        // The policy defaults to fail-closed when scanner resolution also fails.
+      }
     }
 
     const policy = resolveScanErrorPolicy(scanner?.failure_action || 'block', error.message);
-
-    if (scanner && logEvent) {
-      await query(
-        `INSERT INTO file_scan_events (
-          scanner_id, file_name, file_size_bytes, username, session_id,
-          scan_result, threat_name, action_taken, scan_response
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-        [
-          scanner.id,
-          fileName,
-          fileSizeBytes ?? buffer?.length ?? null,
-          username,
-          sessionId,
-          'scan_error',
-          null,
-          policy.actionTaken,
-          JSON.stringify({ error: error.message }),
-        ],
-        { isWrite: true },
-      ).catch((err) => console.error('[Scanner] scan error log failed:', err));
-    }
+    const eventId = logEvent ? await persistFileScanEvent({
+      scanner,
+      metadata,
+      fileSizeBytes: actualSize,
+      fileHash,
+      scanResult: 'scan_error',
+      actionTaken: policy.actionTaken,
+      reason: 'scan_error',
+      userMessage: policy.userMessage,
+      scanResponse: { error: error.message },
+      scanDurationMs: scanStartedAt ? Date.now() - scanStartedAt : null,
+      scannerHttpStatus: error.statusCode ?? null,
+      errorMessage: error.message,
+      transferStatus: policy.allowed ? 'in_progress' : 'not_started',
+    }).catch((logError) => {
+      console.error('[Scanner] scan error log failed:', logError);
+      return null;
+    }) : null;
 
     return buildScanApiResponse({
       scanner,
+      eventId,
       allowed: policy.allowed,
       reason: 'scan_error',
       scanResult: 'scan_error',
@@ -697,6 +818,52 @@ scannerService.scanFileBuffer = async ({
       httpStatus: policy.httpStatus,
       message: policy.message,
     });
+  }
+};
+
+scannerService.updateFileScanEventOutcome = async (id, payload = {}) => {
+  try {
+    const status = normalizeTransferStatus(payload.status);
+    if (!status || status === 'in_progress') {
+      return {
+        status: 400,
+        success: false,
+        message: 'status must be completed or failed',
+      };
+    }
+
+    const result = await query(
+      `UPDATE file_scan_events SET
+        transfer_status = $2::varchar,
+        error_message = CASE
+          WHEN $2::varchar = 'failed' THEN COALESCE($3, error_message)
+          ELSE error_message
+        END,
+        transfer_completed_at = CURRENT_TIMESTAMP,
+        updated_at = CURRENT_TIMESTAMP
+       WHERE id = $1
+       RETURNING id, transfer_status, transfer_completed_at`,
+      [id, status, payload.errorMessage ? String(payload.errorMessage).slice(0, 2000) : null],
+      { isWrite: true },
+    );
+
+    if (result.rows.length === 0) {
+      return { status: 404, success: false, message: 'File scan event not found' };
+    }
+
+    return {
+      status: 200,
+      success: true,
+      message: 'Transfer outcome recorded',
+      data: {
+        id: result.rows[0].id,
+        transferStatus: result.rows[0].transfer_status,
+        transferCompletedAt: result.rows[0].transfer_completed_at,
+      },
+    };
+  } catch (error) {
+    console.error('[Scanner] updateFileScanEventOutcome error:', error);
+    return { status: 500, success: false, message: error.message };
   }
 };
 
@@ -711,27 +878,42 @@ const formatBytes = (bytes) => {
 const formatFileScanEvent = (row) => ({
   id: row.id,
   timestamp: row.scanned_at,
+  updatedAt: row.updated_at,
   fileName: row.file_name || '-',
+  fileExtension: row.file_name?.includes('.')
+    ? row.file_name.split('.').pop().toLowerCase()
+    : null,
   fileSize: formatBytes(row.file_size_bytes),
   fileSizeBytes: row.file_size_bytes,
   user: row.username || '-',
-  source: row.source || '-',
-  destination: row.destination || '-',
+  source: normalizeTransferPath(row.source) || '-',
+  destination: normalizeTransferPath(row.destination) || '-',
   direction: row.direction || null,
   scanner: row.scanner_name || '-',
   scannerType: row.scanner_type || null,
   scanResult: row.scan_result,
   action: row.action_taken,
+  reason: row.decision_reason,
+  userMessage: row.user_message,
   threat: row.threat_name,
   sessionId: row.session_id || '-',
+  transferId: row.transfer_id,
+  connectionId: row.connection_id,
+  connectionName: row.connection_name,
+  assetHostname: row.asset_hostname,
+  assetIp: row.asset_ip,
+  contentType: row.content_type,
   hash: row.file_hash || '-',
+  scanDurationMs: row.scan_duration_ms,
+  scannerHttpStatus: row.scanner_http_status,
+  errorMessage: row.error_message,
+  transferStatus: row.transfer_status,
+  transferCompletedAt: row.transfer_completed_at,
 });
 
 scannerService.listFileScanEvents = async (queryParams = {}) => {
   try {
-    const page = Math.max(1, Number(queryParams.page) || 1);
-    const limit = Math.min(100, Math.max(1, Number(queryParams.limit) || 20));
-    const offset = (page - 1) * limit;
+    const { page, limit, offset } = parseFileScanPagination(queryParams);
     const conditions = [];
     const values = [];
     let idx = 1;
@@ -751,7 +933,11 @@ scannerService.listFileScanEvents = async (queryParams = {}) => {
     if (queryParams.search) {
       conditions.push(`(
         e.file_name ILIKE $${idx} OR e.username ILIKE $${idx}
-        OR e.session_id ILIKE $${idx} OR e.threat_name ILIKE $${idx}
+        OR e.session_id ILIKE $${idx} OR e.transfer_id ILIKE $${idx}
+        OR e.file_hash ILIKE $${idx} OR e.threat_name ILIKE $${idx}
+        OR e.connection_name ILIKE $${idx} OR e.asset_hostname ILIKE $${idx}
+        OR e.asset_ip ILIKE $${idx} OR e.source ILIKE $${idx}
+        OR e.destination ILIKE $${idx}
       )`);
       values.push(`%${queryParams.search}%`);
       idx += 1;
@@ -785,6 +971,7 @@ scannerService.listFileScanEvents = async (queryParams = {}) => {
         page,
         limit,
         total: countResult.rows[0]?.total ?? 0,
+        totalPages: Math.ceil((countResult.rows[0]?.total ?? 0) / limit),
       },
     };
   } catch (error) {
@@ -797,11 +984,11 @@ scannerService.getFileScanEventStats = async () => {
   try {
     const result = await query(
       `SELECT
-        COUNT(*) FILTER (WHERE action_taken = 'quarantined' OR scan_result = 'malicious') AS quarantined,
-        COUNT(*) FILTER (WHERE action_taken = 'pending_approval') AS pending_review,
-        COUNT(*) FILTER (WHERE action_taken = 'allowed' AND scan_result = 'clean') AS allowed,
-        COUNT(*) FILTER (WHERE action_taken = 'blocked') AS blocked,
-        COUNT(*) FILTER (WHERE action_taken = 'skipped') AS skipped,
+        COUNT(*) FILTER (WHERE action_taken = 'blocked')::int AS blocked,
+        COUNT(*) FILTER (WHERE scan_result = 'malicious')::int AS malicious,
+        COUNT(*) FILTER (WHERE action_taken = 'pending_approval')::int AS pending_review,
+        COUNT(*) FILTER (WHERE action_taken = 'allowed' AND scan_result = 'clean')::int AS allowed,
+        COUNT(*) FILTER (WHERE action_taken = 'skipped')::int AS skipped,
         COUNT(*)::int AS total
       FROM file_scan_events`,
       [],
@@ -814,7 +1001,7 @@ scannerService.getFileScanEventStats = async () => {
       success: true,
       message: 'File scan stats retrieved successfully',
       data: {
-        quarantined: row.quarantined ?? 0,
+        malicious: row.malicious ?? 0,
         pendingReview: row.pending_review ?? 0,
         allowed: row.allowed ?? 0,
         blocked: row.blocked ?? 0,

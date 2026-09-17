@@ -15,6 +15,7 @@ export const getApiData = async (apiUrl, params = {}, accessToken) => {
     };
   
     const response = await apiClient.get(`${BACKEND_BASE_URL}${apiUrl}`, config);
+   
     return response.data;
   };
   

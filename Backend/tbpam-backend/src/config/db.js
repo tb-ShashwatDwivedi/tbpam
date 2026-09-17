@@ -722,6 +722,26 @@ CREATE INDEX IF NOT EXISTS idx_session_metrics_risk       ON session_metrics(ris
 
 // Migrations to add new columns to existing tables
 const migrations = [
+    `ALTER TABLE file_scan_events
+      ADD COLUMN IF NOT EXISTS transfer_id VARCHAR(255),
+      ADD COLUMN IF NOT EXISTS connection_id VARCHAR(255),
+      ADD COLUMN IF NOT EXISTS connection_name VARCHAR(255),
+      ADD COLUMN IF NOT EXISTS asset_hostname VARCHAR(255),
+      ADD COLUMN IF NOT EXISTS asset_ip VARCHAR(64),
+      ADD COLUMN IF NOT EXISTS decision_reason VARCHAR(32),
+      ADD COLUMN IF NOT EXISTS user_message TEXT,
+      ADD COLUMN IF NOT EXISTS scanner_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb,
+      ADD COLUMN IF NOT EXISTS scan_duration_ms INTEGER,
+      ADD COLUMN IF NOT EXISTS scanner_http_status INTEGER,
+      ADD COLUMN IF NOT EXISTS error_message TEXT,
+      ADD COLUMN IF NOT EXISTS transfer_status VARCHAR(32) NOT NULL DEFAULT 'not_started',
+      ADD COLUMN IF NOT EXISTS transfer_completed_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP;
+     CREATE INDEX IF NOT EXISTS idx_file_scan_events_transfer_id
+       ON file_scan_events(transfer_id);
+     CREATE INDEX IF NOT EXISTS idx_file_scan_events_action_time
+       ON file_scan_events(action_taken, scanned_at DESC);`,
+
     `ALTER TABLE live_monitoring_keys DROP CONSTRAINT IF EXISTS live_monitoring_keys_session_id_key;`,
 
     `UPDATE account_discovery SET asset_ip = COALESCE(asset_ip, asset_hostname, '0.0.0.0') WHERE asset_ip IS NULL`,

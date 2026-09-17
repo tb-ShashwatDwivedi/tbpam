@@ -86,7 +86,14 @@ export const PAM_BACKEND_API = {
     SEARCH_CONNECTIONS: (page, limit, search = "") =>
         `/v1/tbpam/connections?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`,
     LOGS_DASHBOARD: `/v1/tbpam/dashboard-kpi`,
-    CONNECTION_VAULT: (id, protocol) => `/v1/tbpam/connection/vault/${id}?protocol=${protocol}`,
+    CONNECTION_VAULT: (id, protocol) => {
+        const params = new URLSearchParams();
+        if (protocol != null && protocol !== "" && protocol !== "undefined") {
+            params.set("protocol", protocol);
+        }
+        const query = params.toString();
+        return `/v1/tbpam/connection/vault/${id}${query ? `?${query}` : ""}`;
+    },
     RESOLVE_CORE_URL: `/v1/tbpam/resolve-core-url`,
     EXPORT_FILE_TRANSFER_LOGS: `/v1/tbpam/file-transfers/download`,
     EXPORT_LOGIN_LOGS: `/v1/tbpam/login-logs/download`,
