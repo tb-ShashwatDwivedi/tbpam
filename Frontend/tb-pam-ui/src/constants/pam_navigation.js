@@ -301,18 +301,18 @@ export const pamNavigation = [
     roles: ADMIN_ROLES,
     permissionType: PERMISSION_TYPES.ADMINISTER,
   },
-  {
-    id: 13,
-    name: "Scanner",
-    keyparameter: "Scanner",
-    icon: ScanLine,
-    roles: ADMIN_ROLES,
-    permissionType: PERMISSION_TYPES.ADMINISTER,
-    childList: [
-      { id: 1, name: "Scanners", href: "/pam/scanner/scanners", icon: ScanLine, roles: ADMIN_ROLES },
-      { id: 2, name: "File Activity Log", href: "/pam/scanner/file-activity", icon: FileText, roles: ADMIN_ROLES },
-    ],
-  },
+  // {
+  //   id: 13,
+  //   name: "Scanner",
+  //   keyparameter: "Scanner",
+  //   icon: ScanLine,
+  //   roles: ADMIN_ROLES,
+  //   permissionType: PERMISSION_TYPES.ADMINISTER,
+  //   childList: [
+  //     { id: 1, name: "Scanners", href: "/pam/scanner/scanners", icon: ScanLine, roles: ADMIN_ROLES },
+  //     { id: 2, name: "File Activity Log", href: "/pam/scanner/file-activity", icon: FileText, roles: ADMIN_ROLES },
+  //   ],
+  // },
   {
     id: 9,
     name: "Integration",
