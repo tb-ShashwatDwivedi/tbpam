@@ -14,6 +14,12 @@ export const FAILURE_ACTION_OPTIONS = [
   { label: 'Allow transfer anyway', value: 'allow' },
 ];
 
+export const MALWARE_ACTION_OPTIONS = [
+  { label: 'Block transfer', value: 'block' },
+  { label: 'Hold for admin review', value: 'review' },
+  { label: 'Allow transfer anyway', value: 'allow' },
+];
+
 export const DEFAULT_SCANNER_FORM = {
   name: '',
   scannerType: 'antimalware',
@@ -23,6 +29,7 @@ export const DEFAULT_SCANNER_FORM = {
   scanTimeoutSec: '300',
   maxFileSizeMb: '1024',
   failureAction: 'block',
+  malwareAction: 'block',
 };
 
 const HOST_PORT_RE =
@@ -61,6 +68,9 @@ export const getScannerTypeLabel = (type) =>
 
 export const getFailureActionLabel = (action) =>
   FAILURE_ACTION_OPTIONS.find((opt) => opt.value === action)?.label || action || '-';
+
+export const getMalwareActionLabel = (action) =>
+  MALWARE_ACTION_OPTIONS.find((opt) => opt.value === action)?.label || action || '-';
 
 export const getHealthStatusMeta = (healthStatus) => {
   const map = {

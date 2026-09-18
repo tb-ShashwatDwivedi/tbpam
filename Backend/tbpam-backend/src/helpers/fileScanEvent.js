@@ -18,13 +18,24 @@ export const normalizeTransferDirection = (value) => {
 
 export const normalizeTransferStatus = (value) => {
   const status = String(value || '').trim().toLowerCase();
-  return ['in_progress', 'completed', 'failed'].includes(status) ? status : null;
+  return ['in_progress', 'completed', 'failed', 'expired'].includes(status) ? status : null;
 };
 
 export const parseFileScanPagination = (query = {}) => {
   const page = Math.max(1, Number.parseInt(query.page, 10) || 1);
   const limit = Math.min(100, Math.max(1, Number.parseInt(query.limit, 10) || 20));
   return { page, limit, offset: (page - 1) * limit };
+};
+
+export const isReviewQueueRequest = (query = {}) => {
+  const value = String(query.forReview ?? query.for_review ?? '').trim().toLowerCase();
+  return value === '1' || value === 'true' || value === 'yes';
+};
+
+export const isAdminReviewQueueRow = (row = {}) => {
+  const scanStatus = String(row.scanStatus || row.scan_status || '').toLowerCase();
+  const action = String(row.action || row.action_taken || '').toLowerCase();
+  return scanStatus === 'pending_review' || action === 'pending_approval';
 };
 
 export const sanitizeFileScanMetadata = (input = {}) => ({

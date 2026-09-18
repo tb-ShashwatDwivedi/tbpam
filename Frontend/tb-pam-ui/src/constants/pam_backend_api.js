@@ -125,6 +125,9 @@ export const PAM_BACKEND_API = {
         return `/v1/tbpam/file-scan-events?${q.toString()}`;
     },
     FILE_SCAN_EVENT_STATS: `/v1/tbpam/file-scan-events/stats`,
+    FILE_SCAN_EVENT_QUEUE: (page = 1, limit = 20) =>
+        `/v1/tbpam/file-scan-events/review?${new URLSearchParams({ page, limit }).toString()}`,
+    FILE_SCAN_EVENT_REVIEW: (id) => `/v1/tbpam/file-scan-events/${id}/review`,
     EMAIL_SETUP: `/v1/tbpam/notifications/email-setup`,
     SECRET_ENGINE: `/v1/tbpam/vault/secret-engine`,
     CREATE_SECRET_ENGINE: (engine_name) => `/v1/tbpam/vault/secret-engine/${engine_name}`,

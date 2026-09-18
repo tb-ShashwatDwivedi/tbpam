@@ -2,6 +2,7 @@ import { Edit, Power, Trash2 } from 'lucide-react';
 import {
   getFailureActionLabel,
   getHealthStatusMeta,
+  getMalwareActionLabel,
   getScannerTypeLabel,
 } from './scannerConstants';
 
@@ -62,6 +63,16 @@ export const ScannerHeaderCells = (onEdit, onDelete, onToggleStatus) => [
     flex: 1,
     renderCell: (row) => (
       <span>{getFailureActionLabel(row?.row?.failureAction)}</span>
+    ),
+  },
+  {
+    key: 'malwareAction',
+    header: 'On Malware',
+    flex: 1,
+    renderCell: (row) => (
+      <span>
+        {getMalwareActionLabel(row?.row?.malwareAction)}
+      </span>
     ),
   },
   {

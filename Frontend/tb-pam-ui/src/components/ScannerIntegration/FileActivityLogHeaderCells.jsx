@@ -1,9 +1,9 @@
 import { ArrowDown, ArrowUp } from 'lucide-react';
-import { formatLogTimestamp, getActionMeta, getScanResultMeta } from './fileActivityLogConstants';
+import { formatLogTimestamp, getActionMeta, getScanResultMeta, getScanStatusMeta } from './fileActivityLogConstants';
 
 const StatusBadge = ({ dotClass, badgeClass, label }) => (
   <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${badgeClass}`}>
-    <span className={`h-1.5 w-1.5 rounded-full ${dotClass}`} />
+    {dotClass ? <span className={`h-1.5 w-1.5 rounded-full ${dotClass}`} /> : null}
     {label}
   </span>
 );
@@ -30,6 +30,7 @@ export const FileActivityLogHeaderCells = () => [
         </p>
         <p className="text-xs text-slate-500 dark:text-slate-400">
           {row?.row?.fileSize || '-'}
+          {row?.row?.sandboxScore != null ? ` · score ${row.row.sandboxScore}` : ''}
         </p>
       </div>
     ),
@@ -110,6 +111,19 @@ export const FileActivityLogHeaderCells = () => [
     },
   },
   {
+    key: 'scanStatus',
+    header: 'Status',
+    flex: 0.9,
+    renderCell: (row) => {
+      const meta = getScanStatusMeta(row?.row?.scanStatus || row?.row?.action);
+      return (
+        <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${meta.badgeClass}`}>
+          {meta.label}
+        </span>
+      );
+    },
+  },
+  {
     key: 'action',
     header: 'Action',
     flex: 0.8,
@@ -133,6 +147,7 @@ export const FileActivityLogHeaderCells = () => [
         in_progress: 'In progress',
         completed: 'Completed',
         failed: 'Failed',
+        expired: 'Expired',
       };
       return (
         <span title={row?.row?.errorMessage || row?.row?.userMessage}>

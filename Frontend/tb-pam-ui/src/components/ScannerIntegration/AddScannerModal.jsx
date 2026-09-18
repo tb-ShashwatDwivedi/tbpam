@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import {
   DEFAULT_SCANNER_FORM,
   FAILURE_ACTION_OPTIONS,
+  MALWARE_ACTION_OPTIONS,
   SCANNER_TYPE_OPTIONS,
   STATUS_OPTIONS,
   getScannerTypeLabel,
@@ -62,6 +63,7 @@ const AddScannerModal = ({
         scanTimeoutSec: String(editingScanner.scanTimeoutSec ?? '300'),
         maxFileSizeMb: String(editingScanner.maxFileSizeMb ?? '1024'),
         failureAction: editingScanner.failureAction || 'block',
+        malwareAction: editingScanner.malwareAction || 'block',
       });
     } else {
       const defaultType = scannerTypeOptions[0]?.value || DEFAULT_SCANNER_FORM.scannerType;
@@ -71,7 +73,10 @@ const AddScannerModal = ({
   }, [isOpen, editingScanner, scannerTypeOptions]);
 
   const updateField = (key, value) => {
-    setForm((prev) => ({ ...prev, [key]: value }));
+    setForm((prev) => ({
+      ...prev,
+      [key]: value,
+    }));
     if (errors[key]) {
       setErrors((prev) => ({ ...prev, [key]: '' }));
     }
@@ -124,8 +129,7 @@ const AddScannerModal = ({
       size="lg"
     >
       <p className="-mt-2 mb-5 text-sm text-slate-500 dark:text-slate-400">
-        Add antimalware and/or sandbox scanners. tbpam-core uses the antimalware scanner for SFTP
-        transfers; sandbox is reserved for deep inspection (phase 2).
+        Add antimalware and/or sandbox scanners for SFTP transfer inspection.
       </p>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -201,6 +205,16 @@ const AddScannerModal = ({
             options={FAILURE_ACTION_OPTIONS}
             value={form.failureAction}
             onChange={(e) => updateField('failureAction', e.target.value)}
+            disabled={saving}
+          />
+        </Field>
+
+        <Field hint="When malware is found. tbpam-core follows terminal/allowed/scanStatus from the scan API.">
+          <FormSelect
+            label="On Malware"
+            options={MALWARE_ACTION_OPTIONS}
+            value={form.malwareAction}
+            onChange={(e) => updateField('malwareAction', e.target.value)}
             disabled={saving}
           />
         </Field>

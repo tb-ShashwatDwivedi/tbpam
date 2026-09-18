@@ -130,7 +130,7 @@ const FileActivityLog = () => {
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white">File Activity Log</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            SFTP scan decisions and actual transfer outcomes reported by tbpam-core
+            SFTP scan decisions, sandbox analysis, and actual transfer outcomes
           </p>
           <p className="mt-1 text-xs text-slate-400">
             Auto-refreshes every 10 seconds

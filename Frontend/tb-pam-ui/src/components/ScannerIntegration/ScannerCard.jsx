@@ -12,6 +12,7 @@ import {
   endpointUsesTls,
   getFailureActionLabel,
   getHealthStatusMeta,
+  getMalwareActionLabel,
   getScannerTypeLabel,
 } from './scannerConstants';
 
@@ -22,17 +23,20 @@ const formatLastChecked = (value) => {
   return date.toLocaleString();
 };
 
-const DetailItem = ({ icon: Icon, label, value }) => (
-  <div className="min-w-0">
-    <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-      <Icon className="h-3.5 w-3.5 shrink-0" />
-      <span>{label}</span>
+const DetailItem = ({ icon, label, value }) => {
+  const Icon = icon;
+  return (
+    <div className="min-w-0">
+      <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+        <Icon className="h-3.5 w-3.5 shrink-0" />
+        <span>{label}</span>
+      </div>
+      <p className="mt-1 truncate text-sm font-medium text-slate-900 dark:text-white" title={value}>
+        {value}
+      </p>
     </div>
-    <p className="mt-1 truncate text-sm font-medium text-slate-900 dark:text-white" title={value}>
-      {value}
-    </p>
-  </div>
-);
+  );
+};
 
 const ScannerCard = ({ scanner, onEdit, onDelete }) => {
   const health = getHealthStatusMeta(scanner.healthStatus);
@@ -113,6 +117,11 @@ const ScannerCard = ({ scanner, onEdit, onDelete }) => {
           icon={AlertTriangle}
           label="On Scan Failure"
           value={getFailureActionLabel(scanner.failureAction)}
+        />
+        <DetailItem
+          icon={Shield}
+          label="On Malware"
+          value={getMalwareActionLabel(scanner.malwareAction)}
         />
         <DetailItem
           icon={Shield}

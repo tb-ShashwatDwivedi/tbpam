@@ -22,6 +22,44 @@ export const ACTION_FILTER_OPTIONS = [
   { label: 'Skipped (scan unavailable)', value: 'skipped' },
 ];
 
+export const getScanStatusMeta = (status) => {
+  const map = {
+    sandbox_queued: {
+      label: 'Sandbox queued',
+      badgeClass: 'bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300',
+    },
+    sandbox_running: {
+      label: 'Sandbox running',
+      badgeClass: 'bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300',
+    },
+    pending_review: {
+      label: 'Pending review',
+      badgeClass: 'bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
+    },
+    approved: {
+      label: 'Approved',
+      badgeClass: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+    },
+    rejected: {
+      label: 'Rejected',
+      badgeClass: 'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300',
+    },
+    expired: {
+      label: 'Expired',
+      badgeClass: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+    },
+    allowed: {
+      label: 'Allowed',
+      badgeClass: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+    },
+    blocked: {
+      label: 'Blocked',
+      badgeClass: 'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300',
+    },
+  };
+  return map[status] || { label: status || '-', badgeClass: 'bg-slate-100 text-slate-600' };
+};
+
 export const getScanResultMeta = (result) => {
   const map = {
     clean: {
@@ -82,6 +120,12 @@ export const getActionMeta = (action) => {
     },
   };
   return map[action] || map.blocked;
+};
+
+export const isPendingAdminReview = (row) => {
+  const scanStatus = String(row?.scanStatus || '').toLowerCase();
+  const action = String(row?.action || '').toLowerCase();
+  return scanStatus === 'pending_review' || action === 'pending_approval';
 };
 
 export const formatLogTimestamp = (value) => {

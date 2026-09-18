@@ -102,6 +102,7 @@ const ActiveSessions = lazy(() => import('../components/Anomalies/ActiveSessions
 const PrivilegedUsers = lazy(() => import('../components/Anomalies/PrivilegedUsers/PrivilegedUsers.jsx'));
 const SecurityDashboardOverview = lazy(() => import('../components/Anomalies/Overview/SecurityDashboardOverview.jsx'));
 const ScannerIntegration = lazy(() => import('../components/ScannerIntegration/ScannerIntegration.jsx'));
+const FileReviewQueue = lazy(() => import('../components/ScannerIntegration/FileReviewQueue.jsx'));
 const FileActivityLog = lazy(() => import('../components/ScannerIntegration/FileActivityLog.jsx'));
 const defaultRedirect = (userRole) => {
   console.log("userrole?", userRole);
@@ -301,18 +302,19 @@ export const pamNavigation = [
     roles: ADMIN_ROLES,
     permissionType: PERMISSION_TYPES.ADMINISTER,
   },
-  // {
-  //   id: 13,
-  //   name: "Scanner",
-  //   keyparameter: "Scanner",
-  //   icon: ScanLine,
-  //   roles: ADMIN_ROLES,
-  //   permissionType: PERMISSION_TYPES.ADMINISTER,
-  //   childList: [
-  //     { id: 1, name: "Scanners", href: "/pam/scanner/scanners", icon: ScanLine, roles: ADMIN_ROLES },
-  //     { id: 2, name: "File Activity Log", href: "/pam/scanner/file-activity", icon: FileText, roles: ADMIN_ROLES },
-  //   ],
-  // },
+  {
+    id: 13,
+    name: "Scanner",
+    keyparameter: "Scanner",
+    icon: ScanLine,
+    roles: ADMIN_ROLES,
+    permissionType: PERMISSION_TYPES.ADMINISTER,
+    childList: [
+      { id: 1, name: "Scanners", href: "/pam/scanner/scanners", icon: ScanLine, roles: ADMIN_ROLES },
+      { id: 2, name: "File Review", href: "/pam/scanner/file-review", icon: ClipboardList, roles: ADMIN_ROLES },
+      { id: 3, name: "File Activity Log", href: "/pam/scanner/file-activity", icon: FileText, roles: ADMIN_ROLES },
+    ],
+  },
   {
     id: 9,
     name: "Integration",
@@ -447,6 +449,7 @@ export const pamNavigationRoutes = [
   { path: "/pam/anomalies/privileged-users", element: <PrivilegedUsers />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/anomalies/configuration", element: <AnomalyConfiguration />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/scanner/scanners", element: <ScannerIntegration />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+  { path: "/pam/scanner/file-review", element: <FileReviewQueue />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/scanner/file-activity", element: <FileActivityLog />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/scanner-integration", element: <Navigate to="/pam/scanner/scanners" replace />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
 ]

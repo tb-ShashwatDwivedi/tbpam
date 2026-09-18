@@ -8,17 +8,27 @@ import {
   verifyAntimalwareScanner,
 } from '../helpers/antimalwareScannerClient.js';
 import {
+  isReviewQueueRequest,
   normalizeTransferPath,
   normalizeTransferStatus,
   parseFileScanPagination,
   sanitizeFileScanMetadata,
 } from '../helpers/fileScanEvent.js';
+import {
+  getCapeReport,
+  getCapeTask,
+  getCapeTaskStatus,
+  submitCapeFile,
+  verdictFromCapeReport,
+} from '../helpers/capeSandboxClient.js';
+import { isAntimalwareCovered, selectScanRoute } from '../helpers/fileScanRouting.js';
 
 export const scannerService = {};
 
 const SCANNER_TYPES = new Set(['antimalware', 'sandbox']);
 const STATUSES = new Set(['active', 'inactive']);
 const FAILURE_ACTIONS = new Set(['block', 'escalate', 'allow']);
+const MALWARE_ACTIONS = new Set(['block', 'review', 'allow']);
 const AUTH_MODES = new Set(['none', 'api_key', 'credentials']);
 
 const formatScannerRow = (row) => ({
@@ -35,6 +45,7 @@ const formatScannerRow = (row) => ({
   scanTimeoutSec: row.scan_timeout_sec,
   maxFileSizeMb: row.max_file_size_mb,
   failureAction: row.failure_action,
+  malwareAction: row.malware_action,
   healthStatus: row.health_status,
   lastHealthCheckAt: row.last_health_check_at,
   healthDetails: row.health_details,
@@ -72,6 +83,13 @@ const validateScannerPayload = (payload, { isUpdate = false } = {}) => {
     errors.push('failureAction must be block, escalate, or allow');
   }
 
+  if (payload.malwareAction !== undefined || !isUpdate) {
+    const malwareAction = payload.malwareAction || 'block';
+    if (!MALWARE_ACTIONS.has(malwareAction)) {
+      errors.push('malwareAction must be block, review, or allow');
+    }
+  }
+
   if (payload.authentication !== undefined && !AUTH_MODES.has(payload.authentication)) {
     errors.push('authentication must be none, api_key, or credentials');
   }
@@ -94,11 +112,14 @@ const validateScannerPayload = (payload, { isUpdate = false } = {}) => {
 
 const normalizeCreatePayload = (payload) => {
   const parsed = parseServerEndpoint(payload.serverEndpoint);
+  const scannerType = payload.scannerType || 'antimalware';
   return {
     name: String(payload.name).trim(),
-    scannerType: payload.scannerType || 'antimalware',
+    scannerType,
     serverEndpoint: parsed.serverEndpoint,
-    scanPath: String(payload.scanPath || '/scan').trim() || '/scan',
+    scanPath: String(
+      payload.scanPath || (scannerType === 'sandbox' ? '/apiv2/tasks/create/file/' : '/scan'),
+    ).trim() || (scannerType === 'sandbox' ? '/apiv2/tasks/create/file/' : '/scan'),
     healthPath: String(payload.healthPath || '/health').trim() || '/health',
     useTls: parsed.useTls,
     authentication: payload.authentication || 'none',
@@ -107,6 +128,7 @@ const normalizeCreatePayload = (payload) => {
     scanTimeoutSec: Number(payload.scanTimeoutSec ?? 300),
     maxFileSizeMb: Number(payload.maxFileSizeMb ?? 1024),
     failureAction: payload.failureAction || 'block',
+    malwareAction: payload.malwareAction || 'block',
   };
 };
 
@@ -126,7 +148,8 @@ const duplicateTypeMessage = (scannerType, existingName) =>
   `A ${scannerType} scanner already exists ("${existingName}"). Only one scanner per type is allowed.`;
 
 const endpointConfigChanged = (existing, next) =>
-  existing.server_endpoint !== next.serverEndpoint
+  existing.scanner_type !== next.scannerType
+  || existing.server_endpoint !== next.serverEndpoint
   || existing.use_tls !== next.useTls
   || existing.scan_path !== next.scanPath
   || existing.health_path !== next.healthPath;
@@ -245,9 +268,9 @@ scannerService.createScanner = async (payload) => {
       `INSERT INTO scanner_configurations (
         name, scanner_type, server_endpoint, scan_path, health_path,
         use_tls, authentication, status,
-        connection_timeout_sec, scan_timeout_sec, max_file_size_mb, failure_action,
+        connection_timeout_sec, scan_timeout_sec, max_file_size_mb, failure_action, malware_action,
         health_status, last_health_check_at, health_details
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,now(),$14)
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,now(),$15)
       RETURNING *`,
       [
         config.name,
@@ -262,6 +285,7 @@ scannerService.createScanner = async (payload) => {
         config.scanTimeoutSec,
         config.maxFileSizeMb,
         config.failureAction,
+        config.malwareAction,
         health.healthStatus,
         JSON.stringify(health.healthDetails),
       ],
@@ -292,14 +316,19 @@ scannerService.updateScanner = async (id, payload) => {
     }
 
     const existing = existingResult.rows[0];
-    const errors = validateScannerPayload(payload, { isUpdate: true });
+    const errors = validateScannerPayload({
+      ...payload,
+      scannerType: payload.scannerType ?? existing.scanner_type,
+    }, { isUpdate: true });
     if (errors.length) {
       return { status: 400, success: false, message: errors.join('; ') };
     }
 
+    const nextScannerType = payload.scannerType ?? existing.scanner_type;
+    const defaultScanPath = nextScannerType === 'sandbox' ? '/apiv2/tasks/create/file/' : '/scan';
     const next = {
       name: payload.name !== undefined ? String(payload.name).trim() : existing.name,
-      scannerType: payload.scannerType ?? existing.scanner_type,
+      scannerType: nextScannerType,
       serverEndpoint: payload.serverEndpoint !== undefined
         ? parseServerEndpoint(payload.serverEndpoint).serverEndpoint
         : existing.server_endpoint,
@@ -307,8 +336,8 @@ scannerService.updateScanner = async (id, payload) => {
         ? parseServerEndpoint(payload.serverEndpoint).useTls
         : (payload.useTls !== undefined ? Boolean(payload.useTls) : existing.use_tls),
       scanPath: payload.scanPath !== undefined
-        ? (String(payload.scanPath).trim() || '/scan')
-        : existing.scan_path,
+        ? (String(payload.scanPath).trim() || defaultScanPath)
+        : (nextScannerType === existing.scanner_type ? existing.scan_path : defaultScanPath),
       healthPath: payload.healthPath !== undefined
         ? (String(payload.healthPath).trim() || '/health')
         : existing.health_path,
@@ -324,6 +353,7 @@ scannerService.updateScanner = async (id, payload) => {
         ? Number(payload.maxFileSizeMb)
         : existing.max_file_size_mb,
       failureAction: payload.failureAction ?? existing.failure_action,
+      malwareAction: payload.malwareAction ?? existing.malware_action ?? 'block',
     };
 
     if (next.scannerType !== existing.scanner_type) {
@@ -370,9 +400,10 @@ scannerService.updateScanner = async (id, payload) => {
         scan_timeout_sec = $11,
         max_file_size_mb = $12,
         failure_action = $13,
-        health_status = $14,
-        health_details = $15,
-        last_health_check_at = COALESCE($16, last_health_check_at),
+        malware_action = $14,
+        health_status = $15,
+        health_details = $16,
+        last_health_check_at = COALESCE($17, last_health_check_at),
         updated_at = CURRENT_TIMESTAMP
       WHERE id = $1
       RETURNING *`,
@@ -390,6 +421,7 @@ scannerService.updateScanner = async (id, payload) => {
         next.scanTimeoutSec,
         next.maxFileSizeMb,
         next.failureAction,
+        next.malwareAction,
         healthStatus,
         JSON.stringify(healthDetails || {}),
         lastHealthCheckAt,
@@ -479,7 +511,6 @@ scannerService.checkEndpointHealth = async (payload) => {
     const errors = validateScannerPayload({
       ...payload,
       name: payload.name || 'probe',
-      scannerType: 'antimalware',
     });
     if (errors.length) {
       return { status: 400, success: false, message: errors.join('; ') };
@@ -520,7 +551,7 @@ const resolveScanErrorPolicy = (failureAction, errorMessage) => {
       return {
         allowed: false,
         actionTaken: 'pending_approval',
-        httpStatus: 503,
+        httpStatus: 202,
         message: errorMessage || 'Scan failed',
         userMessage: 'Malware scan failed. Transfer held — administrator review required.',
       };
@@ -547,9 +578,13 @@ const buildScanApiResponse = ({
   message,
   threat = null,
   infected = false,
+  terminal = true,
+  scanStatus = allowed ? 'allowed' : 'blocked',
+  pollAfterSeconds,
+  success = allowed,
 }) => ({
   status: httpStatus,
-  success: allowed,
+  success,
   message: message || userMessage,
   data: {
     eventId,
@@ -563,8 +598,48 @@ const buildScanApiResponse = ({
     infected,
     threat,
     maxFileSizeMb: scanner?.max_file_size_mb ?? DEFAULT_MAX_FILE_SIZE_MB,
+    terminal,
+    scanStatus,
+    ...(pollAfterSeconds ? { pollAfterSeconds } : {}),
   },
 });
+
+const resolveMalwareActionPolicy = (malwareAction, { threat = null } = {}) => {
+  const threatBit = threat ? `: ${threat}` : '';
+  switch (malwareAction) {
+    case 'allow':
+      return {
+        allowed: true,
+        actionTaken: 'allowed',
+        httpStatus: 200,
+        terminal: true,
+        scanStatus: 'allowed',
+        userMessage: `Malware detected${threatBit}. Transfer allowed by administrator policy.`,
+        message: 'Malware detected — transfer allowed by policy',
+      };
+    case 'review':
+      return {
+        allowed: false,
+        actionTaken: 'pending_approval',
+        httpStatus: 202,
+        terminal: false,
+        scanStatus: 'pending_review',
+        pollAfterSeconds: 5,
+        userMessage: `Malware detected${threatBit}. Waiting for administrator approval before transfer.`,
+        message: 'Malware detected — held for administrator review',
+      };
+    default:
+      return {
+        allowed: false,
+        actionTaken: 'blocked',
+        httpStatus: 200,
+        terminal: true,
+        scanStatus: 'blocked',
+        userMessage: `Malware detected${threatBit}. Transfer blocked.`,
+        message: 'Malware detected',
+      };
+  }
+};
 
 const scannerSnapshot = (scanner) => scanner ? {
   id: scanner.id,
@@ -573,6 +648,7 @@ const scannerSnapshot = (scanner) => scanner ? {
   endpoint: scanner.server_endpoint,
   maxFileSizeMb: scanner.max_file_size_mb,
   failureAction: scanner.failure_action,
+  malwareAction: scanner.malware_action ?? 'block',
 } : {};
 
 const persistFileScanEvent = async ({
@@ -590,6 +666,10 @@ const persistFileScanEvent = async ({
   scannerHttpStatus = null,
   errorMessage = null,
   transferStatus = 'not_started',
+  scanStatus = actionTaken === 'blocked' ? 'blocked' : 'allowed',
+  sandboxTaskId = null,
+  sandboxStatus = null,
+  expiresAt = null,
 }) => {
   const result = await query(
     `INSERT INTO file_scan_events (
@@ -598,10 +678,12 @@ const persistFileScanEvent = async ({
       asset_hostname, asset_ip, source, destination, direction,
       scan_result, threat_name, action_taken, decision_reason, user_message,
       policy_snapshot, scanner_snapshot, scan_response, scan_duration_ms,
-      scanner_http_status, error_message, transfer_status
+      scanner_http_status, error_message, transfer_status, scan_status,
+      sandbox_task_id, sandbox_status, expires_at
     ) VALUES (
       $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,
-      $16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27
+      $16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,
+      $29,$30,$31
     )
     RETURNING id`,
     [
@@ -627,6 +709,7 @@ const persistFileScanEvent = async ({
       userMessage,
       JSON.stringify({
         failureAction: scanner?.failure_action ?? 'block',
+        malwareAction: scanner?.malware_action ?? 'block',
         maxFileSizeMb: scanner?.max_file_size_mb ?? DEFAULT_MAX_FILE_SIZE_MB,
       }),
       JSON.stringify(scannerSnapshot(scanner)),
@@ -635,21 +718,182 @@ const persistFileScanEvent = async ({
       scannerHttpStatus,
       errorMessage,
       transferStatus,
+      scanStatus,
+      sandboxTaskId,
+      sandboxStatus,
+      expiresAt,
     ],
     { isWrite: true },
   );
   return result.rows[0]?.id ?? null;
 };
 
-const resolveActiveScanner = async () => {
+const resolveActiveScanner = async (scannerType = 'antimalware') => {
   const result = await query(
     `SELECT * FROM scanner_configurations
-     WHERE scanner_type = 'antimalware' AND status = 'active'
+     WHERE scanner_type = $1 AND status = 'active'
      LIMIT 1`,
-    [],
+    [scannerType],
     { isWrite: false },
   );
   return result.rows[0] || null;
+};
+
+const validateMaxFileSize = (buffer, scanner) => {
+  const maxMb = scanner.max_file_size_mb || DEFAULT_MAX_FILE_SIZE_MB;
+  return {
+    maxMb,
+    tooLarge: buffer.length > maxMb * 1024 * 1024,
+  };
+};
+
+const capeConfigFromScanner = (scanner) => ({
+  serverEndpoint: scanner.server_endpoint,
+  useTls: scanner.use_tls,
+  scanPath: scanner.scan_path,
+  connectionTimeoutSec: scanner.connection_timeout_sec,
+  scanTimeoutSec: scanner.scan_timeout_sec,
+});
+
+const fileTooLargeResponse = async ({
+  buffer,
+  scanner,
+  metadata,
+  fileSizeBytes,
+  fileHash,
+  logEvent,
+}) => {
+  const { maxMb, tooLarge } = validateMaxFileSize(buffer, scanner);
+  if (!tooLarge) return null;
+
+  const reason = 'too_large';
+  const message = `File exceeds maximum scan size (${maxMb} MB)`;
+  const userMessage = `File is too large to scan (limit ${maxMb} MB). Transfer blocked.`;
+  const eventId = logEvent ? await persistFileScanEvent({
+    scanner,
+    metadata,
+    fileSizeBytes,
+    fileHash,
+    scanResult: 'scan_error',
+    actionTaken: 'blocked',
+    reason,
+    userMessage,
+    errorMessage: message,
+    scanStatus: 'blocked',
+  }) : null;
+
+  return buildScanApiResponse({
+    scanner,
+    eventId,
+    allowed: false,
+    reason,
+    scanResult: 'scan_error',
+    actionTaken: 'blocked',
+    httpStatus: 413,
+    message,
+    userMessage,
+    scanStatus: 'blocked',
+  });
+};
+
+const submitToSandbox = async ({
+  buffer,
+  scanner,
+  metadata,
+  fileSizeBytes,
+  fileHash,
+  logEvent,
+}) => {
+  const tooLarge = await fileTooLargeResponse({
+    buffer,
+    scanner,
+    metadata,
+    fileSizeBytes,
+    fileHash,
+    logEvent,
+  });
+  if (tooLarge) return tooLarge;
+
+  try {
+    const submission = await submitCapeFile(
+      buffer,
+      metadata.fileName || 'upload.bin',
+      capeConfigFromScanner(scanner),
+    );
+    const sandboxStatus = submission.status || 'pending';
+    const userMessage = 'File held while sandbox analysis is in progress.';
+    const eventId = logEvent ? await persistFileScanEvent({
+      scanner,
+      metadata,
+      fileSizeBytes,
+      fileHash,
+      scanResult: 'pending',
+      actionTaken: null,
+      reason: 'sandbox_queued',
+      userMessage,
+      scanResponse: {
+        taskId: submission.taskId,
+        status: sandboxStatus,
+        statusCode: submission.statusCode,
+      },
+      scannerHttpStatus: submission.statusCode,
+      scanStatus: 'sandbox_queued',
+      sandboxTaskId: submission.taskId,
+      sandboxStatus,
+      expiresAt: new Date(Date.now() + scanner.scan_timeout_sec * 1000),
+    }) : null;
+
+    return buildScanApiResponse({
+      scanner,
+      eventId,
+      allowed: false,
+      reason: 'sandbox_queued',
+      scanResult: 'pending',
+      actionTaken: null,
+      userMessage,
+      httpStatus: 202,
+      message: 'Sandbox analysis queued',
+      terminal: false,
+      scanStatus: 'sandbox_queued',
+      pollAfterSeconds: 5,
+      success: true,
+    });
+  } catch (error) {
+    const policy = resolveScanErrorPolicy(scanner.failure_action || 'block', error.message);
+    const scanStatus = policy.actionTaken === 'pending_approval'
+      ? 'pending_review'
+      : (policy.allowed ? 'allowed' : 'blocked');
+    const eventId = logEvent ? await persistFileScanEvent({
+      scanner,
+      metadata,
+      fileSizeBytes,
+      fileHash,
+      scanResult: 'scan_error',
+      actionTaken: policy.actionTaken,
+      reason: 'sandbox_submission_error',
+      userMessage: policy.userMessage,
+      scanResponse: { error: error.message, statusCode: error.statusCode ?? null },
+      scannerHttpStatus: error.statusCode ?? null,
+      errorMessage: error.message,
+      transferStatus: policy.allowed ? 'in_progress' : 'not_started',
+      scanStatus,
+    }) : null;
+
+    return buildScanApiResponse({
+      scanner,
+      eventId,
+      allowed: policy.allowed,
+      reason: 'sandbox_submission_error',
+      scanResult: 'scan_error',
+      actionTaken: policy.actionTaken,
+      userMessage: policy.userMessage,
+      httpStatus: policy.httpStatus,
+      message: policy.message,
+      terminal: policy.actionTaken !== 'pending_approval',
+      scanStatus,
+      pollAfterSeconds: policy.actionTaken === 'pending_approval' ? 5 : undefined,
+    });
+  }
 };
 
 scannerService.scanFileBuffer = async ({
@@ -671,65 +915,70 @@ scannerService.scanFileBuffer = async ({
       return { status: 400, success: false, message: 'Request body must contain file bytes' };
     }
 
-    scanner = await resolveActiveScanner();
-    if (!scanner) {
-      const reason = 'no_scanner';
-      const userMessage =
-        'No malware scanner is configured. Transfer blocked — contact your administrator.';
+    const [antimalwareScanner, sandboxScanner] = await Promise.all([
+      resolveActiveScanner('antimalware'),
+      resolveActiveScanner('sandbox'),
+    ]);
+    const route = selectScanRoute({
+      fileName: metadata.fileName,
+      hasAntimalware: Boolean(antimalwareScanner),
+      hasSandbox: Boolean(sandboxScanner),
+    });
+
+    if (route === 'bypass') {
+      const reason = antimalwareScanner || sandboxScanner
+        ? 'antimalware_not_configured'
+        : 'no_scanner_configured';
+      const userMessage = reason === 'no_scanner_configured'
+        ? 'No malware scanner is configured. Transfer allowed without scanning.'
+        : 'Antimalware is not configured for this file type. Transfer allowed without scanning.';
       const eventId = logEvent ? await persistFileScanEvent({
-        scanner: null,
+        scanner: sandboxScanner,
         metadata,
         fileSizeBytes: actualSize,
         fileHash,
-        scanResult: 'scan_error',
-        actionTaken: 'blocked',
+        scanResult: 'cannot_inspect',
+        actionTaken: 'skipped',
         reason,
         userMessage,
-        errorMessage: 'No active antimalware scanner configured',
+        scanStatus: 'allowed',
+        transferStatus: 'in_progress',
       }) : null;
 
       return buildScanApiResponse({
-        scanner: null,
+        scanner: sandboxScanner,
         eventId,
-        allowed: false,
+        allowed: true,
         reason,
-        scanResult: 'scan_error',
-        actionTaken: 'blocked',
-        httpStatus: 503,
-        message: 'No active antimalware scanner configured',
+        scanResult: 'cannot_inspect',
+        actionTaken: 'skipped',
+        message: 'Scan skipped',
         userMessage,
+        scanStatus: 'allowed',
       });
     }
 
-    const maxMb = scanner.max_file_size_mb || DEFAULT_MAX_FILE_SIZE_MB;
-    const maxBytes = maxMb * 1024 * 1024;
-    if (buffer.length > maxBytes) {
-      const reason = 'too_large';
-      const userMessage = `File is too large to scan (limit ${maxMb} MB). Transfer blocked.`;
-      const eventId = logEvent ? await persistFileScanEvent({
-        scanner,
+    if (route === 'sandbox') {
+      return submitToSandbox({
+        buffer,
+        scanner: sandboxScanner,
         metadata,
         fileSizeBytes: actualSize,
         fileHash,
-        scanResult: 'scan_error',
-        actionTaken: 'blocked',
-        reason,
-        userMessage,
-        errorMessage: `File exceeds maximum scan size (${maxMb} MB)`,
-      }) : null;
-
-      return buildScanApiResponse({
-        scanner,
-        eventId,
-        allowed: false,
-        reason,
-        scanResult: 'scan_error',
-        actionTaken: 'blocked',
-        httpStatus: 413,
-        message: `File exceeds maximum scan size (${maxMb} MB)`,
-        userMessage,
+        logEvent,
       });
     }
+
+    scanner = antimalwareScanner;
+    const tooLarge = await fileTooLargeResponse({
+      buffer,
+      scanner,
+      metadata,
+      fileSizeBytes: actualSize,
+      fileHash,
+      logEvent,
+    });
+    if (tooLarge) return tooLarge;
 
     scanStartedAt = Date.now();
     const verdict = await scanBuffer(buffer, {
@@ -741,12 +990,61 @@ scannerService.scanFileBuffer = async ({
     const scanDurationMs = Date.now() - scanStartedAt;
 
     const infected = Boolean(verdict.infected);
+    if (!infected && !isAntimalwareCovered(metadata.fileName)) {
+      if (sandboxScanner) {
+        return submitToSandbox({
+          buffer,
+          scanner: sandboxScanner,
+          metadata,
+          fileSizeBytes: actualSize,
+          fileHash,
+          logEvent,
+        });
+      }
+
+      const userMessage = 'Antimalware found no threat; sandbox is not configured. Transfer allowed.';
+      const eventId = logEvent ? await persistFileScanEvent({
+        scanner,
+        metadata,
+        fileSizeBytes: actualSize,
+        fileHash,
+        scanResult: 'clean',
+        actionTaken: 'skipped',
+        reason: 'sandbox_not_configured',
+        userMessage,
+        scanResponse: verdict.raw,
+        scanDurationMs,
+        scannerHttpStatus: verdict.statusCode,
+        transferStatus: 'in_progress',
+        scanStatus: 'allowed',
+      }) : null;
+
+      return buildScanApiResponse({
+        scanner,
+        eventId,
+        allowed: true,
+        reason: 'sandbox_not_configured',
+        scanResult: 'clean',
+        actionTaken: 'skipped',
+        userMessage,
+        message: 'Antimalware scan clean; sandbox unavailable',
+        scanStatus: 'allowed',
+      });
+    }
+
     const scanResult = infected ? 'malicious' : 'clean';
-    const actionTaken = infected ? 'blocked' : 'allowed';
+    const malwarePolicy = infected
+      ? resolveMalwareActionPolicy(scanner.malware_action || 'block', { threat: verdict.threat })
+      : {
+        allowed: true,
+        actionTaken: 'allowed',
+        httpStatus: 200,
+        terminal: true,
+        scanStatus: 'allowed',
+        userMessage: 'File is clean. Transfer allowed.',
+        message: 'File is clean',
+      };
     const reason = infected ? 'malicious' : 'clean';
-    const userMessage = infected
-      ? `Malware detected${verdict.threat ? `: ${verdict.threat}` : ''}. Transfer blocked.`
-      : 'File is clean. Transfer allowed.';
 
     const eventId = logEvent ? await persistFileScanEvent({
       scanner,
@@ -755,26 +1053,35 @@ scannerService.scanFileBuffer = async ({
       fileHash,
       scanResult,
       threat: verdict.threat,
-      actionTaken,
+      actionTaken: malwarePolicy.actionTaken,
       reason,
-      userMessage,
+      userMessage: malwarePolicy.userMessage,
       scanResponse: verdict.raw,
       scanDurationMs,
       scannerHttpStatus: verdict.statusCode,
-      transferStatus: infected ? 'not_started' : 'in_progress',
+      transferStatus: malwarePolicy.allowed ? 'in_progress' : 'not_started',
+      scanStatus: malwarePolicy.scanStatus,
+      expiresAt: malwarePolicy.scanStatus === 'pending_review'
+        ? new Date(Date.now() + (scanner.scan_timeout_sec || 300) * 1000)
+        : null,
     }) : null;
 
     return buildScanApiResponse({
       scanner,
       eventId,
-      allowed: !infected,
+      allowed: malwarePolicy.allowed,
       reason,
       scanResult,
-      actionTaken,
-      userMessage,
-      message: infected ? 'Malware detected' : 'File is clean',
+      actionTaken: malwarePolicy.actionTaken,
+      userMessage: malwarePolicy.userMessage,
+      message: malwarePolicy.message,
       threat: verdict.threat,
       infected,
+      httpStatus: malwarePolicy.httpStatus,
+      terminal: malwarePolicy.terminal,
+      scanStatus: malwarePolicy.scanStatus,
+      pollAfterSeconds: malwarePolicy.pollAfterSeconds,
+      success: true,
     });
   } catch (error) {
     console.error('[Scanner] scan error:', error);
@@ -802,6 +1109,9 @@ scannerService.scanFileBuffer = async ({
       scannerHttpStatus: error.statusCode ?? null,
       errorMessage: error.message,
       transferStatus: policy.allowed ? 'in_progress' : 'not_started',
+      scanStatus: policy.actionTaken === 'pending_approval'
+        ? 'pending_review'
+        : (policy.allowed ? 'allowed' : 'blocked'),
     }).catch((logError) => {
       console.error('[Scanner] scan error log failed:', logError);
       return null;
@@ -817,7 +1127,333 @@ scannerService.scanFileBuffer = async ({
       userMessage: policy.userMessage,
       httpStatus: policy.httpStatus,
       message: policy.message,
+      terminal: policy.actionTaken !== 'pending_approval',
+      scanStatus: policy.actionTaken === 'pending_approval'
+        ? 'pending_review'
+        : (policy.allowed ? 'allowed' : 'blocked'),
     });
+  }
+};
+
+const TERMINAL_SCAN_STATUSES = new Set([
+  'allowed', 'blocked', 'approved', 'rejected', 'expired', 'bypassed', 'scan_error',
+]);
+
+const compactSandboxSummary = (verdict, taskId) => ({
+  taskId,
+  score: verdict.score,
+  threat: verdict.threat,
+  reason: verdict.reason,
+  signals: verdict.signals,
+  file: verdict.file,
+  duration: verdict.duration,
+  platform: verdict.platform,
+});
+
+const sandboxDecisionFromVerdict = (verdict, malwareAction) => {
+  if (verdict.scanResult === 'clean') {
+    return {
+      scanStatus: 'allowed',
+      actionTaken: 'allowed',
+      reason: 'cape_clean',
+      userMessage: 'Sandbox analysis complete. File is clean. Transfer allowed.',
+      transferStatus: 'in_progress',
+    };
+  }
+
+  const threatBit = verdict.threat ? `: ${verdict.threat}` : '';
+  const reason = verdict.scanResult === 'suspicious' ? 'cape_suspicious' : 'cape_malicious';
+  if (malwareAction === 'allow') {
+    return {
+      scanStatus: 'allowed',
+      actionTaken: 'allowed',
+      reason,
+      userMessage: `Sandbox detected a threat${threatBit}. Transfer allowed by administrator policy.`,
+      transferStatus: 'in_progress',
+    };
+  }
+  if (malwareAction === 'review' || verdict.scanResult === 'suspicious' || verdict.action === 'review') {
+    return {
+      scanStatus: 'pending_review',
+      actionTaken: 'pending_approval',
+      reason,
+      userMessage: verdict.scanResult === 'suspicious'
+        ? 'Sandbox analysis requires administrator approval before transfer.'
+        : `Sandbox detected a threat${threatBit}. Waiting for administrator approval before transfer.`,
+      transferStatus: 'not_started',
+    };
+  }
+  return {
+    scanStatus: 'blocked',
+    actionTaken: 'blocked',
+    reason,
+    userMessage: `Sandbox detected malware${threatBit}. Transfer blocked.`,
+    transferStatus: 'not_started',
+  };
+};
+
+const persistSandboxEventUpdate = async (id, fields) => {
+  const result = await query(
+    `UPDATE file_scan_events SET
+      scan_status = $2,
+      scan_result = COALESCE($3, scan_result),
+      action_taken = COALESCE($4, action_taken),
+      decision_reason = COALESCE($5, decision_reason),
+      user_message = COALESCE($6, user_message),
+      threat_name = COALESCE($7, threat_name),
+      sandbox_status = COALESCE($8, sandbox_status),
+      sandbox_score = COALESCE($9, sandbox_score),
+      sandbox_summary = COALESCE($10::jsonb, sandbox_summary),
+      error_message = COALESCE($11, error_message),
+      transfer_status = COALESCE($12::varchar, transfer_status),
+      updated_at = CURRENT_TIMESTAMP
+     WHERE id = $1
+     RETURNING id`,
+    [
+      id,
+      fields.scanStatus,
+      fields.scanResult ?? null,
+      fields.actionTaken ?? null,
+      fields.reason ?? null,
+      fields.userMessage ?? null,
+      fields.threat ?? null,
+      fields.sandboxStatus ?? null,
+      fields.sandboxScore ?? null,
+      fields.sandboxSummary ? JSON.stringify(fields.sandboxSummary) : null,
+      fields.errorMessage ?? null,
+      fields.transferStatus ?? null,
+    ],
+    { isWrite: true },
+  );
+  return result.rows[0]?.id ?? null;
+};
+
+const applySandboxFailure = async (event, errorMessage) => {
+  const failureAction = event.failure_action
+    || event.policy_snapshot?.failureAction
+    || 'block';
+  const policy = resolveScanErrorPolicy(failureAction, errorMessage);
+  const scanStatus = policy.actionTaken === 'pending_approval'
+    ? 'pending_review'
+    : (policy.allowed ? 'allowed' : 'blocked');
+  await persistSandboxEventUpdate(event.id, {
+    scanStatus,
+    scanResult: 'scan_error',
+    actionTaken: policy.actionTaken,
+    reason: 'cape_failed',
+    userMessage: policy.userMessage,
+    sandboxStatus: event.sandbox_status || 'failed',
+    errorMessage,
+    transferStatus: policy.allowed ? 'in_progress' : 'not_started',
+  });
+};
+
+const processQueuedSandboxEvent = async (event) => {
+  if (event.expires_at && new Date(event.expires_at).getTime() <= Date.now()) {
+    await applySandboxFailure(event, 'Sandbox analysis timed out');
+    return;
+  }
+
+  if (!event.sandbox_task_id || !event.server_endpoint) {
+    await applySandboxFailure(event, 'Sandbox scanner is no longer configured');
+    return;
+  }
+
+  const config = capeConfigFromScanner({
+    server_endpoint: event.server_endpoint,
+    use_tls: event.use_tls,
+    scan_path: event.scan_path,
+    connection_timeout_sec: event.connection_timeout_sec,
+    scan_timeout_sec: event.scan_timeout_sec,
+  });
+
+  const task = await getCapeTask(event.sandbox_task_id, config);
+  const capeStatus = getCapeTaskStatus(task.body);
+
+  if (!capeStatus) {
+    return;
+  }
+
+  if (capeStatus === 'reported') {
+    const report = await getCapeReport(event.sandbox_task_id, config);
+    const verdict = verdictFromCapeReport(report.body);
+    const malwareAction = event.malware_action
+      || event.policy_snapshot?.malwareAction
+      || 'block';
+    const decision = sandboxDecisionFromVerdict(verdict, malwareAction);
+    await persistSandboxEventUpdate(event.id, {
+      ...decision,
+      scanResult: verdict.scanResult,
+      threat: verdict.threat,
+      sandboxStatus: 'reported',
+      sandboxScore: verdict.score,
+      sandboxSummary: compactSandboxSummary(verdict, event.sandbox_task_id),
+    });
+    return;
+  }
+
+  if (capeStatus.startsWith('failed') || capeStatus === 'failed') {
+    await applySandboxFailure(event, `CAPE task ${capeStatus}`);
+    return;
+  }
+
+  await persistSandboxEventUpdate(event.id, {
+    scanStatus: 'sandbox_running',
+    sandboxStatus: capeStatus,
+    userMessage: 'Sandbox analysis is running. Please wait.',
+  });
+};
+
+scannerService.processSandboxScanBatch = async () => {
+  await query(
+    `UPDATE file_scan_events SET
+      scan_status = 'expired',
+      transfer_status = 'expired',
+      action_taken = COALESCE(action_taken, 'blocked'),
+      decision_reason = 'expired',
+      user_message = 'Review expired or session closed. Transfer cancelled.',
+      cancelled_at = CURRENT_TIMESTAMP,
+      transfer_completed_at = CURRENT_TIMESTAMP,
+      updated_at = CURRENT_TIMESTAMP
+     WHERE scan_status = 'pending_review'
+       AND expires_at IS NOT NULL
+       AND expires_at < CURRENT_TIMESTAMP
+     RETURNING id`,
+    [],
+    { isWrite: true },
+  );
+
+  const due = await query(
+    `SELECT e.id, e.sandbox_task_id, e.scan_status, e.sandbox_status, e.expires_at,
+            e.scanner_id, e.policy_snapshot, e.user_message,
+            s.server_endpoint, s.use_tls, s.scan_path,
+            s.connection_timeout_sec, s.scan_timeout_sec,
+            COALESCE(s.failure_action, e.policy_snapshot->>'failureAction', 'block') AS failure_action,
+            COALESCE(s.malware_action, e.policy_snapshot->>'malwareAction', 'block') AS malware_action
+     FROM file_scan_events e
+     LEFT JOIN scanner_configurations s ON s.id = e.scanner_id
+     WHERE e.scan_status IN ('sandbox_queued', 'sandbox_running')
+     ORDER BY e.updated_at ASC
+     LIMIT 20`,
+    [],
+    { isWrite: false },
+  );
+
+  for (const event of due.rows) {
+    try {
+      await processQueuedSandboxEvent(event);
+    } catch (error) {
+      console.error(`[Scanner] sandbox poll failed for event ${event.id}:`, error.message);
+    }
+  }
+};
+
+scannerService.getFileScanEventStatus = async (id) => {
+  try {
+    const result = await query(
+      `SELECT id, scan_status, action_taken, scan_result, user_message, expires_at, transfer_status
+       FROM file_scan_events WHERE id = $1`,
+      [id],
+      { isWrite: false },
+    );
+    if (result.rows.length === 0) {
+      return { status: 404, success: false, message: 'File scan event not found' };
+    }
+
+    const row = result.rows[0];
+    const scanStatus = row.scan_status;
+    const terminal = TERMINAL_SCAN_STATUSES.has(scanStatus);
+    const allowed = scanStatus === 'allowed' || scanStatus === 'approved' || row.action_taken === 'skipped';
+
+    return {
+      status: 200,
+      success: true,
+      message: 'File scan status retrieved',
+      data: {
+        eventId: row.id,
+        terminal,
+        scanStatus,
+        allowed,
+        actionTaken: row.action_taken,
+        scanResult: row.scan_result,
+        userMessage: row.user_message,
+        expiresAt: row.expires_at,
+        transferStatus: row.transfer_status,
+        ...(terminal ? {} : { pollAfterSeconds: 5 }),
+      },
+    };
+  } catch (error) {
+    console.error('[Scanner] getFileScanEventStatus error:', error);
+    return { status: 500, success: false, message: error.message };
+  }
+};
+
+scannerService.reviewFileScanEvent = async (id, payload = {}, actor = {}) => {
+  try {
+    const decision = String(payload.decision || '').trim().toLowerCase();
+    if (!['approve', 'reject'].includes(decision)) {
+      return { status: 400, success: false, message: 'decision must be approve or reject' };
+    }
+
+    const existing = await query(
+      `SELECT id, scan_status, transfer_status FROM file_scan_events WHERE id = $1`,
+      [id],
+      { isWrite: false },
+    );
+    if (existing.rows.length === 0) {
+      return { status: 404, success: false, message: 'File scan event not found' };
+    }
+    if (existing.rows[0].scan_status !== 'pending_review') {
+      return { status: 409, success: false, message: 'File is not waiting for administrator review' };
+    }
+
+    const approved = decision === 'approve';
+    const comment = payload.comment ? String(payload.comment).slice(0, 2000) : null;
+    const reviewedBy = actor.username || 'unknown';
+    const result = await query(
+      `UPDATE file_scan_events SET
+        scan_status = $2,
+        action_taken = $3,
+        decision_reason = $2,
+        user_message = $4,
+        reviewed_by = $5,
+        review_comment = $6,
+        review_decided_at = CURRENT_TIMESTAMP,
+        updated_at = CURRENT_TIMESTAMP
+       WHERE id = $1 AND scan_status = 'pending_review'
+       RETURNING id, scan_status, action_taken, reviewed_by, review_decided_at`,
+      [
+        id,
+        approved ? 'approved' : 'rejected',
+        approved ? 'allowed' : 'blocked',
+        approved
+          ? 'Administrator approved the file. Transfer will continue.'
+          : 'Administrator rejected the file. Transfer blocked.',
+        reviewedBy,
+        comment,
+      ],
+      { isWrite: true },
+    );
+
+    if (result.rows.length === 0) {
+      return { status: 409, success: false, message: 'File is not waiting for administrator review' };
+    }
+
+    return {
+      status: 200,
+      success: true,
+      message: approved ? 'File approved' : 'File rejected',
+      data: {
+        eventId: result.rows[0].id,
+        scanStatus: result.rows[0].scan_status,
+        actionTaken: result.rows[0].action_taken,
+        reviewedBy: result.rows[0].reviewed_by,
+        reviewDecidedAt: result.rows[0].review_decided_at,
+      },
+    };
+  } catch (error) {
+    console.error('[Scanner] reviewFileScanEvent error:', error);
+    return { status: 500, success: false, message: error.message };
   }
 };
 
@@ -828,22 +1464,46 @@ scannerService.updateFileScanEventOutcome = async (id, payload = {}) => {
       return {
         status: 400,
         success: false,
-        message: 'status must be completed or failed',
+        message: 'status must be completed, failed, or expired',
       };
     }
 
+    const errorMessage = payload.errorMessage ? String(payload.errorMessage).slice(0, 2000) : null;
     const result = await query(
-      `UPDATE file_scan_events SET
-        transfer_status = $2::varchar,
-        error_message = CASE
-          WHEN $2::varchar = 'failed' THEN COALESCE($3, error_message)
-          ELSE error_message
-        END,
-        transfer_completed_at = CURRENT_TIMESTAMP,
-        updated_at = CURRENT_TIMESTAMP
-       WHERE id = $1
-       RETURNING id, transfer_status, transfer_completed_at`,
-      [id, status, payload.errorMessage ? String(payload.errorMessage).slice(0, 2000) : null],
+      status === 'expired'
+        ? `UPDATE file_scan_events SET
+            scan_status = CASE
+              WHEN transfer_status IN ('completed', 'failed') THEN scan_status
+              ELSE 'expired'
+            END,
+            transfer_status = CASE
+              WHEN transfer_status IN ('completed', 'failed') THEN transfer_status
+              ELSE 'expired'
+            END,
+            cancelled_at = COALESCE(cancelled_at, CURRENT_TIMESTAMP),
+            transfer_completed_at = COALESCE(transfer_completed_at, CURRENT_TIMESTAMP),
+            decision_reason = CASE
+              WHEN transfer_status IN ('completed', 'failed') THEN decision_reason
+              ELSE 'expired'
+            END,
+            user_message = CASE
+              WHEN transfer_status IN ('completed', 'failed') THEN user_message
+              ELSE COALESCE($3, 'Session closed. Held file was discarded.')
+            END,
+            updated_at = CURRENT_TIMESTAMP
+           WHERE id = $1
+           RETURNING id, transfer_status, transfer_completed_at, scan_status, cancelled_at`
+        : `UPDATE file_scan_events SET
+            transfer_status = $2::varchar,
+            error_message = CASE
+              WHEN $2::varchar = 'failed' THEN COALESCE($3, error_message)
+              ELSE error_message
+            END,
+            transfer_completed_at = CURRENT_TIMESTAMP,
+            updated_at = CURRENT_TIMESTAMP
+           WHERE id = $1
+           RETURNING id, transfer_status, transfer_completed_at`,
+      [id, status, errorMessage],
       { isWrite: true },
     );
 
@@ -909,6 +1569,15 @@ const formatFileScanEvent = (row) => ({
   errorMessage: row.error_message,
   transferStatus: row.transfer_status,
   transferCompletedAt: row.transfer_completed_at,
+  scanStatus: row.scan_status,
+  sandboxTaskId: row.sandbox_task_id,
+  sandboxStatus: row.sandbox_status,
+  sandboxScore: row.sandbox_score,
+  sandboxSummary: row.sandbox_summary,
+  reviewedBy: row.reviewed_by,
+  reviewComment: row.review_comment,
+  reviewDecidedAt: row.review_decided_at,
+  expiresAt: row.expires_at,
 });
 
 scannerService.listFileScanEvents = async (queryParams = {}) => {
@@ -929,6 +1598,15 @@ scannerService.listFileScanEvents = async (queryParams = {}) => {
     if (queryParams.action) {
       conditions.push(`e.action_taken = $${idx++}`);
       values.push(queryParams.action);
+    }
+    if (isReviewQueueRequest(queryParams)) {
+      conditions.push(`(
+        e.scan_status = 'pending_review'
+        OR e.action_taken = 'pending_approval'
+      )`);
+    } else if (queryParams.scanStatus) {
+      conditions.push(`e.scan_status = $${idx++}`);
+      values.push(queryParams.scanStatus);
     }
     if (queryParams.search) {
       conditions.push(`(
@@ -986,7 +1664,7 @@ scannerService.getFileScanEventStats = async () => {
       `SELECT
         COUNT(*) FILTER (WHERE action_taken = 'blocked')::int AS blocked,
         COUNT(*) FILTER (WHERE scan_result = 'malicious')::int AS malicious,
-        COUNT(*) FILTER (WHERE action_taken = 'pending_approval')::int AS pending_review,
+        COUNT(*) FILTER (WHERE scan_status = 'pending_review')::int AS pending_review,
         COUNT(*) FILTER (WHERE action_taken = 'allowed' AND scan_result = 'clean')::int AS allowed,
         COUNT(*) FILTER (WHERE action_taken = 'skipped')::int AS skipped,
         COUNT(*)::int AS total

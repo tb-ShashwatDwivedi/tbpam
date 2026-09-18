@@ -675,6 +675,8 @@ CREATE INDEX IF NOT EXISTS idx_session_metrics_risk       ON session_metrics(ris
       max_file_size_mb        INTEGER NOT NULL DEFAULT 1024 CHECK (max_file_size_mb > 0),
       failure_action          VARCHAR(32) NOT NULL DEFAULT 'block'
                                 CHECK (failure_action IN ('block', 'escalate', 'allow')),
+      malware_action          VARCHAR(16) NOT NULL DEFAULT 'block'
+                                CHECK (malware_action IN ('block', 'review', 'allow')),
       health_status           VARCHAR(32) NOT NULL DEFAULT 'unknown'
                                 CHECK (health_status IN ('healthy', 'degraded', 'unhealthy', 'unknown')),
       last_health_check_at    TIMESTAMPTZ,
@@ -722,6 +724,17 @@ CREATE INDEX IF NOT EXISTS idx_session_metrics_risk       ON session_metrics(ris
 
 // Migrations to add new columns to existing tables
 const migrations = [
+    `ALTER TABLE scanner_configurations
+       ADD COLUMN IF NOT EXISTS malware_action VARCHAR(16) NOT NULL DEFAULT 'block';
+     DO $$
+     BEGIN
+       ALTER TABLE scanner_configurations
+         DROP CONSTRAINT IF EXISTS scanner_configurations_malware_action_check;
+       ALTER TABLE scanner_configurations
+         ADD CONSTRAINT scanner_configurations_malware_action_check
+         CHECK (malware_action IN ('block', 'review', 'allow'));
+     END $$;`,
+
     `ALTER TABLE file_scan_events
       ADD COLUMN IF NOT EXISTS transfer_id VARCHAR(255),
       ADD COLUMN IF NOT EXISTS connection_id VARCHAR(255),
@@ -741,6 +754,22 @@ const migrations = [
        ON file_scan_events(transfer_id);
      CREATE INDEX IF NOT EXISTS idx_file_scan_events_action_time
        ON file_scan_events(action_taken, scanned_at DESC);`,
+
+    `ALTER TABLE file_scan_events
+       ADD COLUMN IF NOT EXISTS scan_status VARCHAR(32) NOT NULL DEFAULT 'allowed',
+       ADD COLUMN IF NOT EXISTS sandbox_task_id BIGINT,
+       ADD COLUMN IF NOT EXISTS sandbox_status VARCHAR(32),
+       ADD COLUMN IF NOT EXISTS sandbox_score INTEGER,
+       ADD COLUMN IF NOT EXISTS sandbox_summary JSONB NOT NULL DEFAULT '{}'::jsonb,
+       ADD COLUMN IF NOT EXISTS reviewed_by VARCHAR(255),
+       ADD COLUMN IF NOT EXISTS review_comment TEXT,
+       ADD COLUMN IF NOT EXISTS review_decided_at TIMESTAMPTZ,
+       ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ,
+       ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ;
+     CREATE INDEX IF NOT EXISTS idx_file_scan_events_scan_status_updated_at
+       ON file_scan_events(scan_status, updated_at);
+     CREATE INDEX IF NOT EXISTS idx_file_scan_events_sandbox_task_id
+       ON file_scan_events(sandbox_task_id);`,
 
     `ALTER TABLE live_monitoring_keys DROP CONSTRAINT IF EXISTS live_monitoring_keys_session_id_key;`,
 

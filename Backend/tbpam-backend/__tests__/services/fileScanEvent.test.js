@@ -1,5 +1,7 @@
 import { describe, expect, test } from '@jest/globals';
 import {
+  isAdminReviewQueueRow,
+  isReviewQueueRequest,
   normalizeTransferDirection,
   normalizeTransferStatus,
   parseFileScanPagination,
@@ -30,6 +32,7 @@ describe('file scan event contract', () => {
     ['completed', 'completed'],
     ['failed', 'failed'],
     ['in_progress', 'in_progress'],
+    ['expired', 'expired'],
     ['blocked', null],
   ])('normalizes transfer status %p to %p', (input, expected) => {
     expect(normalizeTransferStatus(input)).toBe(expected);
@@ -82,5 +85,27 @@ describe('file scan event contract', () => {
 
     expect(metadata.source).toBe('/dev/uploads/file.txt');
     expect(metadata.destination).toBe('/downloads/file.txt');
+  });
+});
+
+describe('file review queue query flag', () => {
+  test.each([
+    [{ forReview: 'true' }, true],
+    [{ forReview: '1' }, true],
+    [{ for_review: 'yes' }, true],
+    [{ forReview: 'false' }, false],
+    [{}, false],
+  ])('%j is review queue=%s', (query, expected) => {
+    expect(isReviewQueueRequest(query)).toBe(expected);
+  });
+
+  test.each([
+    [{ scan_status: 'pending_review', action_taken: 'pending_approval', scan_result: 'malicious' }, true],
+    [{ scanStatus: 'approved', action: 'allowed', scanResult: 'malicious', transferStatus: 'completed' }, false],
+    [{ scanStatus: 'allowed', action: 'allowed', scanResult: 'clean', transferStatus: 'completed' }, false],
+    [{ scanStatus: 'blocked', action: 'blocked', scanResult: 'malicious' }, false],
+    [{ scanStatus: 'rejected', action: 'blocked', scanResult: 'malicious' }, false],
+  ])('%j belongs in admin review=%s', (row, expected) => {
+    expect(isAdminReviewQueueRow(row)).toBe(expected);
   });
 });

@@ -15,6 +15,7 @@ import { scannerController } from "../controllers/scannerController.js";
 import { syslogConfigurationController } from "../controllers/syslogConfigurationController.js";
 import { syncSyslogOnStartup } from "../services/syslogConfigurationService.js";
 import { startCommandLogSyncOnStartup } from "../services/commandLogService.js";
+import { startSandboxScanScheduler } from "../services/sandboxScanScheduler.js";
 import { analyticsController } from "../controllers/analytics.controller.js";
 import { startAnalyticsScheduler } from "../services/analytics.service.js";
 import { startHostAuthIngestion, ingestHostAuthHttp } from "../hostAuth/index.js";
@@ -28,6 +29,7 @@ startAnalyticsScheduler();
 startHostAuthIngestion();
 syncSyslogOnStartup();
 startCommandLogSyncOnStartup();
+startSandboxScanScheduler();
 
 registerSwaggerRoutes(router);
 router.get("/health",(req,res)=>{return res.status(200).json({status:200,message:"Data fetched successfully",data:{
@@ -61,6 +63,11 @@ router.patch(
   "/file-scan-events/:id/outcome",
   apiKeyAuth,
   scannerController.updateFileScanEventOutcome,
+);
+router.get(
+  "/file-scan-events/:id/status",
+  apiKeyAuth,
+  scannerController.getFileScanEventStatus,
 );
 
 // Linux vault broker (API-key auth, same handlers as origin /linux-creds)
@@ -202,6 +209,8 @@ router.delete("/scanners/:id", scannerController.deleteScanner);
 router.post("/scanners/:id/health-check", scannerController.checkScannerHealth);
 router.get("/file-scan-events", scannerController.listFileScanEvents);
 router.get("/file-scan-events/stats", scannerController.getFileScanEventStats);
+router.get("/file-scan-events/review", scannerController.listPendingFileReviews);
+router.patch("/file-scan-events/:id/review", scannerController.reviewFileScanEvent);
 
 // Command Monitoring routes
 router.get("/command-monitoring/get-data", controller.getCommandMonitoringData);

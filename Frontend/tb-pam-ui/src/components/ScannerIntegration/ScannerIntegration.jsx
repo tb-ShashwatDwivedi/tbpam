@@ -216,7 +216,7 @@ const ScannerIntegration = () => {
             Scanner Integration
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            One antimalware and one sandbox scanner — tbpam-core uses antimalware for SFTP transfers
+            One antimalware and one sandbox scanner. Uncovered file types go to CAPE when sandbox is configured.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

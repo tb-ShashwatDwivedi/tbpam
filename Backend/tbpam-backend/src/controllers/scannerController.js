@@ -70,6 +70,14 @@ scannerController.listFileScanEvents = async (req, res) => {
   }
 };
 
+scannerController.listPendingFileReviews = async (req, res) => {
+  try {
+    send(res, await scannerService.listFileScanEvents({ ...req.query, forReview: 'true' }));
+  } catch (error) {
+    send(res, { status: 500, success: false, message: error.message || 'Internal Server Error' });
+  }
+};
+
 scannerController.getFileScanEventStats = async (req, res) => {
   try {
     send(res, await scannerService.getFileScanEventStats());
@@ -81,6 +89,26 @@ scannerController.getFileScanEventStats = async (req, res) => {
 scannerController.updateFileScanEventOutcome = async (req, res) => {
   try {
     send(res, await scannerService.updateFileScanEventOutcome(req.params.id, req.body));
+  } catch (error) {
+    send(res, { status: 500, success: false, message: error.message || 'Internal Server Error' });
+  }
+};
+
+scannerController.getFileScanEventStatus = async (req, res) => {
+  try {
+    send(res, await scannerService.getFileScanEventStatus(req.params.id));
+  } catch (error) {
+    send(res, { status: 500, success: false, message: error.message || 'Internal Server Error' });
+  }
+};
+
+scannerController.reviewFileScanEvent = async (req, res) => {
+  try {
+    send(res, await scannerService.reviewFileScanEvent(
+      req.params.id,
+      req.body,
+      req.pam_current_user || {},
+    ));
   } catch (error) {
     send(res, { status: 500, success: false, message: error.message || 'Internal Server Error' });
   }
