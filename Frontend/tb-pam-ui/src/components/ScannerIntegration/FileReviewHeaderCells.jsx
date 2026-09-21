@@ -124,7 +124,11 @@ export const FileReviewHeaderCells = (onReview) => [
           Review
         </button>
       ) : (
-        <span className="text-xs text-slate-500">{row?.row?.reviewedBy || '—'}</span>
+        <span className="text-xs text-slate-500">
+          {row?.row?.scanStatus === 'expired' || row?.row?.transferStatus === 'expired'
+            ? 'Session closed'
+            : (row?.row?.reviewedBy || '—')}
+        </span>
       )
     ),
   },

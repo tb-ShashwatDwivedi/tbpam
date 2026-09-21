@@ -101,10 +101,11 @@ describe('file review queue query flag', () => {
 
   test.each([
     [{ scan_status: 'pending_review', action_taken: 'pending_approval', scan_result: 'malicious' }, true],
-    [{ scanStatus: 'approved', action: 'allowed', scanResult: 'malicious', transferStatus: 'completed' }, false],
+    [{ scanStatus: 'approved', action: 'allowed', scanResult: 'malicious', transferStatus: 'completed' }, true],
+    [{ scanStatus: 'expired', action: 'blocked', scanResult: 'malicious', transferStatus: 'expired' }, true],
     [{ scanStatus: 'allowed', action: 'allowed', scanResult: 'clean', transferStatus: 'completed' }, false],
     [{ scanStatus: 'blocked', action: 'blocked', scanResult: 'malicious' }, false],
-    [{ scanStatus: 'rejected', action: 'blocked', scanResult: 'malicious' }, false],
+    [{ scanStatus: 'rejected', action: 'blocked', scanResult: 'malicious' }, true],
   ])('%j belongs in admin review=%s', (row, expected) => {
     expect(isAdminReviewQueueRow(row)).toBe(expected);
   });

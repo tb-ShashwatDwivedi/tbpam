@@ -28,7 +28,7 @@ export const DEFAULT_SCANNER_FORM = {
   connectionTimeoutSec: '30',
   scanTimeoutSec: '300',
   maxFileSizeMb: '1024',
-  failureAction: 'block',
+  failureAction: 'escalate',
   malwareAction: 'block',
 };
 

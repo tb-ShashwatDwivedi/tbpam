@@ -3,7 +3,6 @@ import { Modal, FormInput, FormSelect } from '@tb/cybersio-platform-shared';
 import toast from 'react-hot-toast';
 import {
   DEFAULT_SCANNER_FORM,
-  FAILURE_ACTION_OPTIONS,
   MALWARE_ACTION_OPTIONS,
   SCANNER_TYPE_OPTIONS,
   STATUS_OPTIONS,
@@ -72,6 +71,9 @@ const AddScannerModal = ({
     setErrors({});
   }, [isOpen, editingScanner, scannerTypeOptions]);
 
+  const selectValue = (eventOrValue) =>
+    eventOrValue?.target ? eventOrValue.target.value : eventOrValue;
+
   const updateField = (key, value) => {
     setForm((prev) => ({
       ...prev,
@@ -107,11 +109,14 @@ const AddScannerModal = ({
     setSaving(true);
     try {
       await onSubmit?.({
-        ...form,
+        name: form.name,
+        scannerType: form.scannerType,
         serverEndpoint: form.serverEndpoint.trim().replace(/\/+$/, ''),
+        status: form.status,
         connectionTimeoutSec: Number(form.connectionTimeoutSec),
         scanTimeoutSec: Number(form.scanTimeoutSec),
         maxFileSizeMb: Number(form.maxFileSizeMb),
+        malwareAction: form.malwareAction || 'block',
       });
       onClose?.();
     } catch (err) {
@@ -166,7 +171,7 @@ const AddScannerModal = ({
                 : scannerTypeOptions
             }
             value={form.scannerType}
-            onChange={(e) => updateField('scannerType', e.target.value)}
+            onChange={(e) => updateField('scannerType', selectValue(e))}
             disabled={saving || (!isEdit && scannerTypeOptions.length === 0)}
           />
         </Field>
@@ -192,29 +197,18 @@ const AddScannerModal = ({
             label="Status"
             options={STATUS_OPTIONS}
             value={form.status}
-            onChange={(e) => updateField('status', e.target.value)}
+            onChange={(e) => updateField('status', selectValue(e))}
             disabled={saving}
           />
         </Field>
 
-        <Field
-          hint="When scanner is unavailable (not when malware is found). tbpam-core reads allowed from scan API."
-        >
+        <Field hint="What happens when this scanner finds malware. Block, allow the transfer, or hold for admin review.">
           <FormSelect
-            label="On Scan Failure"
-            options={FAILURE_ACTION_OPTIONS}
-            value={form.failureAction}
-            onChange={(e) => updateField('failureAction', e.target.value)}
-            disabled={saving}
-          />
-        </Field>
-
-        <Field hint="When malware is found. tbpam-core follows terminal/allowed/scanStatus from the scan API.">
-          <FormSelect
-            label="On Malware"
+            label="On malware detected"
+            name="malwareAction"
             options={MALWARE_ACTION_OPTIONS}
             value={form.malwareAction}
-            onChange={(e) => updateField('malwareAction', e.target.value)}
+            onChange={(e) => updateField('malwareAction', selectValue(e))}
             disabled={saving}
           />
         </Field>

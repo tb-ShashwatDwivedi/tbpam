@@ -1,6 +1,5 @@
 import { Edit, Power, Trash2 } from 'lucide-react';
 import {
-  getFailureActionLabel,
   getHealthStatusMeta,
   getMalwareActionLabel,
   getScannerTypeLabel,
@@ -58,16 +57,8 @@ export const ScannerHeaderCells = (onEdit, onDelete, onToggleStatus) => [
     renderCell: (row) => <span>{row?.row?.maxFileSizeMb ?? 1024} MB</span>,
   },
   {
-    key: 'failureAction',
-    header: 'On Scan Failure',
-    flex: 1,
-    renderCell: (row) => (
-      <span>{getFailureActionLabel(row?.row?.failureAction)}</span>
-    ),
-  },
-  {
     key: 'malwareAction',
-    header: 'On Malware',
+    header: 'On malware detected',
     flex: 1,
     renderCell: (row) => (
       <span>

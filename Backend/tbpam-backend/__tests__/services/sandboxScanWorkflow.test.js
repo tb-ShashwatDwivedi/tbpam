@@ -352,33 +352,25 @@ describe('sandbox scan submission workflow', () => {
     expect(insertedEvents).toHaveLength(1);
   });
 
-  test.each([
-    ['allow', 200, true, true, 'allowed', 'skipped'],
-    ['block', 502, true, false, 'blocked', 'blocked'],
-    ['escalate', 202, false, false, 'pending_review', 'pending_approval'],
-  ])(
-    'CAPE submission failureAction=%s produces the configured durable decision',
-    async (failureAction, status, terminal, allowed, scanStatus, actionTaken) => {
-      configureDatabase({ cape: { ...sandbox, failure_action: failureAction } });
-      const error = new Error('CAPE offline');
-      error.statusCode = 503;
-      mockSubmitCapeFile.mockRejectedValue(error);
+  test('CAPE submission failure holds for admin review', async () => {
+    configureDatabase({ cape: { ...sandbox, failure_action: 'allow' } });
+    const error = new Error('CAPE offline');
+    error.statusCode = 503;
+    mockSubmitCapeFile.mockRejectedValue(error);
 
-      const response = await scan();
+    const response = await scan();
 
-      expect(response.status).toBe(status);
-      expect(response.data).toEqual(expect.objectContaining({
-        eventId: 101,
-        terminal,
-        allowed,
-        scanStatus,
-        actionTaken,
-        reason: 'sandbox_submission_error',
-      }));
-      expect(insertedEvents).toHaveLength(1);
-      expect(insertedEvents[0].values).toEqual(expect.arrayContaining(['CAPE offline']));
-    },
-  );
+    expect(response.status).toBe(202);
+    expect(response.data).toEqual(expect.objectContaining({
+      eventId: 101,
+      terminal: false,
+      allowed: false,
+      scanStatus: 'pending_review',
+      actionTaken: 'pending_approval',
+      reason: 'sandbox_submission_error',
+    }));
+    expect(insertedEvents).toHaveLength(1);
+  });
 
   test('rejects missing raw bytes before scanner lookup or submission', async () => {
     configureDatabase({ cape: sandbox });

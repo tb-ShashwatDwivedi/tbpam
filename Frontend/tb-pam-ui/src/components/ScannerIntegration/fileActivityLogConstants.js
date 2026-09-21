@@ -124,8 +124,18 @@ export const getActionMeta = (action) => {
 
 export const isPendingAdminReview = (row) => {
   const scanStatus = String(row?.scanStatus || '').toLowerCase();
-  const action = String(row?.action || '').toLowerCase();
-  return scanStatus === 'pending_review' || action === 'pending_approval';
+  const transfer = String(row?.transferStatus || '').toLowerCase();
+  if (transfer === 'expired' || scanStatus === 'expired') return false;
+  return scanStatus === 'pending_review';
+};
+
+export const isAdminReviewQueueRow = (row) => {
+  const scanStatus = String(row?.scanStatus || '').toLowerCase();
+  return scanStatus === 'pending_review'
+    || scanStatus === 'approved'
+    || scanStatus === 'rejected'
+    || scanStatus === 'expired'
+    || isPendingAdminReview(row);
 };
 
 export const formatLogTimestamp = (value) => {

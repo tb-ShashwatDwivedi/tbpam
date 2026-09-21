@@ -174,7 +174,7 @@ describe('sandbox scan scheduler transitions', () => {
     await scannerService.processSandboxScanBatch();
 
     expect(mockGetCapeReport).not.toHaveBeenCalled();
-    expect(lastUpdate.values).toEqual(expect.arrayContaining(['blocked', 'scan_error']));
+    expect(lastUpdate.values).toEqual(expect.arrayContaining(['pending_review', 'scan_error']));
   });
 
   test('overdue queued tasks use failure policy without another CAPE report fetch', async () => {
@@ -185,7 +185,7 @@ describe('sandbox scan scheduler transitions', () => {
     await scannerService.processSandboxScanBatch();
 
     expect(mockGetCapeTask).not.toHaveBeenCalled();
-    expect(lastUpdate.values).toEqual(expect.arrayContaining(['blocked', 'scan_error']));
+    expect(lastUpdate.values).toEqual(expect.arrayContaining(['pending_review', 'scan_error']));
   });
 
   test('overdue pending reviews expire and leave the audit row', async () => {
@@ -271,6 +271,17 @@ describe('file scan status, review, and expiration APIs', () => {
       'admin1',
       'Approved for business use',
     ]));
+  });
+
+  test('approve after session expired explains the file is gone', async () => {
+    mockQuery.mockResolvedValue({
+      rows: [{ id: 64, scan_status: 'expired', transfer_status: 'expired' }],
+    });
+
+    const response = await scannerService.reviewFileScanEvent(64, { decision: 'approve' }, { username: 'admin1' });
+
+    expect(response.status).toBe(409);
+    expect(response.message).toMatch(/session is closed/i);
   });
 
   test('repeated review of a decided event returns conflict', async () => {

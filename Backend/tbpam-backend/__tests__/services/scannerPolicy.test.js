@@ -102,6 +102,7 @@ describe('scanner malware policy', () => {
     expect(insert[0]).toContain('malware_action');
     expect(insert[1]).toContain('block');
     expect(insert[1]).toContain('/apiv2/tasks/create/file/');
+    expect(insert[1]).toContain('/apiv2/');
   });
 
   it('uses only the health endpoint for sandbox endpoint checks', async () => {
@@ -112,6 +113,9 @@ describe('scanner malware policy', () => {
 
     expect(result.status).toBe(200);
     expect(mockCheckHealth).toHaveBeenCalledTimes(1);
+    expect(mockCheckHealth).toHaveBeenCalledWith(expect.objectContaining({
+      healthPath: '/apiv2/',
+    }));
     expect(mockVerifyAntimalware).not.toHaveBeenCalled();
   });
 
@@ -278,7 +282,7 @@ describe('scanner malware policy', () => {
     expect(mockVerifyAntimalware).not.toHaveBeenCalled();
   });
 
-  it('review queue SQL only matches pending admin review', async () => {
+  it('review queue SQL includes pending, approved, rejected, and expired', async () => {
     mockQuery
       .mockResolvedValueOnce({ rows: [{ total: 1 }] })
       .mockResolvedValueOnce({
@@ -294,9 +298,55 @@ describe('scanner malware policy', () => {
     const result = await scannerService.listFileScanEvents({ forReview: 'true' });
 
     expect(result.status).toBe(200);
-    expect(mockQuery.mock.calls[0][0]).toContain("scan_status = 'pending_review'");
-    expect(mockQuery.mock.calls[0][0]).toContain("action_taken = 'pending_approval'");
+    expect(mockQuery.mock.calls[0][0]).toContain("'approved'");
+    expect(mockQuery.mock.calls[0][0]).toContain("'expired'");
     expect(result.data).toHaveLength(1);
-    expect(result.pagination.total).toBe(1);
+  });
+
+  it('scanStatus=pending_review matches only that status', async () => {
+    mockQuery
+      .mockResolvedValueOnce({ rows: [{ total: 0 }] })
+      .mockResolvedValueOnce({ rows: [] });
+
+    await scannerService.listFileScanEvents({ scanStatus: 'pending_review' });
+
+    expect(mockQuery.mock.calls[0][0]).toContain('e.scan_status = $');
+    expect(mockQuery.mock.calls[0][0]).not.toContain("'expired'");
+  });
+
+  it('ignores client failureAction and always stores escalate', async () => {
+    const existing = {
+      id: 11,
+      name: 'ClamAV',
+      scanner_type: 'antimalware',
+      server_endpoint: 'http://av:8080',
+      scan_path: '/scan',
+      health_path: '/health',
+      use_tls: false,
+      authentication: 'none',
+      status: 'active',
+      connection_timeout_sec: 30,
+      scan_timeout_sec: 300,
+      max_file_size_mb: 1024,
+      failure_action: 'block',
+      malware_action: 'block',
+      health_status: 'healthy',
+      health_details: {},
+      last_health_check_at: null,
+    };
+    mockQuery
+      .mockResolvedValueOnce({ rows: [existing] })
+      .mockResolvedValueOnce({
+        rows: [{ ...existing, malware_action: 'allow' }],
+      });
+
+    const result = await scannerService.updateScanner(11, {
+      failureAction: 'allow',
+      malwareAction: 'allow',
+    });
+
+    expect(result.status).toBe(200);
+    expect(mockQuery.mock.calls[1][1][12]).toBe('escalate');
+    expect(mockQuery.mock.calls[1][1][13]).toBe('allow');
   });
 });

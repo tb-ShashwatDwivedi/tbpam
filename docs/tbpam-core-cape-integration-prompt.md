@@ -1,82 +1,284 @@
-# tbpam-core / Guacamole — CAPE sandbox file-transfer prompt
+# tbpam-core / Guacamole — file-scan contract (copy everything below)
 
-Copy everything below this line into the tbpam-core (Guacamole) coding session.
+PAM already routes scanners and applies policy. Core only sends the file once, then obeys three fields. If transfers are still wrong, core is using `infected` / `scanResult` / `malwareAction` / file extension instead of `terminal` + `allowed` + `scanStatus`.
 
 ---
 
-## Goal
+## What core does vs what PAM does
 
-Extend the existing PAM antimalware SFTP intercept so Guacamole can hold a file, poll PAM for an asynchronous sandbox/review decision, auto-resume the original transfer, and **always delete held bytes** when the session dies, Guacamole restarts, or the file is not approved.
-
-PAM owns scanner selection, CAPE, scoring, and policy. **tbpam-core must never call CAPE and must never parse the CAPE report.**
-
-## Properties (docker / guacamole.properties)
-
-Add only the PAM **base URL** (and reuse the existing API key). Do not add CAPE URLs, scan paths, or timeouts in Guacamole.
-
-```
-tbpam-backend-url: https://<pam-host>:4002
-tbpam-backend-api-key: <same X-API-Key as other core→PAM calls>
-tbpam-scan-hold-dir: /var/lib/guacamole/scan-hold
-```
-
-Compose: keep `network_mode: host`. Mount a dedicated volume or tmpfs on `/var/lib/guacamole/scan-hold`. Startup cleanup is still required even if the volume survives container replace.
-
-## Existing scan call (keep)
-
-`POST {tbpam-backend-url}/v1/tbpam/scanners/scan`
-
-- Header `X-API-Key`
-- Raw file bytes as body
-- Required metadata headers:
-  - `X-File-Name`
-  - `X-Username`
-  - `X-Session-Id` (Guacamole tunnel/session id used for hold-dir grouping)
-  - `X-Transfer-Id` (unique per transfer)
-  - `X-Transfer-Direction`: `upload` or `download`
-  - `X-Source-Path`, `X-Destination-Path`
-  - `X-Connection-Id`, `X-Connection-Name`
-  - `X-Asset-Hostname`, `X-Asset-Ip`
-  - `X-File-Content-Type` when known
-
-## How to read the scan response
-
-Always parse JSON `data`:
-
-| Field | Meaning |
+| Owner | Responsibility |
 |---|---|
-| `data.eventId` | PAM event id. Required for poll/outcome. |
-| `data.terminal` | `true` = finished. `false` = hold file and poll. |
-| `data.allowed` | If terminal and true → transfer now. If terminal and false → block and delete. |
-| `data.scanStatus` | Machine state (see below). |
-| `data.userMessage` | Show this exact string in the Guacamole file-transfer UI. |
-| `data.pollAfterSeconds` | Present when not terminal. Default **5**. |
+| **PAM** | Choose antimalware vs sandbox vs skip. Call ClamAV / CAPE. Apply **On Malware** and **On Scan Failure**. Persist the event. Serve status until terminal. |
+| **Guacamole** | Buffer the file. `POST` scan. If `terminal: false`, hold + poll. If `terminal: true` and `allowed: true`, transfer. If `terminal: true` and `allowed: false`, delete. PATCH outcome. Never call CAPE. Never pick a scanner by extension. |
 
-**`allowed: false` is not a block unless `terminal` is true.** If you still delete the file when Hold for review is set, you are treating a hold as a deny. That is a core bug.
+If **neither** scanner is configured, PAM returns allow + skip. Core must transfer. Do not fail closed.
 
-HTTP **202** + `terminal: false` is the hold path for **both** antimalware review and sandbox. Keep the bytes, poll status. Do not transfer. Do not delete.
+If **only antimalware** is configured: PAM scans with it (all names). Policy comes from that scanner’s **On Malware**. Uncovered types that are clean are allowed (no sandbox to fall through to).
 
-Antimalware Hold for admin review (malware found):
+If **antimalware + sandbox**: PAM still scans with antimalware first. If the file is **clean** and the extension is **not** in the AV list, PAM submits to sandbox. Core still only sees one scan POST, then maybe poll. Covered AV extensions: `.txt .gz .bz2 .xz .tar .zip .7z .cpio .uue`. Core must not re-implement this list.
+
+If **only sandbox**: PAM sandboxes files whose extension is **not** in the AV list. Covered AV extensions with no AV scanner are skipped/allowed.
+
+---
+
+## APIs (only these three). Header on all: `X-API-Key`
+
+Base: `{tbpam-backend-url}` e.g. `https://<pam-host>:4002`
+
+### 1. Scan (every SFTP upload/download)
+
+```
+POST {tbpam-backend-url}/v1/tbpam/scanners/scan
+Content-Type: application/octet-stream
+Body: raw file bytes
+```
+
+Headers (send all you have):
+
+- `X-File-Name`
+- `X-Username`
+- `X-Session-Id`  (Guacamole session id — used as hold-dir folder)
+- `X-Transfer-Id` (unique per transfer)
+- `X-Transfer-Direction`: `upload` or `download`
+- `X-Source-Path`
+- `X-Destination-Path`
+- `X-Connection-Id`
+- `X-Connection-Name`
+- `X-Asset-Hostname`
+- `X-Asset-Ip`
+- `X-File-Content-Type` when known
+
+### 2. Status poll (only while `terminal` is false)
+
+```
+GET {tbpam-backend-url}/v1/tbpam/file-scan-events/{eventId}/status
+```
+
+Poll every `data.pollAfterSeconds` (default 5). Stop when `data.terminal === true`. Never call CAPE.
+
+### 3. Outcome (after you transfer or throw the file away)
+
+```
+PATCH {tbpam-backend-url}/v1/tbpam/file-scan-events/{eventId}/outcome
+Content-Type: application/json
+```
+
+```json
+{ "status": "completed" }
+{ "status": "failed", "errorMessage": "SFTP write failed" }
+{ "status": "expired" }
+```
+
+`expired` = session died, restart, TTL, user cancelled, you deleted a hold without transferring. Idempotent. If PAM is down, still delete local bytes.
+
+**Session close is mandatory on this API.** If the user disconnects, PAM must receive `expired` for every held `eventId`. PAM then sets `scanStatus: "expired"` so admins cannot approve a file you already deleted. Status GET after that:
 
 ```json
 {
   "data": {
-    "eventId": 123,
-    "terminal": false,
+    "eventId": 12,
+    "terminal": true,
     "allowed": false,
-    "scanStatus": "pending_review",
-    "pollAfterSeconds": 5,
-    "userMessage": "Malware detected. Waiting for administrator approval before transfer."
+    "scanStatus": "expired",
+    "userMessage": "Session closed. This file is no longer available for review."
   }
 }
 ```
 
-Sandbox queued (PAM already chose CAPE; you do not):
+No new endpoint. Same PATCH. If you skip this call, File Review still shows a Review button for a file that no longer exists on disk.
+
+No other PAM APIs. No webhook. No CAPE URL.
+
+---
+
+## The only decision algorithm (use this, nothing else)
+
+Read JSON `data` from scan POST and from every status GET.
+
+```
+if data.terminal == false:
+    keep the original bytes
+    do not transfer, do not delete
+    poll GET .../file-scan-events/{data.eventId}/status
+    interval = data.pollAfterSeconds or 5
+
+if data.terminal == true AND data.allowed == true:
+    transfer now (from the held file if you held it)
+    then PATCH outcome completed or failed
+    delete local hold
+
+if data.terminal == true AND data.allowed == false:
+    do not transfer
+    show data.userMessage
+    delete local hold
+    PATCH outcome expired (or skip if you never held)
+```
+
+HTTP cheat sheet:
+
+| HTTP | Typical meaning |
+|---|---|
+| 200 + `terminal true` + `allowed true` | Transfer immediately |
+| 202 + `terminal false` | Hold and poll (`sandbox_queued` or `pending_review`) |
+| 200/4xx/5xx + `terminal true` + `allowed false` | Block and delete |
+
+If HTTP is 202 **or** `terminal` is false, it is a hold even if `allowed` is false.
+
+**Ignore these fields for go/no-go:** `infected`, `scanResult`, `actionTaken`, `malwareAction`, `failureAction`, `reason`, `threat`. They are audit. `infected: true` + `allowed: true` means “malware, but policy says transfer anyway” — **you must transfer**.
+
+---
+
+## `malwareAction` (PAM scanner config — core does not read this)
+
+PAM already applied it before answering you. Listed so you can understand logs, not to branch on them.
+
+| Value | UI label | When malware / sandbox threat is found, PAM returns |
+|---|---|---|
+| `block` | Block transfer | `terminal: true`, `allowed: false`, `scanStatus: "blocked"` |
+| `allow` | Allow transfer anyway | `terminal: true`, `allowed: true`, `scanStatus: "allowed"` |
+| `review` | Hold for admin review | HTTP 202, `terminal: false`, `allowed: false`, `scanStatus: "pending_review"`, then poll until `approved` or `rejected` |
+
+Separate field, **not** for malware: `failureAction` = `block` \| `escalate` \| `allow` — only when the scanner is down. Same JSON shape as above (`blocked` / `pending_review` / `allowed`). Core still only uses terminal/allowed/scanStatus.
+
+---
+
+## `scanStatus` (machine state — use with `terminal` + `allowed`)
+
+### Keep file, keep polling (`terminal: false`)
+
+| scanStatus | Meaning | Core UI |
+|---|---|---|
+| `sandbox_queued` | PAM submitted to CAPE | “Sandbox analysis in progress…” |
+| `sandbox_running` | CAPE still working | same |
+| `pending_review` | Admin must approve | “Waiting for administrator approval” |
+
+### Transfer (`terminal: true`, `allowed: true`)
+
+| scanStatus | Meaning |
+|---|---|
+| `allowed` | Clean, skip, or “transfer anyway” |
+| `approved` | Admin approved a held file |
+
+### Do not transfer (`terminal: true`, `allowed: false`)
+
+| scanStatus | Meaning |
+|---|---|
+| `blocked` | Policy deny (malware or scanner-down block) |
+| `rejected` | Admin rejected |
+| `expired` | Session/TTL cancelled the hold |
+| `scan_error` | Error and policy was block (`allowed` false). If `allowed` is true, treat as allow. |
+
+You may also see `bypassed` in older rows; treat like `allowed` if `allowed` is true.
+
+---
+
+## Example bodies you will actually get
+
+### A. No scanner configured — transfer
+
+HTTP 200
 
 ```json
 {
   "data": {
-    "eventId": 456,
+    "eventId": 1,
+    "terminal": true,
+    "allowed": true,
+    "scanStatus": "allowed",
+    "actionTaken": "skipped",
+    "userMessage": "No malware scanner is configured. Transfer allowed without scanning."
+  }
+}
+```
+
+### B. Antimalware only, file clean — transfer
+
+HTTP 200, `scanStatus: "allowed"`, `allowed: true`
+
+### C. Antimalware only, malware, On Malware = **allow** — transfer anyway
+
+HTTP 200
+
+```json
+{
+  "data": {
+    "eventId": 10,
+    "terminal": true,
+    "allowed": true,
+    "scanStatus": "allowed",
+    "malwareAction": "allow",
+    "infected": true,
+    "scanResult": "malicious",
+    "userMessage": "Malware detected: EICAR. Transfer allowed by administrator policy."
+  }
+}
+```
+
+If you block this, you are using `infected` instead of `allowed`. That is the current bug.
+
+### D. Antimalware only, malware, On Malware = **block**
+
+HTTP 200
+
+```json
+{
+  "data": {
+    "eventId": 11,
+    "terminal": true,
+    "allowed": false,
+    "scanStatus": "blocked",
+    "infected": true,
+    "userMessage": "Malware detected: EICAR. Transfer blocked."
+  }
+}
+```
+
+### E. Antimalware only, malware, On Malware = **review** — hold
+
+HTTP **202**
+
+```json
+{
+  "data": {
+    "eventId": 12,
+    "terminal": false,
+    "allowed": false,
+    "scanStatus": "pending_review",
+    "pollAfterSeconds": 5,
+    "malwareAction": "review",
+    "userMessage": "Malware detected: EICAR. Waiting for administrator approval before transfer."
+  }
+}
+```
+
+Hold bytes at `{tbpam-scan-hold-dir}/{sessionId}/{eventId}`. Poll status.
+
+Admin approves — status GET:
+
+```json
+{
+  "data": {
+    "eventId": 12,
+    "terminal": true,
+    "allowed": true,
+    "scanStatus": "approved",
+    "userMessage": "Administrator approved the file. Transfer will continue."
+  }
+}
+```
+
+Transfer from the hold file. Do not ask the user to resend.
+
+Admin rejects — status GET: `terminal: true`, `allowed: false`, `scanStatus: "rejected"`. Delete.
+
+### F. Sandbox path (PAM chose it; you did not) — hold then poll
+
+HTTP **202**
+
+```json
+{
+  "data": {
+    "eventId": 20,
     "terminal": false,
     "allowed": false,
     "scanStatus": "sandbox_queued",
@@ -86,185 +288,56 @@ Sandbox queued (PAM already chose CAPE; you do not):
 }
 ```
 
-HTTP 200 + `terminal: true` + `allowed: true` = transfer now (clean, skip, or Transfer anyway).
+Status while running: `sandbox_running`, still `terminal: false`.
 
-HTTP 200/4xx + `terminal: true` + `allowed: false` = block now. Show `userMessage`. Delete buffer.
+Then PAM applies **sandbox On Malware** on the **same eventId**:
 
-If **neither** scanner is configured, PAM **allows** and audits skip. Do not fail closed.
+- allow → `terminal: true`, `allowed: true`, `scanStatus: "allowed"`
+- review → `terminal: false`, `scanStatus: "pending_review"` (keep polling)
+- block → `terminal: true`, `allowed: false`, `scanStatus: "blocked"`
 
-Do **not** pick antimalware vs sandbox from file extension. Do **not** call ClamAV or CAPE. One scan POST; PAM routes: covered extension → antimalware; otherwise sandbox if configured.
+### G. File too large
 
-## Status poll (core → PAM only)
+HTTP 413, `terminal: true`, `allowed: false`, `scanStatus: "blocked"`. Do not hold.
 
-`GET {tbpam-backend-url}/v1/tbpam/file-scan-events/{eventId}/status`
+---
 
-Header `X-API-Key`.
+## Hold directory
 
-Compact body only:
-
-```json
-{
-  "data": {
-    "eventId": 123,
-    "terminal": false,
-    "scanStatus": "pending_review",
-    "allowed": false,
-    "pollAfterSeconds": 5,
-    "userMessage": "Sandbox analysis requires administrator approval before transfer."
-  }
-}
-```
-
-Poll every `pollAfterSeconds` (5s). Never poll CAPE `tasks/view` or `get/report`.
-
-### `scanStatus` handling
-
-Non-terminal (keep held file, keep polling, keep top-right icon):
-
-- `sandbox_queued`
-- `sandbox_running`
-- `pending_review`
-
-Terminal + transfer immediately from the held file:
-
-- `allowed`
-- `approved`
-
-Terminal + delete held file, do not transfer, show `userMessage`:
-
-- `blocked`
-- `rejected`
-- `expired`
-- `scan_error` (only if `allowed` is false; if `allowed` is true, treat as allow/skip)
-
-After a terminal decision, stop polling.
-
-## Held file storage
-
-For every non-terminal scan result, write original bytes to:
+Property:
 
 ```
-{tbpam-scan-hold-dir}/{sessionId}/{eventId}
+tbpam-backend-url: https://<pam-host>:4002
+tbpam-backend-api-key: <existing X-API-Key>
+tbpam-scan-hold-dir: /var/lib/guacamole/scan-hold
 ```
 
-Rules:
+Path: `{tbpam-scan-hold-dir}/{sessionId}/{eventId}`  
+Mode 0700 / 0600. Write `.part`, fsync, rename. Never put the user filename in the path.
 
-- `sessionId` and `eventId` are server-generated ids. Never interpolate user filenames into the path.
-- Directory mode `0700`, files `0600`, owner = Guacamole service user.
-- Write `{eventId}.part`, `fsync`, then atomic rename to `{eventId}`.
-- Keep original filename / source / destination / direction only as in-memory metadata (or a sibling `{eventId}.meta` json with those strings — no extra copies of file bytes).
-- Enforce the same max size already used before calling scan. Do not hold a file PAM already rejected as `too_large`.
-- After request completion, transfer **only from the held file**, never from a stale in-memory buffer.
+Delete hold + PATCH `expired` on: disconnect, tunnel close, browser refresh that kills the transfer, poll abort, reject/block, successful transfer (after `completed`), failed transfer (after `failed`), Guacamole shutdown. On process start: `rm -rf {holdDir}/*` then accept connections.
 
-## Top-right UI
+---
 
-While `scanStatus` is `sandbox_queued` or `sandbox_running`:
+## Tests core must pass (this is the 10% problem)
 
-- Icon + text: “Sandbox analysis in progress…”
-- Include filename and `userMessage`
+1. Antimalware only + On Malware **allow** + EICAR → POST returns `allowed: true` → **file arrives on the server**.
+2. Antimalware only + On Malware **block** + EICAR → file does not transfer.
+3. Antimalware only + On Malware **review** + EICAR → HTTP 202, hold, poll, admin approve → file transfers from hold.
+4. No scanners → file transfers.
+5. Antimalware + sandbox, `report.pdf` clean → 202 `sandbox_queued`, poll until allowed or blocked per sandbox policy.
+6. `notes.txt` with both scanners → antimalware only; no CAPE from core.
+7. Disconnect during `pending_review` → hold deleted, outcome `expired`.
 
-While `pending_review`:
+If (1) fails, print the scan JSON. If `allowed` is true and the file is still deleted, the bug is in core. If `allowed` is false and `malwareAction` is `block`, the PAM scanner On Malware was not saved as allow.
 
-- Icon + text: “Waiting for administrator approval”
-- Include filename
-
-On `approved` / `allowed`:
-
-- Notify “File approved. Transfer continuing.”
-- Start the original SFTP upload/download from the held file automatically. Do not ask the user to resend.
-
-On `blocked` / `rejected` / `expired` / denied error:
-
-- Notify with `userMessage`
-- Delete the held file
-
-If several files are in flight, show a count on the icon (`2 files being analyzed`).
-
-## Outcome callback (always, including cleanup)
-
-`PATCH {tbpam-backend-url}/v1/tbpam/file-scan-events/{eventId}/outcome`
-
-Header `X-API-Key`. JSON:
-
-```json
-{ "status": "completed" }
-{ "status": "failed", "errorMessage": "SFTP write failed" }
-{ "status": "expired" }
-```
-
-- `completed` / `failed` after you actually try the transfer
-- `expired` when the held file is discarded without transfer (session gone, restart, reject already handled as blocked — still fine to send `expired` on local delete of a non-transferred hold)
-
-Idempotent. If PAM is down, **still delete local files**. Log the failed callback; do not keep the bytes “until PAM answers”.
-
-## Session / process cleanup — mandatory
-
-Held files must not survive the session that created them if they were not approved **and transferred**.
-
-Delete `{holdDir}/{sessionId}/` (recursive) and call outcome `expired` for each known `eventId` in these cases:
-
-1. User disconnect
-2. Tunnel / connection close
-3. Browser refresh that destroys the transfer context
-4. Connection failure / exception
-5. Polling cancelled or interrupted
-6. Admin reject / PAM `blocked` / `rejected` / `expired`
-7. Successful transfer (delete after completed callback)
-8. Failed transfer (delete after failed callback)
-9. Guacamole graceful shutdown (iterate every session dir)
-10. JVM/container kill is covered by **startup purge** below
-
-If session close happens while status is still `sandbox_queued` / `sandbox_running` / `pending_review` / `approved` but transfer has not finished: delete bytes, send `expired`. The user must resubmit in a new session. Do not keep a review after the session is gone.
-
-## Startup purge and TTL
-
-On Guacamole start, **before accepting connections**:
-
-```
-rm -rf {tbpam-scan-hold-dir}/*
-```
-
-If you can recover `eventId`s from leftover `.meta` files, PATCH `expired` for each, then delete. If you cannot, still delete the bytes.
-
-Periodic sweeper (every 60s): delete any hold file older than the scan timeout you already use for the POST (or 15 minutes, whichever is larger) and PATCH `expired`.
-
-## Docker
-
-```
-volumes:
-  - guacamole_scan_hold:/var/lib/guacamole/scan-hold
-```
-
-or tmpfs. Do not share this directory with recordings.
-
-## Tests Guacamole must add
-
-Prove **no held file remains** after each of:
-
-- immediate allow
-- immediate block
-- sandbox allow (202 → poll allowed → auto transfer)
-- sandbox block
-- pending_review → approved → auto transfer
-- pending_review → rejected
-- disconnect / session close while queued or pending_review
-- browser refresh destroying transfer context
-- polling interruption
-- graceful shutdown
-- unclean restart + startup purge
-- TTL sweeper expiry
-
-Also prove:
-
-- CAPE is never called from core
-- poll uses only `/file-scan-events/{id}/status`
-- `guest.status=stopping` is irrelevant (you never see CAPE payloads)
-- approved transfer uses the held file path, not a re-download from the browser
+---
 
 ## Do not
 
-- Port the Python CAPE client into Java
-- Parse CAPE JSON
-- Invent a PAM→Guacamole push/webhook
-- Keep unapproved files after session close “in case the admin approves later”
-- Use user-controlled filenames as hold paths
+- Call ClamAV or CAPE
+- Branch on file extension
+- Branch on `infected` or `scanResult`
+- Treat HTTP 202 or `terminal: false` as a block
+- Invent extra Guacamole properties for CAPE
+- Expect a push/webhook from PAM

@@ -120,14 +120,17 @@ const normalizeCreatePayload = (payload) => {
     scanPath: String(
       payload.scanPath || (scannerType === 'sandbox' ? '/apiv2/tasks/create/file/' : '/scan'),
     ).trim() || (scannerType === 'sandbox' ? '/apiv2/tasks/create/file/' : '/scan'),
-    healthPath: String(payload.healthPath || '/health').trim() || '/health',
+    healthPath: String(
+      payload.healthPath
+      || (scannerType === 'sandbox' ? '/apiv2/' : '/health'),
+    ).trim() || (scannerType === 'sandbox' ? '/apiv2/' : '/health'),
     useTls: parsed.useTls,
     authentication: payload.authentication || 'none',
     status: payload.status || 'active',
     connectionTimeoutSec: Number(payload.connectionTimeoutSec ?? 30),
     scanTimeoutSec: Number(payload.scanTimeoutSec ?? 300),
     maxFileSizeMb: Number(payload.maxFileSizeMb ?? 1024),
-    failureAction: payload.failureAction || 'block',
+    failureAction: 'escalate',
     malwareAction: payload.malwareAction || 'block',
   };
 };
@@ -154,23 +157,33 @@ const endpointConfigChanged = (existing, next) =>
   || existing.scan_path !== next.scanPath
   || existing.health_path !== next.healthPath;
 
+const sandboxHealthPath = (path) => {
+  const normalized = String(path || '').trim();
+  if (!normalized || normalized === '/health') return '/apiv2/';
+  return normalized.startsWith('/') ? normalized : `/${normalized}`;
+};
+
 const runHealthCheckForConfig = async (config) => {
   if (config.scannerType === 'sandbox') {
+    const healthPath = sandboxHealthPath(config.healthPath);
     const result = await checkAntimalwareHealth({
       serverEndpoint: config.serverEndpoint,
       useTls: config.useTls,
-      healthPath: config.healthPath,
+      healthPath,
       connectionTimeoutSec: config.connectionTimeoutSec,
     });
+    const healthy = Number(result.statusCode) > 0 && Number(result.statusCode) < 500;
     return {
-      healthStatus: result.healthy ? 'healthy' : 'unhealthy',
+      healthStatus: healthy ? 'healthy' : 'unhealthy',
       healthDetails: {
-        operational: result.healthy,
-        checks: { health: { ok: result.healthy, statusCode: result.statusCode, latencyMs: result.latencyMs } },
-        urls: buildScannerUrls(config),
+        operational: healthy,
+        checks: { health: { ok: healthy, statusCode: result.statusCode, latencyMs: result.latencyMs, path: healthPath } },
+        urls: buildScannerUrls({ ...config, healthPath }),
       },
-      healthy: result.healthy,
-      message: result.healthy ? 'Sandbox scanner health check passed' : `Health check failed (HTTP ${result.statusCode})`,
+      healthy,
+      message: healthy
+        ? 'Sandbox scanner health check passed'
+        : `Health check failed (HTTP ${result.statusCode})`,
     };
   }
 
@@ -352,7 +365,7 @@ scannerService.updateScanner = async (id, payload) => {
       maxFileSizeMb: payload.maxFileSizeMb !== undefined
         ? Number(payload.maxFileSizeMb)
         : existing.max_file_size_mb,
-      failureAction: payload.failureAction ?? existing.failure_action,
+      failureAction: 'escalate',
       malwareAction: payload.malwareAction ?? existing.malware_action ?? 'block',
     };
 
@@ -595,6 +608,7 @@ const buildScanApiResponse = ({
     actionTaken,
     userMessage,
     failureAction: scanner?.failure_action ?? 'block',
+    malwareAction: scanner?.malware_action ?? 'block',
     infected,
     threat,
     maxFileSizeMb: scanner?.max_file_size_mb ?? DEFAULT_MAX_FILE_SIZE_MB,
@@ -859,7 +873,7 @@ const submitToSandbox = async ({
       success: true,
     });
   } catch (error) {
-    const policy = resolveScanErrorPolicy(scanner.failure_action || 'block', error.message);
+    const policy = resolveScanErrorPolicy('escalate', error.message);
     const scanStatus = policy.actionTaken === 'pending_approval'
       ? 'pending_review'
       : (policy.allowed ? 'allowed' : 'blocked');
@@ -1094,7 +1108,7 @@ scannerService.scanFileBuffer = async ({
       }
     }
 
-    const policy = resolveScanErrorPolicy(scanner?.failure_action || 'block', error.message);
+    const policy = resolveScanErrorPolicy('escalate', error.message);
     const eventId = logEvent ? await persistFileScanEvent({
       scanner,
       metadata,
@@ -1232,7 +1246,7 @@ const applySandboxFailure = async (event, errorMessage) => {
   const failureAction = event.failure_action
     || event.policy_snapshot?.failureAction
     || 'block';
-  const policy = resolveScanErrorPolicy(failureAction, errorMessage);
+  const policy = resolveScanErrorPolicy('escalate', errorMessage);
   const scanStatus = policy.actionTaken === 'pending_approval'
     ? 'pending_review'
     : (policy.allowed ? 'allowed' : 'blocked');
@@ -1403,7 +1417,15 @@ scannerService.reviewFileScanEvent = async (id, payload = {}, actor = {}) => {
     if (existing.rows.length === 0) {
       return { status: 404, success: false, message: 'File scan event not found' };
     }
-    if (existing.rows[0].scan_status !== 'pending_review') {
+    const row = existing.rows[0];
+    if (row.scan_status === 'expired' || row.transfer_status === 'expired') {
+      return {
+        status: 409,
+        success: false,
+        message: 'This session is closed. The file is no longer available for review.',
+      };
+    }
+    if (row.scan_status !== 'pending_review') {
       return { status: 409, success: false, message: 'File is not waiting for administrator review' };
     }
 
@@ -1469,6 +1491,7 @@ scannerService.updateFileScanEventOutcome = async (id, payload = {}) => {
     }
 
     const errorMessage = payload.errorMessage ? String(payload.errorMessage).slice(0, 2000) : null;
+    // expired SQL only uses $1/$2 — do not skip $2 (pg error: could not determine data type of parameter $2)
     const result = await query(
       status === 'expired'
         ? `UPDATE file_scan_events SET
@@ -1486,9 +1509,15 @@ scannerService.updateFileScanEventOutcome = async (id, payload = {}) => {
               WHEN transfer_status IN ('completed', 'failed') THEN decision_reason
               ELSE 'expired'
             END,
+            action_taken = CASE
+              WHEN transfer_status IN ('completed', 'failed') THEN action_taken
+              WHEN scan_status IN ('pending_review', 'sandbox_queued', 'sandbox_running')
+                OR action_taken = 'pending_approval' THEN 'blocked'
+              ELSE action_taken
+            END,
             user_message = CASE
               WHEN transfer_status IN ('completed', 'failed') THEN user_message
-              ELSE COALESCE($3, 'Session closed. Held file was discarded.')
+              ELSE COALESCE($2, 'Session closed. This file is no longer available for review.')
             END,
             updated_at = CURRENT_TIMESTAMP
            WHERE id = $1
@@ -1503,7 +1532,7 @@ scannerService.updateFileScanEventOutcome = async (id, payload = {}) => {
             updated_at = CURRENT_TIMESTAMP
            WHERE id = $1
            RETURNING id, transfer_status, transfer_completed_at`,
-      [id, status, errorMessage],
+      status === 'expired' ? [id, errorMessage] : [id, status, errorMessage],
       { isWrite: true },
     );
 
@@ -1601,8 +1630,12 @@ scannerService.listFileScanEvents = async (queryParams = {}) => {
     }
     if (isReviewQueueRequest(queryParams)) {
       conditions.push(`(
-        e.scan_status = 'pending_review'
-        OR e.action_taken = 'pending_approval'
+        e.scan_status IN ('pending_review', 'approved', 'rejected', 'expired')
+        OR (
+          e.action_taken = 'pending_approval'
+          AND e.scan_status IS DISTINCT FROM 'allowed'
+          AND e.scan_status IS DISTINCT FROM 'blocked'
+        )
       )`);
     } else if (queryParams.scanStatus) {
       conditions.push(`e.scan_status = $${idx++}`);

@@ -6,7 +6,7 @@ import { getApiData, patchApiData } from '../../utils/api_new';
 import { PAM_BACKEND_API } from '../../constants/pam_backend_api';
 import { FileReviewHeaderCells } from './FileReviewHeaderCells';
 import FileReviewModal from './FileReviewModal';
-import { isPendingAdminReview } from './fileActivityLogConstants';
+import { isAdminReviewQueueRow } from './fileActivityLogConstants';
 
 const PAGE_SIZE = 10;
 
@@ -34,15 +34,17 @@ const FileReviewQueue = () => {
     try {
       if (!silent) setLoading(true);
       const response = await getApiData(
-        PAM_BACKEND_API.FILE_SCAN_EVENT_QUEUE(page + 1, PAGE_SIZE),
+        PAM_BACKEND_API.FILE_SCAN_EVENTS(page + 1, PAGE_SIZE, {
+          forReview: 'true',
+        }),
       );
       const raw = Array.isArray(response?.data) ? response.data : [];
-      const pending = raw.filter(isPendingAdminReview);
-      setRows(pending);
+      const reviewRows = raw.filter(isAdminReviewQueueRow);
+      setRows(reviewRows);
       setTotal(
-        pending.length === raw.length
-          ? (response?.pagination?.total ?? pending.length)
-          : pending.length,
+        reviewRows.length === raw.length
+          ? (response?.pagination?.total ?? reviewRows.length)
+          : reviewRows.length,
       );
       setLastUpdatedAt(new Date());
     } catch (err) {
@@ -104,7 +106,8 @@ const FileReviewQueue = () => {
             File Review
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Files waiting for administrator approval. Clean transfers and already-decided files stay in File Activity Log.
+            Files held for administrator review, including approved, rejected, and session-closed items.
+            Clean automatic transfers stay in File Activity Log.
           </p>
           <p className="mt-1 text-xs text-slate-400">
             Auto-refreshes every 10 seconds
@@ -123,7 +126,7 @@ const FileReviewQueue = () => {
       </div>
 
       <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-1.5 text-sm text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
-        {total} pending
+        {total} in review
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900/50">
@@ -139,7 +142,7 @@ const FileReviewQueue = () => {
           externalPagination
           loading={loading}
           dataLoading={loading}
-          emptyMessage="No files waiting for review"
+          emptyMessage="No review history"
         />
       </div>
 

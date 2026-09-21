@@ -10,7 +10,6 @@ import {
 } from 'lucide-react';
 import {
   endpointUsesTls,
-  getFailureActionLabel,
   getHealthStatusMeta,
   getMalwareActionLabel,
   getScannerTypeLabel,
@@ -115,12 +114,7 @@ const ScannerCard = ({ scanner, onEdit, onDelete }) => {
         />
         <DetailItem
           icon={AlertTriangle}
-          label="On Scan Failure"
-          value={getFailureActionLabel(scanner.failureAction)}
-        />
-        <DetailItem
-          icon={Shield}
-          label="On Malware"
+          label="On malware detected"
           value={getMalwareActionLabel(scanner.malwareAction)}
         />
         <DetailItem

@@ -35,7 +35,10 @@ export const isReviewQueueRequest = (query = {}) => {
 export const isAdminReviewQueueRow = (row = {}) => {
   const scanStatus = String(row.scanStatus || row.scan_status || '').toLowerCase();
   const action = String(row.action || row.action_taken || '').toLowerCase();
-  return scanStatus === 'pending_review' || action === 'pending_approval';
+  const transfer = String(row.transferStatus || row.transfer_status || '').toLowerCase();
+  if (scanStatus === 'pending_review' && transfer !== 'expired') return true;
+  if (scanStatus === 'approved' || scanStatus === 'rejected' || scanStatus === 'expired') return true;
+  return action === 'pending_approval' && scanStatus !== 'allowed' && scanStatus !== 'blocked';
 };
 
 export const sanitizeFileScanMetadata = (input = {}) => ({
