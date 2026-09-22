@@ -140,3 +140,12 @@ scannerController.scanFileForTransfer = async (req, res) => {
     send(res, { status: 500, success: false, message: error.message || 'Internal Server Error' });
   }
 };
+
+
+scannerController.auditTransfer = async (req, res) => {
+  try {
+    send(res, await scannerService.auditTransfer(req.body || {}));
+  } catch (error) {
+    send(res, { status: 500, success: false, message: error.message || 'Internal Server Error' });
+  }
+};

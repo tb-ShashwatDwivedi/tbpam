@@ -910,6 +910,62 @@ const submitToSandbox = async ({
   }
 };
 
+
+scannerService.auditTransfer = async (payload = {}) => {
+  try {
+    const metadata = sanitizeFileScanMetadata({
+      fileName: payload.fileName,
+      username: payload.username,
+      sessionId: payload.sessionId,
+      transferId: payload.transferId,
+      direction: payload.direction || 'download',
+      source: payload.sourcePath || payload.source,
+      destination: payload.destinationPath || payload.destination,
+      contentType: payload.contentType,
+      connectionId: payload.connectionId,
+      connectionName: payload.connectionName,
+      assetHostname: payload.assetHostname,
+      assetIp: payload.assetIp,
+    });
+    if (!metadata.direction) {
+      metadata.direction = 'outbound';
+    }
+    const fileSizeBytes = Number.isFinite(Number(payload.fileSizeBytes))
+      ? Number(payload.fileSizeBytes)
+      : null;
+    const eventId = await persistFileScanEvent({
+      scanner: null,
+      metadata,
+      fileSizeBytes,
+      fileHash: null,
+      scanResult: 'cannot_inspect',
+      actionTaken: 'skipped',
+      reason: 'download_not_scanned',
+      userMessage: 'Download logged without malware scan (outbound).',
+      scanResponse: { auditOnly: true },
+      transferStatus: 'completed',
+      scanStatus: 'allowed',
+    });
+    return {
+      status: 200,
+      success: true,
+      message: 'Outbound transfer logged',
+      data: {
+        eventId,
+        terminal: true,
+        allowed: true,
+        scanStatus: 'allowed',
+        actionTaken: 'skipped',
+        reason: 'download_not_scanned',
+        direction: metadata.direction,
+      },
+    };
+  } catch (error) {
+    console.error('[Scanner] auditTransfer error:', error);
+    return { status: 500, success: false, message: error.message };
+  }
+};
+
 scannerService.scanFileBuffer = async ({
   buffer,
   fileSizeBytes = null,

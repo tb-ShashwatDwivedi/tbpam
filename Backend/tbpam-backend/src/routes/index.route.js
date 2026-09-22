@@ -59,6 +59,11 @@ router.get("/api-logs/admin-events", apiKeyAuth, controller.getApiKeyAdminEventL
 router.get("/api-logs/session-history", apiKeyAuth, controller.getApiKeySessionHistoryLogs);
 router.get("/api-logs/hsm-events", apiKeyAuth, controller.getApiKeyHsmEventLogs);
 router.post("/ingest/host-auth", apiKeyAuth, ingestHostAuthHttp);
+router.post(
+  "/file-scan-events/audit",
+  apiKeyAuth,
+  scannerController.auditTransfer,
+);
 router.patch(
   "/file-scan-events/:id/outcome",
   apiKeyAuth,
