@@ -70,6 +70,14 @@ scannerController.listFileScanEvents = async (req, res) => {
   }
 };
 
+scannerController.exportFileScanEvents = async (req, res) => {
+  try {
+    send(res, await scannerService.listFileScanEvents({ ...req.query, export: 'true' }));
+  } catch (error) {
+    send(res, { status: 500, success: false, message: error.message || 'Internal Server Error' });
+  }
+};
+
 scannerController.listPendingFileReviews = async (req, res) => {
   try {
     send(res, await scannerService.listFileScanEvents({ ...req.query, forReview: 'true' }));
@@ -80,7 +88,7 @@ scannerController.listPendingFileReviews = async (req, res) => {
 
 scannerController.getFileScanEventStats = async (req, res) => {
   try {
-    send(res, await scannerService.getFileScanEventStats());
+    send(res, await scannerService.getFileScanEventStats(req.query));
   } catch (error) {
     send(res, { status: 500, success: false, message: error.message || 'Internal Server Error' });
   }

@@ -4,6 +4,7 @@ import {
   isReviewQueueRequest,
   normalizeTransferDirection,
   normalizeTransferStatus,
+  parseFileScanIntervalDays,
   parseFileScanPagination,
   sanitizeFileScanMetadata,
 } from '../../src/helpers/fileScanEvent.js';
@@ -25,6 +26,7 @@ describe('file scan event contract', () => {
       page: 2,
       limit: 10,
       offset: 10,
+      exporting: false,
     });
   });
 
@@ -43,7 +45,28 @@ describe('file scan event contract', () => {
       page: 1,
       limit: 100,
       offset: 0,
+      exporting: false,
     });
+  });
+
+  test('export pagination raises the cap and default limit', () => {
+    expect(parseFileScanPagination({ export: 'true' })).toEqual({
+      page: 1,
+      limit: 5000,
+      offset: 0,
+      exporting: true,
+    });
+  });
+
+  test.each([
+    ['1d', 1],
+    ['7 days', 7],
+    ['30d', 30],
+    ['0d', null],
+    ['400d', null],
+    ['', null],
+  ])('parses interval %p as %p days', (interval, expected) => {
+    expect(parseFileScanIntervalDays(interval)).toBe(expected);
   });
 
   test('sanitizes and bounds metadata from tbpam-core', () => {

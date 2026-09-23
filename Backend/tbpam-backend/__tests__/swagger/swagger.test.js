@@ -33,6 +33,12 @@ describe('Swagger integration', () => {
     expect(spec.paths['/linux-creds']).toBeDefined();
     expect(spec.paths['/linux-rotate']).toBeDefined();
     expect(spec.paths['/break-glass']).toBeDefined();
+    expect(spec.paths['/scanners']).toBeDefined();
+    expect(spec.paths['/scanners/scan']).toBeDefined();
+    expect(spec.paths['/file-scan-events']).toBeDefined();
+    expect(spec.paths['/file-scan-events/export']).toBeDefined();
+    expect(spec.paths['/file-scan-events/{id}/outcome']).toBeDefined();
+    expect(spec.paths['/file-scan-events/audit']).toBeDefined();
     expect(spec.paths['/getAuthToken']).toBeUndefined();
   });
 
