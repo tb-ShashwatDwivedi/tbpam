@@ -118,6 +118,9 @@ const signatureScore = (signature) => {
   return Number.isFinite(severity) && severity > 0 ? severity : 1;
 };
 
+/** CAPE sets alert:false on informational matches; only alerting sigs affect score/threat. */
+const isAlertingCapeSignature = (signature) => signature?.alert !== false;
+
 export const getCapeTaskStatus = (payload) => {
   const status = payload?.data?.status;
   return typeof status === 'string' && status.length > 0 ? status : null;
@@ -133,7 +136,9 @@ export const verdictFromCapeReport = (report) => {
   const signals = {
     capeYara: filterYaraNames(report?.target?.file?.cape_yara),
     yara: filterYaraNames(report?.target?.file?.yara),
-    signatures: uniqueBoundedNames(report?.signatures),
+    signatures: uniqueBoundedNames(
+      (report?.signatures || []).filter(isAlertingCapeSignature),
+    ),
   };
 
   const scoreYara = (entries, weight) => {
@@ -152,6 +157,7 @@ export const verdictFromCapeReport = (report) => {
     const seen = new Set();
     let total = 0;
     for (const entry of entries || []) {
+      if (!isAlertingCapeSignature(entry)) continue;
       const name = extractName(entry);
       if (!name || seen.has(name)) continue;
       seen.add(name);
@@ -160,10 +166,17 @@ export const verdictFromCapeReport = (report) => {
     return total;
   };
 
-  const score =
+  const computedScore =
     scoreYara(report?.target?.file?.cape_yara, 5) +
     scoreYara(report?.target?.file?.yara, 2) +
     scoreSignatures(report?.signatures);
+
+  const capeMalscore = Number(report?.malscore);
+  const score = computedScore > 0
+    && Number.isFinite(capeMalscore)
+    && capeMalscore >= 0
+    ? Math.max(computedScore, capeMalscore)
+    : computedScore;
 
   const incomplete = isIncompleteAnalysis(report);
   let action;

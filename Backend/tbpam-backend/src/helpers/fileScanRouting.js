@@ -29,7 +29,8 @@ export const selectScanRoute = ({ fileName, hasAntimalware, hasSandbox }) => {
   if (hasAntimalware) {
     return 'antimalware';
   }
-  if (hasSandbox && !isAntimalwareCovered(fileName)) {
+  // ponytail: AV-covered extensions only skip when no scanner at all; sandbox is the fallback AV.
+  if (hasSandbox) {
     return 'sandbox';
   }
   return 'bypass';

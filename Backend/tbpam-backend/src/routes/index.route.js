@@ -214,6 +214,7 @@ router.delete("/scanners/:id", scannerController.deleteScanner);
 router.post("/scanners/:id/health-check", scannerController.checkScannerHealth);
 router.get("/file-scan-events", scannerController.listFileScanEvents);
 router.get("/file-scan-events/stats", scannerController.getFileScanEventStats);
+router.get("/file-scan-events/export", scannerController.exportFileScanEvents);
 router.get("/file-scan-events/review", scannerController.listPendingFileReviews);
 router.patch("/file-scan-events/:id/review", scannerController.reviewFileScanEvent);
 

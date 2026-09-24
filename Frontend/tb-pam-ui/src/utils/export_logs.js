@@ -77,10 +77,14 @@ function formatCellValue(value, key = "") {
 }
 
 /** Build header labels (humanized) and body rows from normalized data. */
-function buildExportData(rows) {
+function buildExportData(rows, columns) {
   const normalized = rows.map(normalizeRow);
-  const keys = getHeadersFromRows(normalized);
-  const headers = keys.map(keyToHeader);
+  const keys = Array.isArray(columns) && columns.length
+    ? columns.map((col) => col.key).filter(Boolean)
+    : getHeadersFromRows(normalized);
+  const headers = Array.isArray(columns) && columns.length
+    ? columns.map((col) => col.header || keyToHeader(col.key))
+    : keys.map(keyToHeader);
   const body = normalized.map((row) =>
     keys.map((key) => formatCellValue(row[key], key))
   );
@@ -114,14 +118,34 @@ function downloadCSV(csv, filename) {
 
 function downloadPDF(headers, bodyRows, filename) {
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+  const fontSize = headers.length > 10 ? 7 : 8;
   autoTable(doc, {
     head: [headers],
     body: bodyRows,
-    startY: 10,
-    styles: { fontSize: 8, overflow: "linebreak" },
-    headStyles: { fillColor: [71, 85, 105] },
+    startY: 16,
+    margin: { left: 8, right: 8, top: 12, bottom: 10 },
+    tableWidth: "auto",
+    styles: {
+      fontSize,
+      cellPadding: 1.6,
+      overflow: "linebreak",
+      valign: "middle",
+      minCellHeight: 6,
+    },
+    headStyles: {
+      fillColor: [71, 85, 105],
+      textColor: 255,
+      fontSize,
+      fontStyle: "bold",
+      overflow: "linebreak",
+      halign: "left",
+      valign: "middle",
+    },
     alternateRowStyles: { fillColor: [248, 250, 252] },
   });
+  doc.setFontSize(11);
+  doc.setTextColor(51, 65, 85);
+  doc.text(filename.replace(/_\d+\.\w+$/, "").replace(/_/g, " "), 8, 10);
   doc.save(filename);
 }
 
@@ -137,19 +161,22 @@ export const exportLogs = async (apiUrl, params = {}) => {
     interval = "1d",
     format = EXPORT_FORMATS.CSV,
     filenameBase = "audit_logs",
+    columns,
+    transformRow,
     ...restParams
   } = params;
 
   try {
     const res = await getApiData(apiUrl, { interval, ...restParams });
-    const rows = res?.data ?? res?.logs ?? [];
+    const rawRows = res?.data ?? res?.logs ?? [];
+    const rows = typeof transformRow === "function" ? rawRows.map(transformRow) : rawRows;
 
     if (!rows.length) {
       toast.error("No data to export");
       return;
     }
 
-    const { headers, body } = buildExportData(rows);
+    const { headers, body } = buildExportData(rows, columns);
     const ext = format === EXPORT_FORMATS.PDF ? "pdf" : "csv";
     const filename = getNextExportFilename(filenameBase, ext);
 

@@ -136,6 +136,51 @@ describe('verdictFromCapeReport', () => {
     expect(verdict.scanResult).toBe('suspicious');
   });
 
+  it('ignores CAPE informational signatures (alert:false) such as benign text uploads', () => {
+    const verdict = verdictFromCapeReport({
+      info: { duration: 17, machine: { platform: 'linux' } },
+      malscore: 4.6,
+      target: {
+        file: {
+          name: 'api-template.http',
+          type: 'ASCII text, with no line terminators',
+          yara: [{ name: 'domain', meta: { author: 'test' } }],
+          cape_yara: [],
+        },
+      },
+      signatures: [
+        { name: 'stealth_network', severity: 1, alert: false },
+        { name: 'reads_files', severity: 1, alert: false },
+        { name: 'drops_files', severity: 2, alert: false, data: [] },
+        { name: 'writes_files', severity: 2, alert: false },
+        { name: 'binary_yara', severity: 3, alert: false },
+      ],
+    });
+
+    expect(verdict.signals.signatures).toEqual([]);
+    expect(verdict.score).toBe(0);
+    expect(verdict.scanResult).toBe('clean');
+    expect(verdict.action).toBe('allow');
+  });
+
+  it('treats alert:true signatures as malicious when score reaches block threshold', () => {
+    const verdict = verdictFromCapeReport({
+      info: { duration: 17, machine: { platform: 'linux' } },
+      malscore: 4.6,
+      target: { file: { name: 'evil.bin' } },
+      signatures: [
+        { name: 'stealth_network', severity: 1, alert: false },
+        { name: 'cnc_communication', severity: 3, alert: true },
+        { name: 'persistence_registry', severity: 3, alert: true },
+        { name: 'ransomware_file_encryption', severity: 3, alert: true },
+      ],
+    });
+
+    expect(verdict.scanResult).toBe('malicious');
+    expect(verdict.action).toBe('block');
+    expect(verdict.score).toBeGreaterThanOrEqual(8);
+  });
+
   it('returns clean for score below 4', () => {
     const verdict = verdictFromCapeReport({
       info: { duration: 15, machine: { platform: 'linux' } },

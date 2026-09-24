@@ -6,6 +6,7 @@ import { operationsSwaggerDocs } from './docs/operations.js';
 import { securitySwaggerDocs } from './docs/security.js';
 import { systemSwaggerDocs } from './docs/system.js';
 import { vaultBrokerSwaggerDocs } from './docs/vaultBroker.js';
+import { scannersSwaggerDocs } from './docs/scanners.js';
 
 const swaggerSections = [
   systemSwaggerDocs,
@@ -14,6 +15,7 @@ const swaggerSections = [
   operationsSwaggerDocs,
   securitySwaggerDocs,
   vaultBrokerSwaggerDocs,
+  scannersSwaggerDocs,
 ];
 
 const uniqueTagsByName = (tags) => {

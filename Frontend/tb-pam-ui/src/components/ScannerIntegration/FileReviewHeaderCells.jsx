@@ -1,9 +1,12 @@
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import {
+  formatDecisionReason,
   formatLogTimestamp,
   getScanResultMeta,
+  getFileReviewStatusLabel,
   getScanStatusMeta,
   isPendingAdminReview,
+  isTransferCancelledByUser,
 } from './fileActivityLogConstants';
 
 export const FileReviewHeaderCells = (onReview) => [
@@ -82,7 +85,7 @@ export const FileReviewHeaderCells = (onReview) => [
     flex: 0.9,
     renderCell: (row) => {
       const meta = getScanResultMeta(row?.row?.scanResult);
-      const detail = row?.row?.threat || row?.row?.reason;
+      const detail = row?.row?.threat || formatDecisionReason(row?.row?.reason);
       return (
         <div className="min-w-0">
           <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${meta.badgeClass}`}>
@@ -102,10 +105,16 @@ export const FileReviewHeaderCells = (onReview) => [
     header: 'Status',
     flex: 0.8,
     renderCell: (row) => {
-      const meta = getScanStatusMeta(row?.row?.scanStatus);
+      const label = getFileReviewStatusLabel(row?.row);
+      const meta = isTransferCancelledByUser(row?.row)
+        ? {
+          label,
+          badgeClass: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+        }
+        : getScanStatusMeta(row?.row?.scanStatus);
       return (
         <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${meta.badgeClass}`}>
-          {meta.label}
+          {label}
         </span>
       );
     },
@@ -125,9 +134,11 @@ export const FileReviewHeaderCells = (onReview) => [
         </button>
       ) : (
         <span className="text-xs text-slate-500">
-          {row?.row?.scanStatus === 'expired' || row?.row?.transferStatus === 'expired'
-            ? 'Session closed'
-            : (row?.row?.reviewedBy || '—')}
+          {isTransferCancelledByUser(row?.row)
+            ? 'Cancelled by user'
+            : row?.row?.scanStatus === 'expired' || row?.row?.transferStatus === 'expired'
+              ? 'Session closed'
+              : (row?.row?.reviewedBy || '—')}
         </span>
       )
     ),

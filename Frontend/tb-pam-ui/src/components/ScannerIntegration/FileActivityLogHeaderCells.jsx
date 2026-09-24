@@ -1,5 +1,13 @@
 import { ArrowDown, ArrowUp } from 'lucide-react';
-import { formatLogTimestamp, getActionMeta, getScanResultMeta, getScanStatusMeta } from './fileActivityLogConstants';
+import {
+  formatDecisionReason,
+  formatLogTimestamp,
+  formatScannerName,
+  getFileActionDisplayMeta,
+  getFileScanStatusDisplayMeta,
+  getScanResultMeta,
+  getTransferStatusLabel,
+} from './fileActivityLogConstants';
 
 const StatusBadge = ({ dotClass, badgeClass, label }) => (
   <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${badgeClass}`}>
@@ -86,8 +94,8 @@ export const FileActivityLogHeaderCells = () => [
     header: 'Scanner',
     flex: 1.1,
     renderCell: (row) => (
-      <span className="truncate" title={row?.row?.scanner}>
-        {row?.row?.scanner || '-'}
+      <span className="truncate" title={formatScannerName(row?.row?.scanner)}>
+        {formatScannerName(row?.row?.scanner)}
       </span>
     ),
   },
@@ -97,7 +105,7 @@ export const FileActivityLogHeaderCells = () => [
     flex: 0.9,
     renderCell: (row) => {
       const meta = getScanResultMeta(row?.row?.scanResult);
-      const detail = row?.row?.threat || row?.row?.reason;
+      const detail = row?.row?.threat || formatDecisionReason(row?.row?.reason);
       return (
         <div className="min-w-0">
           <StatusBadge {...meta} label={meta.label} />
@@ -115,7 +123,7 @@ export const FileActivityLogHeaderCells = () => [
     header: 'Status',
     flex: 0.9,
     renderCell: (row) => {
-      const meta = getScanStatusMeta(row?.row?.scanStatus || row?.row?.action);
+      const meta = getFileScanStatusDisplayMeta(row?.row);
       return (
         <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${meta.badgeClass}`}>
           {meta.label}
@@ -128,7 +136,7 @@ export const FileActivityLogHeaderCells = () => [
     header: 'Action',
     flex: 0.8,
     renderCell: (row) => {
-      const meta = getActionMeta(row?.row?.action);
+      const meta = getFileActionDisplayMeta(row?.row);
       return (
         <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${meta.badgeClass}`}>
           {meta.label}
@@ -140,20 +148,10 @@ export const FileActivityLogHeaderCells = () => [
     key: 'transferStatus',
     header: 'Transfer',
     flex: 0.8,
-    renderCell: (row) => {
-      const value = row?.row?.transferStatus || 'not_started';
-      const labels = {
-        not_started: 'Not started',
-        in_progress: 'In progress',
-        completed: 'Completed',
-        failed: 'Failed',
-        expired: 'Expired',
-      };
-      return (
-        <span title={row?.row?.errorMessage || row?.row?.userMessage}>
-          {labels[value] || value}
-        </span>
-      );
-    },
+    renderCell: (row) => (
+      <span title={row?.row?.errorMessage || row?.row?.userMessage}>
+        {getTransferStatusLabel(row?.row)}
+      </span>
+    ),
   },
 ];

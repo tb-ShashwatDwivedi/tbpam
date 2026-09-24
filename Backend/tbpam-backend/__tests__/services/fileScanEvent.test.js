@@ -2,10 +2,12 @@ import { describe, expect, test } from '@jest/globals';
 import {
   isAdminReviewQueueRow,
   isReviewQueueRequest,
+  isTransferCancelledByUser,
   normalizeTransferDirection,
   normalizeTransferStatus,
   parseFileScanIntervalDays,
   parseFileScanPagination,
+  resolveTransferDisplayLabel,
   sanitizeFileScanMetadata,
 } from '../../src/helpers/fileScanEvent.js';
 
@@ -111,6 +113,45 @@ describe('file scan event contract', () => {
   });
 });
 
+describe('transfer display label', () => {
+  test.each([
+    [{
+      scan_status: 'allowed',
+      action_taken: 'skipped',
+      transfer_status: 'in_progress',
+      direction: 'inbound',
+    }, 'Allowed'],
+    [{
+      scan_status: 'allowed',
+      action_taken: 'skipped',
+      transfer_status: 'in_progress',
+      direction: 'outbound',
+    }, 'Completed'],
+    [{
+      scan_status: 'rejected',
+      action_taken: 'blocked',
+      transfer_status: 'not_started',
+    }, 'Blocked'],
+    [{
+      scan_status: 'blocked',
+      action_taken: 'blocked',
+      transfer_status: 'not_started',
+    }, 'Blocked'],
+    [{
+      scan_status: 'pending_review',
+      action_taken: 'pending_approval',
+      transfer_status: 'not_started',
+    }, 'Held'],
+    [{
+      scan_status: 'approved',
+      action_taken: 'allowed',
+      transfer_status: 'not_started',
+    }, 'Awaiting transfer'],
+  ])('%j → %s', (row, expected) => {
+    expect(resolveTransferDisplayLabel(row)).toBe(expected);
+  });
+});
+
 describe('file review queue query flag', () => {
   test.each([
     [{ forReview: 'true' }, true],
@@ -120,6 +161,26 @@ describe('file review queue query flag', () => {
     [{}, false],
   ])('%j is review queue=%s', (query, expected) => {
     expect(isReviewQueueRequest(query)).toBe(expected);
+  });
+
+  test('cancelled transfer detected from user_message when transfer still not_started', () => {
+    expect(isTransferCancelledByUser({
+      user_message: 'Transfer cancelled by user.',
+      transfer_status: 'not_started',
+    })).toBe(true);
+  });
+
+  test('cancelled transfer stays in review history but is detectable', () => {
+    expect(isTransferCancelledByUser({ reason: 'cancelled_by_user' })).toBe(true);
+    expect(isAdminReviewQueueRow({
+      scanStatus: 'expired',
+      transferStatus: 'failed',
+      reason: 'cancelled_by_user',
+    })).toBe(true);
+    expect(isAdminReviewQueueRow({
+      scanStatus: 'pending_review',
+      transferStatus: 'failed',
+    })).toBe(false);
   });
 
   test.each([

@@ -1,6 +1,7 @@
 import { Modal, FormTextarea } from '@tb/cybersio-platform-shared';
 import { useEffect, useState } from 'react';
 import { formatLogTimestamp, getScanResultMeta } from './fileActivityLogConstants';
+import { getFailureActionLabel, getMalwareActionLabel } from './scannerConstants';
 
 const Detail = ({ label, value }) => (
   <div className="min-w-0">
@@ -41,10 +42,22 @@ const FileReviewModal = ({ isOpen, file, saving, onClose, onSubmit }) => {
         <Detail label="Destination" value={file?.destination} />
         <Detail label="Scanner" value={file?.scanner} />
         <Detail
-          label="Result"
+          label="Scan result"
           value={
-            [result.label, file?.threat || file?.reason].filter(Boolean).join(' — ')
+            [result.label, file?.threat].filter(Boolean).join(' — ')
           }
+        />
+        <Detail
+          label="Hold reason"
+          value={file?.reason ? String(file.reason).replace(/_/g, ' ') : '-'}
+        />
+        <Detail
+          label="On malware detected"
+          value={getMalwareActionLabel(file?.malwarePolicy) || '-'}
+        />
+        <Detail
+          label="On scan failure"
+          value={getFailureActionLabel(file?.failurePolicy) || '-'}
         />
         <Detail
           label="CAPE score"

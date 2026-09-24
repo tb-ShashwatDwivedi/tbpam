@@ -8,8 +8,11 @@ import {
   verifyAntimalwareScanner,
 } from '../helpers/antimalwareScannerClient.js';
 import {
-  isReviewQueueRequest,
+  buildFileScanEventListWhere,
+  isTransferCancelledByUser,
+  isUserCancelledOutcomeMessage,
   normalizeTransferPath,
+  resolveTransferDisplayLabel,
   normalizeTransferStatus,
   parseFileScanPagination,
   sanitizeFileScanMetadata,
@@ -1262,7 +1265,34 @@ const sandboxDecisionFromVerdict = (verdict, malwareAction) => {
   };
 };
 
+const reviewExpiryFromScanTimeout = (scanTimeoutSec) => {
+  const sec = Number(scanTimeoutSec);
+  const ttl = Number.isFinite(sec) && sec > 0 ? sec : 300;
+  return new Date(Date.now() + ttl * 1000);
+};
+
 const persistSandboxEventUpdate = async (id, fields) => {
+  const values = [
+    id,
+    fields.scanStatus,
+    fields.scanResult ?? null,
+    fields.actionTaken ?? null,
+    fields.reason ?? null,
+    fields.userMessage ?? null,
+    fields.threat ?? null,
+    fields.sandboxStatus ?? null,
+    fields.sandboxScore ?? null,
+    fields.sandboxSummary ? JSON.stringify(fields.sandboxSummary) : null,
+    fields.errorMessage ?? null,
+    fields.transferStatus ?? null,
+  ];
+  const expiresClause = fields.expiresAt !== undefined
+    ? `, expires_at = $${values.length + 1}`
+    : '';
+  if (fields.expiresAt !== undefined) {
+    values.push(fields.expiresAt);
+  }
+
   const result = await query(
     `UPDATE file_scan_events SET
       scan_status = $2,
@@ -1275,24 +1305,11 @@ const persistSandboxEventUpdate = async (id, fields) => {
       sandbox_score = COALESCE($9, sandbox_score),
       sandbox_summary = COALESCE($10::jsonb, sandbox_summary),
       error_message = COALESCE($11, error_message),
-      transfer_status = COALESCE($12::varchar, transfer_status),
+      transfer_status = COALESCE($12::varchar, transfer_status)${expiresClause},
       updated_at = CURRENT_TIMESTAMP
      WHERE id = $1
      RETURNING id`,
-    [
-      id,
-      fields.scanStatus,
-      fields.scanResult ?? null,
-      fields.actionTaken ?? null,
-      fields.reason ?? null,
-      fields.userMessage ?? null,
-      fields.threat ?? null,
-      fields.sandboxStatus ?? null,
-      fields.sandboxScore ?? null,
-      fields.sandboxSummary ? JSON.stringify(fields.sandboxSummary) : null,
-      fields.errorMessage ?? null,
-      fields.transferStatus ?? null,
-    ],
+    values,
     { isWrite: true },
   );
   return result.rows[0]?.id ?? null;
@@ -1315,6 +1332,9 @@ const applySandboxFailure = async (event, errorMessage) => {
     sandboxStatus: event.sandbox_status || 'failed',
     errorMessage,
     transferStatus: policy.allowed ? 'in_progress' : 'not_started',
+    ...(scanStatus === 'pending_review'
+      ? { expiresAt: reviewExpiryFromScanTimeout(event.scan_timeout_sec) }
+      : { expiresAt: null }),
   });
 };
 
@@ -1351,6 +1371,9 @@ const processQueuedSandboxEvent = async (event) => {
       || event.policy_snapshot?.malwareAction
       || 'block';
     const decision = sandboxDecisionFromVerdict(verdict, malwareAction);
+    const expiresAt = decision.scanStatus === 'pending_review'
+      ? reviewExpiryFromScanTimeout(event.scan_timeout_sec)
+      : null;
     await persistSandboxEventUpdate(event.id, {
       ...decision,
       scanResult: verdict.scanResult,
@@ -1358,6 +1381,7 @@ const processQueuedSandboxEvent = async (event) => {
       sandboxStatus: 'reported',
       sandboxScore: verdict.score,
       sandboxSummary: compactSandboxSummary(verdict, event.sandbox_task_id),
+      expiresAt,
     });
     return;
   }
@@ -1421,7 +1445,8 @@ scannerService.processSandboxScanBatch = async () => {
 scannerService.getFileScanEventStatus = async (id) => {
   try {
     const result = await query(
-      `SELECT id, scan_status, action_taken, scan_result, user_message, expires_at, transfer_status
+      `SELECT id, scan_status, action_taken, scan_result, user_message, error_message,
+              expires_at, transfer_status, decision_reason
        FROM file_scan_events WHERE id = $1`,
       [id],
       { isWrite: false },
@@ -1432,8 +1457,18 @@ scannerService.getFileScanEventStatus = async (id) => {
 
     const row = result.rows[0];
     const scanStatus = row.scan_status;
-    const terminal = TERMINAL_SCAN_STATUSES.has(scanStatus);
-    const allowed = scanStatus === 'allowed' || scanStatus === 'approved' || row.action_taken === 'skipped';
+    const transferStatus = row.transfer_status;
+    const terminal = TERMINAL_SCAN_STATUSES.has(scanStatus)
+      || transferStatus === 'completed'
+      || transferStatus === 'failed'
+      || transferStatus === 'expired';
+    const allowed = (scanStatus === 'allowed' || scanStatus === 'approved')
+      && transferStatus !== 'failed'
+      && transferStatus !== 'expired'
+      && !['blocked', 'rejected', 'expired'].includes(scanStatus);
+    const statusMessage = transferStatus === 'failed'
+      ? (row.error_message || row.user_message)
+      : row.user_message;
 
     return {
       status: 200,
@@ -1446,9 +1481,9 @@ scannerService.getFileScanEventStatus = async (id) => {
         allowed,
         actionTaken: row.action_taken,
         scanResult: row.scan_result,
-        userMessage: row.user_message,
+        userMessage: statusMessage,
         expiresAt: row.expires_at,
-        transferStatus: row.transfer_status,
+        transferStatus,
         ...(terminal ? {} : { pollAfterSeconds: 5 }),
       },
     };
@@ -1466,7 +1501,8 @@ scannerService.reviewFileScanEvent = async (id, payload = {}, actor = {}) => {
     }
 
     const existing = await query(
-      `SELECT id, scan_status, transfer_status FROM file_scan_events WHERE id = $1`,
+      `SELECT id, scan_status, transfer_status, decision_reason, error_message
+       FROM file_scan_events WHERE id = $1`,
       [id],
       { isWrite: false },
     );
@@ -1474,6 +1510,21 @@ scannerService.reviewFileScanEvent = async (id, payload = {}, actor = {}) => {
       return { status: 404, success: false, message: 'File scan event not found' };
     }
     const row = existing.rows[0];
+    if (row.decision_reason === 'cancelled_by_user'
+      || isUserCancelledOutcomeMessage(row.error_message)) {
+      return {
+        status: 409,
+        success: false,
+        message: 'The user cancelled this transfer. It is no longer available for review.',
+      };
+    }
+    if (row.transfer_status === 'failed') {
+      return {
+        status: 409,
+        success: false,
+        message: 'This transfer failed or was cancelled. It is no longer available for review.',
+      };
+    }
     if (row.scan_status === 'expired' || row.transfer_status === 'expired') {
       return {
         status: 409,
@@ -1547,6 +1598,74 @@ scannerService.updateFileScanEventOutcome = async (id, payload = {}) => {
     }
 
     const errorMessage = payload.errorMessage ? String(payload.errorMessage).slice(0, 2000) : null;
+    const userCancel = isUserCancelledOutcomeMessage(errorMessage);
+    const failedSql = userCancel
+      ? `UPDATE file_scan_events SET
+            transfer_status = 'failed',
+            transfer_completed_at = CURRENT_TIMESTAMP,
+            error_message = COALESCE($3, error_message),
+            cancelled_at = COALESCE(cancelled_at, CURRENT_TIMESTAMP),
+            scan_status = CASE
+              WHEN scan_status IN ('pending_review', 'sandbox_queued', 'sandbox_running')
+                OR action_taken = 'pending_approval'
+              THEN 'expired'
+              ELSE scan_status
+            END,
+            action_taken = CASE
+              WHEN scan_status IN ('pending_review', 'sandbox_queued', 'sandbox_running')
+                OR action_taken = 'pending_approval'
+              THEN 'blocked'
+              ELSE action_taken
+            END,
+            decision_reason = CASE
+              WHEN scan_status IN ('pending_review', 'sandbox_queued', 'sandbox_running')
+                OR action_taken = 'pending_approval'
+              THEN 'cancelled_by_user'
+              ELSE decision_reason
+            END,
+            user_message = COALESCE($3, 'Transfer cancelled by user.'),
+            updated_at = CURRENT_TIMESTAMP
+           WHERE id = $1
+           RETURNING id, transfer_status, transfer_completed_at, scan_status, decision_reason`
+      : `UPDATE file_scan_events SET
+            transfer_status = 'failed',
+            transfer_completed_at = CURRENT_TIMESTAMP,
+            error_message = COALESCE($3, error_message),
+            cancelled_at = CASE
+              WHEN scan_status IN ('pending_review', 'sandbox_queued', 'sandbox_running')
+                OR action_taken = 'pending_approval'
+              THEN COALESCE(cancelled_at, CURRENT_TIMESTAMP)
+              ELSE cancelled_at
+            END,
+            scan_status = CASE
+              WHEN scan_status IN ('pending_review', 'sandbox_queued', 'sandbox_running') THEN 'blocked'
+              WHEN action_taken = 'pending_approval'
+                AND scan_status NOT IN ('approved', 'allowed', 'blocked', 'rejected', 'expired')
+              THEN 'blocked'
+              ELSE scan_status
+            END,
+            action_taken = CASE
+              WHEN scan_status IN ('pending_review', 'sandbox_queued', 'sandbox_running') THEN 'blocked'
+              WHEN action_taken = 'pending_approval'
+                AND scan_status NOT IN ('approved', 'allowed', 'blocked', 'rejected', 'expired')
+              THEN 'blocked'
+              ELSE action_taken
+            END,
+            decision_reason = CASE
+              WHEN scan_status IN ('pending_review', 'sandbox_queued', 'sandbox_running')
+                OR action_taken = 'pending_approval'
+              THEN COALESCE(decision_reason, 'transfer_failed')
+              ELSE decision_reason
+            END,
+            user_message = CASE
+              WHEN scan_status IN ('pending_review', 'sandbox_queued', 'sandbox_running')
+                OR action_taken = 'pending_approval'
+              THEN COALESCE($3, user_message)
+              ELSE user_message
+            END,
+            updated_at = CURRENT_TIMESTAMP
+           WHERE id = $1
+           RETURNING id, transfer_status, transfer_completed_at, scan_status, decision_reason`;
     // expired SQL only uses $1/$2 — do not skip $2 (pg error: could not determine data type of parameter $2)
     const result = await query(
       status === 'expired'
@@ -1578,17 +1697,19 @@ scannerService.updateFileScanEventOutcome = async (id, payload = {}) => {
             updated_at = CURRENT_TIMESTAMP
            WHERE id = $1
            RETURNING id, transfer_status, transfer_completed_at, scan_status, cancelled_at`
-        : `UPDATE file_scan_events SET
+        : status === 'failed'
+          ? failedSql
+          : `UPDATE file_scan_events SET
             transfer_status = $2::varchar,
-            error_message = CASE
-              WHEN $2::varchar = 'failed' THEN COALESCE($3, error_message)
-              ELSE error_message
-            END,
             transfer_completed_at = CURRENT_TIMESTAMP,
             updated_at = CURRENT_TIMESTAMP
            WHERE id = $1
            RETURNING id, transfer_status, transfer_completed_at`,
-      status === 'expired' ? [id, errorMessage] : [id, status, errorMessage],
+      status === 'expired'
+        ? [id, errorMessage]
+        : status === 'failed'
+          ? [id, status, errorMessage]
+          : [id, status, errorMessage],
       { isWrite: true },
     );
 
@@ -1620,7 +1741,26 @@ const formatBytes = (bytes) => {
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 };
 
-const formatFileScanEvent = (row) => ({
+const policySnapshotFields = (snapshot) => {
+  const policy = snapshot && typeof snapshot === 'object' ? snapshot : {};
+  return {
+    malwarePolicy: policy.malwareAction ?? policy.malware_action ?? null,
+    failurePolicy: policy.failureAction ?? policy.failure_action ?? null,
+  };
+};
+
+const formatFileScanEvent = (row) => {
+  const cancelledByUser = isTransferCancelledByUser({
+    decision_reason: row.decision_reason,
+    error_message: row.error_message,
+    user_message: row.user_message,
+  });
+  const transferStatus = cancelledByUser
+    && (!row.transfer_status || row.transfer_status === 'not_started')
+    ? 'failed'
+    : row.transfer_status;
+
+  return {
   id: row.id,
   timestamp: row.scanned_at,
   updatedAt: row.updated_at,
@@ -1652,7 +1792,11 @@ const formatFileScanEvent = (row) => ({
   scanDurationMs: row.scan_duration_ms,
   scannerHttpStatus: row.scanner_http_status,
   errorMessage: row.error_message,
-  transferStatus: row.transfer_status,
+  transferStatus,
+  transferLabel: resolveTransferDisplayLabel({
+    ...row,
+    transfer_status: transferStatus,
+  }),
   transferCompletedAt: row.transfer_completed_at,
   scanStatus: row.scan_status,
   sandboxTaskId: row.sandbox_task_id,
@@ -1663,54 +1807,15 @@ const formatFileScanEvent = (row) => ({
   reviewComment: row.review_comment,
   reviewDecidedAt: row.review_decided_at,
   expiresAt: row.expires_at,
-});
+  ...policySnapshotFields(row.policy_snapshot),
+};
+};
 
 scannerService.listFileScanEvents = async (queryParams = {}) => {
   try {
     const { page, limit, offset } = parseFileScanPagination(queryParams);
-    const conditions = [];
-    const values = [];
-    let idx = 1;
-
-    if (queryParams.scanResult) {
-      conditions.push(`e.scan_result = $${idx++}`);
-      values.push(queryParams.scanResult);
-    }
-    if (queryParams.direction) {
-      conditions.push(`e.direction = $${idx++}`);
-      values.push(queryParams.direction);
-    }
-    if (queryParams.action) {
-      conditions.push(`e.action_taken = $${idx++}`);
-      values.push(queryParams.action);
-    }
-    if (isReviewQueueRequest(queryParams)) {
-      conditions.push(`(
-        e.scan_status IN ('pending_review', 'approved', 'rejected', 'expired')
-        OR (
-          e.action_taken = 'pending_approval'
-          AND e.scan_status IS DISTINCT FROM 'allowed'
-          AND e.scan_status IS DISTINCT FROM 'blocked'
-        )
-      )`);
-    } else if (queryParams.scanStatus) {
-      conditions.push(`e.scan_status = $${idx++}`);
-      values.push(queryParams.scanStatus);
-    }
-    if (queryParams.search) {
-      conditions.push(`(
-        e.file_name ILIKE $${idx} OR e.username ILIKE $${idx}
-        OR e.session_id ILIKE $${idx} OR e.transfer_id ILIKE $${idx}
-        OR e.file_hash ILIKE $${idx} OR e.threat_name ILIKE $${idx}
-        OR e.connection_name ILIKE $${idx} OR e.asset_hostname ILIKE $${idx}
-        OR e.asset_ip ILIKE $${idx} OR e.source ILIKE $${idx}
-        OR e.destination ILIKE $${idx}
-      )`);
-      values.push(`%${queryParams.search}%`);
-      idx += 1;
-    }
-
-    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const { where, values } = buildFileScanEventListWhere(queryParams);
+    const idx = values.length + 1;
 
     const countResult = await query(
       `SELECT COUNT(*)::int AS total FROM file_scan_events e ${where}`,
@@ -1747,18 +1852,20 @@ scannerService.listFileScanEvents = async (queryParams = {}) => {
   }
 };
 
-scannerService.getFileScanEventStats = async () => {
+scannerService.getFileScanEventStats = async (queryParams = {}) => {
   try {
+    const { where, values } = buildFileScanEventListWhere(queryParams);
     const result = await query(
       `SELECT
-        COUNT(*) FILTER (WHERE action_taken = 'blocked')::int AS blocked,
-        COUNT(*) FILTER (WHERE scan_result = 'malicious')::int AS malicious,
-        COUNT(*) FILTER (WHERE scan_status = 'pending_review')::int AS pending_review,
-        COUNT(*) FILTER (WHERE action_taken = 'allowed' AND scan_result = 'clean')::int AS allowed,
-        COUNT(*) FILTER (WHERE action_taken = 'skipped')::int AS skipped,
+        COUNT(*) FILTER (WHERE e.scan_status = 'blocked')::int AS blocked,
+        COUNT(*) FILTER (WHERE e.scan_result = 'malicious')::int AS malicious,
+        COUNT(*) FILTER (WHERE e.scan_status = 'pending_review')::int AS pending_review,
+        COUNT(*) FILTER (WHERE e.scan_status = 'allowed')::int AS allowed,
+        COUNT(*) FILTER (WHERE e.action_taken = 'skipped')::int AS skipped,
         COUNT(*)::int AS total
-      FROM file_scan_events`,
-      [],
+      FROM file_scan_events e
+      ${where}`,
+      values,
       { isWrite: false },
     );
 

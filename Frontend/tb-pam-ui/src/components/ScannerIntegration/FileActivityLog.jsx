@@ -1,17 +1,26 @@
 import { createElement, useCallback, useEffect, useMemo, useState } from 'react';
-import { Table, Loader } from '@tb/cybersio-platform-shared';
-import { Ban, Bug, LockOpen, RefreshCw, ShieldAlert } from 'lucide-react';
+import { Table, Loader, DebouncedSearchBox } from '@tb/cybersio-platform-shared';
+import { Ban, Bug, Download, LockOpen, RefreshCw, ShieldAlert } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getApiData } from '../../utils/api_new';
 import { PAM_BACKEND_API } from '../../constants/pam_backend_api';
+import { exportLogs, EXPORT_FORMATS } from '../../utils/export_logs';
 import { FileActivityLogHeaderCells } from './FileActivityLogHeaderCells';
 import {
   ACTION_FILTER_OPTIONS,
   DIRECTION_OPTIONS,
+  FILE_SCAN_EXPORT_COLUMNS,
   SCAN_RESULT_OPTIONS,
+  toFileScanExportRow,
 } from './fileActivityLogConstants';
 
 const PAGE_SIZE = 10;
+
+const DAY_OPTIONS = [
+  { value: '1d', label: '1 day' },
+  { value: '7d', label: '7 days' },
+  { value: '30d', label: '30 days' },
+];
 
 const resolvePageNumber = (arg1, arg2) => {
   const candidate =
@@ -70,18 +79,27 @@ const FileActivityLog = () => {
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [exportDays, setExportDays] = useState('1d');
+  const [exportFormat, setExportFormat] = useState(EXPORT_FORMATS.CSV);
+
+  const listParams = useCallback(() => {
+    const params = { interval: exportDays };
+    if (searchQuery) params.search = searchQuery;
+    if (scanResultFilter) params.scanResult = scanResultFilter;
+    if (directionFilter) params.direction = directionFilter;
+    if (actionFilter) params.action = actionFilter;
+    return params;
+  }, [exportDays, searchQuery, scanResultFilter, directionFilter, actionFilter]);
 
   const fetchData = useCallback(async ({ silent = false } = {}) => {
     try {
       if (!silent) setLoading(true);
-      const params = {};
-      if (scanResultFilter) params.scanResult = scanResultFilter;
-      if (directionFilter) params.direction = directionFilter;
-      if (actionFilter) params.action = actionFilter;
+      const params = listParams();
 
       const [eventsRes, statsRes] = await Promise.all([
         getApiData(PAM_BACKEND_API.FILE_SCAN_EVENTS(page + 1, PAGE_SIZE, params)),
-        getApiData(PAM_BACKEND_API.FILE_SCAN_EVENT_STATS),
+        getApiData(PAM_BACKEND_API.FILE_SCAN_EVENT_STATS(params)),
       ]);
 
       setRows(Array.isArray(eventsRes?.data) ? eventsRes.data : []);
@@ -100,7 +118,7 @@ const FileActivityLog = () => {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [page, scanResultFilter, directionFilter, actionFilter]);
+  }, [page, listParams]);
 
   useEffect(() => {
     fetchData();
@@ -114,6 +132,16 @@ const FileActivityLog = () => {
 
   const resetPage = () => setPage(0);
 
+  const handleExport = () => {
+    exportLogs(PAM_BACKEND_API.FILE_SCAN_EVENTS_EXPORT, {
+      ...listParams(),
+      format: exportFormat,
+      filenameBase: 'file_activity_log',
+      columns: FILE_SCAN_EXPORT_COLUMNS,
+      transformRow: toFileScanExportRow,
+    });
+  };
+
   const columns = useMemo(() => FileActivityLogHeaderCells(), []);
 
   if (loading && rows.length === 0) {
@@ -126,7 +154,7 @@ const FileActivityLog = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white">File Activity Log</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
@@ -148,7 +176,7 @@ const FileActivityLog = () => {
         </button>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-3 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           icon={Bug}
           value={stats.malicious ?? 0}
@@ -164,25 +192,70 @@ const FileActivityLog = () => {
           iconClass="text-orange-600 dark:text-orange-400"
         />
         <StatCard
-          icon={ShieldAlert}
-          value={stats.pendingReview ?? 0}
-          label="Pending Review"
-          iconWrapClass="bg-blue-50 dark:bg-blue-500/10"
-          iconClass="text-blue-600 dark:text-blue-400"
-        />
-        <StatCard
           icon={LockOpen}
           value={stats.allowed ?? 0}
-          label="Allowed (Clean)"
+          label="Allowed"
           iconWrapClass="bg-emerald-50 dark:bg-emerald-500/10"
           iconClass="text-emerald-600 dark:text-emerald-400"
         />
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900/50">
-        {/* Search bar disabled for now
-        <DebouncedSearchBox placeholder="Search file name, user, session ID..." />
-        */}
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 p-4 dark:border-slate-700">
+          <div className="w-full md:max-w-md">
+            <DebouncedSearchBox
+              setSearchQuery={(value) => {
+                setSearchQuery(value);
+                resetPage();
+              }}
+              placeholder="Search file name, user, session ID..."
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-3 justify-end">
+            <div className="flex items-center gap-1">
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                Time range
+              </span>
+              <select
+                value={exportDays}
+                onChange={(e) => {
+                  setExportDays(e.target.value);
+                  resetPage();
+                }}
+                className="block w-32 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
+                aria-label="Time range"
+              >
+                {DAY_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex items-center gap-1">
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                File type
+              </span>
+              <select
+                value={exportFormat}
+                onChange={(e) => setExportFormat(e.target.value)}
+                className="block w-28 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
+                aria-label="Export format"
+              >
+                <option value={EXPORT_FORMATS.CSV}>CSV</option>
+                <option value={EXPORT_FORMATS.PDF}>PDF</option>
+              </select>
+            </div>
+            <button
+              type="button"
+              className="inline-flex items-center justify-center gap-2 rounded-md bg-slate-800 px-3 py-2 text-sm font-medium text-white hover:bg-slate-900 transition-colors"
+              onClick={handleExport}
+            >
+              <Download className="w-4 h-4" />
+              Export
+            </button>
+          </div>
+        </div>
 
         <div className="flex flex-wrap gap-4 border-b border-slate-200 p-4 dark:border-slate-700">
           <FilterSelect

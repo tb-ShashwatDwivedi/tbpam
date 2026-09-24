@@ -206,19 +206,18 @@ describe('sandbox scan submission workflow', () => {
     expect(insertedEvents[0].values.some((value) => Buffer.isBuffer(value))).toBe(false);
   });
 
-  test('sandbox-only covered file skips because antimalware is not configured', async () => {
+  test('sandbox-only AV-covered extension still queues CAPE when antimalware is inactive', async () => {
     configureDatabase({ cape: sandbox });
 
     const response = await scan({ metadata: { ...metadata, fileName: 'sample.zip' } });
 
-    expectTerminal(response, {
-      allowed: true,
-      actionTaken: 'skipped',
-      reason: 'antimalware_not_configured',
-      scanResult: 'cannot_inspect',
-      scanStatus: 'allowed',
-    });
-    expect(mockSubmitCapeFile).not.toHaveBeenCalled();
+    expect(response.status).toBe(202);
+    expect(response.data).toEqual(expect.objectContaining({
+      terminal: false,
+      scanStatus: 'sandbox_queued',
+      scanResult: 'pending',
+    }));
+    expect(mockSubmitCapeFile).toHaveBeenCalledTimes(1);
   });
 
   test('AV malware with block policy is a terminal block', async () => {

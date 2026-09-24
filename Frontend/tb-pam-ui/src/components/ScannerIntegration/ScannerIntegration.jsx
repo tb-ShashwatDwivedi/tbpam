@@ -260,38 +260,11 @@ const ScannerIntegration = () => {
         ) : null}
       </div>
 
-      {/* Search bar disabled for now
-      <DebouncedSearchBox placeholder="Search scanners..." />
-      */}
+      {/* Search bar disabled for now */}
+      {/* <DebouncedSearchBox placeholder="Search scanners..." /> */}
+     
 
-      <div className="flex justify-end">
-        <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-900">
-          <button
-            type="button"
-            onClick={() => setViewMode(VIEW_CARDS)}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-              viewMode === VIEW_CARDS
-                ? 'bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-            }`}
-          >
-            <LayoutGrid className="h-4 w-4" />
-            Cards
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode(VIEW_TABLE)}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-              viewMode === VIEW_TABLE
-                ? 'bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-            }`}
-          >
-            <LayoutList className="h-4 w-4" />
-            Table
-          </button>
-        </div>
-      </div>
+   
 
       {viewMode === VIEW_CARDS ? (
         <>
@@ -300,7 +273,7 @@ const ScannerIntegration = () => {
               No scanners configured. Add an antimalware scanner for tbpam-core SFTP scanning.
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            <div className="grid grid-cols-2 gap-4 xl:grid-cols-2">
               {paginatedScanners.map((scanner) => (
                 <ScannerCard
                   key={scanner.id}

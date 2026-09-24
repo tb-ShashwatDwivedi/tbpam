@@ -44,7 +44,8 @@ describe('selectScanRoute', () => {
     ['file.zip', true, true, 'antimalware'],
     ['file.pdf', true, true, 'antimalware'],
     ['file.pdf', false, true, 'sandbox'],
-    ['file.txt', false, true, 'bypass'],
+    ['file.txt', false, true, 'sandbox'],
+    ['file.zip', false, true, 'sandbox'],
     ['file.pdf', true, false, 'antimalware'],
     ['file.pdf', false, false, 'bypass'],
   ])('%s with AV=%s sandbox=%s starts at %s', (fileName, hasAntimalware, hasSandbox, route) => {
@@ -66,9 +67,12 @@ describe('selectScanRoute', () => {
     );
   });
 
-  it('bypasses covered uppercase files without AV even when sandbox exists', () => {
+  it('routes AV-covered extensions to sandbox when AV is inactive', () => {
     expect(selectScanRoute({ fileName: 'FILE.TXT', hasAntimalware: false, hasSandbox: true })).toBe(
-      'bypass',
+      'sandbox',
+    );
+    expect(selectScanRoute({ fileName: 'ARCHIVE.ZIP', hasAntimalware: false, hasSandbox: true })).toBe(
+      'sandbox',
     );
   });
 

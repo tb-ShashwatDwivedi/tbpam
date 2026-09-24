@@ -328,6 +328,49 @@ describe('file scan status, review, and expiration APIs', () => {
     expect(first.data.transferStatus).toBe('expired');
   });
 
+  test('failed outcome with user cancel clears hold and returns terminal status', async () => {
+    mockQuery.mockResolvedValue({
+      rows: [{
+        id: 64,
+        transfer_status: 'failed',
+        transfer_completed_at: new Date(),
+        scan_status: 'expired',
+        decision_reason: 'cancelled_by_user',
+      }],
+    });
+
+    const response = await scannerService.updateFileScanEventOutcome(64, {
+      status: 'failed',
+      errorMessage: 'Cancelled by user',
+    });
+
+    expect(response.status).toBe(200);
+    expect(mockQuery.mock.calls[0][0]).toContain('cancelled_by_user');
+    expect(mockQuery.mock.calls[0][0]).toContain("THEN 'expired'");
+  });
+
+  test('status poll is terminal after user cancel outcome', async () => {
+    mockQuery.mockResolvedValue({
+      rows: [{
+        id: 64,
+        scan_status: 'expired',
+        action_taken: 'blocked',
+        scan_result: 'malicious',
+        user_message: 'Cancelled by user',
+        error_message: 'Cancelled by user',
+        expires_at: null,
+        transfer_status: 'failed',
+        decision_reason: 'cancelled_by_user',
+      }],
+    });
+
+    const response = await scannerService.getFileScanEventStatus(64);
+
+    expect(response.data.terminal).toBe(true);
+    expect(response.data.allowed).toBe(false);
+    expect(response.data.userMessage).toBe('Cancelled by user');
+  });
+
   test('rejects unknown outcome statuses', async () => {
     const response = await scannerService.updateFileScanEventOutcome(64, { status: 'blocked' });
     expect(response.status).toBe(400);

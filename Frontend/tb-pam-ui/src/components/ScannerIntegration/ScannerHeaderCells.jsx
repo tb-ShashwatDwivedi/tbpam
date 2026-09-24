@@ -75,10 +75,6 @@ export const ScannerHeaderCells = (onEdit, onDelete, onToggleStatus) => [
       const isActive = scanner?.status === 'active';
       return (
         <div className="flex gap-2">
-          <Power
-            className={`edit-table-icons ${isActive ? 'text-emerald-600' : 'text-slate-400'}`}
-            onClick={() => onToggleStatus?.(scanner)}
-          />
           <Edit className="edit-table-icons" onClick={() => onEdit?.(scanner)} />
           <Trash2 className="delete-table-icons" onClick={() => onDelete?.(scanner)} />
         </div>

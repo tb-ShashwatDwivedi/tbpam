@@ -23,8 +23,29 @@ export const normalizeTransferStatus = (value) => {
 
 export const parseFileScanPagination = (query = {}) => {
   const page = Math.max(1, Number.parseInt(query.page, 10) || 1);
-  const limit = Math.min(100, Math.max(1, Number.parseInt(query.limit, 10) || 20));
-  return { page, limit, offset: (page - 1) * limit };
+  const exporting = ['1', 'true', 'yes'].includes(String(query.export ?? '').trim().toLowerCase());
+  const maxLimit = exporting ? 5000 : 100;
+  const fallback = exporting ? 5000 : 20;
+  const limit = Math.min(maxLimit, Math.max(1, Number.parseInt(query.limit, 10) || fallback));
+  return { page, limit, offset: (page - 1) * limit, exporting };
+};
+
+export const parseFileScanIntervalDays = (interval) => {
+  const match = String(interval || '').trim().toLowerCase().match(/^(\d+)\s*d(?:ays?)?$/);
+  if (!match) return null;
+  const days = Number.parseInt(match[1], 10);
+  if (!Number.isFinite(days) || days <= 0 || days > 365) return null;
+  return days;
+};
+
+export const isUserCancelledOutcomeMessage = (errorMessage) =>
+  /cancelled\s+by\s+user/i.test(String(errorMessage ?? '').trim());
+
+/** Outcome PATCH text or persisted user_message after cancel / session close. */
+export const isTransferCancelUserMessage = (message) => {
+  const text = String(message ?? '').trim();
+  if (!text) return false;
+  return isUserCancelledOutcomeMessage(text) || /transfer cancelled/i.test(text);
 };
 
 export const isReviewQueueRequest = (query = {}) => {
@@ -32,11 +53,119 @@ export const isReviewQueueRequest = (query = {}) => {
   return value === '1' || value === 'true' || value === 'yes';
 };
 
+/** Shared list/stats/export filters (alias `e` in SQL). */
+export const buildFileScanEventListWhere = (queryParams = {}) => {
+  const conditions = [];
+  const values = [];
+  let idx = 1;
+
+  if (queryParams.scanResult) {
+    conditions.push(`e.scan_result = $${idx++}`);
+    values.push(queryParams.scanResult);
+  }
+  if (queryParams.direction) {
+    conditions.push(`e.direction = $${idx++}`);
+    values.push(queryParams.direction);
+  }
+  if (queryParams.action) {
+    conditions.push(`e.action_taken = $${idx++}`);
+    values.push(queryParams.action);
+  }
+  if (isReviewQueueRequest(queryParams)) {
+    conditions.push(`(
+      e.scan_status IN ('pending_review', 'approved', 'rejected', 'expired')
+      OR (
+        e.action_taken = 'pending_approval'
+        AND e.scan_status IS DISTINCT FROM 'allowed'
+        AND e.scan_status IS DISTINCT FROM 'blocked'
+      )
+    )`);
+  } else if (queryParams.scanStatus) {
+    conditions.push(`e.scan_status = $${idx++}`);
+    values.push(queryParams.scanStatus);
+  }
+  if (queryParams.search) {
+    conditions.push(`(
+      e.file_name ILIKE $${idx} OR e.username ILIKE $${idx}
+      OR e.session_id ILIKE $${idx} OR e.transfer_id ILIKE $${idx}
+      OR e.file_hash ILIKE $${idx} OR e.threat_name ILIKE $${idx}
+      OR e.connection_name ILIKE $${idx} OR e.asset_hostname ILIKE $${idx}
+      OR e.asset_ip ILIKE $${idx} OR e.source ILIKE $${idx}
+      OR e.destination ILIKE $${idx}
+    )`);
+    values.push(`%${queryParams.search}%`);
+    idx += 1;
+  }
+  const intervalDays = parseFileScanIntervalDays(queryParams.interval);
+  if (intervalDays) {
+    conditions.push(`e.scanned_at >= NOW() - ($${idx++}::text || ' days')::interval`);
+    values.push(String(intervalDays));
+  }
+
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  return { where, values };
+};
+
+export const isTransferCancelledByUser = (row = {}) => {
+  const reason = String(row.reason || row.decision_reason || '').toLowerCase();
+  if (reason === 'cancelled_by_user') return true;
+  const err = String(row.errorMessage || row.error_message || '');
+  if (isTransferCancelUserMessage(err)) return true;
+  const msg = String(row.userMessage || row.user_message || '');
+  return isTransferCancelUserMessage(msg);
+};
+
+/** Display label for transfer column / exports (raw transfer_status alone is often misleading). */
+export const resolveTransferDisplayLabel = (row = {}) => {
+  if (isTransferCancelledByUser(row)) return 'Cancelled by user';
+
+  const raw = String(row.transfer_status || row.transferStatus || 'not_started').toLowerCase();
+  const scanStatus = String(row.scan_status || row.scanStatus || '').toLowerCase();
+  const action = String(row.action_taken || row.action || '').toLowerCase();
+  const direction = String(row.direction || '').toLowerCase();
+
+  const labels = {
+    not_started: 'Not started',
+    in_progress: 'In progress',
+    completed: 'Completed',
+    failed: 'Failed',
+    expired: 'Expired',
+  };
+
+  if (raw === 'completed') return labels.completed;
+  if (raw === 'expired' || scanStatus === 'expired') return labels.expired;
+  if (raw === 'failed') {
+    const msg = row.user_message || row.userMessage || row.error_message || row.errorMessage;
+    return isTransferCancelUserMessage(msg) ? 'Cancelled by user' : labels.failed;
+  }
+
+  const sandboxRunning = scanStatus === 'sandbox_queued' || scanStatus === 'sandbox_running';
+  const scanDenied = scanStatus === 'rejected' || scanStatus === 'blocked';
+  const actionDenied = action === 'blocked';
+  const scanHeld = scanStatus === 'pending_review' || action === 'pending_approval' || sandboxRunning;
+
+  if (raw === 'not_started') {
+    if (scanDenied || actionDenied) return 'Blocked';
+    if (scanHeld) return 'Held';
+    if (scanStatus === 'approved') return 'Awaiting transfer';
+  }
+
+  if (raw === 'in_progress') {
+    if (action === 'skipped' && scanStatus === 'allowed') {
+      return direction === 'outbound' ? labels.completed : 'Allowed';
+    }
+    return labels.in_progress;
+  }
+
+  return labels[raw] || raw;
+};
+
 export const isAdminReviewQueueRow = (row = {}) => {
   const scanStatus = String(row.scanStatus || row.scan_status || '').toLowerCase();
   const action = String(row.action || row.action_taken || '').toLowerCase();
   const transfer = String(row.transferStatus || row.transfer_status || '').toLowerCase();
-  if (scanStatus === 'pending_review' && transfer !== 'expired') return true;
+  if (isTransferCancelledByUser(row)) return true;
+  if (scanStatus === 'pending_review' && transfer !== 'expired' && transfer !== 'failed') return true;
   if (scanStatus === 'approved' || scanStatus === 'rejected' || scanStatus === 'expired') return true;
   return action === 'pending_approval' && scanStatus !== 'allowed' && scanStatus !== 'blocked';
 };
