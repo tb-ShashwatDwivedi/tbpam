@@ -189,7 +189,9 @@ export const getFileReviewStatusLabel = (row = {}) => {
 
 export const isAdminReviewQueueRow = (row) => {
   const scanStatus = String(row?.scanStatus || '').toLowerCase();
-  if (isTransferCancelledByUser(row)) return true;
+  const transfer = String(row?.transferStatus || '').toLowerCase();
+  if (isTransferCancelledByUser(row)) return false;
+  if (transfer === 'failed') return false;
   return scanStatus === 'pending_review'
     || scanStatus === 'approved'
     || scanStatus === 'rejected'
@@ -249,6 +251,9 @@ export const getTransferStatusLabel = (row = {}) => {
   if (raw === 'in_progress') {
     if (action === 'skipped' && scanStatus === 'allowed') {
       return row?.direction === 'outbound' ? TRANSFER_STATUS_LABELS.completed : 'Allowed';
+    }
+    if (scanStatus === 'allowed' || scanStatus === 'approved' || action === 'allowed') {
+      return TRANSFER_STATUS_LABELS.completed;
     }
     return TRANSFER_STATUS_LABELS.in_progress;
   }

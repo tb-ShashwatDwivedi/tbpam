@@ -17,7 +17,7 @@ If **only antimalware** is configured: PAM scans with it (all names). Policy com
 
 If **antimalware + sandbox**: PAM still scans with antimalware first. If the file is **clean** and the extension is **not** in the AV list, PAM submits to sandbox. Core still only sees one scan POST, then maybe poll. Covered AV extensions: `.txt .gz .bz2 .xz .tar .zip .7z .cpio .uue`. Core must not re-implement this list.
 
-If **only sandbox**: PAM sandboxes files whose extension is **not** in the AV list. Covered AV extensions with no AV scanner are skipped/allowed.
+If **only sandbox** (antimalware inactive or not configured): PAM sandboxes **every** inbound file type, including `.txt`, `.zip`, and other AV-covered extensions. Core must still `POST` scan for all transfers; do not skip by extension locally. (Older PAM incorrectly bypassed AV-covered names when AV was off — fixed in backend routing.)
 
 ---
 
@@ -66,10 +66,13 @@ Content-Type: application/json
 ```json
 { "status": "completed" }
 { "status": "failed", "errorMessage": "SFTP write failed" }
+{ "status": "failed", "errorMessage": "Cancelled by user" }
 { "status": "expired" }
 ```
 
-`expired` = session died, restart, TTL, user cancelled, you deleted a hold without transferring. Idempotent. If PAM is down, still delete local bytes.
+`failed` + **`errorMessage` exactly containing `Cancelled by user`** (case-insensitive match) = user pressed **Cancel transfer** in Guacamole (hold deleted on core). PAM sets `decision_reason: cancelled_by_user`, `transfer_status: failed`, `scan_status: expired` if the file was in `pending_review` / sandbox queue, otherwise keeps terminal `blocked`/`allowed` scan status. Admin UI and File Review read this from the list API — **if core never PATCHes, PAM still shows Pending review**. Still use `failed` (no separate `cancelled` status).
+
+`expired` = session died, restart, TTL, disconnect — not the same as user cancel. Idempotent. If PAM is down, still delete local bytes.
 
 **Session close is mandatory on this API.** If the user disconnects, PAM must receive `expired` for every held `eventId`. PAM then sets `scanStatus: "expired"` so admins cannot approve a file you already deleted. Status GET after that:
 
@@ -88,6 +91,14 @@ Content-Type: application/json
 No new endpoint. Same PATCH. If you skip this call, File Review still shows a Review button for a file that no longer exists on disk.
 
 No other PAM APIs. No webhook. No CAPE URL.
+
+### PAM admin review TTL (not core hold TTL)
+
+`tbpam-core` `TBPAM_SCAN_HOLD_TTL` (e.g. 24h) only governs **orphan hold files on disk** and optional late `expired` PATCH from core’s sweeper.
+
+**PAM** sets `expiresAt` on `pending_review` for the File Review queue and for status GET. That value must match product expectation (default **24 hours** via `FILE_SCAN_REVIEW_TTL_HOURS=24` on tbpam-backend). It is **not** the scanner card **Scan Timeout** (`scan_timeout_sec`, often 300s for CAPE jobs).
+
+After upload, `GET .../file-scan-events/{id}/status` → if `expiresAt` is only minutes after upload while `scanStatus` is `pending_review`, fix PAM env/deploy — not another core-only change.
 
 ---
 
@@ -111,8 +122,18 @@ if data.terminal == true AND data.allowed == false:
     do not transfer
     show data.userMessage
     delete local hold
-    PATCH outcome expired (or skip if you never held)
+    PATCH outcome failed + errorMessage "Cancelled by user" if user pressed Cancel transfer
+    else PATCH outcome expired on session disconnect only
 ```
+
+**User Cancel transfer** (Guacamole button while file is held OR after block/review message):
+
+```
+PATCH {pam}/v1/tbpam/file-scan-events/{eventId}/outcome
+{ "status": "failed", "errorMessage": "Cancelled by user" }
+```
+
+Use the **same `eventId`** from the original `POST .../scanners/scan` response. Call **after** deleting the hold file. Without this PATCH, PAM File Activity / File Review will still show **Pending review** or **In progress**.
 
 HTTP cheat sheet:
 
@@ -328,6 +349,8 @@ Delete hold + PATCH `expired` on: disconnect, tunnel close, browser refresh that
 5. Antimalware + sandbox, `report.pdf` clean → 202 `sandbox_queued`, poll until allowed or blocked per sandbox policy.
 6. `notes.txt` with both scanners → antimalware only; no CAPE from core.
 7. Disconnect during `pending_review` → hold deleted, outcome `expired`.
+8. User **Cancel transfer** during `pending_review` → hold deleted, outcome `failed` + `errorMessage: "Cancelled by user"` (exact phrase). PAM list API must show `decisionReason: cancelled_by_user`, `transferStatus: failed`; File Review must drop the row (no Review button).
+9. User **Cancel transfer** after terminal **block** (malicious, never held) → still PATCH same `failed` + `Cancelled by user` with the same `eventId` from the original scan POST so PAM admin UI shows **Cancelled by user**, not stuck **Pending review**.
 
 If (1) fails, print the scan JSON. If `allowed` is true and the file is still deleted, the bug is in core. If `allowed` is false and `malwareAction` is `block`, the PAM scanner On Malware was not saved as allow.
 

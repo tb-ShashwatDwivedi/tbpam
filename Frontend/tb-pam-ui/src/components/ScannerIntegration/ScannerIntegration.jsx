@@ -40,23 +40,42 @@ const ScannerIntegration = () => {
     try {
       const results = await Promise.all(
         list.map((scanner) =>
-          postApiData(PAM_BACKEND_API.SCANNER_HEALTH_CHECK(scanner.id)).catch((err) => ({
-            success: false,
-            message: err?.response?.data?.message || 'Health check failed',
-            scannerId: scanner.id,
-          }))
+          postApiData(PAM_BACKEND_API.SCANNER_HEALTH_CHECK(scanner.id))
+            .then((body) => ({ scannerId: scanner.id, ...body }))
+            .catch((err) => ({
+              scannerId: scanner.id,
+              success: false,
+              message: err?.response?.data?.message || 'Health check failed',
+              data: err?.response?.data?.data,
+            }))
         )
       );
 
       const refreshed = await getApiData(PAM_BACKEND_API.SCANNERS);
-      setScanners(Array.isArray(refreshed?.data) ? refreshed.data : list);
+      const fromApi = Array.isArray(refreshed?.data) ? refreshed.data : list;
+      const merged = fromApi.map((scanner) => {
+        const probe = results.find((r) => r.scannerId === scanner.id);
+        const probedStatus = probe?.data?.healthStatus;
+        if (!probedStatus) return scanner;
+        return {
+          ...scanner,
+          healthStatus: probedStatus,
+          healthDetails: probe.data.healthDetails ?? scanner.healthDetails,
+          lastHealthCheckAt: new Date().toISOString(),
+        };
+      });
+      setScanners(merged);
 
       if (notify) {
-        const failed = results.filter((r) => r && r.success === false);
-        if (failed.length === 0) {
+        const bad = results.filter(
+          (r) =>
+            r?.success === false
+            || ['unhealthy', 'degraded'].includes(String(r?.data?.healthStatus || '').toLowerCase())
+        );
+        if (bad.length === 0) {
           toast.success('Scanner health updated');
         } else {
-          toast.error(`${failed.length} scanner(s) reported unhealthy or unreachable`);
+          toast.error(`${bad.length} scanner(s) reported unhealthy or unreachable`);
         }
       }
     } catch (err) {

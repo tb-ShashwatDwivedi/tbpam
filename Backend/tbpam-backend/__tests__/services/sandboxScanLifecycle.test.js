@@ -347,6 +347,30 @@ describe('file scan status, review, and expiration APIs', () => {
     expect(response.status).toBe(200);
     expect(mockQuery.mock.calls[0][0]).toContain('cancelled_by_user');
     expect(mockQuery.mock.calls[0][0]).toContain("THEN 'expired'");
+    expect(mockQuery.mock.calls[0][0]).not.toMatch(/\$3\b/);
+    expect(mockQuery.mock.calls[0][1]).toEqual([64, 'Cancelled by user']);
+  });
+
+  test('generic failed outcome binds errorMessage as $2 (no skipped $2)', async () => {
+    mockQuery.mockResolvedValue({
+      rows: [{
+        id: 64,
+        transfer_status: 'failed',
+        transfer_completed_at: new Date(),
+        scan_status: 'blocked',
+        decision_reason: 'transfer_failed',
+      }],
+    });
+
+    const response = await scannerService.updateFileScanEventOutcome(64, {
+      status: 'failed',
+      errorMessage: 'SFTP write failed',
+    });
+
+    expect(response.status).toBe(200);
+    expect(mockQuery.mock.calls[0][0]).toMatch(/COALESCE\(\$2/);
+    expect(mockQuery.mock.calls[0][0]).not.toMatch(/\$3\b/);
+    expect(mockQuery.mock.calls[0][1]).toEqual([64, 'SFTP write failed']);
   });
 
   test('status poll is terminal after user cancel outcome', async () => {

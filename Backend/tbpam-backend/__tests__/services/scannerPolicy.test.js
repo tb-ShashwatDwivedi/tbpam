@@ -282,7 +282,7 @@ describe('scanner malware policy', () => {
     expect(mockVerifyAntimalware).not.toHaveBeenCalled();
   });
 
-  it('review queue SQL includes pending, approved, rejected, and expired', async () => {
+  it('review queue reads file_review_history table', async () => {
     mockQuery
       .mockResolvedValueOnce({ rows: [{ total: 1 }] })
       .mockResolvedValueOnce({
@@ -292,15 +292,18 @@ describe('scanner malware policy', () => {
           action_taken: 'pending_approval',
           scan_result: 'malicious',
           scanned_at: new Date(),
+          review_status: 'pending',
+          review_submitted_at: new Date(),
+          review_history_id: 1,
         }],
       });
 
     const result = await scannerService.listFileScanEvents({ forReview: 'true' });
 
     expect(result.status).toBe(200);
-    expect(mockQuery.mock.calls[0][0]).toContain("'approved'");
-    expect(mockQuery.mock.calls[0][0]).toContain("'expired'");
+    expect(mockQuery.mock.calls[0][0]).toContain('file_review_history');
     expect(result.data).toHaveLength(1);
+    expect(result.data[0].reviewHistoryStatus).toBe('pending');
   });
 
   it('scanStatus=pending_review matches only that status', async () => {
@@ -380,5 +383,37 @@ describe('scanner malware policy', () => {
     expect(result.status).toBe(200);
     expect(mockQuery.mock.calls[1][1][12]).toBe('escalate');
     expect(mockQuery.mock.calls[1][1][13]).toBe('allow');
+  });
+});
+
+describe('scanner health-check persistence', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('persists unhealthy when sandbox probe throws', async () => {
+    mockCheckHealth.mockRejectedValue(new Error('ECONNREFUSED'));
+    mockQuery
+      .mockResolvedValueOnce({
+        rows: [{
+          id: 3,
+          scanner_type: 'sandbox',
+          server_endpoint: 'http://192.168.0.236:8000',
+          use_tls: false,
+          scan_path: '/tasks/create/file/',
+          health_path: '/health',
+          connection_timeout_sec: 30,
+          scan_timeout_sec: 300,
+        }],
+      })
+      .mockResolvedValueOnce({ rows: [] });
+
+    const result = await scannerService.checkScannerHealth(3);
+
+    expect(result.status).toBe(200);
+    expect(result.success).toBe(false);
+    expect(result.data.healthStatus).toBe('unhealthy');
+    expect(mockQuery.mock.calls[1][0]).toContain('health_status = $2');
+    expect(mockQuery.mock.calls[1][1]).toEqual([3, 'unhealthy', expect.any(String)]);
   });
 });

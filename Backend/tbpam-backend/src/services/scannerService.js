@@ -9,14 +9,21 @@ import {
 } from '../helpers/antimalwareScannerClient.js';
 import {
   buildFileScanEventListWhere,
+  isReviewQueueRequest,
   isTransferCancelledByUser,
   isUserCancelledOutcomeMessage,
   normalizeTransferPath,
   resolveTransferDisplayLabel,
   normalizeTransferStatus,
   parseFileScanPagination,
+  fileScanReviewExpiresAt,
   sanitizeFileScanMetadata,
 } from '../helpers/fileScanEvent.js';
+import {
+  buildReviewHistoryListWhere,
+  recordReviewHistoryPending,
+  updateReviewHistoryByEventId,
+} from '../helpers/fileReviewHistory.js';
 import {
   getCapeReport,
   getCapeTask,
@@ -169,25 +176,40 @@ const sandboxHealthPath = (path) => {
 const runHealthCheckForConfig = async (config) => {
   if (config.scannerType === 'sandbox') {
     const healthPath = sandboxHealthPath(config.healthPath);
-    const result = await checkAntimalwareHealth({
-      serverEndpoint: config.serverEndpoint,
-      useTls: config.useTls,
-      healthPath,
-      connectionTimeoutSec: config.connectionTimeoutSec,
-    });
-    const healthy = Number(result.statusCode) > 0 && Number(result.statusCode) < 500;
-    return {
-      healthStatus: healthy ? 'healthy' : 'unhealthy',
-      healthDetails: {
-        operational: healthy,
-        checks: { health: { ok: healthy, statusCode: result.statusCode, latencyMs: result.latencyMs, path: healthPath } },
-        urls: buildScannerUrls({ ...config, healthPath }),
-      },
-      healthy,
-      message: healthy
-        ? 'Sandbox scanner health check passed'
-        : `Health check failed (HTTP ${result.statusCode})`,
-    };
+    const urls = buildScannerUrls({ ...config, healthPath });
+    const started = Date.now();
+    try {
+      const result = await checkAntimalwareHealth({
+        serverEndpoint: config.serverEndpoint,
+        useTls: config.useTls,
+        healthPath,
+        connectionTimeoutSec: config.connectionTimeoutSec,
+      });
+      const healthy = Number(result.statusCode) > 0 && Number(result.statusCode) < 500;
+      return {
+        healthStatus: healthy ? 'healthy' : 'unhealthy',
+        healthDetails: {
+          operational: healthy,
+          checks: { health: { ok: healthy, statusCode: result.statusCode, latencyMs: result.latencyMs, path: healthPath } },
+          urls,
+        },
+        healthy,
+        message: healthy
+          ? 'Sandbox scanner health check passed'
+          : `Health check failed (HTTP ${result.statusCode})`,
+      };
+    } catch (err) {
+      return {
+        healthStatus: 'unhealthy',
+        healthDetails: {
+          operational: false,
+          checks: { health: { ok: false, error: err.message, latencyMs: Date.now() - started, path: healthPath } },
+          urls,
+        },
+        healthy: false,
+        message: err.message || 'Sandbox health check failed',
+      };
+    }
   }
 
   const result = await verifyAntimalwareScanner({
@@ -474,6 +496,19 @@ scannerService.deleteScanner = async (id) => {
   }
 };
 
+const persistScannerHealth = async (id, healthStatus, healthDetails) => {
+  await query(
+    `UPDATE scanner_configurations SET
+      health_status = $2,
+      health_details = $3,
+      last_health_check_at = now(),
+      updated_at = CURRENT_TIMESTAMP
+    WHERE id = $1`,
+    [id, healthStatus, JSON.stringify(healthDetails || {})],
+    { isWrite: true },
+  );
+};
+
 scannerService.checkScannerHealth = async (id) => {
   try {
     const existingResult = await query(
@@ -486,29 +521,31 @@ scannerService.checkScannerHealth = async (id) => {
     }
 
     const row = existingResult.rows[0];
-    const health = await runHealthCheckForConfig({
-      scannerType: row.scanner_type,
-      serverEndpoint: row.server_endpoint,
-      useTls: row.use_tls,
-      scanPath: row.scan_path,
-      healthPath: row.health_path,
-      connectionTimeoutSec: row.connection_timeout_sec,
-      scanTimeoutSec: row.scan_timeout_sec,
-    });
+    let health;
+    try {
+      health = await runHealthCheckForConfig({
+        scannerType: row.scanner_type,
+        serverEndpoint: row.server_endpoint,
+        useTls: row.use_tls,
+        scanPath: row.scan_path,
+        healthPath: row.health_path,
+        connectionTimeoutSec: row.connection_timeout_sec,
+        scanTimeoutSec: row.scan_timeout_sec,
+      });
+    } catch (error) {
+      health = {
+        healthStatus: 'unhealthy',
+        healthDetails: { operational: false, error: error.message },
+        healthy: false,
+        message: error.message || 'Health check failed',
+      };
+    }
 
-    await query(
-      `UPDATE scanner_configurations SET
-        health_status = $2,
-        health_details = $3,
-        last_health_check_at = now(),
-        updated_at = CURRENT_TIMESTAMP
-      WHERE id = $1`,
-      [id, health.healthStatus, JSON.stringify(health.healthDetails)],
-      { isWrite: true },
-    );
+    await persistScannerHealth(id, health.healthStatus, health.healthDetails);
 
+    // HTTP 200 so the UI always gets JSON; operational failure is in success + healthStatus.
     return {
-      status: health.healthy ? 200 : 503,
+      status: 200,
       success: health.healthy,
       message: health.message,
       data: {
@@ -518,7 +555,17 @@ scannerService.checkScannerHealth = async (id) => {
     };
   } catch (error) {
     console.error('[Scanner] health-check error:', error);
-    return { status: 500, success: false, message: error.message };
+    try {
+      await persistScannerHealth(id, 'unhealthy', { operational: false, error: error.message });
+    } catch (persistErr) {
+      console.error('[Scanner] persist health after error failed:', persistErr.message);
+    }
+    return {
+      status: 200,
+      success: false,
+      message: error.message,
+      data: { healthStatus: 'unhealthy', healthDetails: { operational: false, error: error.message } },
+    };
   }
 };
 
@@ -535,7 +582,7 @@ scannerService.checkEndpointHealth = async (payload) => {
     const config = normalizeCreatePayload({ ...payload, name: 'probe' });
     const health = await runHealthCheckForConfig(config);
     return {
-      status: health.healthy ? 200 : 503,
+      status: 200,
       success: health.healthy,
       message: health.message,
       data: {
@@ -742,7 +789,13 @@ const persistFileScanEvent = async ({
     ],
     { isWrite: true },
   );
-  return result.rows[0]?.id ?? null;
+  const eventId = result.rows[0]?.id ?? null;
+  if (eventId && scanStatus === 'pending_review') {
+    recordReviewHistoryPending(eventId).catch((err) => {
+      console.error('[Scanner] recordReviewHistoryPending failed:', err.message);
+    });
+  }
+  return eventId;
 };
 
 const resolveActiveScanner = async (scannerType = 'antimalware') => {
@@ -1135,7 +1188,7 @@ scannerService.scanFileBuffer = async ({
       transferStatus: malwarePolicy.allowed ? 'in_progress' : 'not_started',
       scanStatus: malwarePolicy.scanStatus,
       expiresAt: malwarePolicy.scanStatus === 'pending_review'
-        ? new Date(Date.now() + (scanner.scan_timeout_sec || 300) * 1000)
+        ? fileScanReviewExpiresAt()
         : null,
     }) : null;
 
@@ -1265,12 +1318,6 @@ const sandboxDecisionFromVerdict = (verdict, malwareAction) => {
   };
 };
 
-const reviewExpiryFromScanTimeout = (scanTimeoutSec) => {
-  const sec = Number(scanTimeoutSec);
-  const ttl = Number.isFinite(sec) && sec > 0 ? sec : 300;
-  return new Date(Date.now() + ttl * 1000);
-};
-
 const persistSandboxEventUpdate = async (id, fields) => {
   const values = [
     id,
@@ -1333,9 +1380,14 @@ const applySandboxFailure = async (event, errorMessage) => {
     errorMessage,
     transferStatus: policy.allowed ? 'in_progress' : 'not_started',
     ...(scanStatus === 'pending_review'
-      ? { expiresAt: reviewExpiryFromScanTimeout(event.scan_timeout_sec) }
+      ? { expiresAt: fileScanReviewExpiresAt() }
       : { expiresAt: null }),
   });
+  if (scanStatus === 'pending_review') {
+    recordReviewHistoryPending(event.id).catch((err) => {
+      console.error('[Scanner] recordReviewHistoryPending failed:', err.message);
+    });
+  }
 };
 
 const processQueuedSandboxEvent = async (event) => {
@@ -1372,7 +1424,7 @@ const processQueuedSandboxEvent = async (event) => {
       || 'block';
     const decision = sandboxDecisionFromVerdict(verdict, malwareAction);
     const expiresAt = decision.scanStatus === 'pending_review'
-      ? reviewExpiryFromScanTimeout(event.scan_timeout_sec)
+      ? fileScanReviewExpiresAt()
       : null;
     await persistSandboxEventUpdate(event.id, {
       ...decision,
@@ -1383,6 +1435,11 @@ const processQueuedSandboxEvent = async (event) => {
       sandboxSummary: compactSandboxSummary(verdict, event.sandbox_task_id),
       expiresAt,
     });
+    if (decision.scanStatus === 'pending_review') {
+      recordReviewHistoryPending(event.id).catch((err) => {
+        console.error('[Scanner] recordReviewHistoryPending failed:', err.message);
+      });
+    }
     return;
   }
 
@@ -1399,7 +1456,7 @@ const processQueuedSandboxEvent = async (event) => {
 };
 
 scannerService.processSandboxScanBatch = async () => {
-  await query(
+  const expired = await query(
     `UPDATE file_scan_events SET
       scan_status = 'expired',
       transfer_status = 'expired',
@@ -1416,6 +1473,18 @@ scannerService.processSandboxScanBatch = async () => {
     [],
     { isWrite: true },
   );
+  if (expired.rows.length > 0) {
+    const ids = expired.rows.map((r) => r.id);
+    await query(
+      `UPDATE file_review_history SET
+        review_status = 'expired',
+        decided_at = COALESCE(decided_at, CURRENT_TIMESTAMP),
+        updated_at = CURRENT_TIMESTAMP
+       WHERE file_scan_event_id = ANY($1::bigint[])`,
+      [ids],
+      { isWrite: true },
+    );
+  }
 
   const due = await query(
     `SELECT e.id, e.sandbox_task_id, e.scan_status, e.sandbox_status, e.expires_at,
@@ -1568,6 +1637,12 @@ scannerService.reviewFileScanEvent = async (id, payload = {}, actor = {}) => {
       return { status: 409, success: false, message: 'File is not waiting for administrator review' };
     }
 
+    await updateReviewHistoryByEventId(id, approved ? 'approved' : 'rejected', {
+      reviewedBy,
+      reviewComment: comment,
+      decisionReason: approved ? 'approved' : 'rejected',
+    });
+
     return {
       status: 200,
       success: true,
@@ -1603,11 +1678,10 @@ scannerService.updateFileScanEventOutcome = async (id, payload = {}) => {
       ? `UPDATE file_scan_events SET
             transfer_status = 'failed',
             transfer_completed_at = CURRENT_TIMESTAMP,
-            error_message = COALESCE($3, error_message),
+            error_message = COALESCE($2, error_message),
             cancelled_at = COALESCE(cancelled_at, CURRENT_TIMESTAMP),
             scan_status = CASE
               WHEN scan_status IN ('pending_review', 'sandbox_queued', 'sandbox_running')
-                OR action_taken = 'pending_approval'
               THEN 'expired'
               ELSE scan_status
             END,
@@ -1617,20 +1691,15 @@ scannerService.updateFileScanEventOutcome = async (id, payload = {}) => {
               THEN 'blocked'
               ELSE action_taken
             END,
-            decision_reason = CASE
-              WHEN scan_status IN ('pending_review', 'sandbox_queued', 'sandbox_running')
-                OR action_taken = 'pending_approval'
-              THEN 'cancelled_by_user'
-              ELSE decision_reason
-            END,
-            user_message = COALESCE($3, 'Transfer cancelled by user.'),
+            decision_reason = 'cancelled_by_user',
+            user_message = COALESCE($2, 'Transfer cancelled by user.'),
             updated_at = CURRENT_TIMESTAMP
            WHERE id = $1
            RETURNING id, transfer_status, transfer_completed_at, scan_status, decision_reason`
       : `UPDATE file_scan_events SET
             transfer_status = 'failed',
             transfer_completed_at = CURRENT_TIMESTAMP,
-            error_message = COALESCE($3, error_message),
+            error_message = COALESCE($2, error_message),
             cancelled_at = CASE
               WHEN scan_status IN ('pending_review', 'sandbox_queued', 'sandbox_running')
                 OR action_taken = 'pending_approval'
@@ -1660,13 +1729,13 @@ scannerService.updateFileScanEventOutcome = async (id, payload = {}) => {
             user_message = CASE
               WHEN scan_status IN ('pending_review', 'sandbox_queued', 'sandbox_running')
                 OR action_taken = 'pending_approval'
-              THEN COALESCE($3, user_message)
+              THEN COALESCE($2, user_message)
               ELSE user_message
             END,
             updated_at = CURRENT_TIMESTAMP
            WHERE id = $1
            RETURNING id, transfer_status, transfer_completed_at, scan_status, decision_reason`;
-    // expired SQL only uses $1/$2 — do not skip $2 (pg error: could not determine data type of parameter $2)
+    // failed/expired SQL must use $1/$2 only — never skip $2 (pg: could not determine data type of parameter $2)
     const result = await query(
       status === 'expired'
         ? `UPDATE file_scan_events SET
@@ -1708,13 +1777,21 @@ scannerService.updateFileScanEventOutcome = async (id, payload = {}) => {
       status === 'expired'
         ? [id, errorMessage]
         : status === 'failed'
-          ? [id, status, errorMessage]
+          ? [id, errorMessage]
           : [id, status, errorMessage],
       { isWrite: true },
     );
 
     if (result.rows.length === 0) {
       return { status: 404, success: false, message: 'File scan event not found' };
+    }
+
+    if (userCancel) {
+      await updateReviewHistoryByEventId(id, 'cancelled', {
+        decisionReason: 'cancelled_by_user',
+      });
+    } else if (status === 'expired') {
+      await updateReviewHistoryByEventId(id, 'expired', { decisionReason: 'expired' });
     }
 
     return {
@@ -1811,8 +1888,92 @@ const formatFileScanEvent = (row) => {
 };
 };
 
+const REVIEW_STATUS_TO_SCAN = {
+  pending: 'pending_review',
+  approved: 'approved',
+  rejected: 'rejected',
+  expired: 'expired',
+  cancelled: 'expired',
+};
+
+const formatFileScanEventFromReviewHistory = (row) => {
+  const base = formatFileScanEvent(row);
+  const reviewStatus = row.review_status;
+  if (reviewStatus) {
+    base.scanStatus = REVIEW_STATUS_TO_SCAN[reviewStatus] || base.scanStatus;
+    if (reviewStatus === 'cancelled') {
+      base.reason = 'cancelled_by_user';
+    }
+  }
+  if (row.review_submitted_at) {
+    base.timestamp = row.review_submitted_at;
+  }
+  if (row.history_reviewed_by) {
+    base.reviewedBy = row.history_reviewed_by;
+  }
+  if (row.history_review_comment) {
+    base.reviewComment = row.history_review_comment;
+  }
+  if (row.history_decided_at) {
+    base.reviewDecidedAt = row.history_decided_at;
+  }
+  base.reviewHistoryId = row.review_history_id;
+  base.reviewHistoryStatus = reviewStatus;
+  return base;
+};
+
+const listFileReviewHistoryEvents = async (queryParams = {}) => {
+  const { page, limit, offset } = parseFileScanPagination(queryParams);
+  const { where, values } = buildReviewHistoryListWhere(queryParams);
+  const idx = values.length + 1;
+
+  const countResult = await query(
+    `SELECT COUNT(*)::int AS total
+     FROM file_review_history h
+     INNER JOIN file_scan_events e ON e.id = h.file_scan_event_id
+     ${where}`,
+    values,
+    { isWrite: false },
+  );
+
+  const result = await query(
+    `SELECT e.*, s.name AS scanner_name, s.scanner_type,
+            h.id AS review_history_id,
+            h.review_status,
+            h.submitted_at AS review_submitted_at,
+            h.decided_at AS history_decided_at,
+            h.reviewed_by AS history_reviewed_by,
+            h.review_comment AS history_review_comment
+     FROM file_review_history h
+     INNER JOIN file_scan_events e ON e.id = h.file_scan_event_id
+     LEFT JOIN scanner_configurations s ON s.id = e.scanner_id
+     ${where}
+     ORDER BY h.submitted_at DESC
+     LIMIT $${idx} OFFSET $${idx + 1}`,
+    [...values, limit, offset],
+    { isWrite: false },
+  );
+
+  const total = countResult.rows[0]?.total ?? 0;
+  return {
+    status: 200,
+    success: true,
+    message: 'File review history retrieved successfully',
+    data: result.rows.map(formatFileScanEventFromReviewHistory),
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
+};
+
 scannerService.listFileScanEvents = async (queryParams = {}) => {
   try {
+    if (isReviewQueueRequest(queryParams)) {
+      return listFileReviewHistoryEvents(queryParams);
+    }
     const { page, limit, offset } = parseFileScanPagination(queryParams);
     const { where, values } = buildFileScanEventListWhere(queryParams);
     const idx = values.length + 1;

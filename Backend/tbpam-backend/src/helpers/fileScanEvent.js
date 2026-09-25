@@ -38,6 +38,21 @@ export const parseFileScanIntervalDays = (interval) => {
   return days;
 };
 
+const DEFAULT_FILE_SCAN_REVIEW_TTL_HOURS = 24;
+const MAX_FILE_SCAN_REVIEW_TTL_HOURS = 168;
+
+/** Admin review window (pending_review). Not the per-scanner scan_timeout_sec (CAPE job timeout). */
+export const fileScanReviewTtlMs = () => {
+  const raw = process.env.FILE_SCAN_REVIEW_TTL_HOURS;
+  const hours = raw === undefined || raw === '' ? DEFAULT_FILE_SCAN_REVIEW_TTL_HOURS : Number(raw);
+  if (!Number.isFinite(hours) || hours <= 0) {
+    return DEFAULT_FILE_SCAN_REVIEW_TTL_HOURS * 60 * 60 * 1000;
+  }
+  return Math.min(hours, MAX_FILE_SCAN_REVIEW_TTL_HOURS) * 60 * 60 * 1000;
+};
+
+export const fileScanReviewExpiresAt = () => new Date(Date.now() + fileScanReviewTtlMs());
+
 export const isUserCancelledOutcomeMessage = (errorMessage) =>
   /cancelled\s+by\s+user/i.test(String(errorMessage ?? '').trim());
 
@@ -154,6 +169,9 @@ export const resolveTransferDisplayLabel = (row = {}) => {
     if (action === 'skipped' && scanStatus === 'allowed') {
       return direction === 'outbound' ? labels.completed : 'Allowed';
     }
+    if (scanStatus === 'allowed' || scanStatus === 'approved' || action === 'allowed') {
+      return labels.completed;
+    }
     return labels.in_progress;
   }
 
@@ -164,7 +182,8 @@ export const isAdminReviewQueueRow = (row = {}) => {
   const scanStatus = String(row.scanStatus || row.scan_status || '').toLowerCase();
   const action = String(row.action || row.action_taken || '').toLowerCase();
   const transfer = String(row.transferStatus || row.transfer_status || '').toLowerCase();
-  if (isTransferCancelledByUser(row)) return true;
+  if (isTransferCancelledByUser(row)) return false;
+  if (transfer === 'failed') return false;
   if (scanStatus === 'pending_review' && transfer !== 'expired' && transfer !== 'failed') return true;
   if (scanStatus === 'approved' || scanStatus === 'rejected' || scanStatus === 'expired') return true;
   return action === 'pending_approval' && scanStatus !== 'allowed' && scanStatus !== 'blocked';

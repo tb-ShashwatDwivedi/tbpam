@@ -7,11 +7,23 @@ import {
   normalizeTransferStatus,
   parseFileScanIntervalDays,
   parseFileScanPagination,
+  fileScanReviewExpiresAt,
+  fileScanReviewTtlMs,
   resolveTransferDisplayLabel,
   sanitizeFileScanMetadata,
 } from '../../src/helpers/fileScanEvent.js';
 
 describe('file scan event contract', () => {
+  test('fileScanReviewExpiresAt defaults to ~24h admin review window', () => {
+    const prev = process.env.FILE_SCAN_REVIEW_TTL_HOURS;
+    delete process.env.FILE_SCAN_REVIEW_TTL_HOURS;
+    const expires = fileScanReviewExpiresAt();
+    const deltaMs = expires.getTime() - Date.now();
+    expect(deltaMs).toBeGreaterThan(23 * 60 * 60 * 1000);
+    expect(deltaMs).toBeLessThanOrEqual(fileScanReviewTtlMs() + 1000);
+    if (prev !== undefined) process.env.FILE_SCAN_REVIEW_TTL_HOURS = prev;
+  });
+
   test.each([
     ['upload', 'inbound'],
     ['inbound', 'inbound'],
@@ -147,6 +159,11 @@ describe('transfer display label', () => {
       action_taken: 'allowed',
       transfer_status: 'not_started',
     }, 'Awaiting transfer'],
+    [{
+      scan_status: 'allowed',
+      action_taken: 'allowed',
+      transfer_status: 'in_progress',
+    }, 'Completed'],
   ])('%j → %s', (row, expected) => {
     expect(resolveTransferDisplayLabel(row)).toBe(expected);
   });
@@ -170,13 +187,18 @@ describe('file review queue query flag', () => {
     })).toBe(true);
   });
 
-  test('cancelled transfer stays in review history but is detectable', () => {
+  test('cancelled transfer is excluded from review queue but visible in activity log', () => {
     expect(isTransferCancelledByUser({ reason: 'cancelled_by_user' })).toBe(true);
     expect(isAdminReviewQueueRow({
-      scanStatus: 'expired',
+      scanStatus: 'pending_review',
       transferStatus: 'failed',
       reason: 'cancelled_by_user',
-    })).toBe(true);
+    })).toBe(false);
+    expect(isAdminReviewQueueRow({
+      scanStatus: 'pending_review',
+      user_message: 'Transfer cancelled by user.',
+      transfer_status: 'not_started',
+    })).toBe(false);
     expect(isAdminReviewQueueRow({
       scanStatus: 'pending_review',
       transferStatus: 'failed',

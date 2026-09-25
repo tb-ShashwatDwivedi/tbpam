@@ -43,6 +43,9 @@
     <!-- ===== REST API ERRORS ===== -->
     <logger name="org.apache.guacamole.rest.RESTExceptionMapper" level="DEBUG"/>
 
+    <!-- SFTP malware scan gate -->
+    <logger name="com.local.guac.sftp.scan" level="INFO"/>
+
     <!-- Root logger - keep at INFO to reduce noise -->
     <root level="INFO">
         <appender-ref ref="CONSOLE" />

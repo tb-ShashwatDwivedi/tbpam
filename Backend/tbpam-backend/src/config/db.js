@@ -771,6 +771,65 @@ const migrations = [
      CREATE INDEX IF NOT EXISTS idx_file_scan_events_sandbox_task_id
        ON file_scan_events(sandbox_task_id);`,
 
+    `CREATE TABLE IF NOT EXISTS file_review_history (
+      id BIGSERIAL PRIMARY KEY,
+      file_scan_event_id BIGINT NOT NULL UNIQUE REFERENCES file_scan_events(id) ON DELETE CASCADE,
+      review_status VARCHAR(32) NOT NULL DEFAULT 'pending'
+        CHECK (review_status IN ('pending', 'approved', 'rejected', 'expired', 'cancelled')),
+      submitted_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      decided_at TIMESTAMPTZ,
+      reviewed_by VARCHAR(255),
+      review_comment TEXT,
+      file_name VARCHAR(512),
+      username VARCHAR(255),
+      session_id VARCHAR(255),
+      transfer_id VARCHAR(255),
+      scan_result VARCHAR(32),
+      threat_name VARCHAR(512),
+      scanner_name VARCHAR(255),
+      source VARCHAR(512),
+      destination VARCHAR(512),
+      direction VARCHAR(16),
+      decision_reason VARCHAR(64),
+      user_message TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_file_review_history_submitted_at
+      ON file_review_history(submitted_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_file_review_history_status_submitted
+      ON file_review_history(review_status, submitted_at DESC);`,
+
+    `INSERT INTO file_review_history (
+      file_scan_event_id, review_status, submitted_at, decided_at, reviewed_by, review_comment,
+      file_name, username, session_id, transfer_id, scan_result, threat_name, scanner_name,
+      source, destination, direction, decision_reason, user_message
+    )
+    SELECT
+      e.id,
+      CASE
+        WHEN e.decision_reason = 'cancelled_by_user' THEN 'cancelled'
+        WHEN e.scan_status = 'approved' THEN 'approved'
+        WHEN e.scan_status = 'rejected' THEN 'rejected'
+        WHEN e.scan_status = 'expired' THEN 'expired'
+        WHEN e.scan_status = 'pending_review' THEN 'pending'
+        WHEN e.action_taken = 'pending_approval' THEN 'pending'
+        ELSE 'expired'
+      END,
+      e.scanned_at,
+      e.review_decided_at,
+      e.reviewed_by,
+      e.review_comment,
+      e.file_name, e.username, e.session_id, e.transfer_id, e.scan_result, e.threat_name,
+      s.name, e.source, e.destination, e.direction, e.decision_reason, e.user_message
+    FROM file_scan_events e
+    LEFT JOIN scanner_configurations s ON s.id = e.scanner_id
+    WHERE e.scan_status IN ('pending_review', 'approved', 'rejected', 'expired')
+       OR e.action_taken = 'pending_approval'
+       OR e.decision_reason = 'cancelled_by_user'
+       OR e.reviewed_by IS NOT NULL
+    ON CONFLICT (file_scan_event_id) DO NOTHING;`,
+
     `ALTER TABLE live_monitoring_keys DROP CONSTRAINT IF EXISTS live_monitoring_keys_session_id_key;`,
 
     `UPDATE account_discovery SET asset_ip = COALESCE(asset_ip, asset_hostname, '0.0.0.0') WHERE asset_ip IS NULL`,

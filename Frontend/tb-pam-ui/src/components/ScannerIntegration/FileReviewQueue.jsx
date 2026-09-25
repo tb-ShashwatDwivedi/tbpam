@@ -9,7 +9,6 @@ import { FileReviewHeaderCells } from './FileReviewHeaderCells';
 import FileReviewModal from './FileReviewModal';
 import {
   FILE_SCAN_EXPORT_COLUMNS,
-  isAdminReviewQueueRow,
   toFileScanExportRow,
 } from './fileActivityLogConstants';
 
@@ -41,7 +40,7 @@ const FileReviewQueue = () => {
   const [selected, setSelected] = useState(null);
   const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [exportDays, setExportDays] = useState('1d');
+  const [exportDays, setExportDays] = useState('30d');
   const [exportFormat, setExportFormat] = useState(EXPORT_FORMATS.CSV);
 
   const listParams = useCallback(() => {
@@ -56,14 +55,9 @@ const FileReviewQueue = () => {
       const response = await getApiData(
         PAM_BACKEND_API.FILE_SCAN_EVENTS(page + 1, PAGE_SIZE, listParams()),
       );
-      const raw = Array.isArray(response?.data) ? response.data : [];
-      const reviewRows = raw.filter(isAdminReviewQueueRow);
+      const reviewRows = Array.isArray(response?.data) ? response.data : [];
       setRows(reviewRows);
-      setTotal(
-        reviewRows.length === raw.length
-          ? (response?.pagination?.total ?? reviewRows.length)
-          : reviewRows.length,
-      );
+      setTotal(response?.pagination?.total ?? reviewRows.length);
       setLastUpdatedAt(new Date());
     } catch (err) {
       console.error('Fetch file review queue failed:', err);
@@ -133,8 +127,8 @@ const FileReviewQueue = () => {
             File Review
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Files held for administrator review, including approved, rejected, and session-closed items.
-            Clean automatic transfers stay in File Activity Log.
+            Durable review history (pending, approved, rejected, expired, cancelled).
+            Clean automatic transfers stay in File Activity Log only.
           </p>
           <p className="mt-1 text-xs text-slate-400">
             Auto-refreshes every 10 seconds
