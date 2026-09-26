@@ -36,10 +36,16 @@ export const FileActivityLogHeaderCells = () => [
         <p className="truncate font-medium text-slate-900 dark:text-white">
           {row?.row?.fileName || '-'}
         </p>
+        {/* ponytail: file size hidden for now
         <p className="text-xs text-slate-500 dark:text-slate-400">
           {row?.row?.fileSize || '-'}
-          {row?.row?.sandboxScore != null ? ` · score ${row.row.sandboxScore}` : ''}
         </p>
+        */}
+        {row?.row?.sandboxScore != null ? (
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            score {row.row.sandboxScore}
+          </p>
+        ) : null}
       </div>
     ),
   },

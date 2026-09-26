@@ -154,7 +154,7 @@ const FileReviewQueue = () => {
                 setSearchQuery(value);
                 setPage(0);
               }}
-              placeholder="Search file name, user, session ID..."
+              placeholder="Search file name, user..."
             />
           </div>
           <div className="flex flex-wrap items-center gap-3 justify-end">

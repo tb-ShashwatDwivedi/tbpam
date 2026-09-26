@@ -161,11 +161,15 @@ const SANDBOX_PENDING_ACTION_META = {
 export const isTransferCancelUserMessage = (message) => {
   const text = String(message ?? '').trim();
   if (!text) return false;
-  return /cancelled\s+by\s+user/i.test(text) || /transfer cancelled/i.test(text);
+  return /cancelled\s+by\s+user/i.test(text);
 };
 
 export const isTransferCancelledByUser = (row = {}) => {
   const reason = String(row?.reason || '').toLowerCase();
+  if (reason === 'expired') return false;
+  const transfer = String(row?.transferStatus || '').toLowerCase();
+  const scanStatus = String(row?.scanStatus || '').toLowerCase();
+  if (transfer === 'expired' || scanStatus === 'expired') return false;
   if (reason === 'cancelled_by_user') return true;
   if (isTransferCancelUserMessage(row?.errorMessage)) return true;
   return isTransferCancelUserMessage(row?.userMessage);
@@ -277,7 +281,7 @@ export const getFileScanStatusDisplayMeta = (row = {}) => {
 export const FILE_SCAN_EXPORT_COLUMNS = [
   { key: 'timestamp', header: 'Timestamp' },
   { key: 'fileName', header: 'File' },
-  { key: 'fileSize', header: 'Size' },
+  // { key: 'fileSize', header: 'Size' },
   { key: 'user', header: 'User' },
   { key: 'direction', header: 'Direction' },
   { key: 'scanner', header: 'Scanner' },
@@ -291,7 +295,7 @@ export const FILE_SCAN_EXPORT_COLUMNS = [
 export const toFileScanExportRow = (row = {}) => ({
   timestamp: formatLogTimestamp(row.timestamp),
   fileName: row.fileName || '-',
-  fileSize: row.fileSize && row.fileSize !== '-' ? row.fileSize : '-',
+  // fileSize: row.fileSize && row.fileSize !== '-' ? row.fileSize : '-',
   user: row.user || '-',
   direction: row.direction === 'inbound' ? 'Inbound' : row.direction === 'outbound' ? 'Outbound' : '-',
   scanner: formatScannerName(row.scanner),

@@ -50,12 +50,13 @@ export const ScannerHeaderCells = (onEdit, onDelete, onToggleStatus) => [
       );
     },
   },
-  {
-    key: 'maxFileSizeMb',
-    header: 'Max Size',
-    flex: 0.6,
-    renderCell: (row) => <span>{row?.row?.maxFileSizeMb ?? 1024} MB</span>,
-  },
+  // ponytail: max file size column hidden for now
+  // {
+  //   key: 'maxFileSizeMb',
+  //   header: 'Max Size',
+  //   flex: 0.6,
+  //   renderCell: (row) => <span>{row?.row?.maxFileSizeMb ?? 1024} MB</span>,
+  // },
   {
     key: 'malwareAction',
     header: 'On malware detected',
@@ -63,6 +64,16 @@ export const ScannerHeaderCells = (onEdit, onDelete, onToggleStatus) => [
     renderCell: (row) => (
       <span>
         {getMalwareActionLabel(row?.row?.malwareAction)}
+      </span>
+    ),
+  },
+  {
+    key: 'status',
+    header: 'Status',
+    flex: 0.6,
+    renderCell: (row) => (
+      <span className={row?.row?.status === 'active' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500'}>
+        {row?.row?.status === 'active' ? 'Active' : 'Inactive'}
       </span>
     ),
   },

@@ -3,10 +3,9 @@ import {
   Pencil,
   Trash2,
   Server,
-  Clock,
   AlertTriangle,
-  HardDrive,
   Lock,
+  Route,
 } from 'lucide-react';
 import {
   endpointUsesTls,
@@ -102,16 +101,22 @@ const ScannerCard = ({ scanner, onEdit, onDelete }) => {
           value={endpointUsesTls(scanner.serverEndpoint) || scanner.useTls ? 'Enabled' : 'Disabled'}
         />
         <DetailItem
-          icon={Clock}
-          label="Conn. Timeout"
-          value={`${scanner.connectionTimeoutSec}s`}
+          icon={Route}
+          label="Scan path"
+          value={scanner.scanPath || '/scan'}
         />
-        <DetailItem icon={Clock} label="Scan Timeout" value={`${scanner.scanTimeoutSec}s`} />
+        <DetailItem
+          icon={Route}
+          label="Health path"
+          value={scanner.healthPath || '/health'}
+        />
+        {/* ponytail: max file size hidden for now
         <DetailItem
           icon={HardDrive}
           label="Max File Size"
           value={`${scanner.maxFileSizeMb ?? 1024} MB`}
         />
+        */}
         <DetailItem
           icon={AlertTriangle}
           label="On malware detected"

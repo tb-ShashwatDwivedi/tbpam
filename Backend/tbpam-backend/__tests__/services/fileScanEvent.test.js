@@ -187,6 +187,20 @@ describe('file review queue query flag', () => {
     })).toBe(true);
   });
 
+  test('PAM review expiry is session closed, not cancelled by user', () => {
+    expect(isTransferCancelledByUser({
+      decision_reason: 'expired',
+      scan_status: 'expired',
+      transfer_status: 'expired',
+      user_message: 'Review expired or session closed. Transfer cancelled.',
+    })).toBe(false);
+    expect(resolveTransferDisplayLabel({
+      scan_status: 'expired',
+      transfer_status: 'expired',
+      user_message: 'Session closed. Review window ended or connection ended.',
+    })).toBe('Expired');
+  });
+
   test('cancelled transfer is excluded from review queue but visible in activity log', () => {
     expect(isTransferCancelledByUser({ reason: 'cancelled_by_user' })).toBe(true);
     expect(isAdminReviewQueueRow({

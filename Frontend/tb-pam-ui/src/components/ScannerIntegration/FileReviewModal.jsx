@@ -35,7 +35,7 @@ const FileReviewModal = ({ isOpen, file, saving, onClose, onSubmit }) => {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Detail label="File" value={file?.fileName} />
-        <Detail label="Size" value={file?.fileSize} />
+        {/* <Detail label="Size" value={file?.fileSize} /> */}
         <Detail label="User" value={file?.user} />
         <Detail label="Session" value={file?.sessionId} />
         <Detail label="Source" value={file?.source} />

@@ -29,10 +29,16 @@ export const FileReviewHeaderCells = (onReview) => [
         <p className="truncate font-medium text-slate-900 dark:text-white">
           {row?.row?.fileName || '-'}
         </p>
+        {/* ponytail: file size hidden for now
         <p className="text-xs text-slate-500 dark:text-slate-400">
           {row?.row?.fileSize || '-'}
-          {row?.row?.sandboxScore != null ? ` · score ${row.row.sandboxScore}` : ''}
         </p>
+        */}
+        {row?.row?.sandboxScore != null ? (
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            score {row.row.sandboxScore}
+          </p>
+        ) : null}
       </div>
     ),
   },
@@ -127,8 +133,11 @@ export const FileReviewHeaderCells = (onReview) => [
       isPendingAdminReview(row?.row) ? (
         <button
           type="button"
-          className="btn btn-primary px-2 py-1 text-xs"
-          onClick={() => onReview?.(row?.row)}
+          className="inline-flex shrink-0 items-center justify-center rounded-md bg-blue-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-blue-700 active:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-offset-0 dark:focus:ring-offset-slate-900"
+          onClick={(e) => {
+            e.stopPropagation();
+            onReview?.(row?.row);
+          }}
         >
           Review
         </button>

@@ -310,7 +310,7 @@ export const pamNavigation = [
     roles: ADMIN_ROLES,
     permissionType: PERMISSION_TYPES.ADMINISTER,
     childList: [
-      { id: 1, name: "Scanners", href: "/pam/scanner/scanners", icon: ScanLine, roles: ADMIN_ROLES },
+      { id: 1, name: "Scanners Integration", href: "/pam/scanner/scanners", icon: ScanLine, roles: ADMIN_ROLES },
       { id: 2, name: "File Review", href: "/pam/scanner/file-review", icon: ClipboardList, roles: ADMIN_ROLES },
       { id: 3, name: "File Activity Log", href: "/pam/scanner/file-activity", icon: FileText, roles: ADMIN_ROLES },
     ],

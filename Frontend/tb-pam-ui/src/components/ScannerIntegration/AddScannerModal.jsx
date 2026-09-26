@@ -92,12 +92,7 @@ const AddScannerModal = ({
     const endpointError = validateServerEndpoint(form.serverEndpoint);
     if (endpointError) nextErrors.serverEndpoint = endpointError;
 
-    ['connectionTimeoutSec', 'scanTimeoutSec', 'maxFileSizeMb'].forEach((field) => {
-      const num = Number(form[field]);
-      if (!Number.isFinite(num) || num <= 0) {
-        nextErrors[field] = 'Enter a positive number';
-      }
-    });
+    // connectionTimeoutSec / scanTimeoutSec / maxFileSizeMb — hidden; backend defaults on save
 
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
@@ -115,7 +110,7 @@ const AddScannerModal = ({
         status: form.status,
         connectionTimeoutSec: Number(form.connectionTimeoutSec),
         scanTimeoutSec: Number(form.scanTimeoutSec),
-        maxFileSizeMb: Number(form.maxFileSizeMb),
+        maxFileSizeMb: Number(form.maxFileSizeMb) || 1024,
         malwareAction: form.malwareAction || 'block',
       });
       onClose?.();
@@ -213,30 +208,12 @@ const AddScannerModal = ({
           />
         </Field>
 
-        <Field error={errors.connectionTimeoutSec}>
-          <FormInput
-            label="Connection Timeout (sec)"
-            type="number"
-            value={form.connectionTimeoutSec}
-            onChange={(e) => updateField('connectionTimeoutSec', e.target.value)}
-            disabled={saving}
-            min={1}
-            onWheel={(e) => e.target.blur()}
-          />
-        </Field>
+        {/* ponytail: timeouts use DEFAULT_SCANNER_FORM (30s / 300s) — not shown in UI
+        <Field error={errors.connectionTimeoutSec}>...</Field>
+        <Field error={errors.scanTimeoutSec}>...</Field>
+        */}
 
-        <Field error={errors.scanTimeoutSec}>
-          <FormInput
-            label="Scan Timeout (sec)"
-            type="number"
-            value={form.scanTimeoutSec}
-            onChange={(e) => updateField('scanTimeoutSec', e.target.value)}
-            disabled={saving}
-            min={1}
-            onWheel={(e) => e.target.blur()}
-          />
-        </Field>
-
+        {/* ponytail: max file size hidden for now
         <Field error={errors.maxFileSizeMb} hint="Files larger than this are rejected before scan.">
           <FormInput
             label="Max File Size (MB)"
@@ -248,6 +225,7 @@ const AddScannerModal = ({
             onWheel={(e) => e.target.blur()}
           />
         </Field>
+        */}
       </div>
 
       <div className="mt-6 flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-700">

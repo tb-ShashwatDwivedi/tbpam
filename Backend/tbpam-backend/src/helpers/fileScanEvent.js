@@ -56,12 +56,9 @@ export const fileScanReviewExpiresAt = () => new Date(Date.now() + fileScanRevie
 export const isUserCancelledOutcomeMessage = (errorMessage) =>
   /cancelled\s+by\s+user/i.test(String(errorMessage ?? '').trim());
 
-/** Outcome PATCH text or persisted user_message after cancel / session close. */
-export const isTransferCancelUserMessage = (message) => {
-  const text = String(message ?? '').trim();
-  if (!text) return false;
-  return isUserCancelledOutcomeMessage(text) || /transfer cancelled/i.test(text);
-};
+/** Guacamole cancel PATCH / PAM user_message after explicit user cancel only. */
+export const isTransferCancelUserMessage = (message) =>
+  isUserCancelledOutcomeMessage(message);
 
 export const isReviewQueueRequest = (query = {}) => {
   const value = String(query.forReview ?? query.for_review ?? '').trim().toLowerCase();
@@ -123,6 +120,10 @@ export const buildFileScanEventListWhere = (queryParams = {}) => {
 
 export const isTransferCancelledByUser = (row = {}) => {
   const reason = String(row.reason || row.decision_reason || '').toLowerCase();
+  if (reason === 'expired') return false;
+  const transfer = String(row.transfer_status || row.transferStatus || '').toLowerCase();
+  const scanStatus = String(row.scan_status || row.scanStatus || '').toLowerCase();
+  if (transfer === 'expired' || scanStatus === 'expired') return false;
   if (reason === 'cancelled_by_user') return true;
   const err = String(row.errorMessage || row.error_message || '');
   if (isTransferCancelUserMessage(err)) return true;

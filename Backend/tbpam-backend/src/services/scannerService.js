@@ -1462,7 +1462,7 @@ scannerService.processSandboxScanBatch = async () => {
       transfer_status = 'expired',
       action_taken = COALESCE(action_taken, 'blocked'),
       decision_reason = 'expired',
-      user_message = 'Review expired or session closed. Transfer cancelled.',
+      user_message = 'Session closed. Review window ended or connection ended.',
       cancelled_at = CURRENT_TIMESTAMP,
       transfer_completed_at = CURRENT_TIMESTAMP,
       updated_at = CURRENT_TIMESTAMP
