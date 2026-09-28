@@ -317,7 +317,7 @@ describe('scanner malware policy', () => {
     expect(mockQuery.mock.calls[0][0]).not.toContain("'expired'");
   });
 
-  it('stats use the same filters as the activity list', async () => {
+  it('stats stay fixed to a 30-day dashboard window and ignore list filters', async () => {
     mockQuery.mockResolvedValueOnce({
       rows: [{
         blocked: 1,
@@ -332,9 +332,21 @@ describe('scanner malware policy', () => {
     await scannerService.getFileScanEventStats({ interval: '7d', search: 'alice' });
 
     expect(mockQuery.mock.calls[0][0]).toContain('FROM file_scan_events e');
-    expect(mockQuery.mock.calls[0][0]).toContain('e.scanned_at >=');
-    expect(mockQuery.mock.calls[0][0]).toContain('e.file_name ILIKE');
-    expect(mockQuery.mock.calls[0][1]).toEqual(['%alice%', '7']);
+    expect(mockQuery.mock.calls[0][0]).toContain("INTERVAL '30 days'");
+    expect(mockQuery.mock.calls[0][0]).not.toContain('e.file_name ILIKE');
+    expect(mockQuery.mock.calls[0][1]).toEqual([]);
+  });
+
+  it('keeps the stable 30-day summary contract', async () => {
+    mockQuery.mockResolvedValueOnce({
+      rows: [{ blocked: 1, malicious: 2, pending_review: 0, allowed: 3, skipped: 4, total: 10 }],
+    });
+
+    await scannerService.getFileScanEventStats({ interval: '30d' });
+
+    expect(mockQuery.mock.calls[0][0]).toContain("e.scan_status = 'blocked'");
+    expect(mockQuery.mock.calls[0][0]).toContain("e.scan_status = 'allowed'");
+    expect(mockQuery.mock.calls[0][0]).toContain("e.scan_status = 'pending_review'");
   });
 
   it('filters list by search and interval days', async () => {

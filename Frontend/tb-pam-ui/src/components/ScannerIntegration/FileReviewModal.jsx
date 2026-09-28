@@ -69,7 +69,7 @@ const FileReviewModal = ({ isOpen, file, saving, onClose, onSubmit }) => {
       {file?.userMessage ? (
         <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">{file.userMessage}</p>
       ) : null}
-
+{/* 
       <div className="mt-4">
         <FormTextarea
           label="Comment"
@@ -78,7 +78,7 @@ const FileReviewModal = ({ isOpen, file, saving, onClose, onSubmit }) => {
           placeholder="Optional reason for this decision"
           disabled={saving}
         />
-      </div>
+      </div> */}
 
       <div className="mt-6 flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-700">
         <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>

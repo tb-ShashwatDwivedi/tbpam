@@ -64,6 +64,23 @@ const FilterSelect = ({ label, value, onChange, options }) => (
   </div>
 );
 
+const aggregateStatsFromRows = (rows = []) => {
+  const stats = { malicious: 0, pendingReview: 0, allowed: 0, blocked: 0 };
+
+  rows.forEach((row) => {
+    const scanResult = String(row?.scanResult ?? '').toLowerCase();
+    const scanStatus = String(row?.scanStatus ?? '').toLowerCase();
+    const action = String(row?.action ?? '').toLowerCase();
+
+    if (scanResult === 'malicious') stats.malicious += 1;
+    if (scanStatus === 'pending_review' || action === 'pending_approval') stats.pendingReview += 1;
+    if (scanStatus === 'allowed' || action === 'allowed') stats.allowed += 1;
+    if (scanStatus === 'blocked' || action === 'blocked') stats.blocked += 1;
+  });
+
+  return stats;
+};
+
 const FileActivityLog = () => {
   const [rows, setRows] = useState([]);
   const [stats, setStats] = useState({
@@ -80,7 +97,7 @@ const FileActivityLog = () => {
   const [total, setTotal] = useState(0);
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [exportDays, setExportDays] = useState('1d');
+  const [exportDays, setExportDays] = useState('30d');
   const [exportFormat, setExportFormat] = useState(EXPORT_FORMATS.CSV);
 
   const listParams = useCallback(() => {
@@ -99,14 +116,13 @@ const FileActivityLog = () => {
 
       const [eventsRes, statsRes] = await Promise.all([
         getApiData(PAM_BACKEND_API.FILE_SCAN_EVENTS(page + 1, PAGE_SIZE, params)),
-        getApiData(PAM_BACKEND_API.FILE_SCAN_EVENT_STATS(params)),
+        getApiData(PAM_BACKEND_API.FILE_SCAN_EVENT_STATS, { interval: '30d' }),
       ]);
 
-      setRows(Array.isArray(eventsRes?.data) ? eventsRes.data : []);
+      const nextRows = Array.isArray(eventsRes?.data) ? eventsRes.data : [];
+      setRows(nextRows);
       setTotal(eventsRes?.pagination?.total ?? 0);
-      setStats(
-        statsRes?.data || { malicious: 0, pendingReview: 0, allowed: 0, blocked: 0 }
-      );
+      setStats(statsRes?.data || aggregateStatsFromRows(nextRows));
       setLastUpdatedAt(new Date());
     } catch (err) {
       console.error('Fetch file scan events failed:', err);

@@ -193,6 +193,85 @@ describe('verdictFromCapeReport', () => {
     expect(verdict.scanResult).toBe('clean');
   });
 
+  it('uses malscore even when no YARA or signature hits are present', () => {
+    const verdict = verdictFromCapeReport({
+      info: { duration: 15, machine: { platform: 'linux' } },
+      malscore: 8,
+      target: { file: { name: 'sample.bin' } },
+      signatures: [],
+    });
+
+    expect(verdict.score).toBe(8);
+    expect(verdict.action).toBe('block');
+    expect(verdict.scanResult).toBe('malicious');
+  });
+
+  it('treats known malware family names as malicious even when the score is lower', () => {
+    const verdict = verdictFromCapeReport({
+      info: { duration: 15, machine: { platform: 'linux' } },
+      malscore: 2,
+      target: {
+        file: {
+          name: 'sample.bin',
+          yara: [{ name: 'ransomware_file_encryption' }],
+        },
+      },
+      signatures: [],
+    });
+
+    expect(verdict.score).toBeGreaterThanOrEqual(8);
+    expect(verdict.action).toBe('block');
+    expect(verdict.scanResult).toBe('malicious');
+  });
+
+  it('treats EICAR yara names as malicious even when the raw score is low', () => {
+    const verdict = verdictFromCapeReport({
+      info: { duration: 15, machine: { platform: 'linux' } },
+      malscore: 2,
+      target: {
+        file: {
+          name: 'sample.txt',
+          yara: [{
+            name: 'EICAR_Test_File',
+            meta: {
+              author: 'test',
+              description: 'Detects the EICAR anti-malware test file',
+              cape_type: 'EICAR Test File',
+            },
+            strings: ['EICAR-STANDARD-ANTIVIRUS-TEST-FILE'],
+          }],
+        },
+      },
+      signatures: [],
+    });
+
+    expect(verdict.score).toBeGreaterThanOrEqual(8);
+    expect(verdict.action).toBe('block');
+    expect(verdict.scanResult).toBe('malicious');
+  });
+
+  it('treats YARA metadata and strings as detection evidence when rule names are generic', () => {
+    const verdict = verdictFromCapeReport({
+      info: { duration: 15, machine: { platform: 'linux' } },
+      malscore: 1,
+      target: {
+        file: {
+          name: 'sample.txt',
+          yara: [{
+            name: 'generic_rule',
+            meta: { cape_type: 'EICAR Test File' },
+            strings: ['EICAR-STANDARD-ANTIVIRUS-TEST-FILE'],
+          }],
+        },
+      },
+      signatures: [],
+    });
+
+    expect(verdict.score).toBeGreaterThanOrEqual(8);
+    expect(verdict.action).toBe('block');
+    expect(verdict.scanResult).toBe('malicious');
+  });
+
   it('returns suspicious for incomplete analysis when duration is missing', () => {
     const verdict = verdictFromCapeReport({
       info: { machine: { platform: 'linux' } },

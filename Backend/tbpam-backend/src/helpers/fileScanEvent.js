@@ -75,17 +75,32 @@ export const buildFileScanEventListWhere = (queryParams = {}) => {
     conditions.push(`e.scan_result = $${idx++}`);
     values.push(queryParams.scanResult);
   }
+
   if (queryParams.direction) {
     conditions.push(`e.direction = $${idx++}`);
     values.push(queryParams.direction);
   }
+
   if (queryParams.action) {
     conditions.push(`e.action_taken = $${idx++}`);
     values.push(queryParams.action);
+
+    // Keep blocked action behavior consistent with blocked status.
+    if (String(queryParams.action).toLowerCase() === 'blocked') {
+      conditions.push(
+        `e.decision_reason IS DISTINCT FROM 'cancelled_by_user'`,
+      );
+    }
   }
+
   if (isReviewQueueRequest(queryParams)) {
     conditions.push(`(
-      e.scan_status IN ('pending_review', 'approved', 'rejected', 'expired')
+      e.scan_status IN (
+        'pending_review',
+        'approved',
+        'rejected',
+        'expired'
+      )
       OR (
         e.action_taken = 'pending_approval'
         AND e.scan_status IS DISTINCT FROM 'allowed'
@@ -95,28 +110,54 @@ export const buildFileScanEventListWhere = (queryParams = {}) => {
   } else if (queryParams.scanStatus) {
     conditions.push(`e.scan_status = $${idx++}`);
     values.push(queryParams.scanStatus);
+
+    // IMPORTANT:
+    // Blocked list results exclude records cancelled by the user.
+    if (String(queryParams.scanStatus).toLowerCase() === 'blocked') {
+      conditions.push(
+        `e.decision_reason IS DISTINCT FROM 'cancelled_by_user'`,
+      );
+    }
   }
+
   if (queryParams.search) {
     conditions.push(`(
-      e.file_name ILIKE $${idx} OR e.username ILIKE $${idx}
-      OR e.session_id ILIKE $${idx} OR e.transfer_id ILIKE $${idx}
-      OR e.file_hash ILIKE $${idx} OR e.threat_name ILIKE $${idx}
-      OR e.connection_name ILIKE $${idx} OR e.asset_hostname ILIKE $${idx}
-      OR e.asset_ip ILIKE $${idx} OR e.source ILIKE $${idx}
+      e.file_name ILIKE $${idx}
+      OR e.username ILIKE $${idx}
+      OR e.session_id ILIKE $${idx}
+      OR e.transfer_id ILIKE $${idx}
+      OR e.file_hash ILIKE $${idx}
+      OR e.threat_name ILIKE $${idx}
+      OR e.connection_name ILIKE $${idx}
+      OR e.asset_hostname ILIKE $${idx}
+      OR e.asset_ip ILIKE $${idx}
+      OR e.source ILIKE $${idx}
       OR e.destination ILIKE $${idx}
     )`);
+
     values.push(`%${queryParams.search}%`);
     idx += 1;
   }
+
   const intervalDays = parseFileScanIntervalDays(queryParams.interval);
+
   if (intervalDays) {
-    conditions.push(`e.scanned_at >= NOW() - ($${idx++}::text || ' days')::interval`);
+    conditions.push(
+      `e.scanned_at >= NOW() - ($${idx++}::text || ' days')::interval`,
+    );
     values.push(String(intervalDays));
   }
 
-  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-  return { where, values };
+  const where = conditions.length
+    ? `WHERE ${conditions.join(' AND ')}`
+    : '';
+
+  return {
+    where,
+    values,
+  };
 };
+
 
 export const isTransferCancelledByUser = (row = {}) => {
   const reason = String(row.reason || row.decision_reason || '').toLowerCase();

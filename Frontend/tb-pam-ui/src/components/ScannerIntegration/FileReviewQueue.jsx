@@ -128,7 +128,6 @@ const FileReviewQueue = () => {
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Durable review history (pending, approved, rejected, expired, cancelled).
-            Clean automatic transfers stay in File Activity Log only.
           </p>
           <p className="mt-1 text-xs text-slate-400">
             Auto-refreshes every 10 seconds

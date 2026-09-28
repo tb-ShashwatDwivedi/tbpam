@@ -1682,7 +1682,7 @@ scannerService.updateFileScanEventOutcome = async (id, payload = {}) => {
             cancelled_at = COALESCE(cancelled_at, CURRENT_TIMESTAMP),
             scan_status = CASE
               WHEN scan_status IN ('pending_review', 'sandbox_queued', 'sandbox_running')
-              THEN 'expired'
+              THEN 'blocked'
               ELSE scan_status
             END,
             action_taken = CASE
@@ -1838,54 +1838,54 @@ const formatFileScanEvent = (row) => {
     : row.transfer_status;
 
   return {
-  id: row.id,
-  timestamp: row.scanned_at,
-  updatedAt: row.updated_at,
-  fileName: row.file_name || '-',
-  fileExtension: row.file_name?.includes('.')
-    ? row.file_name.split('.').pop().toLowerCase()
-    : null,
-  fileSize: formatBytes(row.file_size_bytes),
-  fileSizeBytes: row.file_size_bytes,
-  user: row.username || '-',
-  source: normalizeTransferPath(row.source) || '-',
-  destination: normalizeTransferPath(row.destination) || '-',
-  direction: row.direction || null,
-  scanner: row.scanner_name || '-',
-  scannerType: row.scanner_type || null,
-  scanResult: row.scan_result,
-  action: row.action_taken,
-  reason: row.decision_reason,
-  userMessage: row.user_message,
-  threat: row.threat_name,
-  sessionId: row.session_id || '-',
-  transferId: row.transfer_id,
-  connectionId: row.connection_id,
-  connectionName: row.connection_name,
-  assetHostname: row.asset_hostname,
-  assetIp: row.asset_ip,
-  contentType: row.content_type,
-  hash: row.file_hash || '-',
-  scanDurationMs: row.scan_duration_ms,
-  scannerHttpStatus: row.scanner_http_status,
-  errorMessage: row.error_message,
-  transferStatus,
-  transferLabel: resolveTransferDisplayLabel({
-    ...row,
-    transfer_status: transferStatus,
-  }),
-  transferCompletedAt: row.transfer_completed_at,
-  scanStatus: row.scan_status,
-  sandboxTaskId: row.sandbox_task_id,
-  sandboxStatus: row.sandbox_status,
-  sandboxScore: row.sandbox_score,
-  sandboxSummary: row.sandbox_summary,
-  reviewedBy: row.reviewed_by,
-  reviewComment: row.review_comment,
-  reviewDecidedAt: row.review_decided_at,
-  expiresAt: row.expires_at,
-  ...policySnapshotFields(row.policy_snapshot),
-};
+    id: row.id,
+    timestamp: row.scanned_at,
+    updatedAt: row.updated_at,
+    fileName: row.file_name || '-',
+    fileExtension: row.file_name?.includes('.')
+      ? row.file_name.split('.').pop().toLowerCase()
+      : null,
+    fileSize: formatBytes(row.file_size_bytes),
+    fileSizeBytes: row.file_size_bytes,
+    user: row.username || '-',
+    source: normalizeTransferPath(row.source) || '-',
+    destination: normalizeTransferPath(row.destination) || '-',
+    direction: row.direction || null,
+    scanner: row.scanner_name || '-',
+    scannerType: row.scanner_type || null,
+    scanResult: row.scan_result,
+    action: row.action_taken,
+    reason: row.decision_reason,
+    userMessage: row.user_message,
+    threat: row.threat_name,
+    sessionId: row.session_id || '-',
+    transferId: row.transfer_id,
+    connectionId: row.connection_id,
+    connectionName: row.connection_name,
+    assetHostname: row.asset_hostname,
+    assetIp: row.asset_ip,
+    contentType: row.content_type,
+    hash: row.file_hash || '-',
+    scanDurationMs: row.scan_duration_ms,
+    scannerHttpStatus: row.scanner_http_status,
+    errorMessage: row.error_message,
+    transferStatus,
+    transferLabel: resolveTransferDisplayLabel({
+      ...row,
+      transfer_status: transferStatus,
+    }),
+    transferCompletedAt: row.transfer_completed_at,
+    scanStatus: row.scan_status,
+    sandboxTaskId: row.sandbox_task_id,
+    sandboxStatus: row.sandbox_status,
+    sandboxScore: row.sandbox_score,
+    sandboxSummary: row.sandbox_summary,
+    reviewedBy: row.reviewed_by,
+    reviewComment: row.review_comment,
+    reviewDecidedAt: row.review_decided_at,
+    expiresAt: row.expires_at,
+    ...policySnapshotFields(row.policy_snapshot),
+  };
 };
 
 const REVIEW_STATUS_TO_SCAN = {
@@ -1974,26 +1974,50 @@ scannerService.listFileScanEvents = async (queryParams = {}) => {
     if (isReviewQueueRequest(queryParams)) {
       return listFileReviewHistoryEvents(queryParams);
     }
-    const { page, limit, offset } = parseFileScanPagination(queryParams);
-    const { where, values } = buildFileScanEventListWhere(queryParams);
+
+    const {
+      page,
+      limit,
+      offset,
+    } = parseFileScanPagination(queryParams);
+
+    const {
+      where,
+      values,
+    } = buildFileScanEventListWhere(queryParams);
+
     const idx = values.length + 1;
 
     const countResult = await query(
-      `SELECT COUNT(*)::int AS total FROM file_scan_events e ${where}`,
+      `SELECT
+        COUNT(*)::int AS total
+       FROM file_scan_events e
+       ${where}`,
       values,
       { isWrite: false },
     );
 
     const result = await query(
-      `SELECT e.*, s.name AS scanner_name, s.scanner_type
+      `SELECT
+        e.*,
+        s.name AS scanner_name,
+        s.scanner_type
        FROM file_scan_events e
-       LEFT JOIN scanner_configurations s ON s.id = e.scanner_id
+       LEFT JOIN scanner_configurations s
+         ON s.id = e.scanner_id
        ${where}
        ORDER BY e.scanned_at DESC
-       LIMIT $${idx} OFFSET $${idx + 1}`,
-      [...values, limit, offset],
+       LIMIT $${idx}
+       OFFSET $${idx + 1}`,
+      [
+        ...values,
+        limit,
+        offset,
+      ],
       { isWrite: false },
     );
+
+    const total = countResult.rows[0]?.total ?? 0;
 
     return {
       status: 200,
@@ -2003,34 +2027,62 @@ scannerService.listFileScanEvents = async (queryParams = {}) => {
       pagination: {
         page,
         limit,
-        total: countResult.rows[0]?.total ?? 0,
-        totalPages: Math.ceil((countResult.rows[0]?.total ?? 0) / limit),
+        total,
+        totalPages: Math.ceil(total / limit),
       },
     };
   } catch (error) {
-    console.error('[Scanner] listFileScanEvents error:', error);
-    return { status: 500, success: false, message: error.message };
+    console.error(
+      '[Scanner] listFileScanEvents error:',
+      error,
+    );
+
+    return {
+      status: 500,
+      success: false,
+      message: error.message,
+    };
   }
 };
 
+
 scannerService.getFileScanEventStats = async (queryParams = {}) => {
   try {
-    const { where, values } = buildFileScanEventListWhere(queryParams);
+    const fixedWindowDays = 30;
+
     const result = await query(
       `SELECT
-        COUNT(*) FILTER (WHERE e.scan_status = 'blocked')::int AS blocked,
-        COUNT(*) FILTER (WHERE e.scan_result = 'malicious')::int AS malicious,
-        COUNT(*) FILTER (WHERE e.scan_status = 'pending_review')::int AS pending_review,
-        COUNT(*) FILTER (WHERE e.scan_status = 'allowed')::int AS allowed,
-        COUNT(*) FILTER (WHERE e.action_taken = 'skipped')::int AS skipped,
+        COUNT(*) FILTER (
+          WHERE e.action_taken = 'blocked'
+            AND e.decision_reason IS DISTINCT FROM 'cancelled_by_user'
+        )::int AS blocked,
+
+        COUNT(*) FILTER (
+          WHERE e.scan_result = 'malicious'
+        )::int AS malicious,
+
+        COUNT(*) FILTER (
+          WHERE e.scan_status = 'pending_review'
+        )::int AS pending_review,
+
+        COUNT(*) FILTER (
+          WHERE e.action_taken = 'allowed'
+        )::int AS allowed,
+
+        COUNT(*) FILTER (
+          WHERE e.action_taken = 'skipped'
+        )::int AS skipped,
+
         COUNT(*)::int AS total
+
       FROM file_scan_events e
-      ${where}`,
-      values,
+      WHERE e.scanned_at >= NOW() - INTERVAL '${fixedWindowDays} days'`,
+      [],
       { isWrite: false },
     );
 
     const row = result.rows[0] || {};
+
     return {
       status: 200,
       success: true,
@@ -2045,7 +2097,16 @@ scannerService.getFileScanEventStats = async (queryParams = {}) => {
       },
     };
   } catch (error) {
-    console.error('[Scanner] getFileScanEventStats error:', error);
-    return { status: 500, success: false, message: error.message };
+    console.error(
+      '[Scanner] getFileScanEventStats error:',
+      error,
+    );
+
+    return {
+      status: 500,
+      success: false,
+      message: error.message,
+    };
   }
 };
+

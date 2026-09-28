@@ -334,7 +334,7 @@ describe('file scan status, review, and expiration APIs', () => {
         id: 64,
         transfer_status: 'failed',
         transfer_completed_at: new Date(),
-        scan_status: 'expired',
+        scan_status: 'blocked',
         decision_reason: 'cancelled_by_user',
       }],
     });
@@ -346,7 +346,7 @@ describe('file scan status, review, and expiration APIs', () => {
 
     expect(response.status).toBe(200);
     expect(mockQuery.mock.calls[0][0]).toContain('cancelled_by_user');
-    expect(mockQuery.mock.calls[0][0]).toContain("THEN 'expired'");
+    expect(mockQuery.mock.calls[0][0]).toContain("THEN 'blocked'");
     expect(mockQuery.mock.calls[0][0]).not.toMatch(/\$3\b/);
     expect(mockQuery.mock.calls[0][1]).toEqual([64, 'Cancelled by user']);
   });
