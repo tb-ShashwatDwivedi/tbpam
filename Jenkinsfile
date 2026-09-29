@@ -1,5 +1,5 @@
 def FRONTEND_SERVICES = ["tb-pam-ui"]
-def BACKEND_SERVICES = ["tbpam-backend", "tbpam-core", "tbpam-hsm", "tbpam-vault"]
+def BACKEND_SERVICES = ["tbpam-backend", "tbpam-core", "tbpam-hsm", "tbpam-vault", "tbpam-clamav"]
 
 /* =========================
    BUILD FUNCTIONS
@@ -250,6 +250,13 @@ pipeline {
                                         echo "📦 Copying complete tbpam-hsm directory..."
                                         cp -r Backend/${service}/* ${env.BACKEND_WORKSPACE}/${service}/
                                         echo "✅ Complete - tbpam-hsm artifacts prepared"
+                                        ;;
+
+                                    "tbpam-clamav")
+                                        # Copy entire tbpam-hsm directory
+                                        echo "📦 Copying complete tbpam-clamav directory..."
+                                        cp -r Backend/${service}/* ${env.BACKEND_WORKSPACE}/${service}/
+                                        echo "✅ Complete - tbpam-clamav artifacts prepared"
                                         ;;
                                         
                                     "tbpam-vault")
