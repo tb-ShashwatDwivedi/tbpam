@@ -1,0 +1,11 @@
+clamav
+clamav-daemon
+clamav-freshclam
+c-icap
+libc-icap-mod-virus-scan
+python3
+python3-pip
+python3-requests
+ca-certificates
+netcat-openbsd
+curl

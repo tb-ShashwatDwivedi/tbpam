@@ -1,0 +1,29 @@
+
+services:
+  clamav:
+    build: .
+    image: tbpam/clamav:latest
+    container_name: tbpam-clamav
+    ports:
+      - "8088:8088"    # wrapper HTTP API — expose to PAM
+      - "1344:1344"    # ICAP — optional, for debugging
+      - "3310:3310"    # clamd — optional, for debugging
+    volumes:
+      - clamav-db:/var/lib/clamav
+      - clamav-logs:/var/log/clamav
+      - c-icap-logs:/var/log/c-icap
+    environment:
+      - TZ=UTC
+      - AUTH_TOKEN=              # set to enable bearer auth
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "3310"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+
+volumes:
+  clamav-db:
+  clamav-logs:
+  c-icap-logs:
