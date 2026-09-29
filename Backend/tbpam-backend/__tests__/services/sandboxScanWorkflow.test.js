@@ -11,6 +11,7 @@ await jest.unstable_mockModule('../../src/config/db.js', () => ({
 await jest.unstable_mockModule('../../src/helpers/antimalwareScannerClient.js', () => ({
   buildScannerUrls: jest.fn(),
   checkAntimalwareHealth: jest.fn(),
+  EICAR_TEST_SIGNATURE: Buffer.from('X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'),
   parseServerEndpoint: jest.fn(),
   scanBuffer: mockScanBuffer,
   verifyAntimalwareScanner: jest.fn(),
@@ -145,6 +146,31 @@ describe('sandbox scan submission workflow', () => {
       scanResult: 'clean',
       scanStatus: 'allowed',
     });
+  });
+
+  test('AV-only scanning detects EICAR embedded in surrounding file content', async () => {
+    configureDatabase({ av: antimalware });
+    const eicar = Buffer.from('X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*');
+    const buffer = Buffer.concat([
+      Buffer.from('ordinary document prefix\n'),
+      eicar,
+      Buffer.from('\nordinary document suffix'),
+    ]);
+
+    const response = await scan({
+      buffer,
+      metadata: { ...metadata, fileName: 'sample.txt' },
+    });
+
+    expectTerminal(response, {
+      allowed: false,
+      actionTaken: 'blocked',
+      reason: 'malicious',
+      scanResult: 'malicious',
+      scanStatus: 'blocked',
+    });
+    expect(response.data.threat).toBe('EICAR-Test-File');
+    expect(mockScanBuffer).toHaveBeenCalledWith(buffer, expect.any(Object));
   });
 
   test('AV-only uncovered clean file preserves the AV fact and skips missing sandbox', async () => {

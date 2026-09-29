@@ -14,6 +14,7 @@ await jest.unstable_mockModule('../../src/helpers/antimalwareScannerClient.js', 
     healthUrl: `${serverEndpoint}${healthPath}`,
   })),
   checkAntimalwareHealth: mockCheckHealth,
+  EICAR_TEST_SIGNATURE: Buffer.from('X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'),
   parseServerEndpoint: jest.fn((endpoint) => ({
     serverEndpoint: endpoint,
     useTls: endpoint.startsWith('https://'),

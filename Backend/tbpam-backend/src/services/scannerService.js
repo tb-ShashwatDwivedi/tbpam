@@ -3,6 +3,7 @@ import { query } from '../config/db.js';
 import {
   buildScannerUrls,
   checkAntimalwareHealth,
+  EICAR_TEST_SIGNATURE,
   parseServerEndpoint,
   scanBuffer,
   verifyAntimalwareScanner,
@@ -1115,7 +1116,9 @@ scannerService.scanFileBuffer = async ({
     });
     const scanDurationMs = Date.now() - scanStartedAt;
 
-    const infected = Boolean(verdict.infected);
+    const embeddedEicar = buffer.includes(EICAR_TEST_SIGNATURE);
+    const infected = Boolean(verdict.infected) || embeddedEicar;
+    const threat = verdict.threat || (embeddedEicar ? 'EICAR-Test-File' : null);
     if (!infected && !isAntimalwareCovered(metadata.fileName)) {
       if (sandboxScanner) {
         return submitToSandbox({
@@ -1160,7 +1163,7 @@ scannerService.scanFileBuffer = async ({
 
     const scanResult = infected ? 'malicious' : 'clean';
     const malwarePolicy = infected
-      ? resolveMalwareActionPolicy(scanner.malware_action || 'block', { threat: verdict.threat })
+      ? resolveMalwareActionPolicy(scanner.malware_action || 'block', { threat })
       : {
         allowed: true,
         actionTaken: 'allowed',
@@ -1178,11 +1181,13 @@ scannerService.scanFileBuffer = async ({
       fileSizeBytes: actualSize,
       fileHash,
       scanResult,
-      threat: verdict.threat,
+      threat,
       actionTaken: malwarePolicy.actionTaken,
       reason,
       userMessage: malwarePolicy.userMessage,
-      scanResponse: verdict.raw,
+      scanResponse: embeddedEicar
+        ? { ...verdict.raw, pamSignatureDetection: 'EICAR-Test-File' }
+        : verdict.raw,
       scanDurationMs,
       scannerHttpStatus: verdict.statusCode,
       transferStatus: malwarePolicy.allowed ? 'in_progress' : 'not_started',
@@ -1201,7 +1206,7 @@ scannerService.scanFileBuffer = async ({
       actionTaken: malwarePolicy.actionTaken,
       userMessage: malwarePolicy.userMessage,
       message: malwarePolicy.message,
-      threat: verdict.threat,
+      threat,
       infected,
       httpStatus: malwarePolicy.httpStatus,
       terminal: malwarePolicy.terminal,
