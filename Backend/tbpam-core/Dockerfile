@@ -30,10 +30,12 @@ RUN if [ -f /usr/local/sbin/guacd ]; then \
 RUN mkdir -p \
     /etc/guacamole \
     /var/lib/guacamole/recordings \
+    /var/lib/guacamole/scan-hold \
     /var/log/guacamole \
     /var/run/guacd \
     /usr/local/tomcat/.guacamole/lib \
-    /usr/local/tomcat/ssl
+    /usr/local/tomcat/ssl \
+    && chmod 700 /var/lib/guacamole/scan-hold
 
 # Generate fresh SSL certificate for Tomcat - HARDCODED PASSWORD
 RUN keytool -genkeypair \

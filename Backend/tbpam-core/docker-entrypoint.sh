@@ -49,6 +49,7 @@ HTTPS_PORT="${HTTPS_PORT:-4003}"
 # Guacamole configuration
 GUACD_PORT="${GUACD_PORT:-4822}"
 GUAC_CONFIG_DIR="${GUAC_CONFIG_DIR:-/etc/guacamole}"
+SCAN_HOLD_DIR="${TBPAM_SCAN_HOLD_DIR:-/var/lib/guacamole/scan-hold}"
 
 # SSL configuration
 SSL_PASSWORD="${SSL_PASSWORD:-ChangeMe@123}"
@@ -148,6 +149,32 @@ init_database() {
     fi
 }
 
+
+# Trust vault-broker HTTPS certificate (self-signed / internal CA)
+setup_vault_broker_ssl() {
+    local cert_file="/etc/guacamole/vault-broker.crt"
+    local truststore="/etc/guacamole/vault-broker-truststore.jks"
+    local keytool="${JAVA_HOME:-/opt/java/openjdk}/bin/keytool"
+
+    if [ ! -f "$cert_file" ]; then
+        info "No vault-broker.crt found, skipping broker SSL trust setup"
+        return 0
+    fi
+
+    info "Configuring Java trust for vault-broker HTTPS..."
+    if [ ! -f "$truststore" ]; then
+        "$keytool" -genkeypair -alias bootstrap -keyalg RSA -keystore "$truststore" \
+            -storepass changeit -keypass changeit -dname "CN=bootstrap" -validity 1 >/dev/null 2>&1 || true
+        "$keytool" -delete -alias bootstrap -keystore "$truststore" -storepass changeit >/dev/null 2>&1 || true
+    fi
+
+    "$keytool" -importcert -noprompt -alias vault-broker-localhost \
+        -file "$cert_file" -keystore "$truststore" -storepass changeit >/dev/null 2>&1 || true
+
+    export CATALINA_OPTS="${CATALINA_OPTS} -Djavax.net.ssl.trustStore=${truststore} -Djavax.net.ssl.trustStorePassword=changeit"
+    ok "Vault-broker truststore configured at ${truststore}"
+}
+
 # Start guacd
 start_guacd() {
     info "Starting guacd..."
@@ -178,6 +205,7 @@ start_tomcat() {
     export CATALINA_HOME="$TOMCAT_HOME"
     export CATALINA_PID="$TOMCAT_HOME/temp/tomcat.pid"
     export GUACAMOLE_HOME=/etc/guacamole
+    export CATALINA_OPTS="${CATALINA_OPTS} --add-opens java.base/java.net=ALL-UNNAMED --add-opens java.base/sun.net.www.protocol.https=ALL-UNNAMED"
 
     if [ ! -f "$TOMCAT_HOME/webapps/tbPAM.war" ]; then
         warn "tbPAM.war not found in webapps directory"
@@ -269,7 +297,13 @@ main() {
     fi
 
     update_guacamole_config
+    setup_vault_broker_ssl
     init_database
+
+    info "Ensuring scan-hold directory exists at ${SCAN_HOLD_DIR}"
+    mkdir -p "${SCAN_HOLD_DIR}"
+    chmod 700 "${SCAN_HOLD_DIR}" 2>/dev/null || true
+
     start_guacd
     start_tomcat
 

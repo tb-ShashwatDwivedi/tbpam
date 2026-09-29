@@ -19,6 +19,8 @@ const defaultForm = {
   enabled: true,
 };
 
+const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+
 const AddNotificationRuleModal = ({ isOpen, onClose, onSuccess, editRule = null }) => {
   const [formData, setFormData] = useState(defaultForm);
   const [errors, setErrors] = useState({});
@@ -66,8 +68,11 @@ const AddNotificationRuleModal = ({ isOpen, onClose, onSuccess, editRule = null 
       newErrors.event_type = "Event Type is required";
     }
 
-    if (parseRecipients().length === 0) {
+    const recipients = parseRecipients();
+    if (recipients.length === 0) {
       newErrors.recipients = "At least one recipient is required";
+    } else if (recipients.some((email) => !isValidEmail(email))) {
+      newErrors.recipients = "Enter valid email addresses separated by commas";
     }
 
     setErrors(newErrors);
@@ -189,9 +194,9 @@ const AddNotificationRuleModal = ({ isOpen, onClose, onSuccess, editRule = null 
           disabled={loading}
           error={errors.recipients}
         />
-        {errors.recipients && (
+        {/* {errors.recipients && (
           <span className="text-sm text-red-500">{errors.recipients}</span>
-        )}
+        )} */}
 
         <label className="inline-flex items-center space-x-2 mt-2">
           <input

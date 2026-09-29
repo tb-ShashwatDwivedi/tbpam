@@ -224,7 +224,7 @@ const FileActivityLog = () => {
                 setSearchQuery(value);
                 resetPage();
               }}
-              placeholder="Search file name, user..."
+              placeholder="Search file name, user, source, destination..."
             />
           </div>
           <div className="flex flex-wrap items-center gap-3 justify-end">

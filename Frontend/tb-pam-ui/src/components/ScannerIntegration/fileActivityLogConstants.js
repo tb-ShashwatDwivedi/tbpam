@@ -62,6 +62,11 @@ export const getScanStatusMeta = (status) => {
 
 export const getScanResultMeta = (result) => {
   const map = {
+    pending: {
+      label: 'Scanning',
+      dotClass: 'bg-sky-500',
+      badgeClass: 'bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300',
+    },
     clean: {
       label: 'Clean',
       dotClass: 'bg-emerald-500',
@@ -93,7 +98,11 @@ export const getScanResultMeta = (result) => {
       badgeClass: 'bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300',
     },
   };
-  return map[result] || map.scan_error;
+  return map[result] || {
+    label: result ? String(result).replace(/_/g, ' ') : '-',
+    dotClass: 'bg-slate-400',
+    badgeClass: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+  };
 };
 
 export const formatDecisionReason = (reason) => {

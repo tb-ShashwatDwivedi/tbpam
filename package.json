@@ -1,0 +1,23 @@
+{
+  "name": "tb-pam",
+  "version": "1.0.0",
+  "description": "Backend microservice for **TechBridge Privileged Access Management (TBPAM)**. It sits between the Cybersio API Gateway / PAM UI and the underlying platform — Apache Guacamole, HashiCorp Vault, PostgreSQL, and remote PAM core hosts — and exposes REST APIs for session management, audit logging, vault operations, command monitoring, access workflows, and security analytics.",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SOC-Product/tb-PAM.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/SOC-Product/tb-PAM/issues"
+  },
+  "homepage": "https://github.com/SOC-Product/tb-PAM#readme"
+}

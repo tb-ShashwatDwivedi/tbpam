@@ -34,4 +34,28 @@ describe('notification rules — removed event types', () => {
     expect(result.message).toMatch(/no longer supported/i);
     expect(mockQuery).not.toHaveBeenCalled();
   });
+
+  it('rejects creating a rule with malformed email recipients before persistence', async () => {
+    const result = await notificationService.createNotificationRule({
+      rule_name: 'Security rule',
+      event_type: 'breach_attempt',
+      channels: ['email'],
+      recipients: { email: ['not-an-email'] },
+    });
+
+    expect(result.status).toBe(400);
+    expect(result.message).toMatch(/valid email/i);
+    expect(mockQuery).not.toHaveBeenCalled();
+  });
+
+  it('rejects updating a rule with malformed email recipients before persistence', async () => {
+    const result = await notificationService.updateNotificationRule(1, {
+      channels: ['email'],
+      recipients: { email: ['admin@example'] },
+    });
+
+    expect(result.status).toBe(400);
+    expect(result.message).toMatch(/valid email/i);
+    expect(mockQuery).not.toHaveBeenCalled();
+  });
 });

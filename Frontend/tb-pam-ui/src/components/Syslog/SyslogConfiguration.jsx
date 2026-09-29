@@ -12,6 +12,8 @@ const SyslogConfiguration = () => {
   const [error, setError] = useState("");
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editConfig, setEditConfig] = useState(null);
+  const [deleteConfig, setDeleteConfig] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [syncStatus, setSyncStatus] = useState("");
 
   const syncStatusLabel = {
@@ -73,24 +75,20 @@ const SyslogConfiguration = () => {
     setEditConfig(null);
   };
 
-  const handleDelete = async (item) => {
-    const name = item?.syslogName || item?.name || "this syslog configuration";
-    if (!window.confirm(`Remove ${name}? This disables syslog in guacamole.properties.`)) {
-      return;
-    }
-
+  const handleDelete = async () => {
     try {
-      setLoading(true);
+      setIsDeleting(true);
       await deleteApiData(PAM_BACKEND_API.SYSLOG_CONFIGURATION);
       toast.success("Syslog configuration removed");
       setSyncStatus("cleared");
       setConfigs([]);
+      setDeleteConfig(null);
     } catch (err) {
       const message =
         err?.response?.data?.message || "Failed to remove syslog configuration";
       toast.error(message);
     } finally {
-      setLoading(false);
+      setIsDeleting(false);
     }
   };
 
@@ -195,7 +193,7 @@ const SyslogConfiguration = () => {
                         <button
                           type="button"
                           className="text-red-600 hover:text-red-800 dark:text-red-400 text-sm"
-                          onClick={() => handleDelete(item)}
+                          onClick={() => setDeleteConfig(item)}
                         >
                           Remove
                         </button>
@@ -222,6 +220,39 @@ const SyslogConfiguration = () => {
             closeForm();
           }}
         />
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(deleteConfig)}
+        onClose={() => !isDeleting && setDeleteConfig(null)}
+        title="Remove Syslog Configuration?"
+        size="md"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-gray-600 dark:text-gray-300">
+            Removing <span className="font-semibold text-gray-900 dark:text-white">
+              {deleteConfig?.syslogName || deleteConfig?.name || "this syslog configuration"}
+            </span> will disable it.
+          </p>
+          <div className="flex justify-end gap-3">
+            <button
+              type="button"
+              className="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-800"
+              onClick={() => setDeleteConfig(null)}
+              disabled={isDeleting}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={handleDelete}
+              disabled={isDeleting}
+            >
+              {isDeleting ? "Removing..." : "Remove"}
+            </button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

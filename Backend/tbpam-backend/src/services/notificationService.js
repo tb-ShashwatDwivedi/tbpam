@@ -289,6 +289,20 @@ notificationService.getNotificationSettings = async () => {
 // ─── Rules CRUD ───────────────────────────────────────────────────────────────
 
 const REMOVED_EVENT_TYPES = new Set(['target_accessed']);
+const EMAIL_ADDRESS_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const validateNotificationRuleRecipients = (channels, recipients) => {
+    if (!(channels || ['email']).includes('email')) return null;
+
+    const emails = recipients?.email;
+    if (!Array.isArray(emails) || emails.length === 0) {
+        return 'At least one email recipient is required';
+    }
+    if (emails.some((email) => typeof email !== 'string' || !EMAIL_ADDRESS_PATTERN.test(email.trim()))) {
+        return 'All recipients must be valid email addresses';
+    }
+    return null;
+};
 
 const rejectRemovedEventType = (eventType) => {
     if (eventType && REMOVED_EVENT_TYPES.has(eventType)) {
@@ -309,6 +323,8 @@ notificationService.createNotificationRule = async (rule) => {
         }
         const removed = rejectRemovedEventType(event_type);
         if (removed) return removed;
+        const recipientError = validateNotificationRuleRecipients(channels, recipients);
+        if (recipientError) return { status: 400, success: false, message: recipientError };
 
         const result = await query(
             `INSERT INTO notification_rules (rule_name, event_type, channels, recipients, filters, enabled)
@@ -357,6 +373,10 @@ notificationService.updateNotificationRule = async (id, updates) => {
         const { rule_name, event_type, channels, recipients, filters, enabled } = updates;
         const removed = rejectRemovedEventType(event_type);
         if (removed) return removed;
+        if (recipients !== undefined) {
+            const recipientError = validateNotificationRuleRecipients(channels, recipients);
+            if (recipientError) return { status: 400, success: false, message: recipientError };
+        }
         const result = await query(
             `UPDATE notification_rules
              SET rule_name   = COALESCE($1, rule_name),

@@ -1,0 +1,86 @@
+# Scanner module API tests — tbPAM backend
+# @baseUrl = https://192.168.0.54:4002/v1/tbpam
+# @apiKey = YOUR_X_API_KEY
+# @token = YOUR_BEARER_TOKEN
+
+### API-001 Health
+GET https://192.168.0.54:4002/health
+
+### API-002 PAM health
+GET https://192.168.0.54:4002/v1/tbpam/health
+
+### API-010 List scanners
+GET {{baseUrl}}/scanners
+Authorization: Bearer {{token}}
+
+### API-019 Health check scanner id 1
+POST {{baseUrl}}/scanners/1/health-check
+Authorization: Bearer {{token}}
+
+### API-018 Probe endpoint (no save)
+POST {{baseUrl}}/scanners/check-endpoint
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "serverEndpoint": "http://192.168.0.236:8088",
+  "scannerType": "antimalware",
+  "connectionTimeoutSec": 30,
+  "scanTimeoutSec": 60
+}
+
+### API-021 Scan clean file (core)
+POST {{baseUrl}}/scanners/scan
+X-API-Key: {{apiKey}}
+X-File-Name: probe-clean.txt
+X-Username: guacadmin
+X-Session-Id: test-session-001
+X-Transfer-Id: xfer-001
+X-Transfer-Direction: upload
+X-Source-Path: /probe-clean.txt
+X-Destination-Path: /upload/probe-clean.txt
+Content-Type: application/octet-stream
+
+PAM antimalware operational probe — expected clean
+
+### API-026 Poll status (replace eventId)
+GET {{baseUrl}}/file-scan-events/REPLACE_EVENT_ID/status
+X-API-Key: {{apiKey}}
+
+### API-029 User cancel outcome
+PATCH {{baseUrl}}/file-scan-events/REPLACE_EVENT_ID/outcome
+X-API-Key: {{apiKey}}
+Content-Type: application/json
+
+{
+  "status": "failed",
+  "errorMessage": "Cancelled by user"
+}
+
+### API-030 Session closed outcome
+PATCH {{baseUrl}}/file-scan-events/REPLACE_EVENT_ID/outcome
+X-API-Key: {{apiKey}}
+Content-Type: application/json
+
+{
+  "status": "expired",
+  "errorMessage": "Session closed. This file is no longer available for review."
+}
+
+### API-040 File activity list
+GET {{baseUrl}}/file-scan-events?page=1&limit=20&interval=7d
+Authorization: Bearer {{token}}
+
+### API-045 File review history
+GET {{baseUrl}}/file-scan-events?forReview=true&interval=30d
+Authorization: Bearer {{token}}
+
+### API-046 Approve review
+PATCH {{baseUrl}}/file-scan-events/REPLACE_EVENT_ID/review
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "decision": "approve",
+  "comment": "API test approve"
+}
