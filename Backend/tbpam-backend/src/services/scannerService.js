@@ -1282,18 +1282,25 @@ const compactSandboxSummary = (verdict, taskId) => ({
 });
 
 const sandboxDecisionFromVerdict = (verdict, malwareAction) => {
-  if (verdict.scanResult === 'clean') {
+  if (verdict.scanResult === 'clean'
+    || verdict.scanResult === 'suspicious') {
     return {
       scanStatus: 'allowed',
       actionTaken: 'allowed',
-      reason: 'cape_clean',
-      userMessage: 'Sandbox analysis complete. File is clean. Transfer allowed.',
+      reason: verdict.scanResult === 'suspicious' ? 'cape_suspicious_allowed' : 'cape_clean',
+      userMessage: verdict.scanResult === 'suspicious'
+        ? `Sandbox classified the file as suspicious (score ${verdict.score}) but below the malicious block threshold. Transfer allowed.`
+        : 'Sandbox analysis complete. File is clean. Transfer allowed.',
       transferStatus: 'in_progress',
     };
   }
 
   const threatBit = verdict.threat ? `: ${verdict.threat}` : '';
-  const reason = verdict.scanResult === 'suspicious' ? 'cape_suspicious' : 'cape_malicious';
+  const reason = verdict.scanResult === 'scan_error'
+    ? 'cape_incomplete'
+    : verdict.scanResult === 'suspicious'
+      ? 'cape_suspicious'
+      : 'cape_malicious';
   if (malwareAction === 'allow') {
     return {
       scanStatus: 'allowed',

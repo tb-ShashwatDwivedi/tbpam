@@ -62,6 +62,8 @@ const cleanReport = {
 
 const maliciousReport = {
   info: { duration: 40, machine: { platform: 'linux' } },
+  malscore: 7,
+  custom_score: { score: 7, verdict: 'block', malstatus: 'Malicious' },
   target: {
     file: {
       name: 'evil.bin',
@@ -109,13 +111,65 @@ describe('sandbox scan scheduler transitions', () => {
     ]));
   });
 
-  test('reported suspicious verdict holds for review', async () => {
+  test('reported suspicious verdict below malicious threshold allows transfer', async () => {
+    mockBatchSql({
+      dueEvents: [{
+        ...queuedEvent,
+        malware_action: 'review',
+        policy_snapshot: { failureAction: 'block', malwareAction: 'review' },
+      }],
+    });
+    mockGetCapeTask.mockResolvedValue({ body: { data: { status: 'reported' } }, statusCode: 200 });
+    mockGetCapeReport.mockResolvedValue({
+      body: {
+        info: { duration: 0.19, machine: { platform: 'linux' } },
+        malscore: 5,
+        malstatus: 'Suspicious',
+        custom_score: {
+          score: 5,
+          verdict: 'review',
+          malstatus: 'Suspicious',
+          cape_yara: [
+            'invalid_trailer_structure',
+            'contains_base64',
+            'Big_Numbers1',
+            'domain',
+          ],
+          yara: [],
+          signatures: [],
+          native_malscore: 0,
+        },
+        target: {
+          file: {
+            cape_yara: [
+              { name: 'invalid_trailer_structure' },
+              { name: 'contains_base64' },
+              { name: 'Big_Numbers1' },
+              { name: 'domain' },
+            ],
+          },
+        },
+        signatures: [],
+      },
+      statusCode: 200,
+    });
+
+    await scannerService.processSandboxScanBatch();
+
+    expect(lastUpdate.values).toEqual(expect.arrayContaining([
+      'allowed',
+      'suspicious',
+      'allowed',
+    ]));
+  });
+
+  test('reported but incomplete CAPE analysis stays held as a scan error', async () => {
     mockBatchSql({ dueEvents: [queuedEvent] });
     mockGetCapeTask.mockResolvedValue({ body: { data: { status: 'reported' } }, statusCode: 200 });
     mockGetCapeReport.mockResolvedValue({
       body: {
-        info: { duration: 20, machine: { platform: 'linux' } },
-        target: { file: { yara: [{ name: 'real_hit' }, { name: 'second_hit' }] } },
+        info: { machine: { platform: 'linux' } },
+        target: { file: { yara: [{ name: 'real_hit' }] } },
         signatures: [],
       },
       statusCode: 200,
@@ -125,8 +179,9 @@ describe('sandbox scan scheduler transitions', () => {
 
     expect(lastUpdate.values).toEqual(expect.arrayContaining([
       'pending_review',
-      'suspicious',
+      'scan_error',
       'pending_approval',
+      'cape_incomplete',
     ]));
   });
 

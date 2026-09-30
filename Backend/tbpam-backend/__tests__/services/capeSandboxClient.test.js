@@ -60,6 +60,8 @@ describe('verdictFromCapeReport', () => {
         },
       },
       signatures: [{ name: 'network_cnc', severity: 2 }],
+      malscore: 9,
+      custom_score: { score: 9, verdict: 'block', malstatus: 'Malicious' },
       statistics: { signatures: [{ name: 'timing_only' }] },
     });
 
@@ -121,7 +123,7 @@ describe('verdictFromCapeReport', () => {
     expect(verdict.signals.signatures).toHaveLength(50);
   });
 
-  it('scores behavioral signatures with severity or 1', () => {
+  it('scores behavioral signatures but allows suspicious results without malicious status', () => {
     const verdict = verdictFromCapeReport({
       info: { duration: 20, machine: { platform: 'linux' } },
       target: { file: {} },
@@ -132,7 +134,7 @@ describe('verdictFromCapeReport', () => {
     });
 
     expect(verdict.score).toBe(4);
-    expect(verdict.action).toBe('review');
+    expect(verdict.action).toBe('allow');
     expect(verdict.scanResult).toBe('suspicious');
   });
 
@@ -163,10 +165,35 @@ describe('verdictFromCapeReport', () => {
     expect(verdict.action).toBe('allow');
   });
 
-  it('treats alert:true signatures as malicious when score reaches block threshold', () => {
+  it('allows low-malscore reports containing only the specified noisy CAPE YARA hits', () => {
+    const verdict = verdictFromCapeReport({
+      info: { duration: 0.19, machine: { platform: 'linux' } },
+      malscore: 5,
+      malstatus: 'Suspicious',
+      target: {
+        file: {
+          cape_yara: [
+            { name: 'invalid_trailer_structure' },
+            { name: 'contains_base64' },
+            { name: 'Big_Numbers1' },
+            { name: 'domain' },
+          ],
+        },
+      },
+      signatures: [],
+    });
+
+    expect(verdict.score).toBe(0);
+    expect(verdict.action).toBe('allow');
+    expect(verdict.scanResult).toBe('suspicious');
+    expect(verdict.signals.capeYara).toEqual([]);
+  });
+
+  it('blocks alert:true signatures only when CAPE marks the result malicious at score 7+', () => {
     const verdict = verdictFromCapeReport({
       info: { duration: 17, machine: { platform: 'linux' } },
       malscore: 4.6,
+      custom_score: { score: 7, verdict: 'block', malstatus: 'Malicious' },
       target: { file: { name: 'evil.bin' } },
       signatures: [
         { name: 'stealth_network', severity: 1, alert: false },
@@ -178,7 +205,7 @@ describe('verdictFromCapeReport', () => {
 
     expect(verdict.scanResult).toBe('malicious');
     expect(verdict.action).toBe('block');
-    expect(verdict.score).toBeGreaterThanOrEqual(8);
+    expect(verdict.score).toBeGreaterThanOrEqual(7);
   });
 
   it('returns clean for score below 4', () => {
@@ -197,6 +224,7 @@ describe('verdictFromCapeReport', () => {
     const verdict = verdictFromCapeReport({
       info: { duration: 15, machine: { platform: 'linux' } },
       malscore: 8,
+      malstatus: 'Malicious',
       target: { file: { name: 'sample.bin' } },
       signatures: [],
     });
@@ -206,7 +234,74 @@ describe('verdictFromCapeReport', () => {
     expect(verdict.scanResult).toBe('malicious');
   });
 
-  it('treats known malware family names as malicious even when the score is lower', () => {
+  it('allows a completed Suspicious CAPE report with score 5', () => {
+    const verdict = verdictFromCapeReport({
+      info: { duration: 0.19, machine: { platform: 'windows' } },
+      malscore: 5,
+      malstatus: 'Suspicious',
+      custom_score: {
+        score: 5,
+        verdict: 'review',
+        malstatus: 'Suspicious',
+        cape_yara: ['invalid_trailer_structure'],
+        yara: [],
+        signatures: [],
+        native_malscore: 0,
+      },
+      target: { file: { name: 'sample.pdf', cape_yara: [{ name: 'invalid_trailer_structure' }] } },
+      signatures: [],
+    });
+
+    expect(verdict.score).toBe(5);
+    expect(verdict.malstatus).toBe('suspicious');
+    expect(verdict.action).toBe('allow');
+    expect(verdict.scanResult).toBe('suspicious');
+  });
+
+  it('blocks only explicit Malicious CAPE reports with score at least 7', () => {
+    const verdict = verdictFromCapeReport({
+      info: { duration: 20 },
+      malscore: 7,
+      custom_score: { score: 7, verdict: 'block', malstatus: 'Malicious' },
+      target: { file: {} },
+      signatures: [],
+    });
+
+    expect(verdict.score).toBe(7);
+    expect(verdict.malstatus).toBe('malicious');
+    expect(verdict.action).toBe('block');
+    expect(verdict.scanResult).toBe('malicious');
+  });
+
+  it('does not block an explicit Malicious label below score 7', () => {
+    const verdict = verdictFromCapeReport({
+      info: { duration: 20 },
+      malscore: 6.9,
+      custom_score: { score: 6.9, verdict: 'review', malstatus: 'Malicious' },
+      target: { file: {} },
+      signatures: [],
+    });
+
+    expect(verdict.score).toBe(6.9);
+    expect(verdict.malstatus).toBe('malicious');
+    expect(verdict.action).toBe('allow');
+    expect(verdict.scanResult).toBe('suspicious');
+  });
+
+  it('does not block high scores without explicit Malicious CAPE status', () => {
+    const verdict = verdictFromCapeReport({
+      info: { duration: 20 },
+      malscore: 9,
+      custom_score: { score: 9, verdict: 'review', malstatus: 'Suspicious' },
+      target: { file: {} },
+      signatures: [],
+    });
+
+    expect(verdict.action).toBe('allow');
+    expect(verdict.scanResult).toBe('suspicious');
+  });
+
+  it('does not block known malware family names without explicit malicious status and score 7', () => {
     const verdict = verdictFromCapeReport({
       info: { duration: 15, machine: { platform: 'linux' } },
       malscore: 2,
@@ -219,12 +314,12 @@ describe('verdictFromCapeReport', () => {
       signatures: [],
     });
 
-    expect(verdict.score).toBeGreaterThanOrEqual(8);
-    expect(verdict.action).toBe('block');
-    expect(verdict.scanResult).toBe('malicious');
+    expect(verdict.score).toBe(2);
+    expect(verdict.action).toBe('allow');
+    expect(verdict.scanResult).toBe('clean');
   });
 
-  it('treats EICAR yara names as malicious even when the raw score is low', () => {
+  it('does not block EICAR YARA names without explicit malicious status and score 7', () => {
     const verdict = verdictFromCapeReport({
       info: { duration: 15, machine: { platform: 'linux' } },
       malscore: 2,
@@ -245,12 +340,12 @@ describe('verdictFromCapeReport', () => {
       signatures: [],
     });
 
-    expect(verdict.score).toBeGreaterThanOrEqual(8);
-    expect(verdict.action).toBe('block');
-    expect(verdict.scanResult).toBe('malicious');
+    expect(verdict.score).toBe(2);
+    expect(verdict.action).toBe('allow');
+    expect(verdict.scanResult).toBe('clean');
   });
 
-  it('treats YARA metadata and strings as detection evidence when rule names are generic', () => {
+  it('does not block YARA metadata strings without explicit malicious status and score 7', () => {
     const verdict = verdictFromCapeReport({
       info: { duration: 15, machine: { platform: 'linux' } },
       malscore: 1,
@@ -267,12 +362,12 @@ describe('verdictFromCapeReport', () => {
       signatures: [],
     });
 
-    expect(verdict.score).toBeGreaterThanOrEqual(8);
-    expect(verdict.action).toBe('block');
-    expect(verdict.scanResult).toBe('malicious');
+    expect(verdict.score).toBe(2);
+    expect(verdict.action).toBe('allow');
+    expect(verdict.scanResult).toBe('clean');
   });
 
-  it('returns suspicious for incomplete analysis when duration is missing', () => {
+  it('marks incomplete analysis as scan_error rather than a suspicious file', () => {
     const verdict = verdictFromCapeReport({
       info: { machine: { platform: 'linux' } },
       target: { file: { cape_yara: [{ name: 'cape_hit' }] } },
@@ -281,11 +376,11 @@ describe('verdictFromCapeReport', () => {
 
     expect(verdict.score).toBe(5);
     expect(verdict.action).toBe('review');
-    expect(verdict.scanResult).toBe('suspicious');
+    expect(verdict.scanResult).toBe('scan_error');
     expect(verdict.reason).toMatch(/incomplete/i);
   });
 
-  it('returns suspicious for timeout while preserving score', () => {
+  it('marks timed-out analysis as scan_error while preserving score', () => {
     const verdict = verdictFromCapeReport({
       info: { duration: 40, timeout: true, machine: { platform: 'linux' } },
       target: { file: {} },
@@ -294,7 +389,7 @@ describe('verdictFromCapeReport', () => {
 
     expect(verdict.score).toBe(10);
     expect(verdict.action).toBe('review');
-    expect(verdict.scanResult).toBe('suspicious');
+    expect(verdict.scanResult).toBe('scan_error');
     expect(verdict.reason).toMatch(/timeout|incomplete/i);
   });
 });

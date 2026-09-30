@@ -10,6 +10,7 @@ const DEFAULT_TASK_VIEW_PATH = '/apiv2/tasks/view/{id}/';
 const DEFAULT_REPORT_PATH = '/apiv2/tasks/get/report/{id}/';
 
 const NOISY_YARA = new Set([
+  'invalid_trailer_structure',
   'domain',
   'url',
   'IP',
@@ -20,37 +21,6 @@ const NOISY_YARA = new Set([
   'Big_Numbers2',
   'Misc_Suspicious_Strings',
   'possible_includes_base64_packed_functions',
-]);
-
-const MALWARE_FAMILY_HINTS = new Set([
-  'eicar',
-  'eicar_test_file',
-  'ransomware',
-  'crypto',
-  'stealer',
-  'rat',
-  'trojan',
-  'worm',
-  'exploit',
-  'dropper',
-  'backdoor',
-  'keylogger',
-  'spyware',
-  'loader',
-  'rootkit',
-  'botnet',
-  'cobalt',
-  'emotet',
-  'lockbit',
-  'blackcat',
-  'wannacry',
-  'cerber',
-  'teslacrypt',
-  'ransomware_file_encryption',
-  'persistence_registry',
-  'cnc_communication',
-  'persistence_service',
-  'persistence_startup',
 ]);
 
 const SIGNAL_LIST_LIMIT = 50;
@@ -136,19 +106,6 @@ const uniqueBoundedNames = (entries) => {
   return names;
 };
 
-const flattenYaraText = (entry) => {
-  if (!entry || typeof entry !== 'object') return [];
-  const chunks = [];
-  if (typeof entry.name === 'string') chunks.push(entry.name);
-  if (typeof entry.meta?.description === 'string') chunks.push(entry.meta.description);
-  if (typeof entry.meta?.cape_type === 'string') chunks.push(entry.meta.cape_type);
-  const strings = Array.isArray(entry.strings) ? entry.strings : [];
-  for (const value of strings) {
-    if (typeof value === 'string') chunks.push(value);
-  }
-  return chunks;
-};
-
 const filterYaraNames = (entries) => {
   const filtered = (entries || []).filter((entry) => {
     const name = extractName(entry);
@@ -177,31 +134,25 @@ const isIncompleteAnalysis = (report) => {
 };
 
 export const verdictFromCapeReport = (report) => {
-  const rawYara = report?.target?.file?.yara || [];
-  const rawCapeYara = report?.target?.file?.cape_yara || [];
-  const rawSignatures = report?.signatures || [];
+  const customScore = report?.custom_score || {};
+  const rawYara = [
+    ...(report?.target?.file?.yara || []),
+    ...(customScore.yara || []),
+  ];
+  const rawCapeYara = [
+    ...(report?.target?.file?.cape_yara || []),
+    ...(customScore.cape_yara || []),
+  ];
+  const rawSignatures = [
+    ...(report?.signatures || []),
+    ...(customScore.signatures || []),
+  ];
 
   const signals = {
     capeYara: filterYaraNames(rawCapeYara),
     yara: filterYaraNames(rawYara),
     signatures: uniqueBoundedNames(rawSignatures.filter(isAlertingCapeSignature)),
   };
-
-  const allSignalNames = [
-    ...signals.capeYara,
-    ...signals.yara,
-    ...signals.signatures,
-  ];
-  const extraYaraTexts = [...(rawCapeYara || []), ...(rawYara || [])]
-    .flatMap((entry) => flattenYaraText(entry));
-
-  const malwareFamilyHit = [...allSignalNames, ...extraYaraTexts].some((name) => {
-    const normalized = String(name).toLowerCase();
-    return MALWARE_FAMILY_HINTS.has(normalized)
-      || normalized.includes('eicar')
-      || normalized.includes('malware')
-      || normalized.includes('ransom');
-  });
 
   const scoreYara = (entries, weight) => {
     const seen = new Set();
@@ -233,18 +184,28 @@ export const verdictFromCapeReport = (report) => {
     scoreYara(rawYara, 2) +
     scoreSignatures(rawSignatures);
 
+  const customScoreValue = Number(customScore.score);
   const capeMalscore = Number(report?.malscore);
-  const hasRealSignals = computedScore > 0 || malwareFamilyHit;
-  const fallbackToMalscore = Number.isFinite(capeMalscore) && capeMalscore >= 8;
-  let score = (hasRealSignals || fallbackToMalscore)
-    && Number.isFinite(capeMalscore)
-    && capeMalscore >= 0
-    ? Math.max(computedScore, capeMalscore)
-    : computedScore;
-
-  if (malwareFamilyHit && score < 8) {
-    score = 8;
-  }
+  const hasAlertingSignals = computedScore > 0;
+  const hasCustomScore = customScore.score !== undefined
+    && customScore.score !== null
+    && customScore.score !== ''
+    && Number.isFinite(customScoreValue);
+  const hasCapeMalscore = report?.malscore !== undefined
+    && report.malscore !== null
+    && report.malscore !== ''
+    && Number.isFinite(capeMalscore);
+  const score = hasCustomScore
+    ? customScoreValue
+    : hasCapeMalscore && (hasAlertingSignals || capeMalscore >= 7)
+      ? Math.max(computedScore, capeMalscore)
+      : computedScore;
+  const malstatus = String(customScore.malstatus || report?.malstatus || '').trim().toLowerCase();
+  const isMalicious = malstatus === 'malicious' && score >= 7;
+  const isSuspicious = malstatus === 'suspicious'
+    || malstatus === 'malicious'
+    || String(customScore.verdict || '').trim().toLowerCase() === 'review'
+    || score >= 4;
 
   const incomplete = isIncompleteAnalysis(report);
   let action;
@@ -253,18 +214,18 @@ export const verdictFromCapeReport = (report) => {
 
   if (incomplete) {
     action = 'review';
-    scanResult = 'suspicious';
+    scanResult = 'scan_error';
     reason = report?.info?.timeout
       ? 'CAPE analysis timeout before completion'
       : 'CAPE analysis incomplete (missing duration)';
-  } else if (score >= 8) {
+  } else if (isMalicious) {
     action = 'block';
     scanResult = 'malicious';
-    reason = `CAPE score ${score} indicates malware`;
-  } else if (score >= 4) {
-    action = 'review';
+    reason = `CAPE malstatus is Malicious and score ${score} meets the block threshold`;
+  } else if (isSuspicious) {
+    action = 'allow';
     scanResult = 'suspicious';
-    reason = `CAPE score ${score} requires review`;
+    reason = `CAPE classified the file as suspicious, but it did not meet the malicious block threshold`;
   } else {
     action = 'allow';
     scanResult = 'clean';
@@ -283,6 +244,7 @@ export const verdictFromCapeReport = (report) => {
     action,
     scanResult,
     score,
+    malstatus,
     threat,
     reason,
     signals,

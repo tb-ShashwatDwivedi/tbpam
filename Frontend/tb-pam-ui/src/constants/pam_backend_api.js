@@ -124,7 +124,7 @@ export const PAM_BACKEND_API = {
         const q = new URLSearchParams({ page, limit, ...params });
         return `/v1/tbpam/file-scan-events?${q.toString()}`;
     },
-    FILE_SCAN_EVENT_STATS:`/v1/tbpam/file-scan-events/stats`,
+    FILE_SCAN_EVENT_STATS: `/v1/tbpam/file-scan-events/stats`,
     FILE_SCAN_EVENTS_EXPORT: `/v1/tbpam/file-scan-events/export`,
     FILE_SCAN_EVENT_REVIEW: (id) => `/v1/tbpam/file-scan-events/${id}/review`,
     EMAIL_SETUP: `/v1/tbpam/notifications/email-setup`,
