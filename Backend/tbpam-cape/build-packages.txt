@@ -1,0 +1,15 @@
+build-essential
+python3-dev
+pkg-config
+libvirt-dev
+libssl-dev
+libffi-dev
+libjpeg-dev
+zlib1g-dev
+libxml2-dev
+libxslt1-dev
+libpq-dev
+libmagic-dev
+libjansson-dev
+libfuzzy-dev
+libgraphviz-dev
