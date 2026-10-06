@@ -20,6 +20,7 @@ export const ACTION_FILTER_OPTIONS = [
   { label: 'Blocked', value: 'blocked' },
   { label: 'Pending Review', value: 'pending_approval' },
   { label: 'Skipped (scan unavailable)', value: 'skipped' },
+  { label: 'Rejected', value: 'rejected' },
 ];
 
 export const getScanStatusMeta = (status) => {
@@ -104,6 +105,13 @@ export const getScanResultMeta = (result) => {
     badgeClass: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
   };
 };
+
+export const SCAN_STATUS_OPTIONS = [
+  { value: '', label: 'All Statuses' },
+  { value: 'cancelled_by_user', label: 'Cancelled by User' },
+  { value: 'rejected', label: 'Rejected' },
+];
+
 
 export const formatDecisionReason = (reason) => {
   if (!reason) return null;

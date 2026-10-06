@@ -11,6 +11,7 @@ import {
   DIRECTION_OPTIONS,
   FILE_SCAN_EXPORT_COLUMNS,
   SCAN_RESULT_OPTIONS,
+  SCAN_STATUS_OPTIONS,
   toFileScanExportRow,
 } from './fileActivityLogConstants';
 
@@ -99,6 +100,8 @@ const FileActivityLog = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [exportDays, setExportDays] = useState('30d');
   const [exportFormat, setExportFormat] = useState(EXPORT_FORMATS.CSV);
+  const [statusFilter, setStatusFilter] = useState('');
+
 
   const listParams = useCallback(() => {
     const params = { interval: exportDays };
@@ -106,8 +109,9 @@ const FileActivityLog = () => {
     if (scanResultFilter) params.scanResult = scanResultFilter;
     if (directionFilter) params.direction = directionFilter;
     if (actionFilter) params.action = actionFilter;
+    if (statusFilter) params.status = statusFilter;
     return params;
-  }, [exportDays, searchQuery, scanResultFilter, directionFilter, actionFilter]);
+  }, [exportDays, searchQuery, scanResultFilter, statusFilter, directionFilter, actionFilter]);
 
   const fetchData = useCallback(async ({ silent = false } = {}) => {
     try {
@@ -283,6 +287,16 @@ const FileActivityLog = () => {
             }}
             options={SCAN_RESULT_OPTIONS}
           />
+          <FilterSelect
+            label="Status"
+            value={statusFilter}
+            onChange={(value) => {
+              setStatusFilter(value);
+              resetPage();
+            }}
+            options={SCAN_STATUS_OPTIONS}
+          />
+
           <FilterSelect
             label="Direction"
             value={directionFilter}

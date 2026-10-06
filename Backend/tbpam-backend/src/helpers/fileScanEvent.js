@@ -71,16 +71,31 @@ export const buildFileScanEventListWhere = (queryParams = {}) => {
   const values = [];
   let idx = 1;
 
+  /*
+   * Scan Result
+   * Example:
+   * ?scanResult=malicious
+   */
   if (queryParams.scanResult) {
     conditions.push(`e.scan_result = $${idx++}`);
     values.push(queryParams.scanResult);
   }
 
+  /*
+   * Direction
+   * Example:
+   * ?direction=inbound
+   */
   if (queryParams.direction) {
     conditions.push(`e.direction = $${idx++}`);
     values.push(queryParams.direction);
   }
 
+  /*
+   * Action
+   * Example:
+   * ?action=blocked
+   */
   if (queryParams.action) {
     conditions.push(`e.action_taken = $${idx++}`);
     values.push(queryParams.action);
@@ -93,6 +108,52 @@ export const buildFileScanEventListWhere = (queryParams = {}) => {
     }
   }
 
+  /*
+   * Status
+   *
+   * Supported values:
+   *   cancelled_by_user
+   *   rejected
+   *   allowed
+   *
+   * cancelled_by_user is stored in decision_reason.
+   * rejected and allowed are stored in scan_status.
+   */
+  if (queryParams.status) {
+    const status = String(queryParams.status).toLowerCase();
+
+    switch (status) {
+      case 'cancelled_by_user':
+        conditions.push(
+          `e.decision_reason = $${idx++}`,
+        );
+        values.push('cancelled_by_user');
+        break;
+
+      case 'rejected':
+        conditions.push(
+          `e.scan_status = $${idx++}`,
+        );
+        values.push('rejected');
+        break;
+
+      case 'allowed':
+        conditions.push(
+          `e.scan_status = $${idx++}`,
+        );
+        values.push('allowed');
+        break;
+
+      default:
+        // Ignore unsupported status values rather than generating
+        // an invalid/ambiguous query.
+        break;
+    }
+  }
+
+  /*
+   * Review queue / scan status
+   */
   if (isReviewQueueRequest(queryParams)) {
     conditions.push(`(
       e.scan_status IN (
@@ -120,6 +181,9 @@ export const buildFileScanEventListWhere = (queryParams = {}) => {
     }
   }
 
+  /*
+   * Search
+   */
   if (queryParams.search) {
     conditions.push(`(
       e.file_name ILIKE $${idx}
@@ -139,6 +203,9 @@ export const buildFileScanEventListWhere = (queryParams = {}) => {
     idx += 1;
   }
 
+  /*
+   * Time interval
+   */
   const intervalDays = parseFileScanIntervalDays(queryParams.interval);
 
   if (intervalDays) {

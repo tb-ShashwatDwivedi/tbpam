@@ -95,11 +95,11 @@ const ScannerCard = ({ scanner, onEdit, onDelete }) => {
           label="Server Endpoint"
           value={scanner.serverEndpoint || '-'}
         />
-        <DetailItem
+        {/* <DetailItem
           icon={Lock}
           label="TLS"
           value={endpointUsesTls(scanner.serverEndpoint) || scanner.useTls ? 'Enabled' : 'Disabled'}
-        />
+        /> */}
         <DetailItem
           icon={Route}
           label="Scan path"
