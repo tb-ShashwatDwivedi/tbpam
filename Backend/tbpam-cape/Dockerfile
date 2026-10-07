@@ -95,6 +95,13 @@ COPY --from=builder --chown=cape:cape /opt/CAPEv2 /opt/CAPEv2
 
 WORKDIR /opt/CAPEv2
 
+# Generate default configs and enable taskdelete in api.conf
+USER cape
+RUN cd /opt/CAPEv2 \
+    && bash conf/copy_configs.sh \
+    && sed -i '/^\[taskdelete\]/,/^\[/ s/^enabled = no/enabled = yes/' conf/api.conf
+USER root
+
 # Runtime config overlays (most volatile → last)
 COPY --chown=cape:cape custom/conf/ custom/conf/
 COPY --chown=cape:cape verdict.py modules/reporting/verdict.py
