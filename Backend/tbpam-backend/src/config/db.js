@@ -558,7 +558,7 @@ CREATE INDEX IF NOT EXISTS idx_kpi_snapshots_metric_time
   reconnect_count integer NOT NULL DEFAULT 0,
   source_device   varchar(255),
   updated_at      timestamptz NOT NULL DEFAULT now()
-);
+);p
 CREATE INDEX IF NOT EXISTS idx_session_metrics_connection ON session_metrics(connection_id);
 CREATE INDEX IF NOT EXISTS idx_session_metrics_username   ON session_metrics(username);
 CREATE INDEX IF NOT EXISTS idx_session_metrics_risk       ON session_metrics(risk_score DESC);`,
@@ -656,6 +656,80 @@ CREATE INDEX IF NOT EXISTS idx_session_metrics_risk       ON session_metrics(ris
       ON access_bypass_incidents(username, detected_at DESC);
     CREATE INDEX IF NOT EXISTS idx_access_bypass_severity
       ON access_bypass_incidents(severity, detected_at DESC);`,
+
+    // ─── Direct Access / PAM Bypass (agentless pull — separate from host_auth ingest) ───
+    `CREATE TABLE IF NOT EXISTS direct_access_collector_targets (
+      connection_id           INTEGER PRIMARY KEY,
+      enabled                 BOOLEAN NOT NULL DEFAULT true,
+      maintenance             BOOLEAN NOT NULL DEFAULT false,
+      checkpoint_event_time   TIMESTAMPTZ,
+      overlap_sec             INTEGER NOT NULL DEFAULT 300 CHECK (overlap_sec >= 0),
+      last_run_at             TIMESTAMPTZ,
+      last_status             VARCHAR(32),
+      last_error              TEXT,
+      events_collected_last_run INTEGER NOT NULL DEFAULT 0,
+      updated_at              TIMESTAMPTZ NOT NULL DEFAULT now()
+    );`,
+
+    `CREATE TABLE IF NOT EXISTS direct_access_login_events (
+      id                    BIGSERIAL PRIMARY KEY,
+      connection_id         INTEGER NOT NULL,
+      source_os             VARCHAR(32) NOT NULL DEFAULT 'linux'
+                            CHECK (source_os IN ('linux', 'windows')),
+      event_time            TIMESTAMPTZ NOT NULL,
+      hostname              VARCHAR(255),
+      username              VARCHAR(255),
+      source_client_ip      INET,
+      auth_result           VARCHAR(32) NOT NULL,
+      auth_method           VARCHAR(64),
+      message               TEXT NOT NULL,
+      raw_line              TEXT,
+      correlation_outcome   VARCHAR(32) NOT NULL DEFAULT 'pending',
+      event_fingerprint     VARCHAR(255) NOT NULL UNIQUE,
+      collected_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS idx_da_login_events_time
+      ON direct_access_login_events(event_time DESC);
+    CREATE INDEX IF NOT EXISTS idx_da_login_events_conn
+      ON direct_access_login_events(connection_id, event_time DESC);
+    CREATE INDEX IF NOT EXISTS idx_da_login_events_outcome
+      ON direct_access_login_events(correlation_outcome, event_time DESC);`,
+
+    `CREATE TABLE IF NOT EXISTS direct_access_findings (
+      id                    BIGSERIAL PRIMARY KEY,
+      login_event_id        BIGINT NOT NULL REFERENCES direct_access_login_events(id) ON DELETE CASCADE,
+      finding_type          VARCHAR(64) NOT NULL,
+      severity              VARCHAR(20) NOT NULL DEFAULT 'high'
+                            CHECK (severity IN ('low', 'medium', 'high', 'critical')),
+      status                VARCHAR(20) NOT NULL DEFAULT 'open'
+                            CHECK (status IN ('open', 'acknowledged', 'resolved', 'false_positive')),
+      connection_id         INTEGER,
+      hostname              VARCHAR(255),
+      username              VARCHAR(255),
+      source_client_ip      INET,
+      reason_code           VARCHAR(128) NOT NULL,
+      reason_detail         TEXT,
+      fingerprint           VARCHAR(255) NOT NULL UNIQUE,
+      alert_metadata        JSONB NOT NULL DEFAULT '{}'::jsonb,
+      detected_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+      resolved_at           TIMESTAMPTZ
+    );
+    CREATE INDEX IF NOT EXISTS idx_da_findings_status
+      ON direct_access_findings(status, detected_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_da_findings_type
+      ON direct_access_findings(finding_type, detected_at DESC);`,
+
+    `CREATE TABLE IF NOT EXISTS direct_access_collector_runs (
+      id                    BIGSERIAL PRIMARY KEY,
+      started_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+      finished_at           TIMESTAMPTZ,
+      targets_total         INTEGER NOT NULL DEFAULT 0,
+      targets_ok            INTEGER NOT NULL DEFAULT 0,
+      targets_failed        INTEGER NOT NULL DEFAULT 0,
+      summary               JSONB NOT NULL DEFAULT '{}'::jsonb
+    );
+    CREATE INDEX IF NOT EXISTS idx_da_collector_runs_started
+      ON direct_access_collector_runs(started_at DESC);`,
 
     `CREATE TABLE IF NOT EXISTS scanner_configurations (
       id                      SERIAL PRIMARY KEY,
@@ -1120,6 +1194,9 @@ const migrations = [
     `ALTER TABLE login_logs ADD COLUMN IF NOT EXISTS private_ip character varying(255);`,
     `ALTER TABLE login_logs ADD COLUMN IF NOT EXISTS public_ip character varying(255);`,
     `ALTER TABLE login_logs ADD COLUMN IF NOT EXISTS location jsonb DEFAULT '{}'::jsonb;`,
+    // direct_access_login_events — correlation detail for UI
+    `ALTER TABLE direct_access_login_events ADD COLUMN IF NOT EXISTS matched_history_id INTEGER;`,
+    `ALTER TABLE direct_access_login_events ADD COLUMN IF NOT EXISTS correlation_detail JSONB NOT NULL DEFAULT '{}'::jsonb;`,
     // live_monitoring_keys
     `ALTER TABLE live_monitoring_keys ADD COLUMN IF NOT EXISTS session_id character varying(255) NOT NULL;`,
     `ALTER TABLE live_monitoring_keys ADD COLUMN IF NOT EXISTS monitoring_key text NOT NULL;`,
