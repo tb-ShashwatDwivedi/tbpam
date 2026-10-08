@@ -11,12 +11,17 @@ const DB_CONFIG = {
     password: process.env.PGPASSWORD,
     database: process.env.PGDATABASE,
     port: process.env.PGPORT || 5432,
-    // max: parseInt(process.env.DB_MAX_CONNECTIONS) || 300,
-    // idleTimeoutMillis: parseInt(process.env.DB_IDLE_TIMEOUT) || 60000,
-    // connectionTimeoutMillis: parseInt(process.env.DB_CONNECTION_TIMEOUT) || 10000,
-    // acquireTimeoutMillis: parseInt(process.env.DB_ACQUIRE_TIMEOUT) || 30000,
-    // allowExitOnIdle: false,
-    // application_name: 'tb-pam-backend'
+    /**
+     * Pool sizing. pg defaults to 10, which is shared by every endpoint in this process —
+     * a burst from one subsystem (e.g. the direct-access collector fanning out over assets)
+     * then starves unrelated APIs waiting on pool.connect(). Keep headroom above it and make
+     * it env-driven so a deployment can tune it.
+     */
+    max: parseInt(process.env.DB_MAX_CONNECTIONS) || 50,
+    idleTimeoutMillis: parseInt(process.env.DB_IDLE_TIMEOUT) || 60000,
+    connectionTimeoutMillis: parseInt(process.env.DB_CONNECTION_TIMEOUT) || 10000,
+    allowExitOnIdle: false,
+    application_name: 'tb-pam-backend'
 };
 
 const CYBERSIO_DB_CONFIG = {
@@ -1900,6 +1905,19 @@ const createTable = async () => {
         }
     }
 }
+
+/**
+ * Checks out a dedicated client from the primary pool WITHOUT releasing it.
+ *
+ * Required for session-scoped state (Postgres advisory locks): `pg_advisory_lock` belongs to
+ * the backend session, so the lock and its unlock must run on the same connection. `query()`
+ * borrows whichever client the pool hands out, which is how a session lock gets leaked.
+ * The caller owns the returned client and must call `.release()` exactly once.
+ */
+export const checkoutClient = async () => {
+    const pool = await getPrimaryDatabase();
+    return pool.connect();
+};
 
 /**
  * Runs `fn(client)` inside a BEGIN/COMMIT block on the primary pool.

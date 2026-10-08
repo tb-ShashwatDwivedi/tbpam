@@ -44,7 +44,14 @@ export const normalizeHostAuthEvent = (parsed) => {
     if (processName && hostAuthConfig.ignoreProcesses.includes(processName)) {
         return { ok: true, skip: true, reason: 'ignored_process' };
     }
-    if (hostAuthConfig.correlateOnlyAccepted && !['accepted', 'session_opened'].includes(d.authResult)) {
+    // One login, one entry. sshd emits "Accepted ... for <user> from <ip>" and then the PAM echo
+    // "pam_unix(sshd:session): session opened for user <user>(uid=0)" for the SAME login; keeping
+    // both is what showed a duplicate per login. The Accepted line is the authoritative one — it
+    // carries the source IP, the PAM echo never does.
+    const acceptedResults = hostAuthConfig.includeSessionEchoes
+        ? ['accepted', 'session_opened']
+        : ['accepted'];
+    if (hostAuthConfig.correlateOnlyAccepted && !acceptedResults.includes(d.authResult)) {
         return { ok: true, skip: true, reason: 'non_success_auth_event' };
     }
     if (!hostname && !username) {

@@ -56,7 +56,7 @@ const parseRfc3164Header = (line) => {
     };
 };
 
-const parseSyslogTimestamp = (value, referenceDate = new Date()) => {
+const parseSyslogTimestamp = (value, referenceDate = new Date(), parseOptions = {}) => {
     if (!value) return null;
     if (/^\d{4}-\d{2}-\d{2}T/.test(value)) {
         const d = new Date(value);
@@ -67,10 +67,23 @@ const parseSyslogTimestamp = (value, referenceDate = new Date()) => {
         const [, mon, day, hh, mm, ss] = rfc3164;
         const month = MONTHS[mon];
         if (month == null) return null;
-        const year = referenceDate.getUTCFullYear();
-        const candidate = new Date(Date.UTC(year, month, Number(day), Number(hh), Number(mm), Number(ss)));
-        if (candidate.getTime() > referenceDate.getTime() + 86400000) {
-            candidate.setUTCFullYear(year - 1);
+        const year = referenceDate.getFullYear();
+        const offsetMin = parseOptions.wallClockUtcOffsetMinutes;
+        let candidate;
+        if (Number.isFinite(offsetMin)) {
+            let utcMs = Date.UTC(year, month, Number(day), Number(hh), Number(mm), Number(ss));
+            utcMs -= offsetMin * 60 * 1000;
+            candidate = new Date(utcMs);
+            if (candidate.getTime() > referenceDate.getTime() + 86400000) {
+                utcMs = Date.UTC(year - 1, month, Number(day), Number(hh), Number(mm), Number(ss));
+                utcMs -= offsetMin * 60 * 1000;
+                candidate = new Date(utcMs);
+            }
+        } else {
+            candidate = new Date(year, month, Number(day), Number(hh), Number(mm), Number(ss));
+            if (candidate.getTime() > referenceDate.getTime() + 86400000) {
+                candidate.setFullYear(year - 1);
+            }
         }
         return candidate;
     }
@@ -143,7 +156,7 @@ const parseAuthMessage = (message, processName) => {
  * @param {Date} [receivedAt]
  * @returns {{ ok: boolean, data?: object, error?: string }}
  */
-export const parseLinuxRsyslogMessage = (rawMessage, receivedAt = new Date()) => {
+export const parseLinuxRsyslogMessage = (rawMessage, receivedAt = new Date(), parseOptions = {}) => {
     if (!rawMessage || !String(rawMessage).trim()) {
         return { ok: false, error: 'empty_message' };
     }
@@ -154,7 +167,7 @@ export const parseLinuxRsyslogMessage = (rawMessage, receivedAt = new Date()) =>
         return { ok: false, error: 'unrecognized_syslog_format' };
     }
 
-    const eventTime = parseSyslogTimestamp(header.timestamp, receivedAt) || receivedAt;
+    const eventTime = parseSyslogTimestamp(header.timestamp, receivedAt, parseOptions) || receivedAt;
     const auth = parseAuthMessage(header.message, header.processName);
 
     return {

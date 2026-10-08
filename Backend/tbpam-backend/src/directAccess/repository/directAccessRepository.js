@@ -1,17 +1,60 @@
 import crypto from 'crypto';
-import { query } from '../../config/db.js';
+import { query, checkoutClient } from '../../config/db.js';
 import { SSH_LOGIN_SIGNAL_SQL } from '../parsers/linuxPullParser.js';
+import { WINDOWS_LOGIN_SIGNAL_SQL } from '../parsers/windowsEventPullParser.js';
 import { sqlEventTimeSortExpr } from '../time/logEventTime.js';
+
+/**
+ * One login rule for both OS families. Linux and Windows collectors already drop the PAM
+ * session echoes, so this only keeps the lines that describe a login attempt.
+ */
+export const LOGIN_SIGNAL_SQL = `(
+  (e.source_os = 'linux' AND ${SSH_LOGIN_SIGNAL_SQL})
+  OR ${WINDOWS_LOGIN_SIGNAL_SQL}
+)`;
 
 export const directAccessRepository = {};
 
+/**
+ * Cross-process guard for the collector, so a scheduled run and a UI "Refresh list" on two
+ * nodes cannot pull the same auth.log lines at once.
+ *
+ * `pg_try_advisory_lock` is SESSION scoped: the lock belongs to the Postgres backend that ran
+ * it, not to the pool. Going through `query()` here would borrow one pooled connection for the
+ * lock and a different one for the unlock, and the unlock would silently no-op — leaving the
+ * key held on a pooled connection forever, after which every later run reports
+ * `{ skipped: true, reason: 'advisory_lock' }`. So we check out a dedicated client, take the
+ * lock on it, and hand that same client back to `releaseAdvisoryLock`.
+ *
+ * @returns {Promise<{locked: boolean, client: object|null}>} client must be passed to
+ *   releaseAdvisoryLock (or its own .release() called) on both the success and failure paths.
+ */
 directAccessRepository.tryAdvisoryLock = async (lockKey) => {
-  const res = await query('SELECT pg_try_advisory_lock($1::bigint) AS locked', [lockKey], { isWrite: true });
-  return Boolean(res.rows[0]?.locked);
+  let client = null;
+  try {
+    client = await checkoutClient();
+    const res = await client.query('SELECT pg_try_advisory_lock($1::bigint) AS locked', [lockKey]);
+    if (!res.rows[0]?.locked) {
+      client.release();
+      return { locked: false, client: null };
+    }
+    return { locked: true, client };
+  } catch (err) {
+    if (client) {
+      try { client.release(); } catch (_) { /* connection already gone */ }
+    }
+    throw err;
+  }
 };
 
-directAccessRepository.releaseAdvisoryLock = async (lockKey) => {
-  await query('SELECT pg_advisory_unlock($1::bigint)', [lockKey], { isWrite: true });
+/** Unlocks on the SAME client that took the lock, then returns it to the pool. */
+directAccessRepository.releaseAdvisoryLock = async (lockKey, client) => {
+  if (!client) return;
+  try {
+    await client.query('SELECT pg_advisory_unlock($1::bigint)', [lockKey]);
+  } finally {
+    try { client.release(); } catch (_) { /* connection already gone */ }
+  }
 };
 
 directAccessRepository.listLinuxSshTargets = async () => {
@@ -20,6 +63,7 @@ directAccessRepository.listLinuxSshTargets = async () => {
       gc.connection_id,
       gc.connection_name,
       COALESCE(gc.protocol, '') AS protocol,
+      'linux' AS source_os,
       NULLIF(TRIM(hp.parameter_value), '') AS hostname,
       NULLIF(TRIM(up.parameter_value), '') AS username,
       NULLIF(TRIM(pp.parameter_value), '') AS password,
@@ -43,6 +87,54 @@ directAccessRepository.listLinuxSshTargets = async () => {
     LEFT JOIN direct_access_collector_targets t ON t.connection_id = gc.connection_id
     WHERE NULLIF(TRIM(hp.parameter_value), '') IS NOT NULL
       AND LOWER(COALESCE(gc.protocol, '')) IN ('ssh', 'telnet')
+    ORDER BY gc.connection_id ASC
+  `);
+  return res.rows || [];
+};
+
+/**
+ * Windows hosts, reached over WinRM instead of SSH. Same target table, same checkpoint, so a
+ * host can be read by either transport without duplicating rows. RDP is the Guacamole protocol
+ * that means "Windows box".
+ *
+ * winrm_port comes only from an explicit `winrm_port` connection parameter, then 5985. It must
+ * NOT fall back to the connection's `port` parameter: on an RDP connection that is 3389, and
+ * dialling WinRM on the RDP port returns a non-WinRM payload, which surfaces as
+ * `invalid_json` with zero events instead of a connection error.
+ */
+directAccessRepository.listWindowsTargets = async () => {
+  const res = await query(`
+    SELECT
+      gc.connection_id,
+      gc.connection_name,
+      COALESCE(gc.protocol, '') AS protocol,
+      'windows' AS source_os,
+      NULLIF(TRIM(hp.parameter_value), '') AS hostname,
+      NULLIF(TRIM(up.parameter_value), '') AS username,
+      NULLIF(TRIM(pp.parameter_value), '') AS password,
+      COALESCE(
+        NULLIF(TRIM(wp.parameter_value), '')::int,
+        5985
+      ) AS winrm_port,
+      COALESCE(t.enabled, true) AS enabled,
+      COALESCE(t.maintenance, false) AS maintenance,
+      t.checkpoint_event_time,
+      COALESCE(t.overlap_sec, 300) AS overlap_sec,
+      t.last_run_at,
+      t.last_status,
+      t.last_error
+    FROM guacamole_connection gc
+    JOIN guacamole_connection_parameter hp
+      ON hp.connection_id = gc.connection_id AND hp.parameter_name = 'hostname'
+    LEFT JOIN guacamole_connection_parameter up
+      ON up.connection_id = gc.connection_id AND up.parameter_name = 'username'
+    LEFT JOIN guacamole_connection_parameter pp
+      ON pp.connection_id = gc.connection_id AND pp.parameter_name = 'password'
+    LEFT JOIN guacamole_connection_parameter wp
+      ON wp.connection_id = gc.connection_id AND wp.parameter_name = 'winrm_port'
+    LEFT JOIN direct_access_collector_targets t ON t.connection_id = gc.connection_id
+    WHERE NULLIF(TRIM(hp.parameter_value), '') IS NOT NULL
+      AND LOWER(COALESCE(gc.protocol, '')) = 'rdp'
     ORDER BY gc.connection_id ASC
   `);
   return res.rows || [];
@@ -144,6 +236,61 @@ directAccessRepository.insertLoginEvent = async (event) => {
   return res.rows[0] || null;
 };
 
+/**
+ * Insert many login events in a few round trips instead of one query per row.
+ *
+ * A full pull is up to 900 events; one INSERT each meant 900 sequential queries per asset, which
+ * is the main thing that used to make the collector compete with ordinary API traffic for pool
+ * connections. Same ON CONFLICT DO NOTHING semantics, so re-reading the same log is still a
+ * no-op. Returns only the rows that were actually new.
+ */
+directAccessRepository.insertLoginEventsBatch = async (events) => {
+  const list = (events || []).filter(Boolean);
+  if (!list.length) return [];
+
+  const CHUNK = 200;
+  const inserted = [];
+
+  for (let start = 0; start < list.length; start += CHUNK) {
+    const chunk = list.slice(start, start + CHUNK);
+    const values = [];
+    const params = [];
+    chunk.forEach((event, i) => {
+      const b = i * 11;
+      values.push(
+        `($${b + 1}, $${b + 2}, $${b + 3}, $${b + 4}, $${b + 5}, $${b + 6}, $${b + 7}, $${b + 8}, $${b + 9}, $${b + 10}, 'pending', $${b + 11})`,
+      );
+      params.push(
+        event.connectionId,
+        event.sourceOs || 'linux',
+        event.eventTime,
+        event.hostname,
+        event.username,
+        event.sourceClientIp,
+        event.authResult,
+        event.authMethod,
+        event.message,
+        event.rawLine,
+        event.eventFingerprint,
+      );
+    });
+
+    const res = await query(
+      `INSERT INTO direct_access_login_events
+         (connection_id, source_os, event_time, hostname, username, source_client_ip,
+          auth_result, auth_method, message, raw_line, correlation_outcome, event_fingerprint)
+       VALUES ${values.join(', ')}
+       ON CONFLICT (event_fingerprint) DO NOTHING
+       RETURNING *`,
+      params,
+      { isWrite: true },
+    );
+    inserted.push(...(res.rows || []));
+  }
+
+  return inserted;
+};
+
 directAccessRepository.updateLoginEventCorrelation = async (eventId, {
   correlationOutcome,
   matchedHistoryId,
@@ -165,6 +312,20 @@ directAccessRepository.updateLoginEventCorrelation = async (eventId, {
   );
 };
 
+/** Rows inserted but never classified (collect timeout / restart before correlation). */
+directAccessRepository.listPendingLoginEvents = async (connectionId, limit = 50) => {
+  const cap = Math.min(500, Math.max(1, Number(limit) || 50));
+  const res = await query(
+    `SELECT * FROM direct_access_login_events
+     WHERE connection_id = $1
+       AND COALESCE(correlation_outcome, '') = 'pending'
+     ORDER BY id ASC
+     LIMIT $2`,
+    [connectionId, cap],
+  );
+  return res.rows || [];
+};
+
 directAccessRepository.findMatchingPamSession = async ({
   connectionId,
   eventTime,
@@ -175,8 +336,16 @@ directAccessRepository.findMatchingPamSession = async ({
             h.start_date, h.end_date
      FROM guacamole_connection_history h
      WHERE h.connection_id = $1
-       AND h.start_date <= ($2::timestamptz + ($3::text || ' seconds')::interval)
-       AND COALESCE(h.end_date, now()) >= ($2::timestamptz - ($3::text || ' seconds')::interval)
+       AND (
+         (
+           h.start_date <= ($2::timestamptz + ($3::text || ' seconds')::interval)
+           AND h.start_date >= ($2::timestamptz - ($3::text || ' seconds')::interval)
+         )
+         OR (
+           h.start_date <= ($2::timestamptz - interval '330 minutes' + ($3::text || ' seconds')::interval)
+           AND h.start_date >= ($2::timestamptz - interval '330 minutes' - ($3::text || ' seconds')::interval)
+         )
+       )
      ORDER BY ABS(EXTRACT(EPOCH FROM (h.start_date - $2::timestamptz))) ASC
      LIMIT 1`,
     [connectionId, eventTime, String(windowSec)],
@@ -206,12 +375,15 @@ directAccessRepository.listLoginEvents = async ({
   outcome,
   connectionId,
   search,
+  sourceIp,
   intervalDays = 30,
+  sourceOs,
 }) => {
   const offset = (Math.max(1, page) - 1) * limit;
   const conditions = [
     "e.event_time >= now() - ($1::text || ' days')::interval",
-    SSH_LOGIN_SIGNAL_SQL,
+    LOGIN_SIGNAL_SQL,
+    `COALESCE(e.correlation_outcome, '') NOT IN ('collector_self')`,
   ];
   const params = [String(intervalDays)];
   let idx = 2;
@@ -222,6 +394,10 @@ directAccessRepository.listLoginEvents = async ({
         e.correlation_outcome IN ('direct_access', 'suspicious')
         OR (e.auth_result = 'failed' AND COALESCE(e.correlation_outcome, 'pending') NOT IN ('pam_brokered', 'pam_brokered_noise', 'collector_self'))
       )`);
+    } else if (outcome === 'failed') {
+      // Strictly rejected logins. Unlike 'suspicious' this excludes successful direct-access
+      // rows, so "Failed" really means a failed auth attempt.
+      conditions.push(`e.auth_result = 'failed'`);
     } else if (outcome === 'pam_brokered') {
       conditions.push(`e.correlation_outcome IN ('pam_brokered', 'pam_brokered_noise')`);
     } else {
@@ -235,6 +411,14 @@ directAccessRepository.listLoginEvents = async ({
     params.push(connectionId);
     idx += 1;
   }
+  // Windows activity and Linux activity share this table, so each page must pin its own OS or
+  // the unpaged view would list the other OS family's logons.
+  const osFilter = String(sourceOs || '').trim().toLowerCase();
+  if (osFilter === 'windows' || osFilter === 'linux') {
+    conditions.push(`e.source_os = $${idx}`);
+    params.push(osFilter);
+    idx += 1;
+  }
   const searchTerm = String(search || '').trim();
   if (searchTerm.length >= 2 && searchTerm !== 'undefined' && searchTerm !== 'null') {
     conditions.push(`(
@@ -244,6 +428,14 @@ directAccessRepository.listLoginEvents = async ({
       OR CAST(e.connection_id AS text) ILIKE $${idx}
     )`);
     params.push(`%${searchTerm}%`);
+    idx += 1;
+  }
+  // Source-IP search. source_client_ip is INET, so match on host() text: that keeps a full
+  // address exact while still allowing a partial such as "10.0.12" to match a whole subnet.
+  const ipTerm = String(sourceIp || '').trim();
+  if (ipTerm.length >= 2 && ipTerm !== 'undefined' && ipTerm !== 'null') {
+    conditions.push(`host(e.source_client_ip) ILIKE $${idx}`);
+    params.push(`%${ipTerm}%`);
     idx += 1;
   }
 
@@ -258,6 +450,7 @@ directAccessRepository.listLoginEvents = async ({
     )
       e.id, e.connection_id, e.event_time, e.hostname, e.username, e.source_client_ip,
       e.auth_result, e.auth_method, e.message, e.correlation_outcome, e.matched_history_id,
+      e.source_os,
       LEFT(e.raw_line, 128) AS raw_line,
       gc.connection_name
     FROM direct_access_login_events e
@@ -351,6 +544,33 @@ directAccessRepository.insertFinding = async (finding) => {
     { isWrite: true },
   );
   return res.rows[0] || null;
+};
+
+directAccessRepository.purgeOlderThanDays = async (days = 30) => {
+  const keep = String(Math.max(1, Number(days) || 30));
+  const noise = await query(
+    `DELETE FROM direct_access_login_events
+     WHERE correlation_outcome = 'collector_self'`,
+    [],
+    { isWrite: true },
+  );
+  const events = await query(
+    `DELETE FROM direct_access_login_events
+     WHERE event_time < now() - ($1::text || ' days')::interval`,
+    [keep],
+    { isWrite: true },
+  );
+  const runs = await query(
+    `DELETE FROM direct_access_collector_runs
+     WHERE started_at < now() - ($1::text || ' days')::interval`,
+    [keep],
+    { isWrite: true },
+  );
+  return {
+    eventsDeleted: events.rowCount || 0,
+    collectorNoiseDeleted: noise.rowCount || 0,
+    runsDeleted: runs.rowCount || 0,
+  };
 };
 
 directAccessRepository.insertCollectorRun = async (row) => {
@@ -459,6 +679,38 @@ directAccessRepository.listSshAssets = async ({ search, limit = 80 } = {}) => {
      INNER JOIN guacamole_connection_parameter hp
        ON hp.connection_id = gc.connection_id AND hp.parameter_name = 'hostname'
      WHERE LOWER(COALESCE(gc.protocol, '')) IN ('ssh', 'telnet')
+       AND NULLIF(TRIM(hp.parameter_value), '') IS NOT NULL
+       ${searchClause}
+     ORDER BY gc.connection_name ASC NULLS LAST, gc.connection_id
+     LIMIT $${limIdx}`,
+    params,
+  );
+  return res.rows || [];
+};
+
+/**
+ * Windows assets for the Windows activity picker. RDP is the Guacamole protocol that means
+ * "Windows box" — the same rule listWindowsTargets uses to pick WinRM collect targets, so the
+ * dropdown and the collector can never disagree about which hosts are Windows.
+ */
+directAccessRepository.listRdpAssets = async ({ search, limit = 80 } = {}) => {
+  const cap = Math.min(500, Math.max(1, Number(limit) || 80));
+  const params = [];
+  let searchClause = '';
+  const term = String(search || '').trim();
+  if (term && term !== 'undefined' && term !== 'null') {
+    params.push(`%${term}%`);
+    searchClause = ` AND (gc.connection_name ILIKE $1 OR hp.parameter_value ILIKE $1)`;
+  }
+  params.push(cap);
+  const limIdx = params.length;
+  const res = await query(
+    `SELECT gc.connection_id, gc.connection_name,
+            NULLIF(TRIM(hp.parameter_value), '') AS hostname
+     FROM guacamole_connection gc
+     INNER JOIN guacamole_connection_parameter hp
+       ON hp.connection_id = gc.connection_id AND hp.parameter_name = 'hostname'
+     WHERE LOWER(COALESCE(gc.protocol, '')) = 'rdp'
        AND NULLIF(TRIM(hp.parameter_value), '') IS NOT NULL
        ${searchClause}
      ORDER BY gc.connection_name ASC NULLS LAST, gc.connection_id

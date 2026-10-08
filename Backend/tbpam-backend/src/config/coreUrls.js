@@ -92,3 +92,23 @@ export const findCoreByUrl = (url) => {
     const normalized = stripTrailingSlash(url);
     return coreUrls.find((core) => core.url === normalized) || null;
 };
+
+const IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+
+export const hostnameFromUrl = (url) => {
+    try {
+        return new URL(url).hostname;
+    } catch {
+        return '';
+    }
+};
+
+/** IPv4 hosts from TBPAM_CORE_URLS / TBPAM_BASE_URL — PAM SSH source on targets. */
+export const getCoreHostIps = () => {
+    const ips = [];
+    for (const core of getCoreUrls()) {
+        const host = hostnameFromUrl(core.url);
+        if (IPV4.test(host) && !ips.includes(host)) ips.push(host);
+    }
+    return ips;
+};

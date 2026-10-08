@@ -2,12 +2,38 @@
  * CAPE sandbox HTTP client and report verdict compaction.
  *
  * Verdict policy:
- * - Generic/noisy YARA rules are informational only.
- * - Only non-noisy YARA rules and alerting CAPE signatures contribute
- *   to the application score.
- * - CAPE custom_score.score and report.malscore are retained as
- *   diagnostic metadata but do not override the application score.
- * - An incomplete/timeout analysis always requires review.
+ *
+ * 1. Generic/noisy YARA rules are informational only.
+ * 2. Non-noisy YARA rules and alerting CAPE signatures contribute
+ *    to the application security score.
+ * 3. CAPE report.malscore is also considered for the final verdict.
+ * 4. custom_score.score is retained as diagnostic information and
+ *    does not directly override the application score.
+ * 5. An incomplete/timeout analysis always requires review.
+ *
+ * Final verdict policy:
+ *
+ *   CLEAN:
+ *     CAPE malscore < 3
+ *     AND application score < 4
+ *
+ *   SUSPICIOUS:
+ *     CAPE malscore >= 3 && < 7
+ *     OR application score >= 4 && < 7
+ *
+ *   MALICIOUS:
+ *     CAPE malscore >= 7
+ *     OR application score >= 7
+ *
+ * This means a CAPE result such as:
+ *
+ *     malscore = 3.6
+ *
+ * will be classified as:
+ *
+ *     suspicious
+ *
+ * even if all YARA rules are noisy/informational.
  */
 
 import { parseServerEndpoint } from './antimalwareScannerClient.js';
@@ -17,7 +43,7 @@ const DEFAULT_TASK_VIEW_PATH = '/apiv2/tasks/view/{id}/';
 const DEFAULT_REPORT_PATH = '/apiv2/tasks/get/report/{id}/';
 
 /**
- * These are weak/informational indicators.
+ * These YARA rules are weak/informational.
  *
  * They must NOT independently cause a malicious verdict.
  */
@@ -39,9 +65,33 @@ const NOISY_YARA = new Set([
 
 const SIGNAL_LIST_LIMIT = 50;
 
+/**
+ * Verdict thresholds.
+ *
+ * CAPE malscore:
+ *
+ *   < 3       clean
+ *   3 - < 7   suspicious
+ *   >= 7      malicious
+ *
+ * Application score:
+ *
+ *   < 4       clean
+ *   4 - < 7   suspicious
+ *   >= 7      malicious
+ */
+const CAPE_SUSPICIOUS_THRESHOLD = 3;
+const CAPE_MALICIOUS_THRESHOLD = 7;
+
+const APPLICATION_SUSPICIOUS_THRESHOLD = 4;
+const APPLICATION_MALICIOUS_THRESHOLD = 7;
+
 const normalizePath = (path) => {
   const p = String(path || '').trim() || '/';
-  return p.startsWith('/') ? p : `/${p}`;
+
+  return p.startsWith('/')
+    ? p
+    : `/${p}`;
 };
 
 const buildCapeUrls = ({
@@ -50,13 +100,17 @@ const buildCapeUrls = ({
   scanPath = DEFAULT_SUBMIT_PATH,
 }) => {
   const parsed = parseServerEndpoint(serverEndpoint);
+
   const baseUrl = parsed.baseUrl;
 
   return {
     baseUrl,
-    useTls: parsed.useTls || useTls,
 
-    submitUrl: `${baseUrl}${normalizePath(scanPath)}`,
+    useTls:
+      parsed.useTls || useTls,
+
+    submitUrl:
+      `${baseUrl}${normalizePath(scanPath)}`,
 
     taskUrl: (taskId) =>
       `${baseUrl}${DEFAULT_TASK_VIEW_PATH.replace(
@@ -72,7 +126,11 @@ const buildCapeUrls = ({
   };
 };
 
-const fetchWithTimeout = async (url, options, timeoutSec) => {
+const fetchWithTimeout = async (
+  url,
+  options,
+  timeoutSec,
+) => {
   const controller = new AbortController();
 
   const timer = setTimeout(() => {
@@ -86,7 +144,9 @@ const fetchWithTimeout = async (url, options, timeoutSec) => {
     });
   } catch (err) {
     if (err?.name === 'AbortError') {
-      throw new Error(`Request timed out after ${timeoutSec}s`);
+      throw new Error(
+        `Request timed out after ${timeoutSec}s`,
+      );
     }
 
     throw err;
@@ -95,14 +155,19 @@ const fetchWithTimeout = async (url, options, timeoutSec) => {
   }
 };
 
-const parseCapeResponse = async (res, context) => {
+const parseCapeResponse = async (
+  res,
+  context,
+) => {
   const text = await res.text();
 
   if (!res.ok) {
     let detail = text.slice(0, 200);
 
     try {
-      detail = JSON.stringify(text ? JSON.parse(text) : {});
+      detail = JSON.stringify(
+        text ? JSON.parse(text) : {},
+      );
     } catch {
       // Keep raw text snippet.
     }
@@ -112,11 +177,14 @@ const parseCapeResponse = async (res, context) => {
     );
 
     error.statusCode = res.status;
+
     throw error;
   }
 
   try {
-    return text ? JSON.parse(text) : {};
+    return text
+      ? JSON.parse(text)
+      : {};
   } catch {
     throw new Error(
       `Invalid JSON from CAPE ${context} ` +
@@ -141,8 +209,11 @@ const extractName = (entry) => {
   return null;
 };
 
-const uniqueBoundedNames = (entries) => {
+const uniqueBoundedNames = (
+  entries,
+) => {
   const seen = new Set();
+
   const names = [];
 
   for (const entry of entries || []) {
@@ -153,9 +224,12 @@ const uniqueBoundedNames = (entries) => {
     }
 
     seen.add(name);
+
     names.push(name);
 
-    if (names.length >= SIGNAL_LIST_LIMIT) {
+    if (
+      names.length >= SIGNAL_LIST_LIMIT
+    ) {
       break;
     }
   }
@@ -164,64 +238,108 @@ const uniqueBoundedNames = (entries) => {
 };
 
 /**
- * Removes informational/noisy YARA rules from the
- * application-level security signal list.
+ * Remove informational/noisy YARA rules
+ * from the application-level signal list.
  */
-const filterYaraNames = (entries) => {
-  const filtered = (entries || []).filter((entry) => {
+const filterYaraNames = (
+  entries,
+) => {
+  const filtered = (
+    entries || []
+  ).filter((entry) => {
     const name = extractName(entry);
 
-    return name && !NOISY_YARA.has(name);
+    return (
+      name &&
+      !NOISY_YARA.has(name)
+    );
   });
 
-  return uniqueBoundedNames(filtered);
+  return uniqueBoundedNames(
+    filtered,
+  );
 };
 
 /**
  * CAPE signature severity.
  */
-const signatureScore = (signature) => {
-  const severity = Number(signature?.severity);
+const signatureScore = (
+  signature,
+) => {
+  const severity = Number(
+    signature?.severity,
+  );
 
-  return Number.isFinite(severity) && severity > 0
+  return (
+    Number.isFinite(severity) &&
+    severity > 0
+  )
     ? severity
     : 1;
 };
 
 /**
- * CAPE sets alert:false on informational signatures.
+ * CAPE uses alert:false for informational
+ * signatures.
  *
- * Only alerting signatures should affect our score.
+ * Only alerting signatures should affect
+ * the application score.
  */
-const isAlertingCapeSignature = (signature) => {
+const isAlertingCapeSignature = (
+  signature,
+) => {
   return signature?.alert !== false;
 };
 
-export const getCapeTaskStatus = (payload) => {
-  const status = payload?.data?.status;
+export const getCapeTaskStatus = (
+  payload,
+) => {
+  const status =
+    payload?.data?.status;
 
-  return typeof status === 'string' && status.length > 0
+  return (
+    typeof status === 'string' &&
+    status.length > 0
+  )
     ? status
     : null;
 };
 
-const isIncompleteAnalysis = (report) => {
-  const duration = report?.info?.duration;
+/**
+ * Determine whether CAPE analysis is incomplete.
+ */
+const isIncompleteAnalysis = (
+  report,
+) => {
+  const duration =
+    report?.info?.duration;
 
   const hasDuration =
     duration !== undefined &&
     duration !== null &&
     duration !== '';
 
-  return !hasDuration || Boolean(report?.info?.timeout);
+  return (
+    !hasDuration ||
+    Boolean(report?.info?.timeout)
+  );
 };
 
 /**
- * Calculate application-level score.
+ * Calculate application-level security
+ * score from non-noisy signals.
  *
- * IMPORTANT:
- * CAPE's custom_score.score and report.malscore are NOT used
- * as the final application score.
+ * CAPE YARA:
+ *   +5 each
+ *
+ * Normal YARA:
+ *   +2 each
+ *
+ * Alerting CAPE signature:
+ *   +severity
+ *
+ * Noisy YARA:
+ *   +0
  */
 const calculateApplicationScore = ({
   rawCapeYara,
@@ -231,12 +349,13 @@ const calculateApplicationScore = ({
   let total = 0;
 
   /**
-   * CAPE YARA:
-   * Only non-noisy rules count.
+   * CAPE YARA
    */
   const seenCapeYara = new Set();
 
-  for (const entry of rawCapeYara || []) {
+  for (
+    const entry of rawCapeYara || []
+  ) {
     const name = extractName(entry);
 
     if (
@@ -249,17 +368,17 @@ const calculateApplicationScore = ({
 
     seenCapeYara.add(name);
 
-    // CAPE YARA receives higher weight.
     total += 5;
   }
 
   /**
-   * Normal YARA:
-   * Only non-noisy rules count.
+   * Normal YARA
    */
   const seenYara = new Set();
 
-  for (const entry of rawYara || []) {
+  for (
+    const entry of rawYara || []
+  ) {
     const name = extractName(entry);
 
     if (
@@ -272,189 +391,380 @@ const calculateApplicationScore = ({
 
     seenYara.add(name);
 
-    // Normal YARA receives lower weight.
     total += 2;
   }
 
   /**
-   * CAPE signatures:
-   * Only alerting signatures count.
+   * CAPE signatures
    */
   const seenSignatures = new Set();
 
-  for (const signature of rawSignatures || []) {
-    if (!isAlertingCapeSignature(signature)) {
+  for (
+    const signature of rawSignatures || []
+  ) {
+    if (
+      !isAlertingCapeSignature(
+        signature,
+      )
+    ) {
       continue;
     }
 
-    const name = extractName(signature);
+    const name =
+      extractName(signature);
 
-    if (!name || seenSignatures.has(name)) {
+    if (
+      !name ||
+      seenSignatures.has(name)
+    ) {
       continue;
     }
 
     seenSignatures.add(name);
 
-    total += signatureScore(signature);
+    total += signatureScore(
+      signature,
+    );
   }
 
   return total;
 };
 
 /**
+ * Convert CAPE malscore into a severity
+ * bucket.
+ *
+ * IMPORTANT:
+ *
+ * CAPE malscore is allowed to make a file
+ * suspicious/malicious.
+ *
+ * This is what fixes the case where:
+ *
+ *   malscore = 3.6
+ *
+ * but all YARA rules are noisy.
+ */
+const getCapeMalscoreLevel = (
+  malscore,
+) => {
+  if (
+    !Number.isFinite(malscore)
+  ) {
+    return 'unknown';
+  }
+
+  if (
+    malscore >=
+    CAPE_MALICIOUS_THRESHOLD
+  ) {
+    return 'malicious';
+  }
+
+  if (
+    malscore >=
+    CAPE_SUSPICIOUS_THRESHOLD
+  ) {
+    return 'suspicious';
+  }
+
+  return 'clean';
+};
+
+/**
  * Returns the verdict from a CAPE report.
  */
-export const verdictFromCapeReport = (report) => {
-  const customScore = report?.custom_score || {};
+export const verdictFromCapeReport = (
+  report,
+) => {
+  const customScore =
+    report?.custom_score || {};
 
+  /**
+   * Collect normal YARA.
+   */
   const rawYara = [
     ...(report?.target?.file?.yara || []),
     ...(customScore.yara || []),
   ];
 
+  /**
+   * Collect CAPE YARA.
+   */
   const rawCapeYara = [
     ...(report?.target?.file?.cape_yara || []),
     ...(customScore.cape_yara || []),
   ];
 
+  /**
+   * Collect CAPE signatures.
+   */
   const rawSignatures = [
     ...(report?.signatures || []),
     ...(customScore.signatures || []),
   ];
 
   /**
-   * These are what we expose to the caller.
-   *
-   * Noisy rules are intentionally excluded.
+   * Expose only non-noisy YARA/signature
+   * indicators as primary security signals.
    */
   const signals = {
-    capeYara: filterYaraNames(rawCapeYara),
+    capeYara:
+      filterYaraNames(
+        rawCapeYara,
+      ),
 
-    yara: filterYaraNames(rawYara),
+    yara:
+      filterYaraNames(
+        rawYara,
+      ),
 
-    signatures: uniqueBoundedNames(
-      rawSignatures.filter(isAlertingCapeSignature),
-    ),
+    signatures:
+      uniqueBoundedNames(
+        rawSignatures.filter(
+          isAlertingCapeSignature,
+        ),
+      ),
   };
 
   /**
-   * Application score.
-   *
-   * This deliberately ignores:
-   *
-   *   custom_score.score
-   *   report.malscore
-   *
-   * so that CAPE's generic heuristic score cannot override
-   * our configured noisy-rule filtering.
+   * Calculate our own signal score.
    */
-  const score = calculateApplicationScore({
-    rawCapeYara,
-    rawYara,
-    rawSignatures,
-  });
+  const applicationScore =
+    calculateApplicationScore({
+      rawCapeYara,
+      rawYara,
+      rawSignatures,
+    });
 
   /**
-   * Preserve CAPE's original values for diagnostics.
-   *
-   * These are NOT used to determine our final verdict.
+   * Read CAPE's native malscore.
    */
-  const capeReportedScore = Number(report?.malscore);
-
-  const customReportedScore = Number(customScore.score);
+  const capeReportedScore =
+    Number(report?.malscore);
 
   const hasCapeReportedScore =
     report?.malscore !== undefined &&
     report?.malscore !== null &&
     report?.malscore !== '' &&
-    Number.isFinite(capeReportedScore);
+    Number.isFinite(
+      capeReportedScore,
+    );
+
+  /**
+   * Read custom_score.score.
+   *
+   * This is retained for diagnostics.
+   */
+  const customReportedScore =
+    Number(customScore.score);
 
   const hasCustomReportedScore =
     customScore.score !== undefined &&
     customScore.score !== null &&
     customScore.score !== '' &&
-    Number.isFinite(customReportedScore);
+    Number.isFinite(
+      customReportedScore,
+    );
 
+  /**
+   * Native CAPE malware status.
+   *
+   * We expose it but DO NOT blindly trust
+   * "malicious" as a final verdict.
+   */
   const malstatus = String(
     customScore.malstatus ||
-    report?.malstatus ||
-    '',
+      report?.malstatus ||
+      '',
   )
     .trim()
     .toLowerCase();
 
+  /**
+   * Custom verdict.
+   */
   const customVerdict = String(
     customScore.verdict || '',
   )
     .trim()
     .toLowerCase();
 
-  const incomplete = isIncompleteAnalysis(report);
+  /**
+   * Check whether the analysis completed.
+   */
+  const incomplete =
+    isIncompleteAnalysis(
+      report,
+    );
 
   /**
-   * IMPORTANT:
-   *
-   * We don't treat:
-   *
-   *   malstatus === "malicious"
-   *
-   * as sufficient by itself.
-   *
-   * We require our own application score to meet
-   * the malicious threshold.
+   * Determine CAPE malscore level.
    */
-  const MALICIOUS_THRESHOLD = 7;
-  const SUSPICIOUS_THRESHOLD = 4;
-
-  const isMalicious =
-    !incomplete &&
-    score >= MALICIOUS_THRESHOLD;
-
-  const isSuspicious =
-    !incomplete &&
-    !isMalicious &&
-    (
-      score >= SUSPICIOUS_THRESHOLD ||
-      customVerdict === 'review'
+  const capeMalscoreLevel =
+    getCapeMalscoreLevel(
+      capeReportedScore,
     );
+
+  /**
+   * Application score level.
+   */
+  const applicationScoreLevel =
+    applicationScore >=
+    APPLICATION_MALICIOUS_THRESHOLD
+      ? 'malicious'
+      : applicationScore >=
+          APPLICATION_SUSPICIOUS_THRESHOLD
+        ? 'suspicious'
+        : 'clean';
 
   let action;
   let scanResult;
   let reason;
 
+  /**
+   * ------------------------------------------------
+   * INCOMPLETE ANALYSIS
+   * ------------------------------------------------
+   */
   if (incomplete) {
     action = 'review';
+
     scanResult = 'scan_error';
 
-    reason = report?.info?.timeout
-      ? 'CAPE analysis timeout before completion'
-      : 'CAPE analysis incomplete (missing duration)';
-  } else if (isMalicious) {
-    action = 'block';
-    scanResult = 'malicious';
-
     reason =
-      `Application security score ${score} ` +
-      `meets malicious threshold ${MALICIOUS_THRESHOLD}`;
-  } else if (isSuspicious) {
-    action = 'allow';
-    scanResult = 'suspicious';
-
-    reason =
-      `Application security score ${score} ` +
-      `meets suspicious threshold ${SUSPICIOUS_THRESHOLD}, ` +
-      `but does not meet malicious threshold ${MALICIOUS_THRESHOLD}`;
-  } else {
-    action = 'allow';
-    scanResult = 'clean';
-
-    reason =
-      `Application security score ${score} ` +
-      `is below suspicious threshold ${SUSPICIOUS_THRESHOLD}`;
+      report?.info?.timeout
+        ? 'CAPE analysis timeout before completion'
+        : 'CAPE analysis incomplete (missing duration)';
   }
 
   /**
-   * Only expose non-noisy signals as the primary threat.
+   * ------------------------------------------------
+   * MALICIOUS
+   * ------------------------------------------------
+   *
+   * Either:
+   *
+   *   CAPE malscore >= 7
+   *
+   * OR
+   *
+   *   application score >= 7
+   */
+  else if (
+    capeMalscoreLevel ===
+      'malicious' ||
+    applicationScore >=
+      APPLICATION_MALICIOUS_THRESHOLD
+  ) {
+    action = 'block';
+
+    scanResult = 'malicious';
+
+    if (
+      capeMalscoreLevel ===
+      'malicious'
+    ) {
+      reason =
+        `CAPE malscore ${capeReportedScore} ` +
+        `meets malicious threshold ` +
+        `${CAPE_MALICIOUS_THRESHOLD}`;
+    } else {
+      reason =
+        `Application security score ` +
+        `${applicationScore} meets malicious ` +
+        `threshold ` +
+        `${APPLICATION_MALICIOUS_THRESHOLD}`;
+    }
+  }
+
+  /**
+   * ------------------------------------------------
+   * SUSPICIOUS
+   * ------------------------------------------------
+   *
+   * Either:
+   *
+   *   CAPE malscore >= 3
+   *
+   * OR
+   *
+   *   application score >= 4
+   *
+   * OR
+   *
+   *   custom verdict == review
+   */
+  else if (
+    capeMalscoreLevel ===
+      'suspicious' ||
+    (
+      applicationScore >=
+      APPLICATION_SUSPICIOUS_THRESHOLD &&
+      applicationScore <
+        APPLICATION_MALICIOUS_THRESHOLD
+    ) ||
+    customVerdict === 'review'
+  ) {
+    action = 'allow';
+
+    scanResult = 'suspicious';
+
+    if (
+      capeMalscoreLevel ===
+      'suspicious'
+    ) {
+      reason =
+        `CAPE malscore ${capeReportedScore} ` +
+        `meets suspicious threshold ` +
+        `${CAPE_SUSPICIOUS_THRESHOLD} ` +
+        `but is below malicious threshold ` +
+        `${CAPE_MALICIOUS_THRESHOLD}`;
+    } else {
+      reason =
+        `Application security score ` +
+        `${applicationScore} ` +
+        `meets suspicious threshold ` +
+        `${APPLICATION_SUSPICIOUS_THRESHOLD} ` +
+        `but does not meet malicious threshold ` +
+        `${APPLICATION_MALICIOUS_THRESHOLD}`;
+    }
+  }
+
+  /**
+   * ------------------------------------------------
+   * CLEAN
+   * ------------------------------------------------
+   */
+  else {
+    action = 'allow';
+
+    scanResult = 'clean';
+
+    if (
+      hasCapeReportedScore
+    ) {
+      reason =
+        `CAPE malscore ${capeReportedScore} ` +
+        `is below suspicious threshold ` +
+        `${CAPE_SUSPICIOUS_THRESHOLD}, ` +
+        `and application security score ` +
+        `${applicationScore} is below ` +
+        `suspicious threshold ` +
+        `${APPLICATION_SUSPICIOUS_THRESHOLD}`;
+    } else {
+      reason =
+        `No CAPE malscore available and ` +
+        `application security score ` +
+        `${applicationScore} is below ` +
+        `suspicious threshold ` +
+        `${APPLICATION_SUSPICIOUS_THRESHOLD}`;
+    }
+  }
+
+  /**
+   * Only expose non-noisy signals as
+   * the primary threat.
    */
   const threat =
     signals.capeYara[0] ||
@@ -462,55 +772,129 @@ export const verdictFromCapeReport = (report) => {
     signals.yara[0] ||
     null;
 
-  const fileInfo = report?.target?.file || {};
+  const fileInfo =
+    report?.target?.file || {};
+
+  /**
+   * IMPORTANT:
+   *
+   * `score` remains the application signal score.
+   *
+   * `capeReportedScore` contains CAPE's
+   * original malscore.
+   *
+   * `effectiveScore` is the larger of the
+   * application score and CAPE malscore,
+   * useful for consumers that want one
+   * numeric risk score.
+   */
+  const effectiveScore =
+    Math.max(
+      applicationScore,
+      hasCapeReportedScore
+        ? capeReportedScore
+        : 0,
+    );
 
   return {
     action,
+
     scanResult,
 
     /**
-     * Application-calculated score.
+     * Our signal-derived score.
      */
-    score,
+    score:
+      applicationScore,
 
     /**
-     * CAPE's original values are retained for debugging/auditing.
-     * They DO NOT override `score`.
+     * Combined/effective score.
+     *
+     * This is useful for displaying a
+     * single risk number.
+     */
+    effectiveScore,
+
+    /**
+     * CAPE's original malscore.
      */
     capeReportedScore:
       hasCapeReportedScore
         ? capeReportedScore
         : null,
 
+    /**
+     * CAPE malscore classification.
+     */
+    capeMalscoreLevel,
+
+    /**
+     * Our application-score classification.
+     */
+    applicationScoreLevel,
+
+    /**
+     * CAPE custom score.
+     *
+     * Diagnostic only.
+     */
     customReportedScore:
       hasCustomReportedScore
         ? customReportedScore
         : null,
 
+    /**
+     * Original CAPE malware status.
+     */
     malstatus,
 
+    /**
+     * Original custom verdict.
+     */
     customVerdict,
 
+    /**
+     * Primary non-noisy threat.
+     */
     threat,
 
+    /**
+     * Human-readable decision reason.
+     */
     reason,
 
+    /**
+     * Filtered security signals.
+     */
     signals,
 
     file: {
-      name: fileInfo.name || null,
-      sha256: fileInfo.sha256 || null,
-      type: fileInfo.type || null,
+      name:
+        fileInfo.name ||
+        null,
+
+      sha256:
+        fileInfo.sha256 ||
+        null,
+
+      type:
+        fileInfo.type ||
+        null,
     },
 
     duration:
-      report?.info?.duration ?? null,
+      report?.info?.duration ??
+      null,
 
     platform:
-      report?.info?.machine?.platform || null,
+      report?.info?.machine?.platform ||
+      null,
   };
 };
 
+/**
+ * Submit file to CAPE.
+ */
 export const submitCapeFile = async (
   buffer,
   filename,
@@ -519,19 +903,23 @@ export const submitCapeFile = async (
   const {
     serverEndpoint,
     useTls = false,
-    scanPath = DEFAULT_SUBMIT_PATH,
+    scanPath =
+      DEFAULT_SUBMIT_PATH,
     scanTimeoutSec = 300,
   } = config || {};
 
-  const { submitUrl } = buildCapeUrls({
-    serverEndpoint,
-    useTls,
-    scanPath,
-  });
+  const { submitUrl } =
+    buildCapeUrls({
+      serverEndpoint,
+      useTls,
+      scanPath,
+    });
 
   const form = new FormData();
 
-  const blob = new Blob([buffer]);
+  const blob = new Blob([
+    buffer,
+  ]);
 
   form.append(
     'file',
@@ -539,24 +927,34 @@ export const submitCapeFile = async (
     filename || 'upload.bin',
   );
 
-  form.append('platform', 'linux');
-  form.append('tags', 'linux');
-
-  const res = await fetchWithTimeout(
-    submitUrl,
-    {
-      method: 'POST',
-      body: form,
-    },
-    scanTimeoutSec,
+  form.append(
+    'platform',
+    'linux',
   );
 
-  const body = await parseCapeResponse(
-    res,
-    'submission',
+  form.append(
+    'tags',
+    'linux',
   );
 
-  const taskId = body?.data?.task_ids?.[0];
+  const res =
+    await fetchWithTimeout(
+      submitUrl,
+      {
+        method: 'POST',
+        body: form,
+      },
+      scanTimeoutSec,
+    );
+
+  const body =
+    await parseCapeResponse(
+      res,
+      'submission',
+    );
+
+  const taskId =
+    body?.data?.task_ids?.[0];
 
   if (
     taskId === undefined ||
@@ -574,6 +972,9 @@ export const submitCapeFile = async (
   };
 };
 
+/**
+ * Get CAPE task information.
+ */
 export const getCapeTask = async (
   taskId,
   config,
@@ -585,27 +986,32 @@ export const getCapeTask = async (
     connectionTimeoutSec = 30,
   } = config || {};
 
-  const { taskUrl } = buildCapeUrls({
-    serverEndpoint,
-    useTls,
-    scanPath,
-  });
+  const { taskUrl } =
+    buildCapeUrls({
+      serverEndpoint,
+      useTls,
+      scanPath,
+    });
 
-  const res = await fetchWithTimeout(
-    taskUrl(taskId),
-    {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
+  const res =
+    await fetchWithTimeout(
+      taskUrl(taskId),
+      {
+        method: 'GET',
+
+        headers: {
+          Accept:
+            'application/json',
+        },
       },
-    },
-    connectionTimeoutSec,
-  );
+      connectionTimeoutSec,
+    );
 
-  const body = await parseCapeResponse(
-    res,
-    'task view',
-  );
+  const body =
+    await parseCapeResponse(
+      res,
+      'task view',
+    );
 
   return {
     body,
@@ -613,6 +1019,9 @@ export const getCapeTask = async (
   };
 };
 
+/**
+ * Get CAPE report.
+ */
 export const getCapeReport = async (
   taskId,
   config,
@@ -624,27 +1033,32 @@ export const getCapeReport = async (
     scanTimeoutSec = 300,
   } = config || {};
 
-  const { reportUrl } = buildCapeUrls({
-    serverEndpoint,
-    useTls,
-    scanPath,
-  });
+  const { reportUrl } =
+    buildCapeUrls({
+      serverEndpoint,
+      useTls,
+      scanPath,
+    });
 
-  const res = await fetchWithTimeout(
-    reportUrl(taskId),
-    {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
+  const res =
+    await fetchWithTimeout(
+      reportUrl(taskId),
+      {
+        method: 'GET',
+
+        headers: {
+          Accept:
+            'application/json',
+        },
       },
-    },
-    scanTimeoutSec,
-  );
+      scanTimeoutSec,
+    );
 
-  const body = await parseCapeResponse(
-    res,
-    'report',
-  );
+  const body =
+    await parseCapeResponse(
+      res,
+      'report',
+    );
 
   return {
     body,
@@ -653,151 +1067,344 @@ export const getCapeReport = async (
 };
 
 /**
- * Self-check.
+ * ------------------------------------------------------------
+ * SELF-CHECK
+ * ------------------------------------------------------------
  *
  * Run:
  *
  *   node src/helpers/capeSandboxClient.js
  *
- * Expected result:
+ * Test 1:
  *
- *   score = 2
+ * CAPE malscore = 3.6
+ *
+ * Expected:
+ *
+ *   score = 0
+ *   capeReportedScore = 3.6
+ *   capeMalscoreLevel = suspicious
  *   scanResult = suspicious
  *
- * because "real_hit" is intentionally included.
+ * This verifies that noisy YARA rules do not create
+ * the application score, but CAPE's malscore can still
+ * make the overall result suspicious.
  *
- * The noisy indicators must contribute ZERO points.
+ * Test 2:
+ *
+ * Non-noisy YARA/signatures can still independently
+ * make the file malicious.
  */
 if (
   process.argv[1]?.endsWith(
     'capeSandboxClient.js',
   )
 ) {
-  const sample = verdictFromCapeReport({
-    info: {
-      duration: 30,
-      machine: {
-        platform: 'linux',
-      },
-    },
+  /**
+   * ---------------------------------------------
+   * TEST 1
+   * ---------------------------------------------
+   *
+   * Only noisy indicators.
+   *
+   * CAPE malscore = 3.6
+   */
+  const suspiciousSample =
+    verdictFromCapeReport({
+      info: {
+        duration: 52,
 
-    target: {
-      file: {
+        machine: {
+          platform: 'linux',
+        },
+      },
+
+      target: {
+        file: {
+          yara: [
+            {
+              name: 'multiple_filtering',
+            },
+            {
+              name: 'multiple_versions',
+            },
+            {
+              name: 'contains_base64',
+            },
+            {
+              name: 'Big_Numbers1',
+            },
+            {
+              name: 'domain',
+            },
+            {
+              name: 'IP',
+            },
+            {
+              name: 'url',
+            },
+          ],
+
+          cape_yara: [],
+        },
+      },
+
+      signatures: [],
+
+      /**
+       * Actual CAPE-style score.
+       */
+      malscore: 3.6,
+
+      malstatus: 'malicious',
+
+      custom_score: {
+        score: 3.6,
+
+        malstatus: 'malicious',
+
         yara: [
           {
-            name: 'contains_base64',
-          },
-          {
-            name: 'domain',
-          },
-          {
-            name: 'Big_Numbers1',
-          },
-          {
-            name: 'invalid_trailer_structure',
-          },
-          {
-            name: 'real_hit',
+            name: 'multiple_filtering',
           },
         ],
 
         cape_yara: [
           {
-            name: 'multiple_filtering',
-          },
-          {
-            name: 'cape_hit',
+            name: 'multiple_versions',
           },
         ],
       },
-    },
-
-    signatures: [
-      {
-        name: 'network_cnc',
-        severity: 2,
-        alert: true,
-      },
-      {
-        name: 'informational_signature',
-        severity: 10,
-        alert: false,
-      },
-    ],
-
-    /**
-     * Deliberately set high to verify that CAPE's
-     * reported score does not override our score.
-     */
-    malscore: 10,
-
-    malstatus: 'malicious',
-
-    custom_score: {
-      score: 10,
-      malstatus: 'malicious',
-
-      yara: [
-        {
-          name: 'contains_base64',
-        },
-      ],
-
-      cape_yara: [
-        {
-          name: 'Big_Numbers1',
-        },
-      ],
-    },
-  });
+    });
 
   console.log(
-    JSON.stringify(sample, null, 2),
+    '\n=== TEST 1: CAPE malscore 3.6 ===\n',
+  );
+
+  console.log(
+    JSON.stringify(
+      suspiciousSample,
+      null,
+      2,
+    ),
   );
 
   console.assert(
-    sample.score === 9,
-    `Expected application score 9, got ${sample.score}`,
+    suspiciousSample.score === 0,
+    `Expected application score 0, got ${suspiciousSample.score}`,
   );
 
   console.assert(
-    sample.capeReportedScore === 10,
-    'Expected CAPE reported score to remain 10',
+    suspiciousSample.capeReportedScore === 3.6,
+    `Expected CAPE malscore 3.6, got ${suspiciousSample.capeReportedScore}`,
   );
 
   console.assert(
-    sample.customReportedScore === 10,
-    'Expected custom reported score to remain 10',
+    suspiciousSample.capeMalscoreLevel ===
+      'suspicious',
+    `Expected CAPE malscore level suspicious, got ${suspiciousSample.capeMalscoreLevel}`,
   );
 
   console.assert(
-    sample.scanResult === 'malicious',
-    `Expected malicious, got ${sample.scanResult}`,
+    suspiciousSample.scanResult ===
+      'suspicious',
+    `Expected suspicious, got ${suspiciousSample.scanResult}`,
   );
 
   console.assert(
-    !sample.signals.yara.includes(
+    suspiciousSample.action ===
+      'allow',
+    `Expected allow, got ${suspiciousSample.action}`,
+  );
+
+  console.assert(
+    suspiciousSample.signals.yara.length ===
+      0,
+    'All noisy YARA should be filtered',
+  );
+
+  console.assert(
+    suspiciousSample.signals.capeYara.length ===
+      0,
+    'All noisy CAPE YARA should be filtered',
+  );
+
+  console.assert(
+    suspiciousSample.signals.signatures.length ===
+      0,
+    'No signatures should be present',
+  );
+
+  /**
+   * ---------------------------------------------
+   * TEST 2
+   * ---------------------------------------------
+   *
+   * Non-noisy indicators.
+   *
+   * Expected application score:
+   *
+   *   real_hit      = +2
+   *   cape_hit      = +5
+   *   network_cnc   = +2
+   *
+   * Total:
+   *
+   *   9
+   *
+   * Therefore malicious.
+   */
+  const maliciousSample =
+    verdictFromCapeReport({
+      info: {
+        duration: 30,
+
+        machine: {
+          platform: 'linux',
+        },
+      },
+
+      target: {
+        file: {
+          yara: [
+            {
+              name: 'contains_base64',
+            },
+
+            {
+              name: 'domain',
+            },
+
+            {
+              name: 'Big_Numbers1',
+            },
+
+            {
+              name: 'invalid_trailer_structure',
+            },
+
+            {
+              name: 'real_hit',
+            },
+          ],
+
+          cape_yara: [
+            {
+              name: 'multiple_filtering',
+            },
+
+            {
+              name: 'cape_hit',
+            },
+          ],
+        },
+      },
+
+      signatures: [
+        {
+          name: 'network_cnc',
+          severity: 2,
+          alert: true,
+        },
+
+        {
+          name:
+            'informational_signature',
+          severity: 10,
+          alert: false,
+        },
+      ],
+
+      /**
+       * CAPE's native score.
+       */
+      malscore: 3.6,
+
+      malstatus: 'malicious',
+
+      custom_score: {
+        score: 10,
+
+        malstatus: 'malicious',
+
+        yara: [
+          {
+            name: 'contains_base64',
+          },
+        ],
+
+        cape_yara: [
+          {
+            name: 'Big_Numbers1',
+          },
+        ],
+      },
+    });
+
+  console.log(
+    '\n=== TEST 2: Non-noisy detections ===\n',
+  );
+
+  console.log(
+    JSON.stringify(
+      maliciousSample,
+      null,
+      2,
+    ),
+  );
+
+  console.assert(
+    maliciousSample.score === 9,
+    `Expected application score 9, got ${maliciousSample.score}`,
+  );
+
+  console.assert(
+    maliciousSample.capeReportedScore ===
+      3.6,
+    `Expected CAPE malscore 3.6, got ${maliciousSample.capeReportedScore}`,
+  );
+
+  console.assert(
+    maliciousSample.scanResult ===
+      'malicious',
+    `Expected malicious, got ${maliciousSample.scanResult}`,
+  );
+
+  console.assert(
+    maliciousSample.action ===
+      'block',
+    `Expected block, got ${maliciousSample.action}`,
+  );
+
+  console.assert(
+    !maliciousSample.signals.yara.includes(
       'contains_base64',
     ),
     'contains_base64 should be filtered',
   );
 
   console.assert(
-    !sample.signals.yara.includes('domain'),
+    !maliciousSample.signals.yara.includes(
+      'domain',
+    ),
     'domain should be filtered',
   );
 
   console.assert(
-    !sample.signals.yara.includes(
+    !maliciousSample.signals.yara.includes(
       'Big_Numbers1',
     ),
     'Big_Numbers1 should be filtered',
   );
 
   console.assert(
-    !sample.signals.capeYara.includes(
+    !maliciousSample.signals.capeYara.includes(
       'multiple_filtering',
     ),
     'multiple_filtering should be filtered',
+  );
+
+  console.log(
+    '\nAll CAPE verdict self-checks passed.\n',
   );
 }

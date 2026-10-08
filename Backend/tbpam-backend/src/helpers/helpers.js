@@ -26,6 +26,8 @@ export const createSSHConnection = (config) => {
       password,
       privateKey,
       readyTimeout = 20000,
+      hostVerifier,
+      ...extraConnectOptions
     } = config;
 
     // Validate required fields

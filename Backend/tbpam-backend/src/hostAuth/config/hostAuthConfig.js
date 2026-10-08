@@ -32,6 +32,14 @@ export const hostAuthConfig = {
     ignoreProcesses: parseListEnv('HOST_AUTH_IGNORE_PROCESSES').map((p) => p.toLowerCase()),
     jumpHostIps: parseListEnv('HOST_AUTH_JUMP_HOST_IPS'),
     correlateOnlyAccepted: process.env.HOST_AUTH_CORRELATE_ONLY_ACCEPTED !== 'false',
+    /**
+     * sshd writes TWO lines per login: "Accepted password for <user> from <ip>" and then
+     * "pam_unix(sshd:session): session opened for user <user>(uid=0) by (uid=0)". They are the
+     * same login, so the echo used to land as a second entry. The Accepted line is always the
+     * authoritative one (it carries the source IP, the pam echo never does), so the echo is
+     * dropped by default. Set HOST_AUTH_INCLUDE_SESSION_ECHOES=true to keep it again.
+     */
+    includeSessionEchoes: process.env.HOST_AUTH_INCLUDE_SESSION_ECHOES === 'true',
     bypassSeverity: process.env.HOST_AUTH_BYPASS_SEVERITY || 'critical',
     notificationEventType: process.env.HOST_AUTH_NOTIFICATION_EVENT_TYPE || 'pam_bypass_detected',
     httpIngestEnabled: process.env.HOST_AUTH_HTTP_INGEST_ENABLED !== 'false',

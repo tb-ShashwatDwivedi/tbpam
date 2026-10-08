@@ -19,6 +19,8 @@ import { startSandboxScanScheduler } from "../services/sandboxScanScheduler.js";
 import { analyticsController } from "../controllers/analytics.controller.js";
 import { startAnalyticsScheduler } from "../services/analytics.service.js";
 import { startHostAuthIngestion, ingestHostAuthHttp } from "../hostAuth/index.js";
+import { startDirectAccessModule } from "../directAccess/index.js";
+import { directAccessController } from "../controllers/directAccessController.js";
 import { createRouter as createVaultBrokerRouter } from "../vault/vaultBroker.js";
 // Start ITSM permission scheduler on boot
 startItsmScheduler();
@@ -27,6 +29,7 @@ startReportScheduler();
 startAnalyticsScheduler();
 // Start Linux rsyslog / host auth ingestion pipeline
 startHostAuthIngestion();
+startDirectAccessModule();
 syncSyslogOnStartup();
 startCommandLogSyncOnStartup();
 startSandboxScanScheduler();
@@ -217,6 +220,22 @@ router.get("/file-scan-events/stats", scannerController.getFileScanEventStats);
 router.get("/file-scan-events/export", scannerController.exportFileScanEvents);
 router.get("/file-scan-events/review", scannerController.listPendingFileReviews);
 router.patch("/file-scan-events/:id/review", scannerController.reviewFileScanEvent);
+
+// Direct Access / PAM Bypass (agentless collector — separate from login audit logs)
+router.get("/direct-access/summary", directAccessController.getSummary);
+router.get("/direct-access/config", directAccessController.getConfig);
+router.get("/direct-access/findings", directAccessController.listFindings);
+router.patch("/direct-access/findings/:id", directAccessController.patchFinding);
+router.get("/direct-access/targets", directAccessController.listTargets);
+router.get("/direct-access/ssh-assets", directAccessController.listSshAssets);
+router.get("/direct-access/rdp-assets", directAccessController.listRdpAssets);
+router.patch("/direct-access/targets/:connectionId", directAccessController.patchTarget);
+router.get("/direct-access/runs", directAccessController.listRuns);
+router.get("/direct-access/events", directAccessController.listEvents);
+router.get("/direct-access/events/:id", directAccessController.getEvent);
+router.post("/direct-access/events/reprocess-correlation", directAccessController.reprocessCorrelation);
+router.post("/direct-access/run", directAccessController.triggerRun);
+router.post("/direct-access/targets/:connectionId/collect", directAccessController.collectTarget);
 
 // Command Monitoring routes
 router.get("/command-monitoring/get-data", controller.getCommandMonitoringData);

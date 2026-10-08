@@ -1,5 +1,19 @@
-export const BACKEND_BASE_URL = localStorage.getItem('BACKEND_URL')
+/** Read at call time — module-load snapshot was `null` before shell sets BACKEND_URL. */
+export const getBackendBaseUrl = () => localStorage.getItem('BACKEND_URL') || '';
+export const BACKEND_BASE_URL = getBackendBaseUrl();
 export const PAM_TOOL_LUNA_URL = localStorage.getItem('PAM_LUNA_URL')
+
+/** URLSearchParams stringifies undefined as "undefined" — strip empty optional query params. */
+const queryString = (base) => {
+    const q = new URLSearchParams();
+    Object.entries(base).forEach(([key, value]) => {
+        if (value === undefined || value === null || value === '') return;
+        if (value === 'undefined' || value === 'null') return;
+        q.set(key, String(value));
+    });
+    const s = q.toString();
+    return s ? `?${s}` : '';
+};
 
 export const PAM_BACKEND_API = {
     ACCOUNT_DATA: `/v1/tbpam/account-data`,
@@ -127,6 +141,26 @@ export const PAM_BACKEND_API = {
     FILE_SCAN_EVENT_STATS: `/v1/tbpam/file-scan-events/stats`,
     FILE_SCAN_EVENTS_EXPORT: `/v1/tbpam/file-scan-events/export`,
     FILE_SCAN_EVENT_REVIEW: (id) => `/v1/tbpam/file-scan-events/${id}/review`,
+    DIRECT_ACCESS_CONFIG: `/v1/tbpam/direct-access/config`,
+    DIRECT_ACCESS_SUMMARY: `/v1/tbpam/direct-access/summary`,
+    DIRECT_ACCESS_FINDINGS: (page = 1, limit = 20, params = {}) =>
+        `/v1/tbpam/direct-access/findings${queryString({ page, limit, ...params })}`,
+    DIRECT_ACCESS_FINDING: (id) => `/v1/tbpam/direct-access/findings/${id}`,
+    DIRECT_ACCESS_TARGETS: `/v1/tbpam/direct-access/targets`,
+    DIRECT_ACCESS_SSH_ASSETS: (params = {}) =>
+        `/v1/tbpam/direct-access/ssh-assets${queryString({ limit: 80, ...params })}`,
+    DIRECT_ACCESS_RDP_ASSETS: (params = {}) =>
+        `/v1/tbpam/direct-access/rdp-assets${queryString({ limit: 80, ...params })}`,
+    DIRECT_ACCESS_TARGET: (connectionId) => `/v1/tbpam/direct-access/targets/${connectionId}`,
+    DIRECT_ACCESS_RUN: (params = {}) =>
+        `/v1/tbpam/direct-access/run${queryString({ ...params })}`,
+    DIRECT_ACCESS_COLLECT_TARGET: (connectionId) =>
+        `/v1/tbpam/direct-access/targets/${connectionId}/collect`,
+    DIRECT_ACCESS_RUNS: (limit = 20) => `/v1/tbpam/direct-access/runs?limit=${limit}`,
+    DIRECT_ACCESS_EVENTS: (page = 1, limit = 20, params = {}) =>
+        `/v1/tbpam/direct-access/events${queryString({ page, limit, ...params })}`,
+    DIRECT_ACCESS_EVENT: (id) => `/v1/tbpam/direct-access/events/${id}`,
+    DIRECT_ACCESS_REPROCESS_CORRELATION: `/v1/tbpam/direct-access/events/reprocess-correlation`,
     EMAIL_SETUP: `/v1/tbpam/notifications/email-setup`,
     SECRET_ENGINE: `/v1/tbpam/vault/secret-engine`,
     CREATE_SECRET_ENGINE: (engine_name) => `/v1/tbpam/vault/secret-engine/${engine_name}`,

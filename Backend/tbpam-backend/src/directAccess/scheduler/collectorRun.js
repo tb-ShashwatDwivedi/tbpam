@@ -2,6 +2,7 @@ import { initReady } from '../../config/db.js';
 import { directAccessConfig } from '../config/directAccessConfig.js';
 import { directAccessRepository } from '../repository/directAccessRepository.js';
 import { collectLinuxTargetBounded } from '../collectors/linuxSshCollector.js';
+import { collectWindowsTargetBounded } from '../collectors/windowsWinrmCollector.js';
 
 let intervalHandle = null;
 let running = false;
@@ -16,6 +17,8 @@ const runWorkerPool = async (targets, workers) => {
       skippedMaintenance += 1;
       continue;
     }
+    // Windows hosts are pulled over WinRM, Linux hosts over SSH. Everything after the transport
+    // (dedupe, fingerprint, correlation, findings) is shared.
     queue.push(target);
   }
 
@@ -32,7 +35,10 @@ const runWorkerPool = async (targets, workers) => {
       sharedIndex += 1;
       if (idx >= queue.length) break;
       const target = queue[idx];
-      const result = await collectLinuxTargetBounded(target);
+      const collect = target.source_os === 'windows'
+        ? collectWindowsTargetBounded(target)
+        : collectLinuxTargetBounded(target);
+      const result = await collect;
       if (result.ok) {
         ok += 1;
         eventsInserted += result.inserted || 0;
@@ -48,7 +54,9 @@ const runWorkerPool = async (targets, workers) => {
     }
   };
 
-  const pool = Array.from({ length: Math.min(workers, queue.length || 1) }, () => worker());
+  // Bounded below the pool size so a wide collect cannot starve ordinary API traffic.
+  const poolSize = Math.max(1, Math.min(workers, directAccessConfig.maxConcurrentTargets));
+  const pool = Array.from({ length: Math.min(poolSize, queue.length || 1) }, () => worker());
   await Promise.all(pool);
 
   return {
@@ -63,9 +71,27 @@ const runWorkerPool = async (targets, workers) => {
   };
 };
 
+/**
+ * Linux (SSH) and Windows (WinRM) hosts in one worker pool.
+ *
+ * `includeWindows` is forced on for on-demand collection: a user picking a Windows asset and
+ * hitting Refresh must work even when scheduled Windows collection is switched off, otherwise
+ * the collect endpoint answers "target not found" for a host that plainly exists.
+ */
+const listAllTargets = async ({ includeWindows } = {}) => {
+  const withWindows = includeWindows ?? directAccessConfig.windowsEnabled;
+  const linux = await directAccessRepository.listLinuxSshTargets();
+  if (!withWindows) return linux;
+  const windows = await directAccessRepository.listWindowsTargets();
+  return [...linux, ...windows];
+};
+
 export const collectLinuxTargetByConnectionId = async (connectionId) => {
   await initReady;
-  const targets = await directAccessRepository.listLinuxSshTargets();
+  await directAccessRepository.purgeOlderThanDays(directAccessConfig.retentionDays);
+  // includeWindows: true — an on-demand pull must find Windows hosts even when the scheduled
+  // Windows collection is disabled.
+  const targets = await listAllTargets({ includeWindows: true });
   const target = targets.find((t) => t.connection_id === Number(connectionId));
   if (!target) {
     return { ok: false, error: 'target_not_found' };
@@ -73,16 +99,23 @@ export const collectLinuxTargetByConnectionId = async (connectionId) => {
   if (target.maintenance) {
     return { ok: false, error: 'target_maintenance' };
   }
-  return collectLinuxTargetBounded(target);
+  return target.source_os === 'windows'
+    ? collectWindowsTargetBounded(target)
+    : collectLinuxTargetBounded(target);
 };
 
-export const runDirectAccessCollectorOnce = async () => {
+/**
+ * @param {string} [sourceOs] - 'linux' | 'windows' to collect only that family. The UI sends
+ *   this so "Refresh list" on the Windows page never reports Linux event counts on a page that
+ *   filters to source_os='windows'. Omitted by the scheduler, which honours windowsEnabled.
+ */
+export const runDirectAccessCollectorOnce = async ({ sourceOs } = {}) => {
   await initReady;
   if (running) {
     return { skipped: true, reason: 'already_running_in_process' };
   }
 
-  const locked = await directAccessRepository.tryAdvisoryLock(directAccessConfig.advisoryLockKey);
+  const { locked, client } = await directAccessRepository.tryAdvisoryLock(directAccessConfig.advisoryLockKey);
   if (!locked) {
     console.warn('[DirectAccess] collector skipped — advisory lock held');
     return { skipped: true, reason: 'advisory_lock' };
@@ -91,7 +124,17 @@ export const runDirectAccessCollectorOnce = async () => {
   running = true;
   const startedAt = new Date();
   try {
-    const targets = await directAccessRepository.listLinuxSshTargets();
+    const purged = await directAccessRepository.purgeOlderThanDays(directAccessConfig.retentionDays);
+    if (purged.eventsDeleted || purged.runsDeleted) {
+      console.log('[DirectAccess] retention purge', purged);
+    }
+    // An explicit family wins over windowsEnabled: a Windows-only run requested by the UI must
+    // collect Windows hosts even if the scheduler would skip them.
+    let targets = await listAllTargets({ includeWindows: Boolean(sourceOs) || undefined });
+    const scope = String(sourceOs || '').toLowerCase();
+    if (scope === 'linux' || scope === 'windows') {
+      targets = targets.filter((t) => t.source_os === scope);
+    }
     const stats = await runWorkerPool(targets, directAccessConfig.workers);
 
     const finishedAt = new Date();
@@ -131,7 +174,7 @@ export const runDirectAccessCollectorOnce = async () => {
     };
   } finally {
     running = false;
-    await directAccessRepository.releaseAdvisoryLock(directAccessConfig.advisoryLockKey);
+    await directAccessRepository.releaseAdvisoryLock(directAccessConfig.advisoryLockKey, client);
   }
 };
 

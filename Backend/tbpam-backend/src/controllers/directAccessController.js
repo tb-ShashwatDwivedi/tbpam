@@ -54,6 +54,14 @@ directAccessController.listSshAssets = async (req, res) => {
   }
 };
 
+directAccessController.listRdpAssets = async (req, res) => {
+  try {
+    send(res, await directAccessService.listRdpAssets(req.query));
+  } catch (error) {
+    send(res, { status: 500, success: false, message: error.message });
+  }
+};
+
 directAccessController.patchTarget = async (req, res) => {
   try {
     send(res, await directAccessService.patchTarget(req.params.connectionId, req.body));
@@ -80,7 +88,7 @@ directAccessController.collectTarget = async (req, res) => {
 
 directAccessController.triggerRun = async (req, res) => {
   try {
-    send(res, await directAccessService.triggerRun());
+    send(res, await directAccessService.triggerRun(req.query));
   } catch (error) {
     send(res, { status: 500, success: false, message: error.message });
   }

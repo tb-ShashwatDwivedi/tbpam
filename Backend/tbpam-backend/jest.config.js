@@ -1,11 +1,11 @@
 export default {
   testEnvironment: 'node',
 
-  globalSetup: '<rootDir>/__tests__/helpers/globalSetup.js',
-  globalTeardown: '<rootDir>/__tests__/helpers/globalTeardown.js',
+  globalSetup: '<rootDir>/tests/helpers/globalSetup.js',
+  globalTeardown: '<rootDir>/tests/helpers/globalTeardown.js',
 
   testMatch: ['**/__tests__/**/*.test.js', '**/?(*.)+(spec|test).js'],
-  testPathIgnorePatterns: ['/node_modules/', '/__tests__/helpers/'],
+  testPathIgnorePatterns: ['/node_modules/', '/tests/helpers/'],
 
   collectCoverage: process.env.COVERAGE === '1',
   coverageDirectory: 'coverage',

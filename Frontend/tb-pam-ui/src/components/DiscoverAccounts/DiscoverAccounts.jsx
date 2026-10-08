@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { Table, DebouncedSearchBox } from "@tb/cybersio-platform-shared";
 import { DiscoverAccountHeaderCells } from "./DiscoverAccountHeaderCells";
-import { PAM_BACKEND_API, BACKEND_BASE_URL} from "../../constants/pam_backend_api";
+import { PAM_BACKEND_API, getBackendBaseUrl } from "../../constants/pam_backend_api";
 import { fetchConfig } from "@tb/cybersio-platform-shared";
 
 
@@ -46,7 +46,7 @@ const DiscoverAccount = () => {
     if (eventSourceRef.current) {
       eventSourceRef.current.close();
     }
-    const url = `${BACKEND_BASE_URL}${PAM_BACKEND_API.ASSET_STREAM_EVENTS}?asset_name=${assetName}`;
+    const url = `${getBackendBaseUrl()}${PAM_BACKEND_API.ASSET_STREAM_EVENTS}?asset_name=${assetName}`;
     const eventSource = new EventSource(url);
     eventSourceRef.current = eventSource;
 

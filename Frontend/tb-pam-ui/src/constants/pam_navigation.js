@@ -39,6 +39,8 @@ import {
   LayoutDashboard,
   ScanLine,
   FileText,
+  DoorOpen,
+  Monitor,
 } from "lucide-react";
 
 import { Navigate } from "react-router-dom";
@@ -104,6 +106,8 @@ const SecurityDashboardOverview = lazy(() => import('../components/Anomalies/Ove
 const ScannerIntegration = lazy(() => import('../components/ScannerIntegration/ScannerIntegration.jsx'));
 const FileReviewQueue = lazy(() => import('../components/ScannerIntegration/FileReviewQueue.jsx'));
 const FileActivityLog = lazy(() => import('../components/ScannerIntegration/FileActivityLog.jsx'));
+const DirectAccessEvents = lazy(() => import('../components/DirectAccess/DirectAccessEvents.jsx'));
+const DirectAccessWindowsActivity = lazy(() => import('../components/DirectAccess/DirectAccessWindowsActivity.jsx'));
 const defaultRedirect = (userRole) => {
   console.log("userrole?", userRole);
   console.log("userrole?", userRole);
@@ -316,6 +320,18 @@ export const pamNavigation = [
     ],
   },
   {
+    id: 14,
+    name: "Direct Access",
+    keyparameter: "DirectAccess",
+    icon: DoorOpen,
+    roles: ADMIN_ROLES,
+    permissionType: PERMISSION_TYPES.ADMINISTER,
+    childList: [
+      { id: 1, name: "Linux activity", href: "/pam/direct-access/linux", icon: Terminal, roles: ADMIN_ROLES },
+      { id: 2, name: "Windows activity", href: "/pam/direct-access/windows", icon: Monitor, roles: ADMIN_ROLES },
+    ],
+  },
+  {
     id: 9,
     name: "Integration",
     href: "/pam/integration",
@@ -452,6 +468,10 @@ export const pamNavigationRoutes = [
   { path: "/pam/scanner/file-review", element: <FileReviewQueue />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/scanner/file-activity", element: <FileActivityLog />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/scanner-integration", element: <Navigate to="/pam/scanner/scanners" replace />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+  { path: "/pam/direct-access/linux", element: <DirectAccessEvents />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+  { path: "/pam/direct-access/windows", element: <DirectAccessWindowsActivity />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+  { path: "/pam/direct-access/events", element: <Navigate to="/pam/direct-access/linux" replace />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+  { path: "/pam/direct-access/targets", element: <Navigate to="/pam/direct-access/linux" replace />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
 ]
 
 
