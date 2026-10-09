@@ -20,7 +20,6 @@ const OUTCOME_OPTIONS = [
   { value: 'all', label: 'All' },
   { value: 'pam_brokered', label: 'PAM access' },
   { value: 'direct_access', label: 'Direct access' },
-  { value: 'suspicious', label: 'Suspicious' },
   { value: 'failed', label: 'Failed' },
 ];
 
@@ -156,7 +155,6 @@ const DirectAccessWindowsActivity = () => {
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900 dark:text-white">
-            <Monitor className="w-6 h-6 text-sky-500" />
             Windows activity
             {refreshing && (
               <span className="inline-flex items-center gap-1 text-xs font-normal text-sky-600 dark:text-sky-400">
@@ -189,12 +187,12 @@ const DirectAccessWindowsActivity = () => {
         </div>
       </div>
 
-      {windowsOff && (
+      {/* {windowsOff && (
         <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
           Scheduled Windows collection is off. Set <code>DIRECT_ACCESS_WINDOWS_ENABLED=true</code> on
           the backend to collect on a timer. <strong>Refresh list</strong> still works for a single asset.
         </div>
-      )}
+      )} */}
 
       {collecting && (
         <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
@@ -229,7 +227,7 @@ const DirectAccessWindowsActivity = () => {
             <label className="block text-xs text-slate-500 mb-1">Source IP</label>
             <DebouncedSearchBox
               setSearchQuery={(v) => { setSourceIpQuery(v); setPage(0); }}
-              placeholder="Client IP, e.g. 10.0.12.44 (2+ chars)…"
+              placeholder="Client IP, e.g. 10.0.12.44"
             />
           </div>
           <select

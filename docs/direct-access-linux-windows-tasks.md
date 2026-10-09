@@ -133,6 +133,8 @@ emits 4624 **and** 4626/4648/ticket events. Only the first of each is the login.
 | `DIRECT_ACCESS_WINRM_TRANSPORT` | `ntlm` | `ntlm`, `kerberos`, `basic`, `certificate` |
 | `DIRECT_ACCESS_WINRM_CERT_VALIDATION` | `false` | Validate the TLS certificate |
 | `DIRECT_ACCESS_WINRM_TIMEOUT_SEC` | `60` | Per-target WinRM timeout |
+| `DIRECT_ACCESS_VAULT_RESOLVE_DNS` | `true` | Retry the Vault lookup with a DNS `hostname`'s resolved IPv4 |
+| `DIRECT_ACCESS_VAULT_REQUIRED` | `false` | Fail instead of falling back to the Guacamole password when Vault misses |
 
 Targets are Guacamole connections with protocol `rdp`; an optional `winrm_port` connection
 parameter overrides the port. Credentials resolve exactly like Linux (Vault, then Guacamole

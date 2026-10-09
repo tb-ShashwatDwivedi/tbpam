@@ -84,6 +84,24 @@ const DirectAccessEvents = () => {
     if (id) runCollect(id);
   }, [runCollect]);
 
+  // Pull fresh auth.log lines from every Linux asset when the page is opened, so the table is
+  // never showing a stale snapshot while a new login sits unread on a host.
+  //
+  // The ref guard is what makes this safe: `runCollect` is a useCallback, so any change to its
+  // identity re-runs this effect. Without the guard a re-render (or a React StrictMode double
+  // mount) would kick off a second full SSH sweep. The hook's own single-flight lock and the
+  // server-side 409 / advisory lock are the backstops if two tabs really do race.
+  //
+  // Waits for the asset list first: collecting before it loads would sweep a target list that
+  // may be empty, which is a pointless round trip that also reports a misleading "+0 events".
+  const autoCollectedRef = useRef(false);
+  useEffect(() => {
+    if (assetsLoading || autoCollectedRef.current) return;
+    autoCollectedRef.current = true;
+    if (assetCount === 0) return;
+    runCollect(undefined);
+  }, [assetsLoading, assetCount, runCollect]);
+
   useEffect(() => () => cancelCollect(), [cancelCollect]);
 
   const handlePageChange = useCallback((...args) => {
@@ -135,7 +153,6 @@ const DirectAccessEvents = () => {
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900 dark:text-white">
-            <Terminal className="w-6 h-6 text-violet-500" />
             Linux activity
             {refreshing && (
               <span className="inline-flex items-center gap-1 text-xs font-normal text-sky-600 dark:text-sky-400">
@@ -151,8 +168,9 @@ const DirectAccessEvents = () => {
             )}
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-2xl">
-            Refresh pulls new SSH lines from the host, then reloads this table.
-            PAM access is an SSH login from the PAM server. A command-line login from another IP is Direct access.
+            Opening this page pulls new SSH lines from every Linux asset, then reloads this table.
+            Refresh list repeats that. PAM access is an SSH login from the PAM server. A command-line
+            login from another IP is Direct access.
           </p>
         </div>
         <div className="flex flex-wrap gap-2 shrink-0">
@@ -194,7 +212,7 @@ const DirectAccessEvents = () => {
             <label className="block text-xs text-slate-500 mb-1">Source IP</label>
             <DebouncedSearchBox
               setSearchQuery={(v) => { setSourceIpQuery(v); setPage(0); }}
-              placeholder="Client IP, e.g. 10.0.12.44 (2+ chars)…"
+              placeholder="Client IP, e.g. 10.0.12.44"
             />
           </div>
           <select
@@ -257,7 +275,9 @@ const DirectAccessEvents = () => {
             dataLoading={loading && rows.length === 0}
             emptyMessage={connectionId
               ? 'No stored events for this asset yet. Refresh list pulls auth logs from the host.'
-              : 'No events in this range. Refresh list pulls auth logs from Linux hosts.'}
+              : assetCount === 0
+                ? 'No Linux (SSH) assets found in Guacamole. Add an SSH connection, then refresh.'
+                : 'No events in this range. Refresh list pulls auth logs from Linux hosts.'}
           />
         )}
       </div>

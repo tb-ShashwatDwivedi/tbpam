@@ -72,6 +72,19 @@ export const directAccessConfig = {
   windowsLogonEventIds: [4624, 4625],
   notificationEventType: process.env.DIRECT_ACCESS_NOTIFICATION_EVENT_TYPE || 'direct_access_detected',
   advisoryLockKey: 8842001,
+
+  /**
+   * Vault-backed assets: the secret is stored per asset address, so a connection whose
+   * `hostname` is a DNS name would miss it while the app itself (getConnectionVault) keys the
+   * secret off the same `hostname` parameter. resolveCredentials therefore tries the hostname
+   * first and its resolved IPv4 address second, before falling back to Guacamole parameters.
+   *
+   * `DIRECT_ACCESS_VAULT_REQUIRED=true` turns that fallback into a hard failure: on an asset
+   * switched to Vault, a missing secret must not silently degrade into a stale static password.
+   */
+  vaultRequired: process.env.DIRECT_ACCESS_VAULT_REQUIRED === 'true',
+  /** Resolve a DNS `hostname` to its IPv4 address for a second Vault lookup attempt. */
+  vaultResolveDns: process.env.DIRECT_ACCESS_VAULT_RESOLVE_DNS !== 'false',
   /** Drop stored SSH events (and their findings) older than this. */
   retentionDays: Math.min(365, Math.max(7, parseIntEnv('DIRECT_ACCESS_RETENTION_DAYS', 30))),
 };
