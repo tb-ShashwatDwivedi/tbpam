@@ -117,3 +117,9 @@
 ## 2026-10-07 — jyoti-vm journal + IST display
 - Collector always merges `journalctl` (ssh/sshd) with auth.log tail; incremental uses checkpoint `since` so new journal lines (e.g. 18:02 IST) are not skipped when auth.log is stale.
 - `event_time_display` for ISO journal lines uses `Asia/Kolkata` (not raw UTC in the Time column).
+
+## 2026-10-09 — Vault-backed Linux assets
+- `resolveCredentials` now logs which source won: `[DirectAccess] creds host=… source=vault|vault_by_ip|guacamole`.
+- Vault key candidates: the `hostname` parameter first (same key `getConnectionVault` writes), then its resolved IPv4. `DIRECT_ACCESS_VAULT_RESOLVE_DNS=false` disables the DNS retry.
+- `DIRECT_ACCESS_VAULT_REQUIRED=true` turns a total Vault miss into `credential_unavailable: vault_required_but_unavailable (...)` instead of silently falling back to the last synced Guacamole password. The attempt detail lands in `direct_access_collector_targets.last_error`.
+- Windows shares the same resolver, so the behaviour applies to WinRM collects too; only the DNS-candidate retry and the env switches are new.

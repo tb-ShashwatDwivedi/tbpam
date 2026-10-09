@@ -563,7 +563,7 @@ CREATE INDEX IF NOT EXISTS idx_kpi_snapshots_metric_time
   reconnect_count integer NOT NULL DEFAULT 0,
   source_device   varchar(255),
   updated_at      timestamptz NOT NULL DEFAULT now()
-);p
+);
 CREATE INDEX IF NOT EXISTS idx_session_metrics_connection ON session_metrics(connection_id);
 CREATE INDEX IF NOT EXISTS idx_session_metrics_username   ON session_metrics(username);
 CREATE INDEX IF NOT EXISTS idx_session_metrics_risk       ON session_metrics(risk_score DESC);`,
@@ -1890,7 +1890,7 @@ const createTable = async () => {
             await query(table, [], { isWrite: true });
 
         } catch (error) {
-            console.error(`------ERROR CREATING TABLE-----------`, error.message);
+            console.error(`------ERROR CREATING TABLE-----------`, error.message,error);
         }
     }
     console.log(`------TABLE CREATED SUCCESSFULLY-----------`);
