@@ -11,10 +11,11 @@ libvorbis0a
 libvorbisenc2
 libmp3lame0
 libsndfile1
-libflac12t64
-libfreerdp2-2t64
-libfreerdp-client2-2t64
-libwinpr2-2t64
+libflac14 
+libflac-dev
+libfreerdp3-3
+libfreerdp-client3-3
+libwinpr3-3
 libvncclient1
 libssh2-1t64
 libssh2-1-dev
