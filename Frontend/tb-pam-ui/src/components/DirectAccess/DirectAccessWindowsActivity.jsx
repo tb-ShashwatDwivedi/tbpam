@@ -223,7 +223,7 @@ const DirectAccessWindowsActivity = () => {
             onSelectAsset={applyAsset}
             allLabel="All Windows assets"
           />
-          <div className="min-w-[200px] flex-1">
+          <div className="min-w-[200px] flex-1 [&_input]:placeholder:text-slate-400 [&_input]:dark:placeholder:text-slate-500">
             <label className="block text-xs text-slate-500 mb-1">Source IP</label>
             <DebouncedSearchBox
               setSearchQuery={(v) => { setSourceIpQuery(v); setPage(0); }}
