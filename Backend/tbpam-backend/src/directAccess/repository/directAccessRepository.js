@@ -3,6 +3,7 @@ import { query, checkoutClient } from '../../config/db.js';
 import { SSH_LOGIN_SIGNAL_SQL } from '../parsers/linuxPullParser.js';
 import { WINDOWS_LOGIN_SIGNAL_SQL } from '../parsers/windowsEventPullParser.js';
 import { sqlEventTimeSortExpr } from '../time/logEventTime.js';
+import { MAX_STORED_COLLECTOR_SSH_PORTS } from '../correlation/directAccessCorrelator.js';
 
 /**
  * One login rule for both OS families. Linux and Windows collectors already drop the PAM
@@ -170,6 +171,52 @@ directAccessRepository.updateTargetRun = async ({
     [connectionId, checkpointEventTime, lastStatus, lastError, eventsCollected ?? 0],
     { isWrite: true },
   );
+};
+
+directAccessRepository.getCollectorSshPorts = async (connectionId) => {
+  await directAccessRepository.ensureTargetRow(connectionId);
+  const res = await query(
+    `SELECT collector_ssh_client_ports FROM direct_access_collector_targets WHERE connection_id = $1`,
+    [connectionId],
+  );
+  const raw = res.rows[0]?.collector_ssh_client_ports;
+  if (!Array.isArray(raw)) return [];
+  return raw.map((p) => String(p)).filter(Boolean);
+};
+
+directAccessRepository.appendCollectorSshPort = async (connectionId, port) => {
+  const p = String(port || '').trim();
+  if (!/^\d+$/.test(p)) return;
+  const existing = await directAccessRepository.getCollectorSshPorts(connectionId);
+  const next = [...new Set([...existing, p])].slice(-MAX_STORED_COLLECTOR_SSH_PORTS);
+  await query(
+    `UPDATE direct_access_collector_targets
+     SET collector_ssh_client_ports = $2::jsonb, updated_at = now()
+     WHERE connection_id = $1`,
+    [connectionId, JSON.stringify(next)],
+    { isWrite: true },
+  );
+};
+
+/** Remove rows already stored from earlier collects when gateway IP === collector IP. */
+directAccessRepository.deleteCoLocatedCollectorSshNoise = async (connectionId, gatewayIps, ports) => {
+  const hosts = (gatewayIps || []).map((ip) => String(ip || '').split('/')[0]).filter(Boolean);
+  const portList = (ports || []).map(String).filter((p) => /^\d+$/.test(p));
+  if (!hosts.length || !portList.length) return 0;
+  let deleted = 0;
+  for (const port of portList) {
+    const res = await query(
+      `DELETE FROM direct_access_login_events
+       WHERE connection_id = $1
+         AND source_os = 'linux'
+         AND host(source_client_ip) = ANY($2::text[])
+         AND message ~ $3`,
+      [connectionId, hosts, `\\mport\\s+${port}\\M`],
+      { isWrite: true },
+    );
+    deleted += res.rowCount || 0;
+  }
+  return deleted;
 };
 
 directAccessRepository.patchTarget = async (connectionId, { enabled, maintenance, resetCheckpoint }) => {

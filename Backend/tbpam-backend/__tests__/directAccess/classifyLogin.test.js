@@ -2,6 +2,8 @@ import {
   classifyLogin,
   isThisCollectSession,
   resolveCollectorSourceIps,
+  shouldSkipCollectorSshLine,
+  isCoLocatedWinRmCollectorNoise,
 } from '../../src/directAccess/correlation/directAccessCorrelator.js';
 
 const gatewayIps = ['192.168.0.168'];
@@ -94,5 +96,48 @@ describe('resolveCollectorSourceIps', () => {
   it('returns nothing when no pull address is known', () => {
     const ips = resolveCollectorSourceIps({ gatewayIps });
     expect(ips.size).toBe(0);
+  });
+});
+
+describe('shouldSkipCollectorSshLine (co-located core + backend)', () => {
+  const gatewayIps = ['192.168.0.168'];
+  const emptyCollector = new Set();
+
+  it('skips a known collect port from the gateway IP without IP-based collector set', () => {
+    const line = 'Accepted password for root from 192.168.0.168 port 55916 ssh2';
+    expect(
+      shouldSkipCollectorSshLine({
+        sourceIp: '192.168.0.168',
+        message: line,
+        collectorIps: emptyCollector,
+        gatewayIps,
+        knownCollectorPorts: new Set(['55916']),
+        pullSession: null,
+      }),
+    ).toBe(true);
+  });
+
+  it('keeps PAM ssh from gateway when the client port was never used for collect', () => {
+    const line = 'Accepted password for root from 192.168.0.168 port 49872 ssh2';
+    expect(
+      shouldSkipCollectorSshLine({
+        sourceIp: '192.168.0.168',
+        message: line,
+        collectorIps: emptyCollector,
+        gatewayIps,
+        knownCollectorPorts: new Set(['55916']),
+        pullSession: null,
+      }),
+    ).toBe(false);
+  });
+});
+
+describe('isCoLocatedWinRmCollectorNoise', () => {
+  it('flags network logon type as WinRM collect noise', () => {
+    expect(isCoLocatedWinRmCollectorNoise({ authMethod: 'network' })).toBe(true);
+  });
+
+  it('keeps rdp logon type', () => {
+    expect(isCoLocatedWinRmCollectorNoise({ authMethod: 'rdp' })).toBe(false);
   });
 });

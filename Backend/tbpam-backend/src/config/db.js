@@ -1202,6 +1202,7 @@ const migrations = [
     // direct_access_login_events — correlation detail for UI
     `ALTER TABLE direct_access_login_events ADD COLUMN IF NOT EXISTS matched_history_id INTEGER;`,
     `ALTER TABLE direct_access_login_events ADD COLUMN IF NOT EXISTS correlation_detail JSONB NOT NULL DEFAULT '{}'::jsonb;`,
+    `ALTER TABLE direct_access_collector_targets ADD COLUMN IF NOT EXISTS collector_ssh_client_ports JSONB NOT NULL DEFAULT '[]'::jsonb;`,
     // live_monitoring_keys
     `ALTER TABLE live_monitoring_keys ADD COLUMN IF NOT EXISTS session_id character varying(255) NOT NULL;`,
     `ALTER TABLE live_monitoring_keys ADD COLUMN IF NOT EXISTS monitoring_key text NOT NULL;`,

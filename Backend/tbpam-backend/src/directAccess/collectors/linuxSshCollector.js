@@ -5,8 +5,8 @@ import { resolveCollectorCredentials } from '../credentials/resolveCredentials.j
 import { directAccessRepository } from '../repository/directAccessRepository.js';
 import {
   processLoginEvent,
-  isThisCollectSession,
   resolveCollectorSourceIps,
+  shouldSkipCollectorSshLine,
 } from '../correlation/directAccessCorrelator.js';
 import { isRfc3164AuthLogLine } from '../time/logEventTime.js';
 
@@ -206,6 +206,10 @@ export const collectLinuxTarget = async (target) => {
     gatewayIps: directAccessConfig.gatewayIps,
   });
 
+  const storedPorts = await directAccessRepository.getCollectorSshPorts(target.connection_id);
+  const knownCollectorPorts = new Set(storedPorts);
+  if (pullSession?.port) knownCollectorPorts.add(String(pullSession.port));
+
   let maxEventTime = target.checkpoint_event_time
     ? new Date(target.checkpoint_event_time)
     : null;
@@ -231,8 +235,18 @@ export const collectLinuxTarget = async (target) => {
 
     const data = parsed.data;
     if (!isRelevantSshAuthLine(data, line)) continue;
-    if (isThisCollectSession(data.sourceClientIp, data.message || line, pullSession)) continue;
-    if (collectorIps.has(String(data.sourceClientIp || '').split('/')[0])) continue;
+    if (
+      shouldSkipCollectorSshLine({
+        sourceIp: data.sourceClientIp,
+        message: data.message || line,
+        collectorIps,
+        gatewayIps: directAccessConfig.gatewayIps,
+        knownCollectorPorts,
+        pullSession,
+      })
+    ) {
+      continue;
+    }
 
     const eventTime = data.eventTime instanceof Date ? data.eventTime : new Date(data.eventTime);
     if (Number.isNaN(eventTime.getTime())) continue;
@@ -286,6 +300,17 @@ export const collectLinuxTarget = async (target) => {
   // per asset, competing with ordinary API traffic for pool connections.
   const newRows = await directAccessRepository.insertLoginEventsBatch(candidates);
   const inserted = newRows.length;
+
+  if (pullSession?.port) {
+    await directAccessRepository.appendCollectorSshPort(target.connection_id, pullSession.port);
+    if (!collectorIps.size) {
+      await directAccessRepository.deleteCoLocatedCollectorSshNoise(
+        target.connection_id,
+        directAccessConfig.gatewayIps,
+        [...knownCollectorPorts],
+      );
+    }
+  }
 
   // Also runs when nothing new was inserted, so pending rows still get classified.
   if (directAccessConfig.correlateOnCollect) {

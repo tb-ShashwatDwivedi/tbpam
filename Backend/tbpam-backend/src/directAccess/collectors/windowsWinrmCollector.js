@@ -10,6 +10,8 @@ import { parseWindowsEventLogAsync } from '../parsers/windowsEventPullParser.js'
 import {
   processLoginEvent,
   resolveCollectorSourceIps,
+  isCoLocatedWinRmCollectorNoise,
+  normalizeSourceIp,
 } from '../correlation/directAccessCorrelator.js';
 
 const WINRM_TARGET_COLLECT_MS = 120000;
@@ -245,6 +247,10 @@ export const collectWindowsTarget = async (target) => {
     configuredIps: directAccessConfig.collectorSourceIps,
     gatewayIps: directAccessConfig.gatewayIps,
   });
+  const gatewaySet = new Set(
+    (directAccessConfig.gatewayIps || []).map((ip) => normalizeSourceIp(ip)).filter(Boolean),
+  );
+  const coLocatedCollector = collectorIps.size === 0 && gatewaySet.size > 0;
 
   let maxEventTime = target.checkpoint_event_time ? new Date(target.checkpoint_event_time) : null;
   let parsedCount = 0;
@@ -257,8 +263,16 @@ export const collectWindowsTarget = async (target) => {
     if (Number.isNaN(eventTime.getTime())) continue;
     if (eventTime < sinceDate) continue;
 
-    const sourceIp = String(data.sourceClientIp || '').split('/')[0];
+    const sourceIp = normalizeSourceIp(data.sourceClientIp);
     if (sourceIp && collectorIps.has(sourceIp)) continue;
+    if (
+      coLocatedCollector
+      && sourceIp
+      && gatewaySet.has(sourceIp)
+      && isCoLocatedWinRmCollectorNoise(data)
+    ) {
+      continue;
+    }
 
     const loginKey = [
       data.username || '',

@@ -25,6 +25,51 @@ export const isThisCollectSession = (sourceIp, message, pull) => {
   return new RegExp(`\\bport\\s+${pull.port}\\b`).test(String(message || ''));
 };
 
+const SSH_CLIENT_PORT_RE = /\bport\s+(\d+)\b/;
+
+export const extractSshClientPortFromMessage = (message) => {
+  const m = SSH_CLIENT_PORT_RE.exec(String(message || ''));
+  return m ? m[1] : null;
+};
+
+/** Cap per target — enough to cover repeated refreshes without unbounded growth. */
+export const MAX_STORED_COLLECTOR_SSH_PORTS = 64;
+
+/**
+ * Drop collector sshd noise when backend and Guacamole core share one IP (production default).
+ * IP-based skip is off in that case so real PAM SSH from the gateway is kept; we only drop
+ * lines whose client port was recorded on a previous collect for this asset.
+ */
+export const shouldSkipCollectorSshLine = ({
+  sourceIp,
+  message,
+  collectorIps,
+  gatewayIps,
+  knownCollectorPorts,
+  pullSession,
+}) => {
+  const ip = normalizeSourceIp(sourceIp);
+  if (ip && collectorIps?.has(ip)) return true;
+  if (isThisCollectSession(ip, message, pullSession)) return true;
+  if (!collectorIps?.size && ip) {
+    const gateways = new Set((gatewayIps || []).map(normalizeSourceIp));
+    if (gateways.has(ip)) {
+      const port = extractSshClientPortFromMessage(message);
+      if (port && knownCollectorPorts?.has(String(port))) return true;
+    }
+  }
+  return false;
+};
+
+/**
+ * WinRM pulls on a co-located host show as Security 4624 type 3 (network) from the gateway IP.
+ * PAM user RDP is type 10 (rdp) — keep those.
+ */
+export const isCoLocatedWinRmCollectorNoise = (event) => {
+  const method = String(event?.authMethod || '').toLowerCase();
+  return method === 'network' || method === '3';
+};
+
 /**
  * Addresses whose "Accepted …" lines are this backend pulling logs, not user activity.
  * SSH_CLIENT of the live pull is authoritative; configured HOST_IP is only a hint because
