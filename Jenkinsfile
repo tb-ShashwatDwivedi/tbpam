@@ -424,91 +424,99 @@ pipeline {
         }
         
         stage('Docker Run & Validate') {
-            steps {
-                script {
-                    def backendNames = BACKEND_SERVICES.join(" ")
-                    def frontendNames = FRONTEND_SERVICES.join(" ")
-        
-                    sh """
-                        set -e
-
-                        echo "🧹 Cleaning relevant containers..."
-
-                        if [ "${env.BUILD_TYPE}" = "Frontend" ]; then
-                            SERVICES="${frontendNames}"
-                        elif [ "${env.BUILD_TYPE}" = "Backend" ]; then
-                            SERVICES="${backendNames}"
-                        else
-                            SERVICES="${frontendNames} ${backendNames}"
-                        fi
-                        
-                        if [ -z "\$SERVICES" ]; then
-                            echo "⚠️ Cleaning ALL services"
-                            docker compose -f ${env.DOCKER_COMPOSE_FILE} down --remove-orphans --volumes
-                        else
-                            echo "⚠️ Cleaning only selected services: \$SERVICES"
-                            docker compose -f ${env.DOCKER_COMPOSE_FILE} stop \$SERVICES || true
-                            docker compose -f ${env.DOCKER_COMPOSE_FILE} rm -f \$SERVICES || true
-                        fi
-        
-                        echo "🚀 Starting containers..."
-        
-                        if [ "${env.BUILD_TYPE}" = "Frontend" ]; then
-                            SERVICES="${frontendNames}"
-                        elif [ "${env.BUILD_TYPE}" = "Backend" ]; then
-                            SERVICES="${backendNames}"
-                        else
-                            SERVICES="${frontendNames} ${backendNames}"
-                        fi
-        
-                        if [ -z "\$SERVICES" ]; then
-                            echo "⚠️ No services specified, starting all services including postgres"
-                            docker compose -f ${env.DOCKER_COMPOSE_FILE} up -d
-                        else
-                            echo "Starting services: \$SERVICES"
-                            docker compose -f ${env.DOCKER_COMPOSE_FILE} up -d \$SERVICES
-                        fi
-        
-                        echo "⏳ Waiting for containers to be healthy/running..."
-        
-                        TIMEOUT=180
-                        INTERVAL=5
-                        ELAPSED=0
-        
-                        while [ \$ELAPSED -lt \$TIMEOUT ]; do
-                            echo "🔍 Checking container status... (\$ELAPSED/\$TIMEOUT sec)"
-        
-                            # Get status for all containers or specific services
-                            if [ -z "\$SERVICES" ]; then
-                                STATUS=\$(docker compose -f ${env.DOCKER_COMPOSE_FILE} ps --format json)
-                            else
-                                STATUS=\$(docker compose -f ${env.DOCKER_COMPOSE_FILE} ps --format json \$SERVICES)
-                            fi
-        
-                            # Check if any container is not running
-                            NOT_RUNNING=\$(echo "\$STATUS" | jq -s -r '.[] | select(.State != "running" and .State != "healthy")')
-        
-                            if [ -z "\$NOT_RUNNING" ]; then
-                                echo "✅ All containers are running!"
-                                docker compose -f ${env.DOCKER_COMPOSE_FILE} ps
-                                exit 0
-                            fi
-        
-                            echo "⚠️ Some containers not running yet:"
-                            echo "\$NOT_RUNNING"
-        
-                            sleep \$INTERVAL
-                            ELAPSED=\$((ELAPSED + INTERVAL))
-                        done
-        
-                        echo "❌ Timeout reached. Some containers failed to start!"
-                        docker compose -f ${env.DOCKER_COMPOSE_FILE} ps
-                        exit 1
-                    """
-                }
-            }
-        }
-    }
+             steps {
+                 script {
+                     def backendNames  = BACKEND_SERVICES.join(" ")
+                     def frontendNames = FRONTEND_SERVICES.join(" ")
+         
+                     sh """
+                         set -e
+         
+                         echo "🧹 Cleaning relevant containers..."
+         
+                         if [ "${env.BUILD_TYPE}" = "Frontend" ]; then
+                             SERVICES="${frontendNames}"
+                         elif [ "${env.BUILD_TYPE}" = "Backend" ]; then
+                             SERVICES="${backendNames}"
+                         else
+                             SERVICES="${frontendNames} ${backendNames}"
+                         fi
+         
+                         if [ -z "\$SERVICES" ]; then
+                             echo "⚠️ Cleaning ALL services"
+                             docker compose -f ${env.DOCKER_COMPOSE_FILE} down --remove-orphans --volumes
+                         else
+                             echo "⚠️ Cleaning only selected services: \$SERVICES"
+                             docker compose -f ${env.DOCKER_COMPOSE_FILE} stop \$SERVICES || true
+                             docker compose -f ${env.DOCKER_COMPOSE_FILE} rm -f \$SERVICES || true
+                         fi
+         
+                         echo "🚀 Starting containers..."
+         
+                         if [ "${env.BUILD_TYPE}" = "Frontend" ]; then
+                             SERVICES="${frontendNames}"
+                         elif [env.BUILD_TYPE}" = "Backend" ]; then
+                             SERVICES="${backendNames}"
+                         else
+                             SERVICES="${frontendNames} ${backendNames}"
+                         fi
+         
+                         if [ -z "\$SERVICES" ]; then
+                             echo "⚠️ No services specified, starting all services including postgres"
+                             docker compose -f ${env.DOCKER_COMPOSE_FILE} up -d
+                         else
+                             echo "Starting services: \$SERVICES"
+                             docker compose -f ${env.DOCKER_COMPOSE_FILE} up -d \$SERVICES
+                         fi
+         
+                         echo "⏳ Waiting for containers to be healthy/running..."
+         
+                         TIMEOUT=180
+                         INTERVAL=5
+                         ELAPSED=0
+         
+                         while [ \$ELAPSED -lt \$TIMEOUT ]; do
+                             echo "🔍 Checking container status... (\$ELAPSED/\$TIMEOUT sec)"
+         
+                             # Pipe directly - do NOT round-trip through a shell variable.
+                             if [ -z "\$SERVICES" ]; then
+                                 NOT_RUNNING=\$(docker compose -f ${env.DOCKER_COMPOSE_FILE} ps --format json \\
+                                     | jq -s -r '.[]
+                                         | select(
+                                             .State != "running"
+                                             or (.Health != "" and .Health != "healthy")
+                                           )
+                                         | .Name')
+                             else
+                                 NOT_RUNNING=\$(docker compose -f ${env.DOCKER_COMPOSE_FILE} ps --format json \$SERVICES \\
+                                     | jq -s -r '.[]
+                                         | select(
+                                             .State != "running"
+                                             or (.Health != "" and .Health != "healthy")
+                                           )
+                                         | .Name')
+                             fi
+         
+                             if [ -z "\$NOT_RUNNING" ]; then
+                                 echo "✅ All containers are running!"
+                                 docker compose -f ${env.DOCKER_COMPOSE_FILE} ps
+                                 exit 0
+                             fi
+         
+                             echo "⚠️ Some containers not running yet:"
+                             echo "\$NOT_RUNNING"
+         
+                             sleep \$INTERVAL
+                             ELAPSED=\$((ELAPSED + INTERVAL))
+                         done
+         
+                         echo "❌ Timeout reached. Some containers failed to start!"
+                         docker compose -f ${env.DOCKER_COMPOSE_FILE} ps
+                         exit 1
+                     """
+                 }
+             }
+         }
     
     post {
         success {
