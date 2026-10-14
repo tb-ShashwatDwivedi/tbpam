@@ -16,6 +16,9 @@ libflac-dev
 libvncclient1
 libssh2-1t64
 libssh2-1-dev
+libfreerdp2-2t64
+libfreerdp-client2-2t64
+libwinpr2-2t64
 libwebsockets19t64
 libwebsockets-dev
 libwebp7
