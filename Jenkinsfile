@@ -517,7 +517,7 @@ pipeline {
                  }
              }
          }
-    
+    }
     post {
         success {
             echo "🎉 BUILD SUCCESSFUL"
