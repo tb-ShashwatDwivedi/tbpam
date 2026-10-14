@@ -455,7 +455,7 @@ pipeline {
          
                          if [ "${env.BUILD_TYPE}" = "Frontend" ]; then
                              SERVICES="${frontendNames}"
-                         elif [env.BUILD_TYPE}" = "Backend" ]; then
+                         elif [ "${env.BUILD_TYPE}" = "Backend" ]; then
                              SERVICES="${backendNames}"
                          else
                              SERVICES="${frontendNames} ${backendNames}"
