@@ -394,8 +394,9 @@ pipeline {
                             exit 1
                         fi
         
-                        export DOCKER_BUILDKIT=0
-                        export COMPOSE_DOCKER_CLI_BUILD=0
+                        export DOCKER_BUILDKIT=1
+                        export COMPOSE_DOCKER_CLI_BUILD=1
+                        export COMPOSE_PARALLEL_LIMIT=2
                         
                         echo "🐳 Building Docker images..."
                         
