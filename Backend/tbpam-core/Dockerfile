@@ -1,4 +1,4 @@
-FROM tomcat:9-jdk17
+FROM tomcat:9-jdk17-temurin-noble
 
 ENV GUACAMOLE_HOME=/etc/guacamole
 ENV LD_LIBRARY_PATH=/usr/local/lib
