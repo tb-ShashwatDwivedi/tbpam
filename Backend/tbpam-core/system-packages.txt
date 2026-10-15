@@ -11,7 +11,7 @@ libvorbis0a
 libvorbisenc2
 libmp3lame0
 libsndfile1
-libflac14 
+libflac12t64
 libflac-dev
 libvncclient1
 libssh2-1t64
