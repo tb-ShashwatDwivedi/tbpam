@@ -70,6 +70,30 @@ export const getSystemAccessFlags = async (username) => {
     return flags;
 };
 
+const PAM_AUDITOR_PROFILE_ROLES = ['auditor', 'audit', 'tbpamauditer', 'systemauditor'];
+
+/** PAM auditor (not administer): must list all live sessions like ADMINISTER. */
+export const shouldListAllActiveConnections = async (username) => {
+    const name = String(username || '').trim();
+    if (!name) return false;
+
+    const flags = await getSystemAccessFlags(name);
+    if (flags.isAdmin) return false;
+    if (flags.isAudit) return true;
+
+    const res = await query(
+        `SELECT 1
+         FROM guacamole_user gu
+         JOIN guacamole_entity ge ON ge.entity_id = gu.entity_id AND ge.type = 'USER'
+         LEFT JOIN user_profiles up ON up.guac_user_id = gu.user_id
+         WHERE LOWER(ge.name) = LOWER($1)
+           AND LOWER(COALESCE(up.role, '')) = ANY($2::text[])
+         LIMIT 1`,
+        [name, PAM_AUDITOR_PROFILE_ROLES],
+    );
+    return res.rows.length > 0;
+};
+
 /** Clear cached permissions (e.g. after role change). */
 export const clearSystemPermissionCache = (username) => {
     if (username) {

@@ -15,6 +15,23 @@ export const normalizeSourceIp = (ip) => {
   return raw.split('/')[0];
 };
 
+/** Collapse multiple gateway Accepteds in one PAM open into one dedupe bucket (ingest + list). */
+export const loginDedupeWallSecond = ({
+  wallSecond,
+  sourceIp,
+  authResult,
+  gatewayIps = directAccessConfig.gatewayIps,
+  burstSec = directAccessConfig.pamGatewayLoginBurstSec,
+}) => {
+  if (authResult !== 'accepted') return wallSecond;
+  const ip = normalizeSourceIp(sourceIp);
+  const gateways = new Set((gatewayIps || []).map(normalizeSourceIp));
+  if (!ip || !gateways.has(ip)) return wallSecond;
+  const burst = Number(burstSec);
+  if (!Number.isFinite(burst) || burst <= 0) return wallSecond;
+  return Math.floor(wallSecond / burst) * burst;
+};
+
 /**
  * True only for the SSH session this collect opened (IP + client port from SSH_CLIENT).
  * Other logins from the same server IP stay in the table.

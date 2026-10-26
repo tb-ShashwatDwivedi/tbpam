@@ -25,7 +25,7 @@ export const ROLE_OPTIONS = Object.entries(ROLE_MAPPING).map(
 export const DEFAULT_REDIRECT = {
     [ROLE.SUPER_ADMIN]: "/pam",
     [ROLE.USER]: "/pam/workbench/assets",
-    [ROLE.AUDITOR]: "/pam/audit/active-connection",
+    [ROLE.AUDITOR]: "/pam/activity/logs",
 }
 
 

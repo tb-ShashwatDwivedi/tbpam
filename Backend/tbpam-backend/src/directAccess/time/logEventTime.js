@@ -8,6 +8,24 @@ const RFC3164_LINE = /^[A-Z][a-z]{2}\s+\d/;
 const WALL_CLOCK_SORT_OFFSET_MIN =
   directAccessConfig.logWallClockUtcOffsetMinutes === 0 ? 330 : 0;
 
+/** Same instant space as linuxSshCollector wallSecond / loginDedupeWallSecond. */
+export const sqlLinuxEventInstantForDedupe = (tableAlias = 'e') => {
+  if (!WALL_CLOCK_SORT_OFFSET_MIN) {
+    return `${tableAlias}.event_time`;
+  }
+  return `(CASE WHEN TRIM(${tableAlias}.raw_line) ~ '^[A-Z][a-z]{2}\\s'
+    THEN ${tableAlias}.event_time - (${WALL_CLOCK_SORT_OFFSET_MIN} * interval '1 minute')
+    ELSE ${tableAlias}.event_time END)`;
+};
+
+export const linuxWallSecondFromLine = (rawLine, eventTime) => {
+  const t = eventTime instanceof Date ? eventTime : new Date(eventTime);
+  if (Number.isNaN(t.getTime())) return null;
+  const offsetMs = WALL_CLOCK_SORT_OFFSET_MIN * 60 * 1000;
+  const ms = isRfc3164AuthLogLine(rawLine) ? t.getTime() : t.getTime() + offsetMs;
+  return Math.floor(ms / 1000);
+};
+
 export const isRfc3164AuthLogLine = (rawLine) =>
   RFC3164_LINE.test(String(rawLine || '').trim());
 

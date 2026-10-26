@@ -3,7 +3,7 @@ import { DebouncedSearchBox, Table } from '@tb/cybersio-platform-shared';
 import { RefreshCw } from 'lucide-react';
 import { getApiData } from '../../../utils/api_new';
 import { PAM_BACKEND_API } from '../../../constants/pam_backend_api';
-import { buildRequestMapByAssetId } from '../../../utils/requestAccessUtils';
+import { buildRequestMapByAssetId, VAULT_SSH_WORKBENCH_PARAMS } from '../../../utils/requestAccessUtils';
 import { CommandRequestHeaderCells } from './CommandRequestHeaderCells';
 import CommandRequestModal from './CommandRequestModal';
 
@@ -32,6 +32,8 @@ const CommandRequest = () => {
     useEffect(() => {
         fetchSupportingData();
     }, [fetchSupportingData]);
+
+    const tableExtraParams = useMemo(() => VAULT_SSH_WORKBENCH_PARAMS, []);
 
     const columns = useMemo(
         () =>
@@ -78,6 +80,7 @@ const CommandRequest = () => {
                 pagination={true}
                 max={10}
                 searchQuery={searchQuery}
+                extraParams={tableExtraParams}
                 refreshTrigger={reloadKey}
                 columns={columns}
                 showColumnSelector={false}

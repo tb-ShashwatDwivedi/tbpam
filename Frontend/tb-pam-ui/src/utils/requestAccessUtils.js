@@ -1,3 +1,25 @@
+/** Workbench / asset list query: vault-auth SSH connections only (command + asset request flows). */
+export const VAULT_SSH_WORKBENCH_PARAMS = { protocol: 'ssh', auth_mode: 'vault' };
+
+export const isVaultSshConnection = (connection) => {
+  if (!connection) return false;
+  const proto = String(connection.protocol ?? '')
+    .replace(/^—$/, '')
+    .trim()
+    .toLowerCase();
+  if (proto && proto !== 'ssh') return false;
+  return connection.auth_mode === 'vault';
+};
+
+export const mapWorkbenchConnectionToDeviceOption = (c) => ({
+  label:
+    c.name ||
+    c.connection_name ||
+    c.hostname ||
+    `Device-${c.identifier}`,
+  value: String(c.identifier),
+});
+
 export const statusLabel = (status) => {
   if (!status) return 'Not Assigned';
   const map = {

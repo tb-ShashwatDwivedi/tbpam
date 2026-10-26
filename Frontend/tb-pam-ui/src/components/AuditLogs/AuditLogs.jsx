@@ -213,7 +213,7 @@ const AuditLogs = () => {
               setPage(0); // Reset to first page on search
               setSearchQuery(v);
             }}
-            placeholder="Search by username, IP, or session ID..."
+            placeholder="Search by username, IP"
           />
         </div>
 

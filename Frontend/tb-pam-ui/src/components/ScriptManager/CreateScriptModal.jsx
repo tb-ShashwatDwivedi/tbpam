@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { X, Terminal } from 'lucide-react';
-import { SCRIPT_TYPES } from './data';
+import { CREATE_SCRIPT_TYPES } from './data';
 import { FormInput, FormSelect, FormMultiSelect } from "@tb/cybersio-platform-shared";
 import { getApiData, postApiData, putApiData } from '../../utils/api_new';
 import { PAM_BACKEND_API } from '../../constants/pam_backend_api';
@@ -160,7 +160,7 @@ const CreateScriptModal = ({ script, onClose, onSuccess }) => {
               label="Type"
               value={form.type}
               onChange={e => set('type', e.target.value)}
-              options={SCRIPT_TYPES}
+              options={CREATE_SCRIPT_TYPES}
             />
           </div>
 

@@ -6,6 +6,10 @@ import ConfirmDialog, { handleDeleteRow } from "../../utils/delete_table_item.js
 import CreateEditAclPolicyModal from "./CreateAclPolicies.jsx";
 import { postApiData, getApiData, putApiData } from "../../utils/api_new.js";
 import toast from "react-hot-toast";
+import {
+  VAULT_SSH_WORKBENCH_PARAMS,
+  mapWorkbenchConnectionToDeviceOption,
+} from "../../utils/requestAccessUtils.js";
 
 const LIMIT = 20;
 
@@ -145,9 +149,11 @@ const AclPolicies = () => {
   const fetchDevices = async () => {
     setLoadingDevices(true);
     try {
-      const res = await getApiData(PAM_BACKEND_API.WORKBENCHASSET);
-      const tree = res?.data ?? res ?? {};
-      const mapped = extractAssetsFromTree(tree);
+      const res = await getApiData(
+        PAM_BACKEND_API.WORKBENCH_ASSETS(0, 5000, "", VAULT_SSH_WORKBENCH_PARAMS),
+      );
+      const connections = res?.data?.childConnections ?? [];
+      const mapped = connections.map(mapWorkbenchConnectionToDeviceOption);
       setAllDeviceOptions(mapped);
     } finally {
       setLoadingDevices(false);
@@ -185,6 +191,10 @@ const AclPolicies = () => {
     fetchCommandGroups(0, "");
     fetchDevices();
   }, []);
+
+  useEffect(() => {
+    if (isOpen) fetchDevices();
+  }, [isOpen]);
 
   // ─── Debounced searches ───────────────────────────────────────────────────
 
@@ -269,10 +279,16 @@ const deviceIdToName = useMemo(() => {
       stop_evaluation_on_match: d.stop_evaluation_on_match ?? true,
       custom_deny_message: d.custom_deny_message ?? "",
       users: Array.isArray(d.users) ? d.users : [],
-      devices: toDeviceIdentifiers(d.devices),
+      devices: (() => {
+        const ids = toDeviceIdentifiers(d.devices);
+        if (!allDeviceOptions.length) return ids;
+        return ids.filter((id) =>
+          allDeviceOptions.some((opt) => opt.value === String(id)),
+        );
+      })(),
       command_groups: Array.isArray(d.command_groups) ? d.command_groups : [],
     });
-  }, [isEdit, isOpen, editPolicyData]);
+  }, [isEdit, isOpen, editPolicyData, allDeviceOptions]);
 
   // ─── Submit ───────────────────────────────────────────────────────────────
 
@@ -291,7 +307,9 @@ const deviceIdToName = useMemo(() => {
         stop_evaluation_on_match: Boolean(formValues.stop_evaluation_on_match),
         custom_deny_message: formValues.custom_deny_message?.trim() ?? "",
         users: Array.isArray(formValues.users) ? formValues.users : [],
-        devices: toDeviceIdentifiers(formValues.devices),
+        devices: toDeviceIdentifiers(formValues.devices).filter((id) =>
+          allDeviceOptions.some((opt) => opt.value === String(id)),
+        ),
         command_groups: Array.isArray(formValues.command_groups) ? formValues.command_groups : [],
       };
 

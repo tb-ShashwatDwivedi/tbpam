@@ -174,7 +174,7 @@ const findCanonicalCommandRequest = async (username, assetId, command) => {
      LIMIT 1`,
     [username, assetId, command],
   );
-  return result.rows[0] ?? null;
+  return result?.rows?.[0] ?? null;
 };
 
 const validateCommandRestriction = async ({ username, assetId, command }) => {
@@ -210,7 +210,12 @@ const validateCommandRestriction = async ({ username, assetId, command }) => {
 
 export const commandRequestService = {};
 
-commandRequestService.checkCommandRestriction = async ({ username, asset_id, command }) => {
+commandRequestService.checkCommandRestriction = async ({
+  username,
+  asset_id,
+  command,
+  exclude_request_id,
+}) => {
   const restriction = await validateCommandRestriction({
     username,
     assetId: asset_id,
@@ -226,19 +231,41 @@ commandRequestService.checkCommandRestriction = async ({ username, asset_id, com
         restricted: false,
         asset_id: asset_id ?? null,
         command: command != null ? String(command).trim() : null,
+        already_approved: false,
       },
     };
   }
 
   const { check } = restriction;
+  const assetIdValue = parseAssetId(asset_id);
+  const commandValue = String(command).trim();
+  const userTrim = String(username ?? '').trim();
+
+  let alreadyApproved = false;
+  if (userTrim && assetIdValue != null && commandValue) {
+    const canonical = await findCanonicalCommandRequest(userTrim, assetIdValue, commandValue);
+    const excludeId = exclude_request_id != null && exclude_request_id !== ''
+      ? parseRequestId(exclude_request_id)
+      : null;
+    if (
+      canonical?.status === 'approved' &&
+      (excludeId == null || canonical.id !== excludeId)
+    ) {
+      alreadyApproved = true;
+    }
+  }
+
   return {
     status: 200,
     success: true,
-    message: 'Command is restricted; you may submit a request for approval',
+    message: alreadyApproved
+      ? 'This command is already approved for this asset'
+      : 'Command is restricted; you may submit a request for approval',
     data: {
       restricted: true,
+      already_approved: alreadyApproved,
       asset_id: String(asset_id).trim(),
-      command: String(command).trim(),
+      command: commandValue,
       blocked_in_policy: Boolean(check.blockedInDb),
       blocked_in_acl_file: Boolean(check.blockedInFile),
       matching_policies: (check.dbMatches || []).map((match) => match.policyName).filter(Boolean),
@@ -426,6 +453,26 @@ commandRequestService.editRequest = async (id, body, currentUser = {}) => {
       : current.comment ?? null;
 
   const commandValue = String(command).trim();
+  const assetIdValue = parseAssetId(asset_id);
+
+  const duplicateApproved = await findCanonicalCommandRequest(
+    current.username,
+    assetIdValue,
+    commandValue,
+  );
+  if (
+    duplicateApproved &&
+    duplicateApproved.id !== requestId &&
+    duplicateApproved.status === 'approved'
+  ) {
+    return {
+      status: 200,
+      success: true,
+      message: 'This command is already approved for this asset',
+      data: duplicateApproved,
+    };
+  }
+
   const materialChanged =
     String(asset_id) !== String(current.asset_id) ||
     asset_name !== current.asset_name ||
@@ -451,7 +498,6 @@ commandRequestService.editRequest = async (id, body, currentUser = {}) => {
 
   const clearUnblockAudit = current.status === 'approved' && newStatus === 'pending';
   const needsAclSync = current.status === 'approved' && newStatus === 'pending';
-  const assetIdValue = parseAssetId(asset_id);
 
   const commandOrAssetChanged =
     commandValue !== String(current.command).trim() ||

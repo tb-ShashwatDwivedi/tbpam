@@ -262,8 +262,16 @@ export const PAM_BACKEND_API = {
     ASSET_REQUEST_LOGS_ENDPOINT: `/v1/tbpam/asset-requests/logs`,
     ASSET_REQUEST_LOGS: (page = 0, limit = 10, search = '', requestId = '', status = '') =>
         `/v1/tbpam/asset-requests/logs?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}&request_id=${encodeURIComponent(requestId)}&status=${encodeURIComponent(status)}`,
-    WORKBENCH_ASSETS: (page = 0, limit = 10, search = '') =>
-        `/v1/tbpam/workbench/assets?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`,
+    WORKBENCH_ASSETS: (page = 0, limit = 10, search = '', filters = {}) => {
+        const params = new URLSearchParams({
+            page: String(page),
+            limit: String(limit),
+            search: search || '',
+        });
+        if (filters.protocol) params.set('protocol', filters.protocol);
+        if (filters.auth_mode) params.set('auth_mode', filters.auth_mode);
+        return `/v1/tbpam/workbench/assets?${params.toString()}`;
+    },
 
     // Security dashboard
     SECURITY_DASHBOARD_OVERVIEW: `/v1/tbpam/security/dashboard/overview`,

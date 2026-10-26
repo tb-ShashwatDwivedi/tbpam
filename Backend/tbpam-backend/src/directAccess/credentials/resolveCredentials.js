@@ -160,7 +160,7 @@ export const resolveCollectorCredentials = async (target, deps = {}) => {
   );
   const row = res.rows[0];
   if (!row?.username || !row?.password) {
-    throw new Error('credential_unavailable: no guacamole username/password');
+    throw new Error('credential_unavailable: no tbpam-core username/password');
   }
 
   /**
