@@ -102,10 +102,13 @@ commandRequestController.checkCommandRestriction = async (req, res) => {
     const asset_id = req.query.asset_id || req.query.assetId || '';
     const command = req.query.command || '';
 
+    const exclude_request_id = req.query.exclude_request_id || req.query.excludeRequestId || '';
+
     const result = await commandRequestService.checkCommandRestriction({
       username,
       asset_id,
       command,
+      exclude_request_id,
     });
     res.status(result.status).json(result);
   } catch (error) {

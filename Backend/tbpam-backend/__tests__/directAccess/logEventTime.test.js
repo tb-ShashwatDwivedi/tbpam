@@ -2,6 +2,7 @@ import {
   enrichEventRowTimes,
   extractLogTimestampDisplay,
   sqlEventTimeSortExpr,
+  linuxWallSecondFromLine,
 } from '../../src/directAccess/time/logEventTime.js';
 
 describe('logEventTime', () => {
@@ -20,6 +21,16 @@ describe('logEventTime', () => {
     });
     expect(row.event_time_display).toMatch(/17:44:10/);
     expect(row.event_time_display).toMatch(/07\/10\/2026/);
+  });
+
+  it('maps auth.log and journald copies of one login to the same wall second', () => {
+    const authLine =
+      'Oct 26 14:32:56 host sshd[1]: Accepted password for root from 192.168.0.168 port 1 ssh2';
+    const journalLine =
+      '2026-10-26T09:02:56.000000+00:00 host sshd[1]: Accepted password for root from 192.168.0.168 port 1 ssh2';
+    const authSec = linuxWallSecondFromLine(authLine, new Date('2026-10-26T14:32:56.000Z'));
+    const journalSec = linuxWallSecondFromLine(journalLine, new Date('2026-10-26T09:02:56.000Z'));
+    expect(authSec).toBe(journalSec);
   });
 
   it('builds SQL sort that shifts RFC3164 faux UTC for mixed-asset lists', () => {

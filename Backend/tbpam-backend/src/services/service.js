@@ -43,6 +43,7 @@ import {
 } from "./cybersioSyncService.js";
 import { isPlaceholderEmail, resolveCanonicalEmail } from "./emailSync.js";
 import { getAdminToken } from "./itsmService.js";
+import { shouldListAllActiveConnections } from "../helpers/guacamoleSystemPermission.js";
 import { normalizeClientIp } from "../helpers/ipUtils.js";
 import {
     resolveCoreUrlByToken,
@@ -808,8 +809,8 @@ service.getChartData = async (chart, after, before, points) => {
 
 // workbench assets (DB-backed; replaces /tree for UI lists)
 
-service.workbenchAssets = ({ page = 0, limit = 10, search = '' }) =>
-    listConnectionAssets({ page, limit, search });
+service.workbenchAssets = ({ page = 0, limit = 10, search = '', protocol = '', authMode = '' }) =>
+    listConnectionAssets({ page, limit, search, protocol, authMode });
 
 // tree (legacy Guacamole proxy — prefer GET /workbench/assets)
 
@@ -847,14 +848,30 @@ service.tree = async ({ token, page = 0, limit = 1000, search = '' }) => {
 // activeConnections
 
 
-service.activeConnections = async ({ token, page = 0, limit = 10, search = '' }) => {
-    const activeConnectionsData = await getHelperFunction({ url: BACKEND_API.ACTIVE_CONNECTIONS, token });
+const guacamoleActiveConnectionsArray = (payload) =>
+    Array.isArray(payload?.data) ? payload.data : Object.values(payload?.data || {});
+
+service.activeConnections = async ({ token, username, page = 0, limit = 10, search = '' }) => {
+    let guacToken = token;
+    if (await shouldListAllActiveConnections(username)) {
+        try {
+            guacToken = await getAdminToken();
+        } catch (error) {
+            console.warn(
+                '[activeConnections] auditor needs TBPAM_CORE_API_ADMIN_* for all sessions:',
+                error.message,
+            );
+        }
+    }
+
+    const activeConnectionsData = await getHelperFunction({
+        url: BACKEND_API.ACTIVE_CONNECTIONS,
+        token: guacToken,
+    });
 
     if (activeConnectionsData.status !== 200) return activeConnectionsData;
 
-    const connectionsArray = Array.isArray(activeConnectionsData?.data)
-        ? activeConnectionsData.data
-        : Object.values(activeConnectionsData?.data || {});
+    const connectionsArray = guacamoleActiveConnectionsArray(activeConnectionsData);
 
     // Filter out entries with an empty username
     const filtered = connectionsArray.filter(c => c.username && c.username.trim() !== '' && c.username.trim() !== '-');
@@ -895,7 +912,6 @@ const normalizeToArray = (value) => {
 // historyConnections
 service.historyConnections = async ({ search_query, token, page, limit, search, interval, startDate, endDate }) => {
     const historyConnectionData = await getHelperFunction({ url: BACKEND_API.GET_HISTORY_CONNECTIONS(search_query), token });
-    // console.log("------------historyConnectionData--------------------", historyConnectionData.status);
     if (historyConnectionData.status !== 200) return historyConnectionData;
 
     let data = normalizeToArray(historyConnectionData?.data).filter(c => c.username && c.username.trim() !== '');
@@ -968,7 +984,7 @@ service.historyConnectionsExport = async ({ token, search_query = '', interval =
         if (historyConnectionData.status !== 200) return historyConnectionData;
 
         let data = normalizeToArray(historyConnectionData?.data).filter(
-            (c) => c.username && c.username.trim() !== ''
+            (c) => c.username && c.username.trim() !== '',
         );
 
         if (search) {
@@ -1860,9 +1876,17 @@ service.createConnection = async (data, token, currentUser) => {
     return result;
 }
 
-service.killConnection = async (data, token) => {
-    return await pathcHelperFunction({ url: BACKEND_API.ACTIVE_CONNECTIONS, data: data, token })
-}
+service.killConnection = async (data, token, username) => {
+    let guacToken = token;
+    if (await shouldListAllActiveConnections(username)) {
+        try {
+            guacToken = await getAdminToken();
+        } catch {
+            /* fall back to user token */
+        }
+    }
+    return await pathcHelperFunction({ url: BACKEND_API.ACTIVE_CONNECTIONS, data, token: guacToken });
+};
 // createConnectionGroup
 service.createConnectionGroup = async (data, token) => {
     const result = await postHelperFunction({ url: BACKEND_API.CONNECTION_GROUPS, data: data, token });

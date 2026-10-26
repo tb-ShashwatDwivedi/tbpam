@@ -4,7 +4,7 @@ import { RefreshCw, ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getApiData } from '../../utils/api_new';
 import { PAM_BACKEND_API } from '../../constants/pam_backend_api';
-import { buildRequestMapByAssetId } from '../../utils/requestAccessUtils';
+import { buildRequestMapByAssetId, VAULT_SSH_WORKBENCH_PARAMS } from '../../utils/requestAccessUtils';
 import { AssetStatsCards } from './RequestStatsCards';
 import { RequestAccessHeaderCells } from './RequestAccessHeaderCells';
 import RequestAccessModal from './RequestAccessModal';
@@ -24,7 +24,7 @@ const RequestAccess = () => {
     try {
       const [mineRes, assetsRes] = await Promise.all([
         getApiData(PAM_BACKEND_API.ASSET_REQUESTS_MINE(0, 500, '', '', '')),
-        getApiData(PAM_BACKEND_API.WORKBENCH_ASSETS(0, 5000, '')),
+        getApiData(PAM_BACKEND_API.WORKBENCH_ASSETS(0, 5000, '', VAULT_SSH_WORKBENCH_PARAMS)),
       ]);
       const requests = Array.isArray(mineRes?.data) ? mineRes.data : [];
       setRequestByAssetId(buildRequestMapByAssetId(requests));
@@ -81,6 +81,8 @@ const RequestAccess = () => {
 
   const useServerPagination = statusFilter === 'all';
 
+  const tableExtraParams = useMemo(() => VAULT_SSH_WORKBENCH_PARAMS, []);
+
   const handleRequestAccess = useCallback(async (asset) => {
     const accessStatus = requestByAssetId[String(asset?.identifier)]?.status || null;
     if (accessStatus && accessStatus !== 'rejected') {
@@ -120,7 +122,7 @@ const RequestAccess = () => {
     <>
       <div className="flex flex-col lg:flex-row lg:items-start justify-between mb-6 gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-gray-700 dark:text-white mb-1">Request Access</h1>
+          <h1 className="text-3xl font-bold text-gray-700 dark:text-white mb-1">Command Request Access</h1>
           <p className="text-lg text-gray-500 dark:text-gray-400">
             Browse assets and submit access requests for approval
           </p>
@@ -152,6 +154,7 @@ const RequestAccess = () => {
           pagination={true}
           max={10}
           searchQuery={searchQuery}
+          extraParams={tableExtraParams}
           refreshTrigger={reloadKey}
           columns={columns}
           showColumnSelector={false}

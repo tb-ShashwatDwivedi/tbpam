@@ -22,6 +22,7 @@ const EditCommandRequestModal = ({ isOpen, onClose, request, onSuccess }) => {
   const [loading, setLoading] = useState(false);
   const [restrictionLoading, setRestrictionLoading] = useState(false);
   const [commandRestricted, setCommandRestricted] = useState(null);
+  const [commandAlreadyApproved, setCommandAlreadyApproved] = useState(false);
 
   useEffect(() => {
     if (!isOpen || !request) return;
@@ -33,11 +34,13 @@ const EditCommandRequestModal = ({ isOpen, onClose, request, onSuccess }) => {
     });
     setErrors({});
     setCommandRestricted(null);
+    setCommandAlreadyApproved(false);
   }, [isOpen, request?.id]);
 
   useEffect(() => {
     if (!isOpen || !request?.asset_id || !formData.command?.trim()) {
       setCommandRestricted(null);
+      setCommandAlreadyApproved(false);
       setRestrictionLoading(false);
       return;
     }
@@ -49,9 +52,11 @@ const EditCommandRequestModal = ({ isOpen, onClose, request, onSuccess }) => {
         const res = await getApiData(PAM_BACKEND_API.COMMAND_REQUEST_RESTRICTION_CHECK, {
           asset_id: String(request.asset_id),
           command: formData.command.trim(),
+          exclude_request_id: String(request.id),
         });
         if (!cancelled) {
           setCommandRestricted(Boolean(res?.data?.restricted));
+          setCommandAlreadyApproved(Boolean(res?.data?.already_approved));
         }
       } catch (err) {
         if (!cancelled) {
@@ -81,6 +86,8 @@ const EditCommandRequestModal = ({ isOpen, onClose, request, onSuccess }) => {
     }
     if (!formData.command?.trim()) {
       next.command = 'Command is required';
+    } else if (commandAlreadyApproved) {
+      next.command = 'This command is already approved for this asset.';
     } else if (commandRestricted === false) {
       next.command = 'This command is not restricted for you on this asset.';
     }
@@ -120,6 +127,12 @@ const EditCommandRequestModal = ({ isOpen, onClose, request, onSuccess }) => {
       const res = await putApiData(PAM_BACKEND_API.COMMAND_REQUEST_EDIT(request.id), payload);
       if (res?.success === false) {
         throw new Error(res?.message || 'Failed to update request');
+      }
+      if (/already approved/i.test(res?.message || '')) {
+        toast.success(res.message);
+        onSuccess?.(res?.data);
+        onClose();
+        return;
       }
 
       if (request.status === 'rejected') {
@@ -185,6 +198,12 @@ const EditCommandRequestModal = ({ isOpen, onClose, request, onSuccess }) => {
           rows={2}
         />
 
+        {commandAlreadyApproved && formData.command?.trim() && (
+          <div className="rounded-lg bg-green-50 dark:bg-green-950/40 border border-green-200 dark:border-green-800 px-4 py-3 text-sm text-green-900 dark:text-green-200">
+            This command is already approved for this asset. You cannot add it again.
+          </div>
+        )}
+
         <FormTextarea
           label="Additional comment (optional)"
           value={formData.comment}
@@ -207,7 +226,12 @@ const EditCommandRequestModal = ({ isOpen, onClose, request, onSuccess }) => {
             type="button"
             className="btn btn-primary flex-1 inline-flex items-center justify-center gap-2"
             onClick={handleSubmit}
-            disabled={loading || restrictionLoading || commandRestricted === false}
+            disabled={
+              loading ||
+              restrictionLoading ||
+              commandRestricted === false ||
+              commandAlreadyApproved
+            }
           >
             <Save className="h-4 w-4" />
             {loading ? 'Saving...' : 'Save changes'}

@@ -2,8 +2,9 @@ import crypto from 'crypto';
 import { query, checkoutClient } from '../../config/db.js';
 import { SSH_LOGIN_SIGNAL_SQL } from '../parsers/linuxPullParser.js';
 import { WINDOWS_LOGIN_SIGNAL_SQL } from '../parsers/windowsEventPullParser.js';
-import { sqlEventTimeSortExpr } from '../time/logEventTime.js';
+import { sqlEventTimeSortExpr, sqlLinuxEventInstantForDedupe } from '../time/logEventTime.js';
 import { MAX_STORED_COLLECTOR_SSH_PORTS } from '../correlation/directAccessCorrelator.js';
+import { directAccessConfig } from '../config/directAccessConfig.js';
 
 /**
  * One login rule for both OS families. Linux and Windows collectors already drop the PAM
@@ -242,16 +243,23 @@ directAccessRepository.buildEventFingerprint = ({
   sourceClientIp,
   authResult,
   message,
+  wallSecond,
 }) => {
-  const t = new Date(eventTime);
-  const second = Number.isNaN(t.getTime())
-    ? String(eventTime)
-    : new Date(Math.floor(t.getTime() / 1000) * 1000).toISOString();
+  let second;
+  if (typeof wallSecond === 'number' && Number.isFinite(wallSecond)) {
+    second = new Date(wallSecond * 1000).toISOString();
+  } else {
+    const t = new Date(eventTime);
+    second = Number.isNaN(t.getTime())
+      ? String(eventTime)
+      : new Date(Math.floor(t.getTime() / 1000) * 1000).toISOString();
+  }
+  const sourceIp = String(sourceClientIp || '').split('/')[0];
   const payload = [
     connectionId,
     second,
     username || '',
-    sourceClientIp || '',
+    sourceIp,
     authResult,
   ].join('|');
   return crypto.createHash('sha256').update(payload).digest('hex');
@@ -487,10 +495,24 @@ directAccessRepository.listLoginEvents = async ({
   }
 
   const where = conditions.join(' AND ');
+  const gatewayIps = directAccessConfig.gatewayIps || [];
+  const burstSec = directAccessConfig.pamGatewayLoginBurstSec;
+  params.push(gatewayIps);
+  params.push(burstSec);
+  const gatewayParam = `$${idx}`;
+  const burstParam = `$${idx + 1}`;
+  idx += 2;
+  const linuxInstant = sqlLinuxEventInstantForDedupe('e');
+  const eventTimeBucketExpr = `CASE
+    WHEN e.auth_result = 'accepted'
+      AND host(e.source_client_ip) = ANY(${gatewayParam}::text[])
+    THEN to_timestamp((floor(extract(epoch from ${linuxInstant}) / ${burstParam}) * ${burstParam})::double precision)
+    ELSE date_trunc('second', ${linuxInstant})
+  END`;
   const deduped = `
     SELECT DISTINCT ON (
       e.connection_id,
-      date_trunc('second', e.event_time),
+      ${eventTimeBucketExpr},
       lower(coalesce(e.username, '')),
       coalesce(e.source_client_ip::text, ''),
       e.auth_result
@@ -504,7 +526,7 @@ directAccessRepository.listLoginEvents = async ({
     LEFT JOIN guacamole_connection gc ON gc.connection_id = e.connection_id
     WHERE ${where}
     ORDER BY e.connection_id,
-             date_trunc('second', e.event_time),
+             ${eventTimeBucketExpr},
              lower(coalesce(e.username, '')),
              coalesce(e.source_client_ip::text, ''),
              e.auth_result,

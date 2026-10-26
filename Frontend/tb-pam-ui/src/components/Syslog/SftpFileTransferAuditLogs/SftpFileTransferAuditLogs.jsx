@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Table, Card, DebouncedSearchBox } from "@tb/cybersio-platform-shared";
 import {
   Database,
@@ -35,7 +35,7 @@ const LIMIT = 10;
 const SftpFileTransferAuditLogs = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [actionFilter, setActionFilter] = useState("");
-  const [exportDays, setExportDays] = useState("");
+  const [exportDays, setExportDays] = useState("7d");
   const [exportFormat, setExportFormat] = useState(EXPORT_FORMATS.CSV);
   const [reloadKey, setReloadKey] = useState(0);
   const [stats, setStats] = useState({
@@ -47,10 +47,20 @@ const SftpFileTransferAuditLogs = () => {
     total_bytes_transferred: 0,
   });
 
+  const tableExtraParams = useMemo(
+    () => ({
+      interval: exportDays,
+      ...(actionFilter ? { transfer_type: actionFilter } : {}),
+    }),
+    [exportDays, actionFilter],
+  );
+
   useEffect(() => {
     const fetchStats = async () => {
       try {
-        const res = await getApiData(PAM_BACKEND_API.SFTP_FILE_LOGS_STATS);
+        const res = await getApiData(PAM_BACKEND_API.SFTP_FILE_LOGS_STATS, {
+          interval: exportDays,
+        });
         if (res?.data) {
           setStats(res.data);
         }
@@ -64,15 +74,15 @@ const SftpFileTransferAuditLogs = () => {
     };
 
     fetchStats();
-  }, [reloadKey]);
+  }, [reloadKey, exportDays]);
 
   const handleExport = () => {
       exportLogs(PAM_BACKEND_API.EXPORT_SFTP, {
-        interval: searchQuery || actionFilter ? '':exportDays,
+        interval: exportDays,
         format: exportFormat,
-        filenameBase: "history_connections",
-        status:actionFilter,
-        search:searchQuery,
+        filenameBase: "sftp_file_transfer_logs",
+        status: actionFilter,
+        search: searchQuery,
       });
   };
 
@@ -123,7 +133,7 @@ const SftpFileTransferAuditLogs = () => {
         </div>
         <div className="flex items-center gap-2">
           <Check className="w-4 h-4 text-emerald-500" />
-          <span className="text-sm text-gray-600 dark:text-gray-300">Successful</span>
+          <span className="text-sm text-gray-600 dark:text-gray-300">Completed</span>
           <span className="text-sm font-semibold text-gray-900 dark:text-white">
             {stats.successful}
           </span>
@@ -157,9 +167,12 @@ const SftpFileTransferAuditLogs = () => {
             <Filter className="w-4 h-4 text-gray-500 dark:text-gray-400" />
             <select
               value={exportDays}
-              onChange={(e) => setExportDays(e.target.value)}
+              onChange={(e) => {
+                setExportDays(e.target.value);
+                setReloadKey((k) => k + 1);
+              }}
               className="block w-32 rounded-md border border-gray-300 bg-gray-50 px-3 py-2 text-sm text-gray-700 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-slate-900 dark:text-gray-200"
-              aria-label="Export range"
+              aria-label="Time range"
             >
               {DAY_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -169,7 +182,10 @@ const SftpFileTransferAuditLogs = () => {
             </select>
             <select
               value={actionFilter}
-              onChange={(e) => setActionFilter(e.target.value)}
+              onChange={(e) => {
+                setActionFilter(e.target.value);
+                setReloadKey((k) => k + 1);
+              }}
               className="block w-36 rounded-md border border-gray-300 bg-gray-50 dark:bg-slate-800 px-3 py-2 text-sm text-gray-700 dark:text-gray-200 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600"
               aria-label="Filter by action"
             >
@@ -218,7 +234,7 @@ const SftpFileTransferAuditLogs = () => {
           pagination
           refreshTrigger={reloadKey}
           searchQuery={searchQuery}
-          extraParams={{ transfer_type: actionFilter || undefined }}
+          extraParams={tableExtraParams}
           emptyMessage="No SFTP file transfer logs found"
         />
       </div>

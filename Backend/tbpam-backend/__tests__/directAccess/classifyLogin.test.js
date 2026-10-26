@@ -4,6 +4,7 @@ import {
   resolveCollectorSourceIps,
   shouldSkipCollectorSshLine,
   isCoLocatedWinRmCollectorNoise,
+  loginDedupeWallSecond,
 } from '../../src/directAccess/correlation/directAccessCorrelator.js';
 
 const gatewayIps = ['192.168.0.168'];
@@ -129,6 +130,38 @@ describe('shouldSkipCollectorSshLine (co-located core + backend)', () => {
         pullSession: null,
       }),
     ).toBe(false);
+  });
+});
+
+describe('loginDedupeWallSecond', () => {
+  it('maps two gateway Accepteds one second apart into one bucket', () => {
+    const a = loginDedupeWallSecond({
+      wallSecond: 1_730_000_000,
+      sourceIp: '192.168.0.168',
+      authResult: 'accepted',
+      gatewayIps,
+      burstSec: 30,
+    });
+    const b = loginDedupeWallSecond({
+      wallSecond: 1_730_000_001,
+      sourceIp: '192.168.0.168',
+      authResult: 'accepted',
+      gatewayIps,
+      burstSec: 30,
+    });
+    expect(a).toBe(b);
+  });
+
+  it('does not bucket workstation ssh', () => {
+    expect(
+      loginDedupeWallSecond({
+        wallSecond: 100,
+        sourceIp: '192.168.7.41',
+        authResult: 'accepted',
+        gatewayIps,
+        burstSec: 30,
+      }),
+    ).toBe(100);
   });
 });
 

@@ -38,11 +38,6 @@ const CreateEditAclPolicyModal = ({
   const [policyNameError, setPolicyNameError] = useState("");
   const [usersError, setUsersError] = useState("");
   const [deviceError, setDeviceError] = useState("");
-  useEffect(() => {
-
-    console.log(deviceOptions)
-    console.log(selectedDeviceValues)
-  }, [deviceOptions])
   const handleChange = (key, value) => {
     setFormValues((prev) => ({
       ...prev,

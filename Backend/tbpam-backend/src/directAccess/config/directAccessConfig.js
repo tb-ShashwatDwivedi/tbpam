@@ -27,6 +27,11 @@ export const directAccessConfig = {
   correlateOnCollect: process.env.DIRECT_ACCESS_CORRELATE_ON_COLLECT !== 'false',
   correlateOnCollectMax: Math.min(80, Math.max(0, parseIntEnv('DIRECT_ACCESS_CORRELATE_ON_COLLECT_MAX', 12))),
   correlationWindowSec: parseIntEnv('DIRECT_ACCESS_CORRELATION_WINDOW_SEC', 300),
+  /** Guacamole often opens 2+ SSH sessions per PAM connect (different client ports, ~1s apart). */
+  pamGatewayLoginBurstSec: Math.min(
+    120,
+    Math.max(5, parseIntEnv('DIRECT_ACCESS_PAM_GATEWAY_BURST_SEC', 30)),
+  ),
   /**
    * SSH source of Guacamole. From DIRECT_ACCESS_GATEWAY_IPS, else host(s) in
    * TBPAM_CORE_URLS / TBPAM_BASE_URL (no hardcoded lab IP).

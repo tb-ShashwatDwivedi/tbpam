@@ -287,7 +287,7 @@ export const pamNavigation = [
       { id: 1, name: "Audit Logs", href: "/pam/audit/logs", icon: FileLock, roles: ADMIN_ROLES },
       { id: 2, name: "Command Monitoring", href: "/pam/command-monitoring", icon: FileLock, roles: ADMIN_ROLES },
       { id: 3, name: "File Transfer", href: "/pam/sftp-file-transfer-audit-logs", icon: ExternalLink, roles: ADMIN_ROLES },
-      { id: 4, name: "User Activity", href: "/pam/activity/logs", icon: ActivityIcon, roles: ADMIN_ROLES },
+      { id: 4, name: "User Activity", href: "/pam/activity/logs", icon: ActivityIcon, roles: AUDIT_ROLES },
     ]
   },
   {
@@ -452,7 +452,7 @@ export const pamNavigationRoutes = [
   { path: "/pam/discover/accounts", element: <Discover />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/discovery", element: <DiscoverAccounts />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/domain/", element: <Domain />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
-  { path: "/pam/activity/logs", element: <UserActivity />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+  { path: "/pam/activity/logs", element: <UserActivity />, roles: AUDIT_ROLES, permissionType: PERMISSION_TYPES.AUDIT },
   { path: "/pam/script-manager", element: <ScriptManager />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   // { path: "/pam/password", element: <PasswordPolicies />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/command-request", element: <CommandRequest />, roles: WORKBENCH_REQUEST_ROLES, permissionType: PERMISSION_TYPES.WORKBENCH, workbenchRequestOnly: true },
@@ -486,7 +486,10 @@ export const filterNavigationByPermissions = (systemPermissions = []) => {
 
   if (hasAudit) {
     const auditNav = pamNavigation.filter(
-      (item) => item.permissionType === PERMISSION_TYPES.AUDIT
+      (item) =>
+        item.permissionType === PERMISSION_TYPES.AUDIT &&
+        // Auditors: hide Session (Active/History Connection); admins see full nav above
+        item.keyparameter !== 'Session'
     );
     return [...auditNav, ...workbenchNavigation];
   }
@@ -503,7 +506,7 @@ export const getDefaultRedirectByPermissions = (systemPermissions = []) => {
   }
 
   if (hasAudit) {
-    return "/pam/audit/active-connection";
+    return "/pam/activity/logs";
   }
 
   return "/pam/workbench/assets";
