@@ -1,54 +1,33 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { DebouncedSearchBox, Table } from '@tb/cybersio-platform-shared';
 import { RefreshCw } from 'lucide-react';
-import { getApiData } from '../../../utils/api_new';
 import { PAM_BACKEND_API } from '../../../constants/pam_backend_api';
-import { buildRequestMapByAssetId, VAULT_SSH_WORKBENCH_PARAMS } from '../../../utils/requestAccessUtils';
+import { COMMAND_REQUEST_WORKBENCH_PARAMS } from '../../../utils/requestAccessUtils';
 import { CommandRequestHeaderCells } from './CommandRequestHeaderCells';
 import CommandRequestModal from './CommandRequestModal';
 
 const CommandRequest = () => {
-    const [requestByAssetId, setRequestByAssetId] = useState({});
     const [searchQuery, setSearchQuery] = useState('');
     const [reloadKey, setReloadKey] = useState(0);
     const [modalOpen, setModalOpen] = useState(false);
     const [selectedAsset, setSelectedAsset] = useState(null);
-    const [statsLoading, setStatsLoading] = useState(false);
 
-    const fetchSupportingData = useCallback(async () => {
-        setStatsLoading(true);
-        try {
-            const mineRes = await getApiData(PAM_BACKEND_API.WORKBENCH_ASSETS(0, 10, '', '', ''));
-            const requests = Array.isArray(mineRes?.data) ? mineRes.data : [];  
-            setRequestByAssetId(buildRequestMapByAssetId(requests));
-        } catch (err) {
-            console.error('Command request supporting data error:', err);
-            setRequestByAssetId({});
-        } finally {
-            setStatsLoading(false);
-        } 
-    }, [reloadKey]);
-
-    useEffect(() => {
-        fetchSupportingData();
-    }, [fetchSupportingData]);
-
-    const tableExtraParams = useMemo(() => VAULT_SSH_WORKBENCH_PARAMS, []);
+    const tableExtraParams = useMemo(() => COMMAND_REQUEST_WORKBENCH_PARAMS, []);
 
     const columns = useMemo(
         () =>
-            CommandRequestHeaderCells(requestByAssetId, (asset) => {
+            CommandRequestHeaderCells((asset) => {
                 setSelectedAsset(asset);
                 setModalOpen(true);
             }),
-        [requestByAssetId]
+        []
     );
 
     return (
         <>
             <div className="flex flex-col lg:flex-row lg:items-start justify-between mb-6 gap-4">
                 <div>
-                    <h1 className="text-3xl font-bold text-gray-700 dark:text-white mb-1">Request Access</h1>
+                    <h1 className="text-3xl font-bold text-gray-700 dark:text-white mb-1">Command Request Access</h1>
                     <p className="text-lg text-gray-500 dark:text-gray-400">
                         Browse assets and submit access requests for command approval
                     </p>
@@ -57,9 +36,8 @@ const CommandRequest = () => {
                     type="button"
                     onClick={() => setReloadKey((k) => k + 1)}
                     className="btn btn-secondary inline-flex items-center gap-2"
-                    disabled={statsLoading}
                 >
-                    <RefreshCw className={`h-4 w-4 ${statsLoading ? 'animate-spin' : ''}`} />
+                    <RefreshCw className="h-4 w-4" />
                     Refresh
                 </button>
             </div>

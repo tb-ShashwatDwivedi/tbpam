@@ -1,8 +1,20 @@
+const path = require("path");
 const { mergeWithRules } = require("webpack-merge");
 const singleSpaDefaults = require("webpack-config-single-spa-react");
 
+const pamSharedShim = path.resolve(__dirname, "src/platform-shared/pam-shim.js");
+
+const resolveSharedOriginal = () => {
+  try {
+    return require.resolve("@tb/cybersio-platform-shared");
+  } catch {
+    return null;
+  }
+};
+
 module.exports = (webpackConfigEnv = {}, argv) => {
   const isStandalone = webpackConfigEnv.standalone === "true";
+  const sharedOriginalPath = isStandalone ? resolveSharedOriginal() : null;
 
   const defaultConfig = singleSpaDefaults({
     orgName: "tb",
@@ -108,13 +120,16 @@ module.exports = (webpackConfigEnv = {}, argv) => {
       ],
     },
 
-    // resolve: {
-    //   alias: {
-    //     "@tb/cybersio-platform-shared": sharedLibUrl,
-    //   },
-    // },
+    resolve: {
+      alias: {
+        "@tb/cybersio-platform-shared": pamSharedShim,
+        ...(sharedOriginalPath
+          ? { "@tb/cybersio-shared-original": sharedOriginalPath }
+          : {}),
+      },
+    },
 
-    // Externalize React and shared package to prevent multiple React instances
+    // Externalize React; platform shared is loaded at runtime via @tb/cybersio-shared-original
     externals: isStandalone
       ? {}
       : {
@@ -122,7 +137,7 @@ module.exports = (webpackConfigEnv = {}, argv) => {
         "react-dom": "react-dom",
         "react-dom/client": "react-dom/client",
         "react/jsx-runtime": "react/jsx-runtime",
-        "@tb/cybersio-platform-shared": "@tb/cybersio-platform-shared",
+        "@tb/cybersio-shared-original": "@tb/cybersio-platform-shared",
       },
 
     // Development server configuration

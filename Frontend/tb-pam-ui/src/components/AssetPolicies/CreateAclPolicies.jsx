@@ -180,7 +180,7 @@ const CreateEditAclPolicyModal = ({
               onChange={(e) => handleChange("status", e.target.value)}
             />
 
-            <FormRadio
+            {/* <FormRadio
               label="Stop Evaluation On Match"
               options={[
                 { label: "Yes", value: true },
@@ -193,7 +193,7 @@ const CreateEditAclPolicyModal = ({
                   e.target.value === "true"
                 )
               }
-            />
+            /> */}
 
             <FormInput
               label="Custom Deny Message"

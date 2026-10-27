@@ -190,14 +190,68 @@ export const getTimeSlotConflicts = (allowedRows = [], deniedRows = []) => {
   return [...new Set(messages)];
 };
 
-export const getAccountValidityError = ({
+export const getTodayDateKey = () => {
+  const today = new Date();
+  const y = today.getFullYear();
+  const m = String(today.getMonth() + 1).padStart(2, "0");
+  const d = String(today.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+};
+
+/** Date input value must be >= minKey (YYYY-MM-DD); returns minKey if value is in the past. */
+export const clampDateInputToMin = (value, minKey) => {
+  const v = String(value || "").trim();
+  const min = String(minKey || "").trim();
+  if (!v) return "";
+  if (!min) return v;
+  return v < min ? min : v;
+};
+
+export const sanitizeAccountValidityDates = ({
   validFrom = "",
   validUntil = "",
 } = {}) => {
-  if (validFrom && validUntil && validUntil < validFrom) {
-    return "Disable account after must be on or after Enable account after.";
+  const today = getTodayDateKey();
+  let from = String(validFrom || "").trim();
+  let until = String(validUntil || "").trim();
+
+  if (from && from < today) from = "";
+  if (until && until < today) until = "";
+  const disableMin = from && from > today ? from : today;
+  if (until && until < disableMin) until = "";
+
+  return { validFrom: from, validUntil: until };
+};
+
+export const getAccountValidityFieldErrors = ({
+  validFrom = "",
+  validUntil = "",
+} = {}) => {
+  const errors = {};
+  const today = getTodayDateKey();
+  const from = String(validFrom || "").trim();
+  const until = String(validUntil || "").trim();
+
+  if (!from) {
+    errors.validFrom = "Enable account after is required";
+  } else if (from < today) {
+    errors.validFrom = "Enable account date cannot be before today";
   }
-  return "";
+
+  if (!until) {
+    errors.validUntil = "Disable account after is required";
+  } else if (until < today) {
+    errors.validUntil = "Disable account date cannot be before today";
+  } else if (from && until < from) {
+    errors.validUntil = "Disable account date must be on or after enable date";
+  }
+
+  return errors;
+};
+
+export const getAccountValidityError = (restrictions = {}) => {
+  const errors = getAccountValidityFieldErrors(restrictions);
+  return errors.validFrom || errors.validUntil || "";
 };
 
 export const hasTimeRestrictionErrors = (rows = []) =>

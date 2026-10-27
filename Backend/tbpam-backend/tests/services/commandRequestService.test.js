@@ -38,6 +38,8 @@ const { commandRequestService, COMMAND_PLACEHOLDER_DATE } = await import(
 describe('commandRequestService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockQuery.mockReset();
+    mockQuery.mockResolvedValue({ rows: [] });
     mockConsolidate.mockResolvedValue({ superseded: 0 });
     mockSyncAcl.mockResolvedValue(undefined);
     mockIsCommandBlockedForUser.mockResolvedValue({
@@ -108,6 +110,7 @@ describe('commandRequestService', () => {
     it('inserts a new command request when no canonical row exists', async () => {
       queueQueryResults(mockQuery, [
         { rows: [] },
+        { rows: [] },
         { rows: [{ ...pendingCommandRequest, id: 71 }] },
         { rows: [] },
       ]);
@@ -126,9 +129,9 @@ describe('commandRequestService', () => {
         command: 'ls',
         keepRequestId: 71,
       });
-      expect(mockQuery).toHaveBeenCalledTimes(3);
+      expect(mockQuery).toHaveBeenCalledTimes(4);
 
-      const insertCall = mockQuery.mock.calls[1];
+      const insertCall = mockQuery.mock.calls[2];
       expect(insertCall[0]).toContain('INSERT INTO asset_requests');
       expect(insertCall[1]).toEqual(
         expect.arrayContaining([
@@ -165,6 +168,7 @@ describe('commandRequestService', () => {
     it('re-opens an existing pending/rejected request instead of inserting', async () => {
       const existing = { ...pendingCommandRequest, id: 67, status: 'rejected' };
       queueQueryResults(mockQuery, [
+        { rows: [] },
         { rows: [existing] },
         { rows: [{ ...existing, status: 'pending' }] },
         { rows: [] },
@@ -185,7 +189,7 @@ describe('commandRequestService', () => {
         keepRequestId: 67,
       });
 
-      const updateCall = mockQuery.mock.calls[1];
+      const updateCall = mockQuery.mock.calls[2];
       expect(updateCall[0]).toContain('UPDATE asset_requests');
       expect(updateCall[1][4]).toBe(67);
     });
@@ -201,10 +205,19 @@ describe('commandRequestService', () => {
       expect(missing.status).toBe(404);
     });
 
-    it('resets approved request to pending when material fields change', async () => {
+    it('keeps approved status when only description or comment changes', async () => {
       queueQueryResults(mockQuery, [
         { rows: [approvedCommandRequest] },
-        { rows: [{ ...approvedCommandRequest, status: 'pending', unblock_audit: null }] },
+        { rows: [approvedCommandRequest] },
+        { rows: [approvedCommandRequest] },
+        {
+          rows: [
+            {
+              ...approvedCommandRequest,
+              description: 'Updated justification',
+            },
+          ],
+        },
         { rows: [] },
       ]);
 
@@ -215,8 +228,71 @@ describe('commandRequestService', () => {
       );
 
       expect(result.status).toBe(200);
+      expect(result.message).not.toContain('reset to pending');
+      expect(result.data.status).toBe('approved');
+      expect(mockSyncAcl).not.toHaveBeenCalled();
+    });
+
+    it('resets approved request to pending when command or asset changes', async () => {
+      queueQueryResults(mockQuery, [
+        { rows: [approvedCommandRequest] },
+        { rows: [] },
+        { rows: [] },
+        { rows: [{ ...approvedCommandRequest, status: 'pending', unblock_audit: null }] },
+        { rows: [] },
+      ]);
+
+      const result = await commandRequestService.editRequest(
+        '70',
+        { command: 'rm' },
+        { username: 'admin' },
+      );
+
+      expect(result.status).toBe(200);
       expect(result.message).toContain('reset to pending');
       expect(mockSyncAcl).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns already approved when only re-adding the same command on an approved request', async () => {
+      queueQueryResults(mockQuery, [{ rows: [approvedCommandRequest] }]);
+
+      const result = await commandRequestService.editRequest(
+        '70',
+        { command: 'ls ls' },
+        { username: 'tester3' },
+      );
+
+      expect(result.status).toBe(200);
+      expect(result.message).toContain('already approved');
+      expect(result.data.status).toBe('approved');
+      expect(mockQuery).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not reset approved request when command is duplicated in the field', async () => {
+      queueQueryResults(mockQuery, [
+        { rows: [approvedCommandRequest] },
+        { rows: [approvedCommandRequest] },
+        {
+          rows: [
+            {
+              ...approvedCommandRequest,
+              command: 'ls\nls',
+              description: 'Updated justification',
+            },
+          ],
+        },
+        { rows: [] },
+      ]);
+
+      const result = await commandRequestService.editRequest(
+        '70',
+        { command: 'ls\nls', description: 'Updated justification' },
+        { username: 'admin' },
+      );
+
+      expect(result.status).toBe(200);
+      expect(result.data.status).toBe('approved');
+      expect(mockSyncAcl).not.toHaveBeenCalled();
     });
 
     it('does not sync ACL when editing a pending request comment only', async () => {
@@ -422,6 +498,7 @@ describe('commandRequestService', () => {
         dbMatches: [{ policyName: 'block-ls' }],
         fileSections: [],
       });
+      queueQueryResults(mockQuery, [{ rows: [] }]);
 
       const result = await commandRequestService.checkCommandRestriction({
         username: 'tester3',

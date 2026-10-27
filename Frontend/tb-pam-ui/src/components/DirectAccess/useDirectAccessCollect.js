@@ -55,6 +55,10 @@ export const useDirectAccessCollect = ({ onAfterCollect, sourceOs }) => {
       }
 
       const d = collectRes?.data;
+      if (collectRes?.success === false && d?.error) {
+        toast.error(d.hint || d.error || collectRes.message || 'Collect failed', { duration: 8000 });
+        return;
+      }
       if (d?.busy) {
         toast.error('Collect already in progress on the server', { duration: 4000 });
         return;
@@ -76,10 +80,12 @@ export const useDirectAccessCollect = ({ onAfterCollect, sourceOs }) => {
         const isWindows = sourceOs === 'windows';
         // The Windows collector reports a WinRM/parse problem as invalid_json; without this the
         // page would claim "+0 new events" and look like the host simply had no logons.
-        if (isWindows && d?.warning === 'invalid_json') {
+        if (isWindows && (d?.warning === 'invalid_json' || d?.warning === 'empty_message')) {
+          const port = d?.winrmPort ? ` (port ${d.winrmPort})` : '';
           toast.error(
-            'Could not read the Security log over WinRM — check the WinRM port on this connection',
-            { duration: 6000 },
+            d?.hint ||
+              `Could not read the Security log over WinRM${port}. RDP uses 3389; WinRM uses 5985 (HTTP) or 5986 (HTTPS). Set connection parameter winrm_port if needed.`,
+            { duration: 10000 },
           );
         } else if (isWindows && d?.warning === 'no_lines') {
           toast.error('No Security log events in this window on this host', { duration: 5000 });

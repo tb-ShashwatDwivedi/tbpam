@@ -1,6 +1,6 @@
 import { Send, Server } from 'lucide-react';
 
-export const CommandRequestHeaderCells = (requestByAssetId, onRequestAccess) => [
+export const CommandRequestHeaderCells = (onRequestAccess) => [
   {
     key: 'application',
     header: 'APPLICATION',
@@ -44,12 +44,9 @@ export const CommandRequestHeaderCells = (requestByAssetId, onRequestAccess) => 
     header: 'ACTION',
     renderCell: ({ row: assetRow }) => {
       if (!assetRow) return null;
-      const accessStatus = requestByAssetId[String(assetRow?.identifier)]?.status || null;
-      const canRequest = !accessStatus || accessStatus === 'rejected';
       return (
         <button
           type="button"
-          disabled={!canRequest}
           onClick={(e) => {
             e.stopPropagation();
             onRequestAccess({
@@ -58,14 +55,10 @@ export const CommandRequestHeaderCells = (requestByAssetId, onRequestAccess) => 
               protocol: assetRow.protocol,
             });
           }}
-          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
-            canRequest
-              ? 'bg-blue-600 text-white hover:bg-blue-700'
-              : 'bg-gray-200 text-gray-500 cursor-not-allowed dark:bg-gray-800 dark:text-gray-500'
-          }`}
+          className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors bg-blue-600 text-white hover:bg-blue-700"
         >
           <Send className="h-4 w-4" />
-          Request Access
+          Request command
         </button>
       );
     },

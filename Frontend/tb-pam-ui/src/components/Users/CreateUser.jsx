@@ -15,7 +15,8 @@ import AdditionalLoginRestrictions from "./AdditionalLogRestriction";
 import ActionsSelector from "../AssetPolicies/ActionsSelector";
 import {
   formatAccessWindowForBackend,
-  getAccountValidityError,
+  getAccountValidityFieldErrors,
+  sanitizeAccountValidityDates,
   getTimeSlotConflicts,
   hasTimeRestrictionErrors,
   parseAccessWindowForInput,
@@ -135,11 +136,14 @@ const CreateUser = ({
       const deniedHosts = parseHostRestrictions(attrs["guac-restrict-hosts-denied"]);
       const perms = resolveSystemPermissionsFromUserRecord(userDetails);
 
-      setLoginRestrictions({
-        // accessWindowStart: parseAccessWindowForInput(attrs["access-window-start"]),
-        // accessWindowEnd: parseAccessWindowForInput(attrs["access-window-end"]),
+      const accountDates = sanitizeAccountValidityDates({
         validFrom: parseDateAttribute(attrs["valid-from"]),
         validUntil: parseDateAttribute(attrs["valid-until"]),
+      });
+
+      setLoginRestrictions({
+        validFrom: accountDates.validFrom,
+        validUntil: accountDates.validUntil,
         allowedTimes,
         deniedTimes,
         allowedHosts,
@@ -169,19 +173,17 @@ const CreateUser = ({
     loginRestrictions.allowedTimes,
     loginRestrictions.deniedTimes
   );
-  const accountValidityError = getAccountValidityError(loginRestrictions);
   const timeRestrictionsInvalid =
     hasTimeRestrictionErrors(loginRestrictions.allowedTimes) ||
     hasTimeRestrictionErrors(loginRestrictions.deniedTimes) ||
-    timeSlotConflicts.length > 0 ||
-    Boolean(accountValidityError);
+    timeSlotConflicts.length > 0;
 
   const handleSubmit = async () => {
+    const accountFieldErrors = getAccountValidityFieldErrors(loginRestrictions);
+
     if (timeRestrictionsInvalid) {
       toast.error(
-        accountValidityError ||
-          timeSlotConflicts[0] ||
-          "Fix invalid time restrictions before saving."
+        timeSlotConflicts[0] || "Fix invalid time restrictions before saving."
       );
       return;
     }
@@ -234,8 +236,8 @@ const CreateUser = ({
         await validateCreateUserForm(submitData, editUser);
 
       if (!isValid) {
-        setErrors(validationErrors);
-        scrollToFirstError(validationErrors, fieldRefs);
+        setErrors({ ...validationErrors, ...accountFieldErrors });
+        scrollToFirstError({ ...validationErrors, ...accountFieldErrors }, fieldRefs);
         return;
       }
 
@@ -405,7 +407,19 @@ const CreateUser = ({
           <AdditionalLoginRestrictions
             showAccountValidity
             value={loginRestrictions}
-            onChange={setLoginRestrictions}
+            onChange={(next) => {
+              setLoginRestrictions(next);
+              setErrors((prev) => {
+                const cleared = { ...prev };
+                delete cleared.validFrom;
+                delete cleared.validUntil;
+                return cleared;
+              });
+            }}
+            accountFieldErrors={{
+              validFrom: errors.validFrom,
+              validUntil: errors.validUntil,
+            }}
           />
 
           <div className="flex justify-end">
@@ -413,6 +427,7 @@ const CreateUser = ({
               className="bg-blue-500 text-white px-4 py-2 rounded"
               onClick={handleSubmit}
               disabled={processing || timeRestrictionsInvalid}
+              type="button"
             >
               {processing
                 ? "Processing..."

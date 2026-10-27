@@ -3,7 +3,8 @@ import { X } from "lucide-react";
 import {
   WEEKDAY_OPTIONS,
   emptyTimeRow,
-  getAccountValidityError,
+  clampDateInputToMin,
+  getTodayDateKey,
   getMinEndTime,
   getTimeRangeError,
   getTimeSlotConflicts,
@@ -116,6 +117,7 @@ const AdditionalLoginRestrictions = ({
   value,
   onChange,
   showAccountValidity = false,
+  accountFieldErrors = {},
 }) => {
   const allowedTimes = Array.isArray(value?.allowedTimes) ? value.allowedTimes : [];
   const deniedTimes = Array.isArray(value?.deniedTimes) ? value.deniedTimes : [];
@@ -127,9 +129,10 @@ const AdditionalLoginRestrictions = ({
   const validUntil = value?.validUntil || "";
 
   const slotConflicts = getTimeSlotConflicts(allowedTimes, deniedTimes);
-  const accountValidityError = showAccountValidity
-    ? getAccountValidityError({ validFrom, validUntil })
-    : "";
+  const todayMin = getTodayDateKey();
+  const disableDateMin =
+    validFrom && validFrom > todayMin ? validFrom : todayMin;
+  const mergedAccountErrors = showAccountValidity ? accountFieldErrors : {};
 
   const emitChange = (patch) => {
     onChange({
@@ -188,32 +191,63 @@ const AdditionalLoginRestrictions = ({
               onChange={(e) => emitChange({ accessWindowEnd: e.target.value })}
             /> */}
 
-            <label className="text-sm font-medium">Enable account after:</label>
-            <input
-              type="date"
-              aria-label="Enable account after"
-              className="border rounded px-2 py-1 dark:bg-slate-800 dark:border-slate-600"
-              value={validFrom}
-              onChange={(e) => emitChange({ validFrom: e.target.value })}
-            />
+            <label className="text-sm font-medium">
+              Enable account after: <span className="text-red-500">*</span>
+            </label>
+            <div>
+              <input
+                type="date"
+                required
+                aria-label="Enable account after"
+                min={todayMin}
+                className={`border rounded px-2 py-1 dark:bg-slate-800 w-full ${
+                  mergedAccountErrors.validFrom
+                    ? "border-red-500 dark:border-red-500"
+                    : "dark:border-slate-600"
+                }`}
+                value={validFrom}
+                onChange={(e) => {
+                  const nextFrom = clampDateInputToMin(e.target.value, todayMin);
+                  const patch = { validFrom: nextFrom };
+                  if (validUntil) {
+                    const untilMin =
+                      nextFrom && nextFrom > todayMin ? nextFrom : todayMin;
+                    patch.validUntil = clampDateInputToMin(validUntil, untilMin);
+                  }
+                  emitChange(patch);
+                }}
+              />
+              {mergedAccountErrors.validFrom && (
+                <p className="text-sm text-red-500 mt-1">{mergedAccountErrors.validFrom}</p>
+              )}
+            </div>
 
-            <label className="text-sm font-medium">Disable account after:</label>
-            <input
-              type="date"
-              aria-label="Disable account after"
-              className={`border rounded px-2 py-1 dark:bg-slate-800 ${
-                accountValidityError
-                  ? "border-red-500 dark:border-red-500"
-                  : "dark:border-slate-600"
-              }`}
-              value={validUntil}
-              min={validFrom || undefined}
-              onChange={(e) => emitChange({ validUntil: e.target.value })}
-            />
+            <label className="text-sm font-medium">
+              Disable account after: <span className="text-red-500">*</span>
+            </label>
+            <div>
+              <input
+                type="date"
+                required
+                aria-label="Disable account after"
+                min={disableDateMin}
+                className={`border rounded px-2 py-1 dark:bg-slate-800 w-full ${
+                  mergedAccountErrors.validUntil
+                    ? "border-red-500 dark:border-red-500"
+                    : "dark:border-slate-600"
+                }`}
+                value={validUntil}
+                onChange={(e) =>
+                  emitChange({
+                    validUntil: clampDateInputToMin(e.target.value, disableDateMin),
+                  })
+                }
+              />
+              {mergedAccountErrors.validUntil && (
+                <p className="text-sm text-red-500 mt-1">{mergedAccountErrors.validUntil}</p>
+              )}
+            </div>
           </div>
-          {accountValidityError && (
-            <p className="text-xs text-red-500">{accountValidityError}</p>
-          )}
         </div>
       )}
 

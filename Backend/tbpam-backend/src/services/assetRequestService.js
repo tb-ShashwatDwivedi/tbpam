@@ -1,13 +1,29 @@
 import { query } from '../config/db.js';
 import { getSystemAccessFlags } from '../helpers/guacamoleSystemPermission.js';
 import { listConnectionAssets } from './connectionAssetsService.js';
-import { normalizeAccessDateRange, sqlAccessToday, toCalendarDateKey } from '../helpers/assetRequestDateUtils.js';
+import {
+    getTodayCalendarDateKey,
+    normalizeAccessDateRange,
+    sqlAccessToday,
+    toCalendarDateKey,
+} from '../helpers/assetRequestDateUtils.js';
 import { service } from './service.js';
 
 const VALID_PRIORITIES = ['low', 'medium', 'high'];
 const VALID_STATUSES = ['hold', 'pending', 'approved', 'rejected'];
 const USER_DELETABLE_STATUSES = ['pending', 'hold', 'rejected'];
 const ASSET_REQUEST_TYPE = 'Asset';
+
+const withEffectiveAssetRequestStatus = (row) => {
+    if (!row || row.status !== 'approved') {
+        return { ...row, effective_status: row?.status ?? null };
+    }
+    const endKey = toCalendarDateKey(row.end_date);
+    const todayKey = getTodayCalendarDateKey();
+    const effective_status =
+        endKey && todayKey && endKey < todayKey ? 'expired' : 'approved';
+    return { ...row, effective_status };
+};
 
 /** User-facing errors: never show "Guacamole" / "guacadmin" in API responses. */
 const formatTbpamMessage = (text) => {
@@ -255,7 +271,7 @@ assetRequestService.getRequests = async ({ username, status, priority, search = 
         status: 200,
         success: true,
         message: 'Asset requests fetched successfully',
-        data: dataRes.rows,
+        data: dataRes.rows.map(withEffectiveAssetRequestStatus),
         pagination: {
             totalRecords,
             totalPages,

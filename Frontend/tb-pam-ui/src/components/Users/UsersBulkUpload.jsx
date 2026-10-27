@@ -69,6 +69,8 @@ const buildSubmitPayload = (row) => {
     "guac-restrict-hosts-denied": "",
   };
 
+  const todayKey = new Date().toISOString().slice(0, 10);
+  attributes["valid-from"] = (row.valid_from || "").trim() || todayKey;
   if (row.date_expired) {
     attributes["valid-until"] = formatDateForBackend(row.date_expired);
   }
@@ -82,11 +84,11 @@ const buildSubmitPayload = (row) => {
   };
 };
 
-const SAMPLE_CSV = `name,username,email,password,organization,date_expired,role
-John Doe,john.doe,john.doe@example.com,SecurePass1!,Engineering,2026-12-31,user
-Jane Smith,jane.smith,jane.smith@example.com,SecurePass2!,Operations,,auditor`;
+const SAMPLE_CSV = `name,username,email,password,organization,valid_from,date_expired,role
+John Doe,john.doe,john.doe@example.com,password12,Engineering,2026-01-01,2026-12-31,user
+Jane Smith,jane.smith,jane.smith@example.com,password99,Operations,,2026-12-31,auditor`;
 
-const REQUIRED_COLUMNS = ["name", "username", "email", "password"];
+const REQUIRED_COLUMNS = ["name", "username", "email", "password", "date_expired"];
 const OPTIONAL_ROLE_VALUES = "user, administrator, auditor (or admin/audit)";
 
 const UsersBulkUpload = ({ isOpen, onClose, onSuccess }) => {
@@ -169,7 +171,11 @@ const UsersBulkUpload = ({ isOpen, onClose, onSuccess }) => {
       const row = parsedData.rows[i];
       const payload = buildSubmitPayload(row);
 
-      const { isValid, errors: validationErrors } = await validateCreateUserForm(payload, false);
+      const { isValid, errors: validationErrors } = await validateCreateUserForm(
+        payload,
+        false,
+        { bulkUpload: true }
+      );
       if (!isValid) {
         const msg = Object.values(validationErrors).join(", ") || "Validation failed";
         errors.push({ row: i + 2, username: row.username, message: msg });
@@ -220,7 +226,11 @@ const UsersBulkUpload = ({ isOpen, onClose, onSuccess }) => {
   };
 
   const isRowValid = (row) =>
-    row.name?.trim() && row.username?.trim() && row.email?.trim() && row.password?.trim();
+    row.name?.trim() &&
+    row.username?.trim() &&
+    row.email?.trim() &&
+    row.password?.trim()?.length >= 8 &&
+    row.date_expired?.trim();
 
   const progress =
     uploadProgress.total > 0
@@ -250,8 +260,9 @@ const UsersBulkUpload = ({ isOpen, onClose, onSuccess }) => {
       ) : (
         <div className="space-y-4">
           <div className="text-sm text-gray-600 dark:text-slate-400">
-            Required columns: {REQUIRED_COLUMNS.join(", ")}. Optional: organization, date_expired
-            (YYYY-MM-DD), role ({OPTIONAL_ROLE_VALUES}).
+            Required: {REQUIRED_COLUMNS.join(", ")} (password min 8 characters; dates YYYY-MM-DD,
+            not before today). Optional: valid_from (enable date, defaults to today), organization,
+            role ({OPTIONAL_ROLE_VALUES}).
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3">

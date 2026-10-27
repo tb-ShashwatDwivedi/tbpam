@@ -96,6 +96,9 @@ export const VAULT_API = {
     
 }
 
+const encodeUserPathSegment = (id) =>
+    encodeURIComponent(String(id ?? '').trim());
+
 export const BACKEND_API = {
     GET_TOKENS: '/api/tokens',
     LOG_OUT: '/api/session',
@@ -119,11 +122,13 @@ export const BACKEND_API = {
     ACTIVE_CONNECTIONS: '/api/session/data/postgresql/activeConnections',
     GET_USERS: '/api/session/data/postgresql/users',
     GET_LDAP_USERS: '/api/session/data/ldap/users',
-    UPDATE_USER: (id) => `/api/session/data/postgresql/users/${id}`,
-    USER_DETAIL: (id) => `/api/session/data/postgresql/users/${id}`,
-    USER_PERMISSIONS: (id) => `/api/session/data/postgresql/users/${id}/permissions`,
+    UPDATE_USER: (id) => `/api/session/data/postgresql/users/${encodeUserPathSegment(id)}`,
+    USER_DETAIL: (id) => `/api/session/data/postgresql/users/${encodeUserPathSegment(id)}`,
+    USER_PERMISSIONS: (id) =>
+        `/api/session/data/postgresql/users/${encodeUserPathSegment(id)}/permissions`,
     USER_EFFECTIVE_PERMISSIONS: (id) => `/api/session/data/postgresql/self/effectivePermissions`,
-    USER_USER_GROUPS: (id) => `/api/session/data/postgresql/users/${id}/userGroups`,
+    USER_USER_GROUPS: (id) =>
+        `/api/session/data/postgresql/users/${encodeUserPathSegment(id)}/userGroups`,
 
 
     GET_GROUPS: '/api/session/data/postgresql/userGroups',
@@ -136,8 +141,10 @@ export const BACKEND_API = {
     CONNECTION_VAULT_IP: (ip, protocol) => `/${protocol}-creds?ip=${ip}`,
     CONNECTION_VAULT_RDP_DOMAIN: (ip) => `/rdp-domain-creds?ip=${ip}`,
 
-    ASSIGN_CONNECTION_TO_USER: (userId) => `/api/session/data/postgresql/users/${userId}/permissions`,
-    ASSIGN_USER_GROUPS: (userId) => `/api/session/data/postgresql/users/${userId}/userGroups`,
+    ASSIGN_CONNECTION_TO_USER: (userId) =>
+        `/api/session/data/postgresql/users/${encodeUserPathSegment(userId)}/permissions`,
+    ASSIGN_USER_GROUPS: (userId) =>
+        `/api/session/data/postgresql/users/${encodeUserPathSegment(userId)}/userGroups`,
     
     // Sharing Profiles
     SHARING_PROFILES: '/api/session/data/postgresql/sharingProfiles',

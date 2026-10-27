@@ -12,14 +12,30 @@ export const GroupHeaderCells = (openEditModal, onDeleteClick) => {
     },
 
     {
-      key: "disabled",
-      header: "Disabled",
-      flex: 1,
+      key: "memberUserCount",
+      header: "Users",
+      flex: 0.6,
       renderCell: (row) => (
-        <span>
-          {row?.row?.disabled===false ? "No":"Yes"}
+        <span>{row?.row?.memberUserCount ?? "-"}</span>
+      ),
+    },
+    {
+      key: "memberGroupCount",
+      header: "Subgroups",
+      flex: 0.6,
+      renderCell: (row) => (
+        <span>{row?.row?.memberGroupCount ?? "-"}</span>
+      ),
+    },
+    {
+      key: "systemPermissions",
+      header: "System permissions",
+      flex: 1.2,
+      renderCell: (row) => (
+        <span className="whitespace-normal">
+          {row?.row?.systemPermissions || "-"}
         </span>
-      )
+      ),
     },
     {
       key: "actions",

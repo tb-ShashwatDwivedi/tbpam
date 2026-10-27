@@ -181,6 +181,7 @@ assetRequestController.listAvailableAssets = async (req, res) => {
         const search = req.query.search || '';
         const protocol = req.query.protocol || '';
         const authMode = req.query.auth_mode || req.query.authMode || '';
+        const eligibility = req.query.eligibility || '';
 
         const result = await assetRequestService.listAvailableAssets({
             page,
@@ -188,6 +189,7 @@ assetRequestController.listAvailableAssets = async (req, res) => {
             search,
             protocol,
             authMode,
+            eligibility,
         });
         res.status(result.status).json(result);
     } catch (error) {

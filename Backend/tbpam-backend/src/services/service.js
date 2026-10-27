@@ -26,7 +26,8 @@ import { createSSHConnection, executeSSHCommand, addHostToInventory, addHostsToI
 import geoip from "geoip-lite";
 import { isArray } from "util";
 import { notificationService } from "./notificationService.js";
-import { listConnectionAssets } from "./connectionAssetsService.js";
+import { listConnectionAssets, getVaultSshConnectionsByIds } from "./connectionAssetsService.js";
+import { resolveCollectorCredentials } from "../directAccess/credentials/resolveCredentials.js";
 import PDFDocument from "pdfkit";
 import * as XLSX from "xlsx";
 import { log } from "console";
@@ -809,8 +810,25 @@ service.getChartData = async (chart, after, before, points) => {
 
 // workbench assets (DB-backed; replaces /tree for UI lists)
 
-service.workbenchAssets = ({ page = 0, limit = 10, search = '', protocol = '', authMode = '' }) =>
-    listConnectionAssets({ page, limit, search, protocol, authMode });
+service.workbenchAssets = ({
+    page = 0,
+    limit = 10,
+    search = '',
+    protocol = '',
+    authMode = '',
+    eligibility = '',
+    username = '',
+    userScoped = false,
+}) => listConnectionAssets({
+    page,
+    limit,
+    search,
+    protocol,
+    authMode,
+    eligibility,
+    username,
+    userScoped,
+});
 
 // tree (legacy Guacamole proxy — prefer GET /workbench/assets)
 
@@ -1708,6 +1726,52 @@ service.deleteUserByUsername = async (payload = {}, currentUser = null) => {
 // groups
 
 
+const enrichUserGroupsForList = async (groupsArray) => {
+    if (!groupsArray?.length) return groupsArray;
+
+    try {
+        const [statsRes, permRes] = await Promise.all([
+            query(`
+                SELECT ge.name AS identifier,
+                    COUNT(DISTINCT CASE WHEN me.type = 'USER' THEN ugm.member_entity_id END)::int AS member_user_count,
+                    COUNT(DISTINCT CASE WHEN me.type = 'USER_GROUP' THEN ugm.member_entity_id END)::int AS member_group_count
+                FROM guacamole_entity ge
+                INNER JOIN guacamole_user_group gug ON gug.entity_id = ge.entity_id
+                LEFT JOIN guacamole_user_group_member ugm ON ugm.user_group_id = gug.user_group_id
+                LEFT JOIN guacamole_entity me ON me.entity_id = ugm.member_entity_id
+                WHERE ge.type = 'USER_GROUP'
+                GROUP BY ge.name
+            `),
+            query(`
+                SELECT ge.name AS identifier,
+                    string_agg(DISTINCT gsp.permission::text, ', ' ORDER BY gsp.permission::text) AS system_permissions
+                FROM guacamole_entity ge
+                INNER JOIN guacamole_system_permission gsp ON gsp.entity_id = ge.entity_id
+                WHERE ge.type = 'USER_GROUP'
+                GROUP BY ge.name
+            `),
+        ]);
+
+        const statsByName = new Map((statsRes.rows || []).map((r) => [r.identifier, r]));
+        const permsByName = new Map((permRes.rows || []).map((r) => [r.identifier, r.system_permissions]));
+
+        return groupsArray.map((group) => {
+            const id = group?.identifier;
+            const stats = statsByName.get(id);
+            const systemPermissions = permsByName.get(id) || '';
+            return {
+                ...group,
+                memberUserCount: stats?.member_user_count ?? 0,
+                memberGroupCount: stats?.member_group_count ?? 0,
+                systemPermissions,
+            };
+        });
+    } catch (err) {
+        console.warn('[groups] list enrichment failed:', err.message);
+        return groupsArray;
+    }
+};
+
 service.groups = async ({ token, page = 0, limit = 10, search = '' }) => {
     const groupsData = await getHelperFunction({ url: BACKEND_API.GET_GROUPS, token });
 
@@ -1718,15 +1782,16 @@ service.groups = async ({ token, page = 0, limit = 10, search = '' }) => {
         ? groupsData.data
         : Object.values(groupsData?.data || {});
 
+    const enrichedGroups = await enrichUserGroupsForList(groupsArray);
 
     return {
         status: 200,
         ...paginationHelper({
-            data: groupsArray,
+            data: enrichedGroups,
             page: page,
             limit: limit,
             search: search,
-            searchable: ['identifier', 'attributes']
+            searchable: ['identifier', 'systemPermissions']
         })
     };
 }
@@ -8788,23 +8853,15 @@ service.createScript = async ({
             ? tags.split(',').map(t => t.trim())
             : tags;
 
-        // ✅ Validate asset_ids
         if (asset_ids.length > 0) {
-            const validAssetCheck = await query(
-                `SELECT connection_id 
-                 FROM guacamole_connection 
-                 WHERE connection_id = ANY($1)`,
-                [asset_ids]
-            );
-
-            const validIds = validAssetCheck.rows.map(r => r.connection_id);
-            const invalid = asset_ids.filter(id => !validIds.includes(id));
-
+            const vaultSsh = await getVaultSshConnectionsByIds(asset_ids);
+            const validIds = vaultSsh.map((r) => r.connection_id);
+            const invalid = asset_ids.filter((id) => !validIds.includes(Number(id)));
             if (invalid.length > 0) {
                 return {
                     status: 400,
                     success: false,
-                    message: `Invalid asset IDs: ${invalid.join(",")}`
+                    message: `Only SSH protocol or Vault auth assets are allowed. Invalid: ${invalid.join(',')}`,
                 };
             }
         }
@@ -8870,23 +8927,15 @@ service.updateScript = async ({
             ? tags.split(',').map(t => t.trim())
             : tags;
 
-        // ✅ Validate asset_ids
         if (asset_ids.length > 0) {
-            const validAssetCheck = await query(
-                `SELECT connection_id 
-                 FROM guacamole_connection 
-                 WHERE connection_id = ANY($1)`,
-                [asset_ids]
-            );
-
-            const validIds = validAssetCheck.rows.map(r => r.connection_id);
-            const invalid = asset_ids.filter(id => !validIds.includes(id));
-
+            const vaultSsh = await getVaultSshConnectionsByIds(asset_ids);
+            const validIds = vaultSsh.map((r) => r.connection_id);
+            const invalid = asset_ids.filter((id) => !validIds.includes(Number(id)));
             if (invalid.length > 0) {
                 return {
                     status: 400,
                     success: false,
-                    message: `Invalid asset IDs: ${invalid.join(",")}`
+                    message: `Only SSH protocol or Vault auth assets are allowed. Invalid: ${invalid.join(',')}`,
                 };
             }
         }
@@ -8996,38 +9045,34 @@ service.scriptExecution = async ({
 
         const executionGroupId = uuidv4();
 
-        // ✅ Fetch hosts (optimized)
-        const hostRes = await query(
-            `SELECT saa.asset_id, gcp.parameter_value AS host
-             FROM script_access_assets saa
-             JOIN guacamole_connection_parameter gcp
-               ON saa.asset_id = gcp.connection_id
-             WHERE saa.script_id=$1
-               AND saa.asset_id=ANY($2)
-               AND gcp.parameter_name='hostname'`,
-            [scriptId, validAssets]
-        );
+        const targets = await getVaultSshConnectionsByIds(validAssets);
+        const targetById = new Map(targets.map((t) => [t.connection_id, t]));
 
-        const hostMap = {};
-        hostRes.rows.forEach(r => {
-            hostMap[r.asset_id] = r.host;
-        });
-
-        // ✅ Execute
         const results = await Promise.all(validAssets.map(async (assetId) => {
             const start = Date.now();
 
             try {
-                const host = hostMap[assetId];
-                if (!host) throw new Error("Host not found");
+                const target = targetById.get(Number(assetId));
+                if (!target?.hostname) {
+                    throw new Error('Asset is not an SSH Vault connection or hostname is missing');
+                }
 
-                const ssh = new SSH({
-                    host,
-                    port: 22,
-                    username: process.env.SERVICE_ACCOUNT_USER,
-                    password: process.env.SERVICE_ACCOUNT_PASSWORD
+                const creds = await resolveCollectorCredentials({
+                    connection_id: target.connection_id,
+                    hostname: target.hostname,
+                    ssh_port: target.ssh_port,
                 });
 
+                const sshOpts = {
+                    host: creds.host,
+                    port: creds.port || 22,
+                    username: creds.username,
+                };
+                if (creds.privateKey) sshOpts.privateKey = creds.privateKey;
+                else if (creds.password) sshOpts.password = creds.password;
+                else throw new Error('credential_unavailable: no password or key');
+
+                const ssh = new SSH(sshOpts);
                 await ssh.connect();
 
                 const command = path
@@ -9042,19 +9087,21 @@ service.scriptExecution = async ({
                     `INSERT INTO script_execution 
                     (execution_group_id, script_id, initiated_by, asset_id, status, output, duration)
                     VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-                    [executionGroupId, scriptId, username, assetId, "success", output, Date.now() - start],
+                    [executionGroupId, scriptId, username, assetId, "success", String(output ?? ''), Date.now() - start],
                     { isWrite: true }
                 );
 
-                return { asset_id: assetId, status: "success", host };
+                return { asset_id: assetId, status: "success", host: creds.host };
             } catch (err) {
+                const msg = String(err?.message || err);
                 await query(
                     `INSERT INTO script_execution 
                     (execution_group_id, script_id, initiated_by, asset_id, status, output, duration)
                     VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-                    [executionGroupId, scriptId, username, assetId, "failed", err.message, Date.now() - start],
+                    [executionGroupId, scriptId, username, assetId, "failed", msg, Date.now() - start],
                     { isWrite: true }
                 );
+                return { asset_id: assetId, status: "failed", error: msg };
             }
         }));
 
