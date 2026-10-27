@@ -1,5 +1,6 @@
 import * as yup from "yup";
 import { nameField, usernameField } from "./fieldSchemas";
+import { getAccountValidityFieldErrors } from "../utils/timeRestrictionUtils";
 
 /**
  * Shared email rules for create and edit user forms.
@@ -36,8 +37,9 @@ export const editUserValidationSchema = userValidationSchema;
  * Validate create/edit user form with the same rules for both modes.
  * @param {object} data - Submit payload
  * @param {boolean} isEdit - When true, password is optional
+ * @param {{ bulkUpload?: boolean }} options - bulkUpload: password min length 8 only
  */
-export const validateCreateUserForm = async (data, isEdit = false) => {
+export const validateCreateUserForm = async (data, isEdit = false, options = {}) => {
   const errors = {};
 
   try {
@@ -52,11 +54,23 @@ export const validateCreateUserForm = async (data, isEdit = false) => {
     }
   }
 
-  // Password: required on create; optional on edit
   const password = data?.password;
   if (!isEdit && (!password || !String(password).trim())) {
     errors.password = "Password is required";
+  } else if (password && String(password).trim()) {
+    if (options.bulkUpload) {
+      if (String(password).length < 8) {
+        errors.password = "Password must be at least 8 characters";
+      }
+    }
   }
+
+  const accountErrors = getAccountValidityFieldErrors({
+    validFrom: data?.attributes?.["valid-from"],
+    validUntil: data?.attributes?.["valid-until"],
+  });
+  if (accountErrors.validFrom) errors.validFrom = accountErrors.validFrom;
+  if (accountErrors.validUntil) errors.validUntil = accountErrors.validUntil;
 
   const isValid = Object.keys(errors).length === 0;
   return { isValid, errors };

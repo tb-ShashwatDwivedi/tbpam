@@ -16,6 +16,60 @@ import {
 
 const WINRM_TARGET_COLLECT_MS = 120000;
 
+/** Pull Ansible's {"msg": "..."} after => on FAILED/UNREACHABLE lines (may span lines). */
+const ansibleResultMessage = (text) => {
+  const unreachableIdx = text.search(/UNREACHABLE!/i);
+  const failedIdx = text.search(/FAILED!/i);
+  const idx =
+    unreachableIdx >= 0 && (failedIdx < 0 || unreachableIdx <= failedIdx)
+      ? unreachableIdx
+      : failedIdx;
+  if (idx < 0) return null;
+
+  const afterArrow = text.slice(idx).split('=>').slice(1).join('=>').trim();
+  if (!afterArrow) return null;
+
+  try {
+    const obj = JSON.parse(afterArrow);
+    if (obj?.msg) return String(obj.msg);
+  } catch {
+    const msgMatch = afterArrow.match(/"msg"\s*:\s*"((?:\\.|[^"\\])*)"/);
+    if (msgMatch) {
+      return msgMatch[1].replace(/\\"/g, '"').replace(/\\n/g, '\n');
+    }
+  }
+  return null;
+};
+
+/** Ansible failure text is not PowerShell JSON — surface it instead of generic invalid_json. */
+const classifyAnsibleFailure = (stdout, stderr) => {
+  const text = `${stdout || ''}\n${stderr || ''}`;
+  const ansibleMsg = ansibleResultMessage(text);
+
+  if (/UNREACHABLE!/i.test(text)) {
+    const detail =
+      ansibleMsg ||
+      'Host unreachable over WinRM (firewall, WinRM disabled, or wrong port).';
+    return {
+      kind: 'unreachable',
+      message: `WinRM unreachable to host: ${detail}`,
+      ansibleMsg: ansibleMsg || undefined,
+    };
+  }
+  if (/FAILED!/i.test(text)) {
+    const detail = ansibleMsg || 'WinRM command failed on the host.';
+    return { kind: 'failed', message: detail, ansibleMsg: ansibleMsg || undefined };
+  }
+  if (/timed out|timeout/i.test(text)) {
+    return {
+      kind: 'timeout',
+      message:
+        'WinRM connection timed out — TCP 5985/5986 is likely blocked or WinRM is not listening.',
+    };
+  }
+  return null;
+};
+
 /**
  * Reads the Windows Security log and prints one JSON object per logon event.
  *
@@ -215,16 +269,65 @@ export const collectWindowsTarget = async (target) => {
     });
     // Async variant: yields to the event loop while mapping a large pull, so other API
     // requests in this process are not stalled behind the collect.
+    const ansibleFailure = classifyAnsibleFailure(res.stdout, res.stderr);
+    if (ansibleFailure?.kind === 'unreachable' || ansibleFailure?.kind === 'failed') {
+      const errText = ansibleFailure.message.slice(0, 300);
+      await directAccessRepository.updateTargetRun({
+        connectionId: target.connection_id,
+        lastStatus: 'failed',
+        lastError: errText,
+        eventsCollected: 0,
+      });
+      return {
+        ok: false,
+        error: errText,
+        hint: errText,
+        winrmPort: winrmCreds.port,
+        winrmHost: host,
+        ansibleKind: ansibleFailure.kind,
+      };
+    }
+    if (ansibleFailure?.kind === 'timeout') {
+      await directAccessRepository.updateTargetRun({
+        connectionId: target.connection_id,
+        lastStatus: 'failed',
+        lastError: ansibleFailure.message,
+        eventsCollected: 0,
+      });
+      return {
+        ok: false,
+        error: ansibleFailure.message,
+        hint: ansibleFailure.message,
+        winrmPort: winrmCreds.port,
+        winrmHost: host,
+      };
+    }
+
     const parsed = await parseWindowsEventLogAsync(res.stdout, sinceDate);
     if (!parsed.ok) {
+      const parseHint =
+        parsed.error === 'invalid_json'
+          ? 'WinRM returned non-JSON (wrong port, blocked WinRM, or auth failure). Use winrm_port 5985/5986 — not RDP 3389.'
+          : parsed.error === 'empty_message'
+            ? 'WinRM returned no output (host unreachable, firewall, or WinRM disabled).'
+            : `winrm_parse_${parsed.error}`;
       await directAccessRepository.updateTargetRun({
         connectionId: target.connection_id,
         checkpointEventTime: sinceDate,
         lastStatus: 'ok',
-        lastError: `winrm_parse_${parsed.error}`,
+        lastError: parseHint,
         eventsCollected: 0,
       });
-      return { ok: true, inserted: 0, records: 0, parsedCount: 0, warning: parsed.error };
+      return {
+        ok: true,
+        inserted: 0,
+        records: 0,
+        parsedCount: 0,
+        warning: parsed.error,
+        hint: parseHint,
+        winrmPort: winrmCreds.port,
+        winrmHost: host,
+      };
     }
     events = parsed.events;
   } catch (err) {
@@ -234,7 +337,13 @@ export const collectWindowsTarget = async (target) => {
       lastError: `winrm_${err.message}`.slice(0, 300),
       eventsCollected: 0,
     });
-    return { ok: false, error: err.message };
+    const errText = String(err.message || 'winrm_failed');
+    const hint = /timeout|timed out/i.test(errText)
+      ? 'WinRM timed out — check firewall and that WinRM listens on the configured port.'
+      : /unreachable|connection refused|failed to connect/i.test(errText)
+        ? 'Cannot reach WinRM — open TCP from PAM backend to this host on the WinRM port (5985/5986).'
+        : errText;
+    return { ok: false, error: errText, hint };
   }
 
   /**

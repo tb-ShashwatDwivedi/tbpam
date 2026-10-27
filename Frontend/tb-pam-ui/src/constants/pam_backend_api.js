@@ -3,6 +3,10 @@ export const getBackendBaseUrl = () => localStorage.getItem('BACKEND_URL') || ''
 export const BACKEND_BASE_URL = getBackendBaseUrl();
 export const PAM_TOOL_LUNA_URL = localStorage.getItem('PAM_LUNA_URL')
 
+/** Encode username / id for URL path segments (#, $, %, etc.). */
+export const encodePathSegment = (value) =>
+    encodeURIComponent(String(value ?? '').trim());
+
 /** URLSearchParams stringifies undefined as "undefined" — strip empty optional query params. */
 const queryString = (base) => {
     const q = new URLSearchParams();
@@ -41,10 +45,10 @@ export const PAM_BACKEND_API = {
     USERS: `/v1/tbpam/users`,
     SEARCH_USERS: (page, limit, search = "") =>
         `/v1/tbpam/users?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`,
-    DELETE_USER: (user_id) => `/v1/tbpam/users/${user_id}`,
+    DELETE_USER: (user_id) => `/v1/tbpam/users/${encodePathSegment(user_id)}`,
     CREATE_USER: `/v1/tbpam/users`,
     ACCEPT_TERMS_AND_CONDITIONS: `/v1/tbpam/profile`,
-    EDIT_USER: (user_id) => `/v1/tbpam/users/${user_id}`,
+    EDIT_USER: (user_id) => `/v1/tbpam/users/${encodePathSegment(user_id)}`,
     GROUPS: `/v1/tbpam/groups`,
     SEARCH_GROUPS: (page, limit, search = '') =>
         `/v1/tbpam/groups?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`,
@@ -86,9 +90,10 @@ export const PAM_BACKEND_API = {
     EDIT_COMMAND_GROUP: (command_group_id) => `/v1/tbpam/command-groups/${command_group_id}`,
     WORKBENCHASSET: `/v1/tbpam/tree`,
     WORKBENCH: `/v1/tbpam/workbench/assets`,
-    USER_PERMISSIONS: (user) => `/v1/tbpam/users/permission/${user}`,
-    USER_SYSTEM_PERMISSIONS: (user) => `/v1/tbpam/users/${user}/permissions`,
-    USER_GROUPS: (user) => `/v1/tbpam/users/groups/${user}`,
+    USER_PERMISSIONS: (user) => `/v1/tbpam/users/permission/${encodePathSegment(user)}`,
+    USER_SYSTEM_PERMISSIONS: (user) =>
+        `/v1/tbpam/users/${encodePathSegment(user)}/permissions`,
+    USER_GROUPS: (user) => `/v1/tbpam/users/groups/${encodePathSegment(user)}`,
     ACTIVE_CONNECTIONS: `/v1/tbpam/activeConnections`,
     HISTORY_CONNECTIONS: `/v1/tbpam/historyConnections`,
     EXPORT_HISTORY_CONNECTIONS: `/v1/tbpam/history-connections-export`,
@@ -270,6 +275,8 @@ export const PAM_BACKEND_API = {
         });
         if (filters.protocol) params.set('protocol', filters.protocol);
         if (filters.auth_mode) params.set('auth_mode', filters.auth_mode);
+        if (filters.eligibility) params.set('eligibility', filters.eligibility);
+        if (filters.user_scoped) params.set('user_scoped', 'true');
         return `/v1/tbpam/workbench/assets?${params.toString()}`;
     },
 

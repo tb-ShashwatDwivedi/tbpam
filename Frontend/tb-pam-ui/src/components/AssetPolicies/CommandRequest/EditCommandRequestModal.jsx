@@ -4,6 +4,7 @@ import { Save } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getApiData, putApiData, patchApiData } from '../../../utils/api_new';
 import { PAM_BACKEND_API } from '../../../constants/pam_backend_api';
+import { isSameApprovedCommandText } from '../../../utils/commandRequestUtils';
 
 const PRIORITY_OPTIONS = [
   { label: 'Low', value: 'low' },
@@ -23,6 +24,7 @@ const EditCommandRequestModal = ({ isOpen, onClose, request, onSuccess }) => {
   const [restrictionLoading, setRestrictionLoading] = useState(false);
   const [commandRestricted, setCommandRestricted] = useState(null);
   const [commandAlreadyApproved, setCommandAlreadyApproved] = useState(false);
+  const [commandRedundantOnRequest, setCommandRedundantOnRequest] = useState(false);
 
   useEffect(() => {
     if (!isOpen || !request) return;
@@ -35,15 +37,22 @@ const EditCommandRequestModal = ({ isOpen, onClose, request, onSuccess }) => {
     setErrors({});
     setCommandRestricted(null);
     setCommandAlreadyApproved(false);
+    setCommandRedundantOnRequest(false);
   }, [isOpen, request?.id]);
 
   useEffect(() => {
     if (!isOpen || !request?.asset_id || !formData.command?.trim()) {
       setCommandRestricted(null);
       setCommandAlreadyApproved(false);
+      setCommandRedundantOnRequest(false);
       setRestrictionLoading(false);
       return;
     }
+
+    const redundantOnThisRequest =
+      request.status === 'approved' &&
+      isSameApprovedCommandText(formData.command, request.command);
+    setCommandRedundantOnRequest(redundantOnThisRequest);
 
     let cancelled = false;
     const timer = setTimeout(async () => {
@@ -88,6 +97,8 @@ const EditCommandRequestModal = ({ isOpen, onClose, request, onSuccess }) => {
       next.command = 'Command is required';
     } else if (commandAlreadyApproved) {
       next.command = 'This command is already approved for this asset.';
+    } else if (commandRedundantOnRequest && !hasMetaChanges()) {
+      next.command = 'This command is already approved for this asset.';
     } else if (commandRestricted === false) {
       next.command = 'This command is not restricted for you on this asset.';
     }
@@ -95,8 +106,24 @@ const EditCommandRequestModal = ({ isOpen, onClose, request, onSuccess }) => {
     return Object.keys(next).length === 0;
   };
 
+  const hasMetaChanges = () =>
+    formData.description.trim() !== (request.description || '').trim() ||
+    formData.priority !== (request.priority || 'medium') ||
+    (formData.comment?.trim() || '') !== (request.comment?.trim() || '');
+
   const handleSubmit = async () => {
     if (!request?.id) return;
+
+    if (
+      request.status === 'approved' &&
+      isSameApprovedCommandText(formData.command, request.command) &&
+      !hasMetaChanges()
+    ) {
+      toast.success('This command is already approved for this asset');
+      onClose();
+      return;
+    }
+
     if (!validate()) return;
 
     setLoading(true);
@@ -104,7 +131,17 @@ const EditCommandRequestModal = ({ isOpen, onClose, request, onSuccess }) => {
       const checkRes = await getApiData(PAM_BACKEND_API.COMMAND_REQUEST_RESTRICTION_CHECK, {
         asset_id: String(request.asset_id),
         command: formData.command.trim(),
+        exclude_request_id: String(request.id),
       });
+      if (checkRes?.data?.already_approved) {
+        setCommandAlreadyApproved(true);
+        setErrors((prev) => ({
+          ...prev,
+          command: 'This command is already approved for this asset.',
+        }));
+        toast.error('This command is already approved for this asset.');
+        return;
+      }
       if (!checkRes?.data?.restricted) {
         const message =
           checkRes?.message ||
@@ -198,9 +235,12 @@ const EditCommandRequestModal = ({ isOpen, onClose, request, onSuccess }) => {
           rows={2}
         />
 
-        {commandAlreadyApproved && formData.command?.trim() && (
+        {(commandAlreadyApproved || commandRedundantOnRequest) && formData.command?.trim() && (
           <div className="rounded-lg bg-green-50 dark:bg-green-950/40 border border-green-200 dark:border-green-800 px-4 py-3 text-sm text-green-900 dark:text-green-200">
-            This command is already approved for this asset. You cannot add it again.
+            This command is already approved for this asset.
+            {commandRedundantOnRequest && hasMetaChanges()
+              ? ' You can still save changes to justification or comments.'
+              : ' You cannot add it again.'}
           </div>
         )}
 
@@ -230,7 +270,8 @@ const EditCommandRequestModal = ({ isOpen, onClose, request, onSuccess }) => {
               loading ||
               restrictionLoading ||
               commandRestricted === false ||
-              commandAlreadyApproved
+              commandAlreadyApproved ||
+              (commandRedundantOnRequest && !hasMetaChanges())
             }
           >
             <Save className="h-4 w-4" />

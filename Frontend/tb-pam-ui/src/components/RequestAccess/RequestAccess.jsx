@@ -4,7 +4,11 @@ import { RefreshCw, ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getApiData } from '../../utils/api_new';
 import { PAM_BACKEND_API } from '../../constants/pam_backend_api';
-import { buildRequestMapByAssetId, VAULT_SSH_WORKBENCH_PARAMS } from '../../utils/requestAccessUtils';
+import {
+  buildRequestMapByAssetId,
+  getBlockingRequestStatus,
+  VAULT_SSH_WORKBENCH_PARAMS,
+} from '../../utils/requestAccessUtils';
 import { AssetStatsCards } from './RequestStatsCards';
 import { RequestAccessHeaderCells } from './RequestAccessHeaderCells';
 import RequestAccessModal from './RequestAccessModal';
@@ -50,9 +54,10 @@ const RequestAccess = () => {
     let approved = 0;
     allAssets.forEach((a) => {
       const req = requestByAssetId[String(a.identifier)];
-      if (!req) available += 1;
-      else if (req.status === 'pending') pending += 1;
-      else if (req.status === 'approved') approved += 1;
+      const status = getBlockingRequestStatus(req);
+      if (!status) available += 1;
+      else if (status === 'pending') pending += 1;
+      else if (status === 'approved') approved += 1;
     });
     return { total, available, pending, approved };
   }, [allAssets, requestByAssetId]);
@@ -60,7 +65,7 @@ const RequestAccess = () => {
   const filteredAssets = useMemo(() => {
     if (statusFilter === 'all') return [];
     return allAssets.filter((a) => {
-      const accessStatus = requestByAssetId[String(a.identifier)]?.status || null;
+      const accessStatus = getBlockingRequestStatus(requestByAssetId[String(a.identifier)]);
       if (statusFilter === 'available' && accessStatus) return false;
       if (statusFilter === 'pending' && accessStatus !== 'pending') return false;
       if (statusFilter === 'approved' && accessStatus !== 'approved') return false;
@@ -84,8 +89,8 @@ const RequestAccess = () => {
   const tableExtraParams = useMemo(() => VAULT_SSH_WORKBENCH_PARAMS, []);
 
   const handleRequestAccess = useCallback(async (asset) => {
-    const accessStatus = requestByAssetId[String(asset?.identifier)]?.status || null;
-    if (accessStatus && accessStatus !== 'rejected') {
+    const accessStatus = getBlockingRequestStatus(requestByAssetId[String(asset?.identifier)]);
+    if (accessStatus) {
       if (accessStatus === 'approved') {
         toast.error('You already have access to this asset. You cannot submit another request.');
       } else if (accessStatus === 'pending' || accessStatus === 'hold') {
@@ -122,7 +127,7 @@ const RequestAccess = () => {
     <>
       <div className="flex flex-col lg:flex-row lg:items-start justify-between mb-6 gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-gray-700 dark:text-white mb-1">Command Request Access</h1>
+          <h1 className="text-3xl font-bold text-gray-700 dark:text-white mb-1">Asset Request Access</h1>
           <p className="text-lg text-gray-500 dark:text-gray-400">
             Browse assets and submit access requests for approval
           </p>

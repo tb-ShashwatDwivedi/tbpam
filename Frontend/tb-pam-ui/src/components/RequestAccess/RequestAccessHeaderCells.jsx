@@ -1,5 +1,10 @@
 import { Send, Server } from 'lucide-react';
-import { statusLabel, statusBadgeClass } from '../../utils/requestAccessUtils';
+import {
+  statusLabel,
+  statusBadgeClass,
+  getBlockingRequestStatus,
+  isApprovedAssetAccessExpired,
+} from '../../utils/requestAccessUtils';
 
 export const RequestAccessHeaderCells = (requestByAssetId, onRequestAccess) => [
   {
@@ -37,12 +42,15 @@ export const RequestAccessHeaderCells = (requestByAssetId, onRequestAccess) => [
     key: 'accessStatus',
     header: 'ACCESS STATUS',
     renderCell: ({ row: assetRow }) => {
-      const accessStatus = requestByAssetId[String(assetRow?.identifier)]?.status || null;
+      const req = requestByAssetId[String(assetRow?.identifier)];
+      const accessStatus = getBlockingRequestStatus(req);
+      const displayStatus =
+        req?.status === 'approved' && isApprovedAssetAccessExpired(req) ? 'expired' : accessStatus;
       return (
         <span
-          className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${statusBadgeClass(accessStatus)}`}
+          className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${statusBadgeClass(displayStatus)}`}
         >
-          {statusLabel(accessStatus)}
+          {statusLabel(displayStatus)}
         </span>
       );
     },
@@ -52,8 +60,8 @@ export const RequestAccessHeaderCells = (requestByAssetId, onRequestAccess) => [
     header: 'ACTION',
     renderCell: ({ row: assetRow }) => {
       if (!assetRow) return null;
-      const accessStatus = requestByAssetId[String(assetRow?.identifier)]?.status || null;
-      const canRequest = !accessStatus || accessStatus === 'rejected';
+      const accessStatus = getBlockingRequestStatus(requestByAssetId[String(assetRow?.identifier)]);
+      const canRequest = !accessStatus;
       const requestLabel =
         accessStatus === 'approved'
           ? 'Already have access'

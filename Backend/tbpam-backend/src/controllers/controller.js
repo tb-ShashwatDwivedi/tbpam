@@ -199,7 +199,20 @@ controller.workbenchAssets = async (req, res) => {
         const search = req.query.search || '';
         const protocol = req.query.protocol || '';
         const authMode = req.query.auth_mode || req.query.authMode || '';
-        const response = await service.workbenchAssets({ page, limit, search, protocol, authMode });
+        const eligibility = req.query.eligibility || '';
+        const userScoped =
+            req.query.user_scoped === 'true' || req.query.user_scoped === '1';
+        const username = req.pam_current_user?.username || '';
+        const response = await service.workbenchAssets({
+            page,
+            limit,
+            search,
+            protocol,
+            authMode,
+            eligibility,
+            username,
+            userScoped,
+        });
         res.status(response.status || 200).json(response);
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });

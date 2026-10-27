@@ -7,7 +7,7 @@ import CreateEditAclPolicyModal from "./CreateAclPolicies.jsx";
 import { postApiData, getApiData, putApiData } from "../../utils/api_new.js";
 import toast from "react-hot-toast";
 import {
-  VAULT_SSH_WORKBENCH_PARAMS,
+  COMMAND_ELIGIBLE_DEVICE_PARAMS,
   mapWorkbenchConnectionToDeviceOption,
 } from "../../utils/requestAccessUtils.js";
 
@@ -150,7 +150,7 @@ const AclPolicies = () => {
     setLoadingDevices(true);
     try {
       const res = await getApiData(
-        PAM_BACKEND_API.WORKBENCH_ASSETS(0, 5000, "", VAULT_SSH_WORKBENCH_PARAMS),
+        PAM_BACKEND_API.WORKBENCH_ASSETS(0, 5000, "", COMMAND_ELIGIBLE_DEVICE_PARAMS),
       );
       const connections = res?.data?.childConnections ?? [];
       const mapped = connections.map(mapWorkbenchConnectionToDeviceOption);
