@@ -9,10 +9,14 @@
       },
       {
         key: "protocol",
-        header: "protocol",
+        header: "Protocol",
         flex: 1,
-        renderCell: (params) =>
-          params?.row?.protocol === "ssh" && params.row.protocol,
+        renderCell: (params) => {
+          const proto = String(params?.row?.protocol ?? "").trim();
+          if (proto && proto !== "—") return proto;
+          if (params?.row?.auth_mode === "vault") return "vault";
+          return proto || "-";
+        },
       },
       {
         key: "identifier",

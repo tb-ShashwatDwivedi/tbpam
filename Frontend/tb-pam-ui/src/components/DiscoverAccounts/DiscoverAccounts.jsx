@@ -1,9 +1,8 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useMemo, useState, useRef, useEffect } from "react";
 import { Table, DebouncedSearchBox } from "@tb/cybersio-platform-shared";
 import { DiscoverAccountHeaderCells } from "./DiscoverAccountHeaderCells";
 import { PAM_BACKEND_API, getBackendBaseUrl } from "../../constants/pam_backend_api";
-import { fetchConfig } from "@tb/cybersio-platform-shared";
-
+import { COMMAND_ELIGIBLE_DEVICE_PARAMS } from "../../utils/requestAccessUtils";
 
 import { X } from "lucide-react";
 
@@ -14,20 +13,16 @@ const DiscoverAccount = () => {
   const scrollRef = useRef(null);
   const eventSourceRef = useRef(null); // ✅ store SSE instance
 
+  const tableExtraParams = useMemo(
+    () => COMMAND_ELIGIBLE_DEVICE_PARAMS,
+    []
+  );
+
   // 🔁 auto scroll
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-    const superfunction=async ()  =>
-    {
-
-      const config= await fetchConfig();
-      console.log(config.TB_PAM_BACKEND_API)
-    }
-    superfunction();
-
-    
   }, [streamData]);
   // 🔴 cleanup on unmount
   useEffect(() => {
@@ -137,7 +132,9 @@ const DiscoverAccount = () => {
 
       {/* TABLE */}
       <Table
-        apiEndpoint={PAM_BACKEND_API.ASSET_PLATFORM}
+        apiEndpoint={PAM_BACKEND_API.WORKBENCH}
+        responseDataKey="childConnections"
+        extraParams={tableExtraParams}
         columns={DiscoverAccountHeaderCells(onExecuteClick)}
         pagination
         max={7}

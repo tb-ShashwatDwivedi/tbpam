@@ -18,30 +18,6 @@ export const assetValidationSchema = yup.object().shape({
     password: yup.string().nullable().notRequired(),
 
     "enable-sftp": yup.boolean().notRequired(),
-
-    "sftp-hostname": yup
-      .string()
-      .nullable()
-      .transform((v) => (v === "" ? null : v))
-      .notRequired(),
-
-    "sftp-port": yup
-      .string()
-      .nullable()
-      .transform((v) => (v === "" ? null : v))
-      .notRequired(),
-
-    "sftp-username": yup
-      .string()
-      .nullable()
-      .transform((v) => (v === "" ? null : v))
-      .notRequired(),
-
-    "sftp-password": yup
-      .string()
-      .nullable()
-      .transform((v) => (v === "" ? null : v))
-      .notRequired(),
   }),
 });
 

@@ -454,7 +454,7 @@ directAccessRepository.listLoginEvents = async ({
       // rows, so "Failed" really means a failed auth attempt.
       conditions.push(`e.auth_result = 'failed'`);
     } else if (outcome === 'pam_brokered') {
-      conditions.push(`e.correlation_outcome IN ('pam_brokered', 'pam_brokered_noise')`);
+      conditions.push(`e.correlation_outcome = 'pam_brokered'`);
     } else {
       conditions.push(`e.correlation_outcome = $${idx}`);
       params.push(outcome);

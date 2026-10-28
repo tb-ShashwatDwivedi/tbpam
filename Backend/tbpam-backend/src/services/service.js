@@ -1028,7 +1028,18 @@ service.historyConnectionsExport = async ({ token, search_query = '', interval =
             });
         }
 
-        data = data.map(({ logs, attributes, sharingProfileIdentifier, sharingProfileName, ...rest }) => rest);
+        data = data.map(
+            ({
+                logs,
+                attributes,
+                sharingProfileIdentifier,
+                sharingProfileName,
+                identifier,
+                uuid,
+                active,
+                ...rest
+            }) => rest,
+        );
 
         return { status: 200, data };
     } catch (error) {
@@ -3200,13 +3211,25 @@ service.getTotalManagedCredentials = async () => {
 service.getRotationToday = async () => {
     try {
         const rotationQuery = `
-        SELECT COUNT(*)::int AS rotation_count
+        SELECT
+            COUNT(*)::int AS rotation_count,
+            COUNT(*) FILTER (
+                WHERE message ILIKE '%successful%'
+                   OR message ILIKE '%success%'
+                   OR message ILIKE '%rotated%'
+            )::int AS successful,
+            COUNT(*) FILTER (
+                WHERE message ILIKE '%failure%'
+                   OR message ILIKE '%fail%'
+                   OR message ILIKE '%failed%'
+            )::int AS failed
         FROM notification_events
         WHERE event_type = 'hsm_events'
           AND (
                 message ILIKE '%Password rotation%'
              OR message ILIKE '%Password rotated%'
           )
+          AND created_at >= date_trunc('day', NOW())
     `;
         const res = await query(rotationQuery, []);
        
@@ -4794,7 +4817,7 @@ service.getCommandLogs = async ({
         };
 
         if (interval && intervalMap[interval]) {
-            conditions.push(`created_at >= NOW() - ($${paramIndex++})::interval`);
+            conditions.push(`timestamp >= NOW() - ($${paramIndex++})::interval`);
             params.push(intervalMap[interval]);
         }
 
@@ -4922,7 +4945,7 @@ service.exportCommandLogs = async ({
         };
 
         if (interval && intervalMap[interval]) {
-            conditions.push(`created_at >= NOW() - ($${paramIndex++})::interval`);
+            conditions.push(`timestamp >= NOW() - ($${paramIndex++})::interval`);
             params.push(intervalMap[interval]);
         }
 
@@ -5018,7 +5041,7 @@ service.getCommandMonitoringByInterval = async ({ interval = '1d', type, search 
             throw new Error('Invalid interval');
         }
 
-        const conditions = [`created_at >= NOW() - INTERVAL '${intervalMap[interval]}'`];
+        const conditions = [`timestamp >= NOW() - INTERVAL '${intervalMap[interval]}'`];
         const values = [];
         const normalizedSearch = search !== undefined && search !== null ? String(search).trim() : '';
 
@@ -5040,7 +5063,7 @@ service.getCommandMonitoringByInterval = async ({ interval = '1d', type, search 
                 username, execution_path, command, type, command_status, created_at
             FROM command_logs
             WHERE ${conditions.join(' AND ')}
-            ORDER BY created_at DESC
+            ORDER BY timestamp DESC
         `;
 
         const res = await query(text, values);

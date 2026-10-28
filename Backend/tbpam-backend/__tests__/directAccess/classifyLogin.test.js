@@ -3,6 +3,7 @@ import {
   isThisCollectSession,
   resolveCollectorSourceIps,
   shouldSkipCollectorSshLine,
+  isPamVaultBrokerNoiseLine,
   isCoLocatedWinRmCollectorNoise,
   loginDedupeWallSecond,
 } from '../../src/directAccess/correlation/directAccessCorrelator.js';
@@ -128,6 +129,36 @@ describe('shouldSkipCollectorSshLine (co-located core + backend)', () => {
         gatewayIps,
         knownCollectorPorts: new Set(['55916']),
         pullSession: null,
+      }),
+    ).toBe(false);
+  });
+});
+
+describe('isPamVaultBrokerNoiseLine', () => {
+  const gatewayIps = ['192.168.0.168'];
+
+  it('skips Invalid user vault-ssh from gateway during rotation probe', () => {
+    expect(
+      isPamVaultBrokerNoiseLine({
+        sourceIp: '192.168.0.168',
+        message: 'Invalid user vault-ssh from 192.168.0.168 port 51486',
+        username: 'vault-ssh',
+        authResult: 'failed',
+        gatewayIps,
+        vaultSshUser: 'vault-ssh',
+      }),
+    ).toBe(true);
+  });
+
+  it('does not skip failed auth from non-gateway IP', () => {
+    expect(
+      isPamVaultBrokerNoiseLine({
+        sourceIp: '10.0.0.5',
+        message: 'Invalid user vault-ssh from 10.0.0.5 port 22',
+        username: 'vault-ssh',
+        authResult: 'failed',
+        gatewayIps,
+        vaultSshUser: 'vault-ssh',
       }),
     ).toBe(false);
   });

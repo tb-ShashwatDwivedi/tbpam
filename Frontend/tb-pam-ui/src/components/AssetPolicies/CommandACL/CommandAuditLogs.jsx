@@ -91,7 +91,7 @@ const CommandAuditLogs = () => {
 
       <Table
         apiEndpoint={PAM_BACKEND_API.COMMAND_AUDIT_LOGS}
-        // extraParams={tableExtraParams}
+        extraParams={tableExtraParams}
         refreshTrigger={reloadKey}
         responseDataKey="logs"
         columns={CommandAuditLogHeaderCells()}

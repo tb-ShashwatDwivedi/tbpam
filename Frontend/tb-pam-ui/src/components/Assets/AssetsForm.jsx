@@ -71,16 +71,11 @@ const getInitialFormValues = () => ({
   password: "",
   enableSftp: false,
   ignoreCert: false,
-  sftpHostname: "",
-  sftpPort: "",
-  // sftpUsername: "",
-  // sftpPassword: "",
   dbType: "mysql",
   database: "",
   dbshellReadOnly: false,
   dbshellDisableCopy: false,
   dbshellDisablePaste: false,
-  directory: "",
   enableRecording: false,
 });
 
@@ -124,16 +119,11 @@ const AssetsForm = ({
       password: parameters.password || "",
       enableSftp: parameters["enable-sftp"] === "true",
       ignoreCert: parameters["ignore-cert"] === "true",
-      sftpHostname: parameters["sftp-hostname"] || "",
-      sftpPort: parameters["sftp-port"] || "",
-      // sftpUsername: parameters["sftp-username"] || "",
-      // sftpPassword: parameters["sftp-password"] || "",
       dbType: parameters["db-type"] || "mysql",
       database: parameters.database || "",
       dbshellReadOnly: parameters["read-only"] === "true",
       dbshellDisableCopy: parameters["disable-copy"] === "true",
       dbshellDisablePaste: parameters["disable-paste"] === "true",
-      directory: parameters["sftp-root-directory"] || "",
       enableRecording: Boolean(parameters["recording-path"]),
     });
 
@@ -220,7 +210,6 @@ const AssetsForm = ({
       username: formValues.username,
       password: formValues.password,
       database: formValues.database || "",
-      "": formValues.directory || "",
       "read-only": formValues.dbshellReadOnly ? "true" : "false",
       ...DBSHELL_DISPLAY_DEFAULTS,
       "disable-copy": formValues.dbshellDisableCopy ? "true" : "false",
@@ -238,17 +227,10 @@ const AssetsForm = ({
           port: formValues.port,
           username: formValues.username,
           password: formValues.password,
-          "sftp-root-directory": formValues.directory,
           "enable-sftp": formValues.enableSftp ? "true" : "false",
           ...recordingParams,
           ...(formValues.protocol === "rdp" && {
             "ignore-cert": formValues.ignoreCert ? "true" : "false",
-          }),
-          ...(formValues.enableSftp && {
-            "sftp-hostname": formValues.sftpHostname,
-            "sftp-port": formValues.sftpPort,
-            // "sftp-username": formValues.sftpUsername,
-            // "sftp-password": formValues.sftpPassword,
           }),
         },
       attributes,
@@ -327,13 +309,6 @@ const AssetsForm = ({
           {errors.protocol && (
             <span className="text-red-500">{errors.protocol}</span>
           )}
-          {
-            formValues.protocol === 'ssh'
-            &&
-            (
-              <FormInput label="Directory" value={formValues.directory} onChange={(e) => handleChange("directory", e.target.value)} />
-            )
-          }
 
           {formValues.protocol === "rdp" && (
             <FormRadio
@@ -466,41 +441,6 @@ const AssetsForm = ({
                   handleChange("enableSftp", e.target.value === "true")
                 }
               />
-
-              {formValues.enableSftp && (
-                <>
-                  <FormInput
-                    label="SFTP Hostname"
-                    value={formValues.sftpHostname}
-                    onChange={(e) =>
-                      handleChange("sftpHostname", e.target.value)
-                    }
-                  />
-                  <FormInput
-                    label="SFTP Port"
-                    value={formValues.sftpPort}
-                    onChange={(e) => handleChange("sftpPort", e.target.value)}
-                  />
-                  {/* <FormInput
-                    label="SFTP Username"
-                    value={formValues.sftpUsername}
-                    onChange={(e) =>
-                      handleChange("sftpUsername", e.target.value)
-                    }
-                  /> */}
-                  {/* <FormInput
-                    label="SFTP Password"
-                    type="password"
-                    value={formValues.sftpPassword}
-                    showPasswordToggle
-                    showPassword={showPassword}
-                    onTogglePassword={() => setShowPassword((prev) => !prev)}
-                    onChange={(e) =>
-                      handleChange("sftpPassword", e.target.value)
-                    }
-                  /> */}
-                </>
-              )}
             </>
           )}
 

@@ -16,6 +16,13 @@ const FREQUENCIES = [
 
 const DAYS_OF_WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
+const normalizeTimeForInput = (value) => {
+  if (!value) return '08:00';
+  const match = String(value).match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return '08:00';
+  return `${match[1].padStart(2, '0')}:${match[2]}`;
+};
+
 const inputCls = 'w-full rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
 const labelCls = 'block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1.5 uppercase tracking-wide';
 
@@ -33,17 +40,32 @@ const ScheduleReportModal = ({ reportType, schedule, onClose, onSave }) => {
 
   useEffect(() => {
     if (isEdit) {
-      console.log(schedule,schedule.name)
       setName(schedule.name || '');
       setType(schedule.type || '');
       setFormat(schedule.format || 'PDF');
       setFrequency(schedule.frequency || 'Weekly');
-      setRecipients(schedule.recipients?.length ? schedule.recipients : ['']);
+      setRunTime(normalizeTimeForInput(schedule.run_time ?? schedule.runTime));
+      setDayOfWeek(schedule.day_of_week ?? schedule.dayOfWeek ?? 'Monday');
+      setDayOfMonth(String(schedule.day_of_month ?? schedule.dayOfMonth ?? '1'));
+      const rawRecipients = schedule.recipients;
+      const recipientList = Array.isArray(rawRecipients)
+        ? rawRecipients
+        : typeof rawRecipients === 'string'
+          ? (() => {
+              try {
+                const parsed = JSON.parse(rawRecipients);
+                return Array.isArray(parsed) ? parsed : [];
+              } catch {
+                return [];
+              }
+            })()
+          : [];
+      setRecipients(recipientList.length ? recipientList : ['']);
     } else if (reportType) {
       setType(reportType.title || '');
       setName(`${reportType.title} — ${frequency}`);
     }
-  }, []);
+  }, [isEdit, schedule?.id, reportType?.title]);
 
   useEffect(() => {
     if (!isEdit && type) {
@@ -175,7 +197,7 @@ const ScheduleReportModal = ({ reportType, schedule, onClose, onSave }) => {
               <div>
                 <label className={labelCls}>Day of Month</label>
                 <select className={inputCls} value={dayOfMonth} onChange={e => setDayOfMonth(e.target.value)}>
-                  {Array.from({ length: 28 }, (_, i) => i + 1).map(d => (
+                  {Array.from({ length: 30 }, (_, i) => i + 1).map(d => (
                     <option key={d} value={String(d)}>{d}</option>
                   ))}
                 </select>

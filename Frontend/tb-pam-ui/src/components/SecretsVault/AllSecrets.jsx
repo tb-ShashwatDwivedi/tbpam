@@ -102,11 +102,6 @@ const AllSecrets = () => {
               value={vaultStatus?.sealed ? "Yes" : "No"}
             />
             <StatusCard
-              icon={<HardDrive className="w-4 h-4" />}
-              label="Storage"
-              value={vaultStatus?.storage_type ?? "—"}
-            />
-            <StatusCard
               icon={<CheckCircle className="w-4 h-4" />}
               label="Initialized"
               value={vaultStatus?.initialized ? "Yes" : "No"}
