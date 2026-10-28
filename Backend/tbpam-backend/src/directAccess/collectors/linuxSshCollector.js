@@ -7,6 +7,7 @@ import {
   processLoginEvent,
   resolveCollectorSourceIps,
   shouldSkipCollectorSshLine,
+  isPamVaultBrokerNoiseLine,
   loginDedupeWallSecond,
 } from '../correlation/directAccessCorrelator.js';
 import { linuxWallSecondFromLine } from '../time/logEventTime.js';
@@ -236,6 +237,17 @@ export const collectLinuxTarget = async (target) => {
 
     const data = parsed.data;
     if (!isRelevantSshAuthLine(data, line)) continue;
+    if (
+      isPamVaultBrokerNoiseLine({
+        sourceIp: data.sourceClientIp,
+        message: data.message || line,
+        username: data.username,
+        authResult: data.authResult,
+        gatewayIps: directAccessConfig.gatewayIps,
+      })
+    ) {
+      continue;
+    }
     if (
       shouldSkipCollectorSshLine({
         sourceIp: data.sourceClientIp,

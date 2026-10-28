@@ -11,22 +11,8 @@ export const GroupHeaderCells = (openEditModal, onDeleteClick) => {
       )
     },
 
-    {
-      key: "memberUserCount",
-      header: "Users",
-      flex: 0.6,
-      renderCell: (row) => (
-        <span>{row?.row?.memberUserCount ?? "-"}</span>
-      ),
-    },
-    {
-      key: "memberGroupCount",
-      header: "Subgroups",
-      flex: 0.6,
-      renderCell: (row) => (
-        <span>{row?.row?.memberGroupCount ?? "-"}</span>
-      ),
-    },
+  
+  
     {
       key: "systemPermissions",
       header: "System permissions",

@@ -78,6 +78,29 @@ export const shouldSkipCollectorSshLine = ({
   return false;
 };
 
+/** Vault broker rotation probes gateway SSH as VAULT_SSH_USER before Guacamole opens the session. */
+export const isPamVaultBrokerNoiseLine = ({
+  sourceIp,
+  message,
+  username,
+  authResult,
+  gatewayIps,
+  vaultSshUser = process.env.VAULT_SSH_USER || 'vault-ssh',
+}) => {
+  if (authResult !== 'failed') return false;
+  const ip = normalizeSourceIp(sourceIp);
+  const gateways = new Set((gatewayIps || []).map(normalizeSourceIp));
+  if (!ip || !gateways.has(ip)) return false;
+  const brokerUser = String(vaultSshUser || 'vault-ssh').trim().toLowerCase();
+  const osUser = String(username || '').trim().toLowerCase();
+  if (brokerUser && osUser === brokerUser) return true;
+  const msg = String(message || '');
+  if (brokerUser && new RegExp(`Invalid user\\s+${brokerUser.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(msg)) {
+    return true;
+  }
+  return false;
+};
+
 /**
  * WinRM pulls on a co-located host show as Security 4624 type 3 (network) from the gateway IP.
  * PAM user RDP is type 10 (rdp) — keep those.

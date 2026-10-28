@@ -116,7 +116,7 @@ const ActiveSessions = () => {
             <div className="w-full sm:max-w-xs">
               <DebouncedSearchBox
                 setSearchQuery={setSearchQuery}
-                placeholder="Search user, server, IP..."
+                placeholder="Search user, server"
               />
             </div>
           </div>
