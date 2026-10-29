@@ -184,6 +184,7 @@ export const PAM_BACKEND_API = {
     CREATE_COMMAND_GROUP: `/v1/tbpam/command-groups`,
     COMMAND_AUDIT_LOGS: `/v1/tbpam/command-logs`,
     COMMAND_AUDIT_LOGS_WITH_TYPE: (type) => `/v1/tbpam/command-logs?type=${type}`,
+    SYNC_COMMAND_LOGS: `/v1/tbpam/command-logs/sync`,
     EXPORT_COMMAND_AUDIT_LOGS: `/v1/tbpam/command-monitoring-export`,
     COMMAND_DASHBOARD_DATA: `/v1/tbpam/command-acl-dashboard-data`,
     UPDATE_ACL_POLICY: (policy_name) => `/v1/tbpam/acl-policies/${policy_name}`,

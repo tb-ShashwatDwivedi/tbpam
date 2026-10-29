@@ -1,13 +1,24 @@
 function getStatusBadge(status) {
   const lower = (status || "").toLowerCase();
   if (lower === "executed") {
-    return " text-green-300 bg-transparent";
+    return " text-green-500 bg-transparent";
   }
-  if (lower === "denied" || lower === "blocked" || lower === "restricted") {
+  if (lower === "denied" || lower === "blocked") {
     return " text-red-400 bg-transparent";
   }
   if (lower === "allowed") {
     return " text-emerald-400 bg-transparent";
+  }
+  return " text-slate-400 bg-transparent";
+}
+
+function getTypeBadge(type) {
+  const lower = (type || "").toLowerCase();
+  if (lower === "dangerous") {
+    return " text-orange-400 bg-transparent";
+  }
+  if (lower === "restricted") {
+    return " text-red-400 bg-transparent";
   }
   return " text-slate-400 bg-transparent";
 }
@@ -57,11 +68,27 @@ export const CommandAuditLogHeaderCells = () => {
       ),
     },
     {
+      key: "type",
+      header: "Type",
+      flex: 1,
+      renderCell: (row) => {
+        const logType = row?.row?.type ?? "";
+        const display = logType ? `${logType}` : "-";
+        return (
+          <span
+            className={`text-xs whitespace-normal capitalize ${getTypeBadge(logType)}`}
+          >
+            {display}
+          </span>
+        );
+      },
+    },
+    {
       key: "command_status",
       header: "Status",
       flex: 1,
       renderCell: (row) => {
-        const status = row?.row?.type ?? "";
+        const status = row?.row?.command_status ?? "";
         const display = status ? `${status}` : "-";
         return (
           <span
@@ -76,11 +103,20 @@ export const CommandAuditLogHeaderCells = () => {
       key: "execution_path",
       header: "Execution Path",
       flex: 1,
-      renderCell: (row) => (
-        <span className="text-xs whitespace-normal">
-          {row?.row?.execution_path ?? "-"}
-        </span>
-      ),
+      renderCell: (row) => {
+        const path = row?.row?.execution_path;
+        if (!path || path === "unknown") {
+          return <span className="text-xs text-slate-500">-</span>;
+        }
+        return (
+          <span
+            className="text-xs font-mono break-all whitespace-normal text-slate-200"
+            title={path}
+          >
+            {path}
+          </span>
+        );
+      },
     },
     {
       key: "created_at",

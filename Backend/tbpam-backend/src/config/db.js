@@ -123,7 +123,7 @@ const tables = [
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     
     -- Composite unique constraint: timestamp + connection_session_id + type
-    CONSTRAINT unique_timestamp_connection_type UNIQUE (timestamp, connection_session_id, type)
+    CONSTRAINT unique_timestamp_connection_type UNIQUE (timestamp, connection_session_id, type, command)
 ); `,
     `CREATE INDEX IF NOT EXISTS idx_command_logs_timestamp ON command_logs(timestamp DESC);`,
     `CREATE INDEX IF NOT EXISTS idx_command_logs_asset_ip ON command_logs(asset_ip);`,
@@ -1001,7 +1001,7 @@ const migrations = [
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     
     -- Composite unique constraint: timestamp + connection_session_id + type
-    CONSTRAINT unique_timestamp_connection_type UNIQUE (timestamp, connection_session_id, type)
+    CONSTRAINT unique_timestamp_connection_type UNIQUE (timestamp, connection_session_id, type, command)
 );`,
     `CREATE TABLE IF NOT EXISTS log_sync_state (
     id SERIAL PRIMARY KEY,
@@ -1250,6 +1250,12 @@ const migrations = [
     `ALTER TABLE command_logs ADD COLUMN IF NOT EXISTS error_message text;`,
     `ALTER TABLE command_logs ADD COLUMN IF NOT EXISTS created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP;`,
     `ALTER TABLE command_logs ADD COLUMN IF NOT EXISTS updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP;`,
+    `ALTER TABLE command_logs DROP CONSTRAINT IF EXISTS unique_timestamp_connection_type;`,
+    `DO $$ BEGIN
+        ALTER TABLE command_logs ADD CONSTRAINT unique_timestamp_connection_type
+            UNIQUE (timestamp, connection_session_id, type, command);
+    EXCEPTION WHEN duplicate_object THEN NULL;
+    END $$;`,
     // notification_settings
     `ALTER TABLE notification_settings ADD COLUMN IF NOT EXISTS provider_type character varying(20) NOT NULL;`,
     `ALTER TABLE notification_settings ADD COLUMN IF NOT EXISTS config jsonb DEFAULT '{}'::jsonb NOT NULL;`,

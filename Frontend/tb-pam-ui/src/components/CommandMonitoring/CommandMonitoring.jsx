@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
+import { useCommandLogSync } from "../../hooks/useCommandLogSync.js";
 import { Table, DebouncedSearchBox, Card } from "@tb/cybersio-platform-shared";
 import { Download } from "lucide-react";
 import { CommandMonitoringHeaderCells } from "./CommandMonitoringHeaderCells.jsx";
@@ -16,6 +17,8 @@ const CommandMonitoring = () => {
   const [exportDays, setExportDays] = useState("1d");
   const [exportFormat, setExportFormat] = useState(EXPORT_FORMATS.CSV);
   const [reloadKey, setReloadKey] = useState(0);
+  const refreshLogs = useCallback(() => setReloadKey((k) => k + 1), []);
+  useCommandLogSync(refreshLogs);
 
   const tableExtraParams = useMemo(
     () => ({ interval: exportDays, type: "normal" }),
