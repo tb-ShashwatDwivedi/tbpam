@@ -28,6 +28,7 @@ await jest.unstable_mockModule('../../src/vault/hsmHostCommands.js', () => ({
 const {
   isAlertWorthyCommandLog,
   parseCommandLogLine,
+  parsePipeDelimitedCommandLogLine,
   processPendingCommandLogNotifications,
   notifyCommandLogAlert,
 } = await import('../../src/services/commandLogService.js');
@@ -42,6 +43,56 @@ describe('commandLogService', () => {
     expect(isAlertWorthyCommandLog({ type: 'dangerous', command_status: 'executed' })).toBe(true);
     expect(isAlertWorthyCommandLog({ type: 'restricted', command_status: 'blocked' })).toBe(true);
     expect(isAlertWorthyCommandLog({ type: 'normal', command_status: 'blocked' })).toBe(true);
+  });
+
+  it('parses pipe-delimited lines when execution_path precedes command', () => {
+    const line = [
+      '2026-09-14T10:00:00.000Z',
+      '42',
+      'sess-42',
+      'alice',
+      '10.0.0.5',
+      '/home/alice',
+      'ls -la',
+      'normal',
+      'executed',
+      'alice',
+    ].join('|');
+
+    const parsed = parsePipeDelimitedCommandLogLine(line);
+
+    expect(parsed).toMatchObject({
+      command: 'ls -la',
+      execution_path: '/home/alice',
+      type: 'normal',
+    });
+  });
+
+  it('parses pipe-delimited lines when command contains pipe characters', () => {
+    const line = [
+      '2026-09-14T10:00:00.000Z',
+      '42',
+      'sess-42',
+      'alice',
+      '10.0.0.5',
+      'cat file | grep secret | wc -l',
+      'normal',
+      'executed',
+      '/home/alice/projects/app',
+      'alice',
+    ].join('|');
+
+    const parsed = parsePipeDelimitedCommandLogLine(line);
+
+    expect(parsed).toMatchObject({
+      asset_ip: '10.0.0.5',
+      username: 'alice',
+      command: 'cat file | grep secret | wc -l',
+      execution_path: '/home/alice/projects/app',
+      type: 'normal',
+      command_status: 'executed',
+      asset_username: 'alice',
+    });
   });
 
   it('parses JSON command log lines', () => {

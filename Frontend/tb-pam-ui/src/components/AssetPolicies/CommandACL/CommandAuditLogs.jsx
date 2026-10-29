@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
+import { useCommandLogSync } from "../../../hooks/useCommandLogSync.js";
 import { Table, DebouncedSearchBox, Card } from "@tb/cybersio-platform-shared";
 import { Download } from "lucide-react";
 import { CommandAuditLogHeaderCells } from "./CommandAuditLogHeaderCells.jsx";
@@ -17,24 +18,37 @@ const CommandAuditLogs = () => {
   const [exportDays, setExportDays] = useState("1d");
   const [exportFormat, setExportFormat] = useState(EXPORT_FORMATS.CSV);
   const [reloadKey, setReloadKey] = useState(0);
+  const refreshLogs = useCallback(() => setReloadKey((k) => k + 1), []);
+  useCommandLogSync(refreshLogs);
 
   const tableExtraParams = useMemo(
-    () => ({ type: "restricted", interval: exportDays }),
-    [exportDays]  
+    () => ({ type: "audit", interval: exportDays }),
+    [exportDays]
   );
 
   const handleExport = () => {
     exportLogs(PAM_BACKEND_API.EXPORT_COMMAND_AUDIT_LOGS, {
       interval: exportDays,
       format: exportFormat,
-      type: "restricted",
-      filenameBase: "command_audit_logs_restricted",
-      search:searchQuery
+      type: "audit",
+      filenameBase: "command_audit_logs",
+      search: searchQuery,
     });
   };
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between mb-2 gap-4">
+        <div className="w-full lg:w-1/3">
+          <h2 className="text-2xl font-bold text-gray-700 dark:text-white mb-1">
+            Command Audit Logs
+          </h2>
+          <p className="text-base text-gray-500 dark:text-gray-400">
+            Blocked, restricted, and dangerous commands from asset sessions
+          </p>
+        </div>
+      </div>
+
       <Card className="flex md:flex-row md:items-center justify-between gap-4 px-4 py-3 shadow-sm border border-gray-200 dark:border-gray-700 bg-white dark:bg-slate-900">
         <div className="w-full md:max-w-md">
           <DebouncedSearchBox

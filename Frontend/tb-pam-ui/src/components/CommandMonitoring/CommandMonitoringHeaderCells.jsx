@@ -76,11 +76,20 @@ export const CommandMonitoringHeaderCells = () => {
       key: "execution_path",
       header: "Execution Path",
       flex: 1,
-      renderCell: (row) => (
-        <span className="text-xs whitespace-normal">
-          {row?.row?.execution_path ?? "-"}
-        </span>
-      ),
+      renderCell: (row) => {
+        const path = row?.row?.execution_path;
+        if (!path || path === "unknown") {
+          return <span className="text-xs text-slate-500">-</span>;
+        }
+        return (
+          <span
+            className="text-xs font-mono break-all whitespace-normal text-slate-200"
+            title={path}
+          >
+            {path}
+          </span>
+        );
+      },
     },
     {
       key: "created_at",

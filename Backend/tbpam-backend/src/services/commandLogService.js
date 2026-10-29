@@ -16,6 +16,21 @@ const getSshCommandsLogName = () =>
 const getRestrictedCommandsLogName = () =>
     process.env.GUACAMOLE_RESTRICTED_COMMANDS_LOG || 'restricted_commands.log';
 
+const getDangerousCommandsLogName = () =>
+    process.env.GUACAMOLE_DANGEROUS_COMMANDS_LOG || 'dangerous_commands.log';
+
+const LOG_TYPES = new Set(['normal', 'dangerous', 'restricted']);
+
+const looksLikePathField = (value) => {
+    const text = String(value || '').trim();
+    if (!text) return false;
+    return text.startsWith('/')
+        || text.startsWith('~')
+        || /^[a-zA-Z]:\\/.test(text)
+        || text === '.'
+        || text === '..';
+};
+
 export const isAlertWorthyCommandLog = (row) => {
     const type = String(row?.type || '').toLowerCase();
     const status = String(row?.command_status || '').toLowerCase();
@@ -130,20 +145,30 @@ const normalizeCommandLogEntry = (parsed, defaults = {}) => {
     const command = parsed.command != null ? String(parsed.command).trim() : '';
     if (!timestamp || !command) return null;
 
+    const parsedDate = new Date(timestamp);
+    if (Number.isNaN(parsedDate.getTime())) return null;
+
     const type = String(parsed.type || defaults.type || 'normal').toLowerCase();
     const commandStatus = String(
         parsed.command_status || parsed.status || defaults.command_status || 'executed',
     ).toLowerCase();
 
     return {
-        timestamp: new Date(timestamp).toISOString(),
+        timestamp: parsedDate.toISOString(),
         asset_ip: String(parsed.asset_ip || parsed.host || defaults.asset_ip || 'unknown'),
         connection_session_id: String(
             parsed.connection_session_id || parsed.session_id || defaults.connection_session_id || 'unknown',
         ),
         session_id: String(parsed.session_id || parsed.connection_session_id || 'unknown'),
         username: String(parsed.username || parsed.user || defaults.username || 'unknown'),
-        execution_path: String(parsed.execution_path || parsed.path || 'unknown'),
+        execution_path: String(
+            parsed.execution_path
+            || parsed.executionPath
+            || parsed.path
+            || parsed.cwd
+            || parsed.working_directory
+            || 'unknown',
+        ).slice(0, 1000),
         asset_username: String(parsed.asset_username || parsed.asset_user || 'unknown'),
         command,
         type: ['normal', 'dangerous', 'restricted'].includes(type) ? type : defaults.type || 'normal',
@@ -154,21 +179,50 @@ const normalizeCommandLogEntry = (parsed, defaults = {}) => {
     };
 };
 
-/** Supports JSON lines and pipe-delimited log rows from Guacamole command logging. */
-export const parseCommandLogLine = (line, defaults = {}) => {
+const PIPE_HEAD_FIELD_COUNT = 5;
+const PIPE_TAIL_FIELD_COUNT = 4;
+
+/** Pipe rows: fixed head/tail; command (and rarely path) may contain `|` characters. */
+export const parsePipeDelimitedCommandLogLine = (line, defaults = {}) => {
     const trimmed = String(line || '').trim();
     if (!trimmed || trimmed.startsWith('#')) return null;
 
-    if (trimmed.startsWith('{')) {
-        try {
-            return normalizeCommandLogEntry(JSON.parse(trimmed), defaults);
-        } catch {
-            return null;
-        }
-    }
+    const rawParts = trimmed.split('|');
+    const minParts = PIPE_HEAD_FIELD_COUNT + 1 + PIPE_TAIL_FIELD_COUNT;
+    if (rawParts.length < minParts) return null;
 
-    const parts = trimmed.split('|').map((part) => part.trim());
-    if (parts.length < 6) return null;
+    const head = rawParts.slice(0, PIPE_HEAD_FIELD_COUNT).map((part) => part.trim());
+
+    let type;
+    let commandStatus;
+    let executionPath;
+    let assetUsername;
+    let command;
+
+    // Fixed 10-field rows: execution_path may appear before command.
+    if (rawParts.length === minParts
+        && looksLikePathField(rawParts[5])
+        && LOG_TYPES.has(String(rawParts[7] || '').trim().toLowerCase())) {
+        [
+            type,
+            commandStatus,
+            assetUsername,
+        ] = rawParts.slice(7, 10).map((part) => part.trim());
+        executionPath = String(rawParts[5] || '').trim();
+        command = String(rawParts[6] || '').trim();
+    } else {
+        const tail = rawParts.slice(-PIPE_TAIL_FIELD_COUNT).map((part) => part.trim());
+        [
+            type,
+            commandStatus,
+            executionPath,
+            assetUsername,
+        ] = tail;
+        command = rawParts
+            .slice(PIPE_HEAD_FIELD_COUNT, rawParts.length - PIPE_TAIL_FIELD_COUNT)
+            .join('|')
+            .trim();
+    }
 
     const [
         timestamp,
@@ -176,12 +230,7 @@ export const parseCommandLogLine = (line, defaults = {}) => {
         sessionId,
         username,
         assetIp,
-        command,
-        type,
-        commandStatus,
-        executionPath,
-        assetUsername,
-    ] = parts;
+    ] = head;
 
     return normalizeCommandLogEntry({
         timestamp,
@@ -197,6 +246,22 @@ export const parseCommandLogLine = (line, defaults = {}) => {
     }, defaults);
 };
 
+/** Supports JSON lines and pipe-delimited log rows from Guacamole command logging. */
+export const parseCommandLogLine = (line, defaults = {}) => {
+    const trimmed = String(line || '').trim();
+    if (!trimmed || trimmed.startsWith('#')) return null;
+
+    if (trimmed.startsWith('{')) {
+        try {
+            return normalizeCommandLogEntry(JSON.parse(trimmed), defaults);
+        } catch {
+            return null;
+        }
+    }
+
+    return parsePipeDelimitedCommandLogLine(trimmed, defaults);
+};
+
 const insertCommandLog = async (entry) => {
     const result = await query(
         `INSERT INTO command_logs (
@@ -204,7 +269,7 @@ const insertCommandLog = async (entry) => {
             execution_path, asset_username, command, type, command_status,
             exit_code, output, error_message
          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-         ON CONFLICT (timestamp, connection_session_id, type) DO NOTHING
+         ON CONFLICT ON CONSTRAINT unique_timestamp_connection_type DO NOTHING
          RETURNING *`,
         [
             entry.timestamp,
@@ -227,8 +292,31 @@ const insertCommandLog = async (entry) => {
     return result.rows[0] ?? null;
 };
 
+const getRemoteLogFileSize = async (conn, logFilePath) => {
+    const sizeCmd = wrapTbpamCoreCommand(
+        `if [ -f ${logFilePath} ]; then wc -c < ${logFilePath}; else echo 0; fi`,
+    );
+    const sizeResult = await executeSSHCommand(conn, sizeCmd);
+    return Number.parseInt(String(sizeResult.stdout || '').trim(), 10) || 0;
+};
+
 const syncLogFile = async (conn, logFilePath, defaults = {}) => {
-    const offset = await getLogSyncOffset(logFilePath);
+    let offset = await getLogSyncOffset(logFilePath);
+    const fileSize = await getRemoteLogFileSize(conn, logFilePath);
+
+    if (fileSize === 0) {
+        return { synced: 0, skipped: 0, parseFailures: 0, offset, fileSize, offsetReset: false };
+    }
+
+    if (offset > fileSize) {
+        console.warn(
+            `[CommandLogService] Log rotate/truncate detected for ${logFilePath} `
+            + `(offset=${offset}, size=${fileSize}); resetting sync cursor`,
+        );
+        offset = 0;
+        await setLogSyncOffset(logFilePath, 0);
+    }
+
     const readCmd = wrapTbpamCoreCommand(
         `if [ -f ${logFilePath} ]; then tail -c +$(( ${offset} + 1 )) ${logFilePath}; else echo ""; fi`,
     );
@@ -236,22 +324,59 @@ const syncLogFile = async (conn, logFilePath, defaults = {}) => {
     const chunk = readResult.stdout || '';
 
     if (!chunk) {
-        return { synced: 0 };
+        return { synced: 0, skipped: 0, parseFailures: 0, offset, fileSize, offsetReset: offset === 0 };
+    }
+
+    let processChunk = chunk;
+    let bytesConsumed = Buffer.byteLength(chunk, 'utf8');
+
+    // Keep trailing partial line for the next sync so we do not skip or corrupt entries.
+    if (!chunk.endsWith('\n')) {
+        const lastNewline = chunk.lastIndexOf('\n');
+        if (lastNewline === -1) {
+            return { synced: 0 };
+        }
+        processChunk = chunk.slice(0, lastNewline + 1);
+        bytesConsumed = Buffer.byteLength(processChunk, 'utf8');
     }
 
     let synced = 0;
-    const lines = chunk.split('\n');
+    let parseFailures = 0;
+    let skipped = 0;
+    const lines = processChunk.split('\n');
 
     for (const line of lines) {
+        if (!line.trim()) continue;
         const entry = parseCommandLogLine(line, defaults);
-        if (!entry) continue;
+        if (!entry) {
+            parseFailures += 1;
+            continue;
+        }
 
         const inserted = await insertCommandLog(entry);
-        if (inserted) synced += 1;
+        if (inserted) {
+            synced += 1;
+        } else {
+            skipped += 1;
+        }
     }
 
-    await setLogSyncOffset(logFilePath, offset + Buffer.byteLength(chunk, 'utf8'));
-    return { synced };
+    if (parseFailures > 0) {
+        console.warn(
+            `[CommandLogService] ${parseFailures} unparsed line(s) in ${logFilePath} `
+            + `(offset=${offset}, bytes=${bytesConsumed})`,
+        );
+    }
+
+    await setLogSyncOffset(logFilePath, offset + bytesConsumed);
+    return {
+        synced,
+        skipped,
+        parseFailures,
+        offset: offset + bytesConsumed,
+        fileSize,
+        offsetReset: false,
+    };
 };
 
 const getRemoteServerConfig = () => {
@@ -270,8 +395,12 @@ const getRemoteServerConfig = () => {
 export const syncCommandLogs = async () => {
     try {
         let fileSynced = 0;
+        const fileStats = [];
 
         const remote = getRemoteServerConfig();
+        if (!remote) {
+            console.warn('[CommandLogService] TBPAM_CORE/GUACAMOLE SSH host credentials not configured; skipping remote command log sync');
+        }
         if (remote) {
             const conn = await createSSHConnection({
                 host: remote.host,
@@ -285,6 +414,7 @@ export const syncCommandLogs = async () => {
                 const basePath = getCommandLogsPath();
                 const sshLog = `${basePath}/${getSshCommandsLogName()}`;
                 const restrictedLog = `${basePath}/${getRestrictedCommandsLogName()}`;
+                const dangerousLog = `${basePath}/${getDangerousCommandsLogName()}`;
 
                 const sshResult = await syncLogFile(conn, sshLog, {
                     type: 'normal',
@@ -294,8 +424,17 @@ export const syncCommandLogs = async () => {
                     type: 'restricted',
                     command_status: 'blocked',
                 });
+                const dangerousResult = await syncLogFile(conn, dangerousLog, {
+                    type: 'dangerous',
+                    command_status: 'blocked',
+                });
 
-                fileSynced = sshResult.synced + restrictedResult.synced;
+                fileStats.push(
+                    { file: sshLog, ...sshResult },
+                    { file: restrictedLog, ...restrictedResult },
+                    { file: dangerousLog, ...dangerousResult },
+                );
+                fileSynced = sshResult.synced + restrictedResult.synced + dangerousResult.synced;
             } finally {
                 conn.end();
             }
@@ -309,6 +448,8 @@ export const syncCommandLogs = async () => {
             message: 'Command logs synced',
             synced: fileSynced,
             notified,
+            remoteConfigured: Boolean(remote),
+            files: fileStats,
         };
     } catch (error) {
         console.error('[CommandLogService] syncCommandLogs error:', error.message);
@@ -338,6 +479,7 @@ export const commandLogService = {
     isAlertWorthyCommandLog,
     notifyCommandLogAlert,
     parseCommandLogLine,
+    parsePipeDelimitedCommandLogLine,
     processPendingCommandLogNotifications,
     syncCommandLogs,
     startCommandLogSyncOnStartup,
