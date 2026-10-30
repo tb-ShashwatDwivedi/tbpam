@@ -3,6 +3,7 @@ import { X, Calendar, Mail, Plus, Trash2, Clock } from 'lucide-react';
 import {
   FormInput,
 } from "@tb/cybersio-platform-shared";
+import { validateRecipients } from "../../utils/reportRecipients";
 const REPORT_TYPES = [
   'Audit Report',  'Session Activity',
   'Password Rotation',
@@ -37,6 +38,7 @@ const ScheduleReportModal = ({ reportType, schedule, onClose, onSave }) => {
   const [dayOfWeek, setDayOfWeek] = useState('Monday');
   const [dayOfMonth, setDayOfMonth] = useState('1');
   const [recipients, setRecipients] = useState(['']);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (isEdit) {
@@ -65,6 +67,7 @@ const ScheduleReportModal = ({ reportType, schedule, onClose, onSave }) => {
       setType(reportType.title || '');
       setName(`${reportType.title} — ${frequency}`);
     }
+    setError('');
   }, [isEdit, schedule?.id, reportType?.title]);
 
   useEffect(() => {
@@ -74,11 +77,25 @@ const ScheduleReportModal = ({ reportType, schedule, onClose, onSave }) => {
   }, [type, frequency]);
 
   const addRecipient = () => setRecipients(prev => [...prev, '']);
-  const removeRecipient = (i) => setRecipients(prev => prev.filter((_, idx) => idx !== i));
-  const updateRecipient = (i, val) => setRecipients(prev => prev.map((r, idx) => idx === i ? val : r));
+  const removeRecipient = (i) => {
+    setError('');
+    setRecipients(prev => prev.filter((_, idx) => idx !== i));
+  };
+  const updateRecipient = (i, val) => {
+    setError('');
+    setRecipients(prev => prev.map((r, idx) => idx === i ? val : r));
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
+
+    const { valid, message, recipients: filled } = validateRecipients(recipients);
+    if (!valid) {
+      setError(message);
+      return;
+    }
+    setError('');
+
     onSave({
       name,
       type,
@@ -87,7 +104,7 @@ const ScheduleReportModal = ({ reportType, schedule, onClose, onSave }) => {
       runTime,
       dayOfWeek: frequency === 'Weekly' ? dayOfWeek : undefined,
       dayOfMonth: frequency === 'Monthly' ? dayOfMonth : undefined,
-      recipients: recipients.filter(Boolean),
+      recipients: filled,
     });
 
   };
@@ -210,13 +227,16 @@ const ScheduleReportModal = ({ reportType, schedule, onClose, onSave }) => {
             <div className="flex items-center gap-2">
               <Mail className="w-4 h-4 text-gray-500" />
               <span className="text-sm font-medium text-gray-800 dark:text-white">Email Distribution</span>
+              <span className="text-xs font-medium text-red-500 dark:text-red-400">*</span>
               <span className="ml-auto text-xs text-gray-400">Report auto-sent on completion</span>
             </div>
             <div className="space-y-2">
               {recipients.map((r, i) => (
                 <div key={i} className="flex gap-2">
                   <input
-                    type="email"
+                    type="text"
+                    inputMode="email"
+                    autoComplete="email"
                     placeholder="recipient@company.com"
                     value={r}
                     onChange={e => updateRecipient(i, e.target.value)}
@@ -241,6 +261,9 @@ const ScheduleReportModal = ({ reportType, schedule, onClose, onSave }) => {
                 <Plus className="w-3.5 h-3.5" />
                 Add recipient
               </button>
+              {error && (
+                <p className="text-xs text-red-500 dark:text-red-400">{error}</p>
+              )}
             </div>
           </div>
 
