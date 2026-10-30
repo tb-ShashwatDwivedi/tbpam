@@ -22,6 +22,7 @@ const CommandRequestModal = ({ isOpen, onClose, asset, onSuccess }) => {
   const [loading, setLoading] = useState(false);
   const [restrictionLoading, setRestrictionLoading] = useState(false);
   const [commandRestricted, setCommandRestricted] = useState(null);
+  const [commandAlreadyApproved, setCommandAlreadyApproved] = useState(false);
   const [restrictionMessage, setRestrictionMessage] = useState('');
 
   useEffect(() => {
@@ -34,12 +35,14 @@ const CommandRequestModal = ({ isOpen, onClose, asset, onSuccess }) => {
     });
     setErrors({});
     setCommandRestricted(null);
+    setCommandAlreadyApproved(false);
     setRestrictionMessage('');
   }, [isOpen, asset?.identifier]);
 
   useEffect(() => {
     if (!isOpen || !asset?.identifier || !formData.command?.trim()) {
       setCommandRestricted(null);
+      setCommandAlreadyApproved(false);
       setRestrictionMessage('');
       setRestrictionLoading(false);
       return;
@@ -55,7 +58,9 @@ const CommandRequestModal = ({ isOpen, onClose, asset, onSuccess }) => {
         });
         if (cancelled) return;
         const restricted = Boolean(res?.data?.restricted);
+        const alreadyApproved = Boolean(res?.data?.already_approved);
         setCommandRestricted(restricted);
+        setCommandAlreadyApproved(alreadyApproved);
         setRestrictionMessage(
           restricted
             ? ''
@@ -91,6 +96,8 @@ const CommandRequestModal = ({ isOpen, onClose, asset, onSuccess }) => {
     }
     if (!formData.command?.trim()) {
       next.command = 'Command is required';
+    } else if (commandAlreadyApproved) {
+      next.command = 'This command is already approved for this asset.';
     } else if (commandRestricted === false) {
       next.command =
         restrictionMessage ||
@@ -153,7 +160,7 @@ const CommandRequestModal = ({ isOpen, onClose, asset, onSuccess }) => {
 
   const initials = (asset.name || 'A').slice(0, 2).toUpperCase();
   const submitDisabled =
-    loading || restrictionLoading || commandRestricted === false;
+    loading || restrictionLoading || commandRestricted === false || commandAlreadyApproved;
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Request Command Access" size="lg">
@@ -221,7 +228,16 @@ const CommandRequestModal = ({ isOpen, onClose, asset, onSuccess }) => {
           </div>
         )}
 
-        {!restrictionLoading && commandRestricted === true && formData.command?.trim() && (
+        {!restrictionLoading && commandAlreadyApproved && formData.command?.trim() && (
+          <div className="rounded-lg bg-green-50 dark:bg-green-950/40 border border-green-200 dark:border-green-800 px-4 py-3 text-sm text-green-900 dark:text-green-200">
+            This command is already approved for this asset. You do not need to submit another request.
+          </div>
+        )}
+
+        {!restrictionLoading &&
+          commandRestricted === true &&
+          !commandAlreadyApproved &&
+          formData.command?.trim() && (
           <div className="rounded-lg bg-green-50 dark:bg-green-950/40 border border-green-200 dark:border-green-800 px-4 py-3 text-sm text-green-900 dark:text-green-200">
             This command is restricted for you on this asset. You may submit a request for approval.
           </div>

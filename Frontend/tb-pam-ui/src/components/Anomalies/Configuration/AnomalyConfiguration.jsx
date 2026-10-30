@@ -42,7 +42,8 @@ const AnomalyConfiguration = () => {
                 Privileged Session Anomaly Detection
               </h1>
               <p className="mt-1 max-w-3xl text-sm text-slate-600 dark:text-slate-400">
-                Configure detection thresholds and automated responses for each anomaly type.
+                {/* Configure detection thresholds and automated responses for each anomaly type. */}
+                Configure detection thresholds for each anomaly type.
                 Changes apply to all future sessions immediately.
               </p>
             </div>

@@ -4,6 +4,12 @@ export const SCRIPT_TYPES = [
   { label: 'PowerShell', value: 'PowerShell' },
   { label: 'Ruby', value: 'Ruby' },
 ];
+
+/** Create / edit script modal — supported runtimes only */
+export const CREATE_SCRIPT_TYPES = [
+  { label: 'Bash', value: 'Bash' },
+  { label: 'PowerShell', value: 'PowerShell' },
+];
 export const ALL_ASSETS = [
   { id: 1,  name: 'AD_RDP',               protocol: 'rdp' },
   { id: 4,  name: 'vault-server19',        protocol: 'ssh' },

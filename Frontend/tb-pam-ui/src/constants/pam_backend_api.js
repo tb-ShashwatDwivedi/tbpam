@@ -3,6 +3,10 @@ export const getBackendBaseUrl = () => localStorage.getItem('BACKEND_URL') || ''
 export const BACKEND_BASE_URL = getBackendBaseUrl();
 export const PAM_TOOL_LUNA_URL = localStorage.getItem('PAM_LUNA_URL')
 
+/** Encode username / id for URL path segments (#, $, %, etc.). */
+export const encodePathSegment = (value) =>
+    encodeURIComponent(String(value ?? '').trim());
+
 /** URLSearchParams stringifies undefined as "undefined" — strip empty optional query params. */
 const queryString = (base) => {
     const q = new URLSearchParams();
@@ -41,10 +45,10 @@ export const PAM_BACKEND_API = {
     USERS: `/v1/tbpam/users`,
     SEARCH_USERS: (page, limit, search = "") =>
         `/v1/tbpam/users?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`,
-    DELETE_USER: (user_id) => `/v1/tbpam/users/${user_id}`,
+    DELETE_USER: (user_id) => `/v1/tbpam/users/${encodePathSegment(user_id)}`,
     CREATE_USER: `/v1/tbpam/users`,
     ACCEPT_TERMS_AND_CONDITIONS: `/v1/tbpam/profile`,
-    EDIT_USER: (user_id) => `/v1/tbpam/users/${user_id}`,
+    EDIT_USER: (user_id) => `/v1/tbpam/users/${encodePathSegment(user_id)}`,
     GROUPS: `/v1/tbpam/groups`,
     SEARCH_GROUPS: (page, limit, search = '') =>
         `/v1/tbpam/groups?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`,
@@ -86,9 +90,10 @@ export const PAM_BACKEND_API = {
     EDIT_COMMAND_GROUP: (command_group_id) => `/v1/tbpam/command-groups/${command_group_id}`,
     WORKBENCHASSET: `/v1/tbpam/tree`,
     WORKBENCH: `/v1/tbpam/workbench/assets`,
-    USER_PERMISSIONS: (user) => `/v1/tbpam/users/permission/${user}`,
-    USER_SYSTEM_PERMISSIONS: (user) => `/v1/tbpam/users/${user}/permissions`,
-    USER_GROUPS: (user) => `/v1/tbpam/users/groups/${user}`,
+    USER_PERMISSIONS: (user) => `/v1/tbpam/users/permission/${encodePathSegment(user)}`,
+    USER_SYSTEM_PERMISSIONS: (user) =>
+        `/v1/tbpam/users/${encodePathSegment(user)}/permissions`,
+    USER_GROUPS: (user) => `/v1/tbpam/users/groups/${encodePathSegment(user)}`,
     ACTIVE_CONNECTIONS: `/v1/tbpam/activeConnections`,
     HISTORY_CONNECTIONS: `/v1/tbpam/historyConnections`,
     EXPORT_HISTORY_CONNECTIONS: `/v1/tbpam/history-connections-export`,
@@ -179,6 +184,7 @@ export const PAM_BACKEND_API = {
     CREATE_COMMAND_GROUP: `/v1/tbpam/command-groups`,
     COMMAND_AUDIT_LOGS: `/v1/tbpam/command-logs`,
     COMMAND_AUDIT_LOGS_WITH_TYPE: (type) => `/v1/tbpam/command-logs?type=${type}`,
+    SYNC_COMMAND_LOGS: `/v1/tbpam/command-logs/sync`,
     EXPORT_COMMAND_AUDIT_LOGS: `/v1/tbpam/command-monitoring-export`,
     COMMAND_DASHBOARD_DATA: `/v1/tbpam/command-acl-dashboard-data`,
     UPDATE_ACL_POLICY: (policy_name) => `/v1/tbpam/acl-policies/${policy_name}`,
@@ -262,8 +268,18 @@ export const PAM_BACKEND_API = {
     ASSET_REQUEST_LOGS_ENDPOINT: `/v1/tbpam/asset-requests/logs`,
     ASSET_REQUEST_LOGS: (page = 0, limit = 10, search = '', requestId = '', status = '') =>
         `/v1/tbpam/asset-requests/logs?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}&request_id=${encodeURIComponent(requestId)}&status=${encodeURIComponent(status)}`,
-    WORKBENCH_ASSETS: (page = 0, limit = 10, search = '') =>
-        `/v1/tbpam/workbench/assets?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`,
+    WORKBENCH_ASSETS: (page = 0, limit = 10, search = '', filters = {}) => {
+        const params = new URLSearchParams({
+            page: String(page),
+            limit: String(limit),
+            search: search || '',
+        });
+        if (filters.protocol) params.set('protocol', filters.protocol);
+        if (filters.auth_mode) params.set('auth_mode', filters.auth_mode);
+        if (filters.eligibility) params.set('eligibility', filters.eligibility);
+        if (filters.user_scoped) params.set('user_scoped', 'true');
+        return `/v1/tbpam/workbench/assets?${params.toString()}`;
+    },
 
     // Security dashboard
     SECURITY_DASHBOARD_OVERVIEW: `/v1/tbpam/security/dashboard/overview`,

@@ -14,9 +14,9 @@ import {
 } from "@tb/cybersio-platform-shared";
 
 import {
-  AUTO_ACTION_OPTIONS,
+  // AUTO_ACTION_OPTIONS,
   SEVERITY_OPTIONS,
-  formatActionLabel,
+  // formatActionLabel,
   formatSeverityLabel,
   getAnomalyTitle,
   severityBadgeClass,
@@ -67,7 +67,7 @@ const AnomalyConfigCard = ({
     if (config.uses_time_window && config.time_window_minutes) {
       parts.push(`${config.time_window_minutes} min window`);
     }
-    parts.push(formatActionLabel(config.auto_action));
+    // parts.push(formatActionLabel(config.auto_action));
     return parts.join(" · ");
   }, [config]);
 
@@ -189,6 +189,7 @@ const AnomalyConfigCard = ({
         </div>
       </div>
 
+      {/* Automated Action — hidden from UI; restore imports + summary line above when re-enabling
       <div className="mt-4">
         <label className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
           <Zap className="h-3.5 w-3.5" />
@@ -206,6 +207,7 @@ const AnomalyConfigCard = ({
           ))}
         </div>
       </div>
+      */}
 
       <div className="mt-5 flex gap-3 border-t border-slate-200 pt-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700/70">
         <div className="text-sm text-slate-600 dark:text-slate-400">

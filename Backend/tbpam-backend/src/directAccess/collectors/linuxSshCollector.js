@@ -7,8 +7,10 @@ import {
   processLoginEvent,
   resolveCollectorSourceIps,
   shouldSkipCollectorSshLine,
+  isPamVaultBrokerNoiseLine,
+  loginDedupeWallSecond,
 } from '../correlation/directAccessCorrelator.js';
-import { isRfc3164AuthLogLine } from '../time/logEventTime.js';
+import { linuxWallSecondFromLine } from '../time/logEventTime.js';
 
 const SSH_READY_MS = 12000;
 const SSH_CMD_MS = 15000;
@@ -236,6 +238,17 @@ export const collectLinuxTarget = async (target) => {
     const data = parsed.data;
     if (!isRelevantSshAuthLine(data, line)) continue;
     if (
+      isPamVaultBrokerNoiseLine({
+        sourceIp: data.sourceClientIp,
+        message: data.message || line,
+        username: data.username,
+        authResult: data.authResult,
+        gatewayIps: directAccessConfig.gatewayIps,
+      })
+    ) {
+      continue;
+    }
+    if (
       shouldSkipCollectorSshLine({
         sourceIp: data.sourceClientIp,
         message: data.message || line,
@@ -253,16 +266,18 @@ export const collectLinuxTarget = async (target) => {
     if (eventTime < sinceDate) continue;
 
     // auth.log is read before journald, so the RFC3164 copy is the one that gets stored.
-    const wallSecond = Math.floor(
-      (isRfc3164AuthLogLine(line)
-        ? eventTime.getTime()
-        : eventTime.getTime() + LOG_WALL_OFFSET_MS) / 1000,
-    );
+    const wallSecond = linuxWallSecondFromLine(line, eventTime);
+    if (wallSecond == null) continue;
+    const dedupeWallSecond = loginDedupeWallSecond({
+      wallSecond,
+      sourceIp: data.sourceClientIp,
+      authResult: data.authResult,
+    });
     const loginKey = [
       data.username || '',
       String(data.sourceClientIp || '').split('/')[0],
       data.authResult || '',
-      wallSecond,
+      dedupeWallSecond,
     ].join('|');
     if (seenLogins.has(loginKey)) continue;
     seenLogins.add(loginKey);
@@ -278,7 +293,7 @@ export const collectLinuxTarget = async (target) => {
       username: data.username,
       sourceClientIp: data.sourceClientIp,
       authResult: data.authResult,
-      message: data.message,
+      wallSecond: dedupeWallSecond,
     });
 
     candidates.push({
@@ -296,9 +311,15 @@ export const collectLinuxTarget = async (target) => {
     });
   }
 
-  // One batched insert rather than one query per line — a big tail was hundreds of round trips
-  // per asset, competing with ordinary API traffic for pool connections.
-  const newRows = await directAccessRepository.insertLoginEventsBatch(candidates);
+  const byFingerprint = new Map();
+  for (const row of candidates) {
+    if (!byFingerprint.has(row.eventFingerprint)) {
+      byFingerprint.set(row.eventFingerprint, row);
+    }
+  }
+  const dedupedCandidates = [...byFingerprint.values()];
+
+  const newRows = await directAccessRepository.insertLoginEventsBatch(dedupedCandidates);
   const inserted = newRows.length;
 
   if (pullSession?.port) {

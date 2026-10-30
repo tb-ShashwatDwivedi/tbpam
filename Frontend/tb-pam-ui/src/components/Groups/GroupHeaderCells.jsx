@@ -9,17 +9,17 @@ export const GroupHeaderCells = (openEditModal, onDeleteClick) => {
       renderCell: (row) => (
         <span>{row?.row?.identifier}</span>
       )
+      
     },
-
     {
-      key: "disabled",
-      header: "Disabled",
-      flex: 1,
+      key: "systemPermissions",
+      header: "System permissions",
+      flex: 1.2,
       renderCell: (row) => (
-        <span>
-          {row?.row?.disabled===false ? "No":"Yes"}
+        <span className="whitespace-normal">
+          {row?.row?.systemPermissions || "-"}
         </span>
-      )
+      ),
     },
     {
       key: "actions",

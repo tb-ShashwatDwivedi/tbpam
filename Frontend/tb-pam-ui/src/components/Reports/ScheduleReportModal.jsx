@@ -3,6 +3,7 @@ import { X, Calendar, Mail, Plus, Trash2, Clock } from 'lucide-react';
 import {
   FormInput,
 } from "@tb/cybersio-platform-shared";
+import { validateRecipients } from "../../utils/reportRecipients";
 const REPORT_TYPES = [
   'Audit Report',  'Session Activity',
   'Password Rotation',
@@ -15,6 +16,13 @@ const FREQUENCIES = [
 ];
 
 const DAYS_OF_WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+const normalizeTimeForInput = (value) => {
+  if (!value) return '08:00';
+  const match = String(value).match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return '08:00';
+  return `${match[1].padStart(2, '0')}:${match[2]}`;
+};
 
 const inputCls = 'w-full rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
 const labelCls = 'block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1.5 uppercase tracking-wide';
@@ -30,20 +38,37 @@ const ScheduleReportModal = ({ reportType, schedule, onClose, onSave }) => {
   const [dayOfWeek, setDayOfWeek] = useState('Monday');
   const [dayOfMonth, setDayOfMonth] = useState('1');
   const [recipients, setRecipients] = useState(['']);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (isEdit) {
-      console.log(schedule,schedule.name)
       setName(schedule.name || '');
       setType(schedule.type || '');
       setFormat(schedule.format || 'PDF');
       setFrequency(schedule.frequency || 'Weekly');
-      setRecipients(schedule.recipients?.length ? schedule.recipients : ['']);
+      setRunTime(normalizeTimeForInput(schedule.run_time ?? schedule.runTime));
+      setDayOfWeek(schedule.day_of_week ?? schedule.dayOfWeek ?? 'Monday');
+      setDayOfMonth(String(schedule.day_of_month ?? schedule.dayOfMonth ?? '1'));
+      const rawRecipients = schedule.recipients;
+      const recipientList = Array.isArray(rawRecipients)
+        ? rawRecipients
+        : typeof rawRecipients === 'string'
+          ? (() => {
+              try {
+                const parsed = JSON.parse(rawRecipients);
+                return Array.isArray(parsed) ? parsed : [];
+              } catch {
+                return [];
+              }
+            })()
+          : [];
+      setRecipients(recipientList.length ? recipientList : ['']);
     } else if (reportType) {
       setType(reportType.title || '');
       setName(`${reportType.title} — ${frequency}`);
     }
-  }, []);
+    setError('');
+  }, [isEdit, schedule?.id, reportType?.title]);
 
   useEffect(() => {
     if (!isEdit && type) {
@@ -52,11 +77,25 @@ const ScheduleReportModal = ({ reportType, schedule, onClose, onSave }) => {
   }, [type, frequency]);
 
   const addRecipient = () => setRecipients(prev => [...prev, '']);
-  const removeRecipient = (i) => setRecipients(prev => prev.filter((_, idx) => idx !== i));
-  const updateRecipient = (i, val) => setRecipients(prev => prev.map((r, idx) => idx === i ? val : r));
+  const removeRecipient = (i) => {
+    setError('');
+    setRecipients(prev => prev.filter((_, idx) => idx !== i));
+  };
+  const updateRecipient = (i, val) => {
+    setError('');
+    setRecipients(prev => prev.map((r, idx) => idx === i ? val : r));
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
+
+    const { valid, message, recipients: filled } = validateRecipients(recipients);
+    if (!valid) {
+      setError(message);
+      return;
+    }
+    setError('');
+
     onSave({
       name,
       type,
@@ -65,7 +104,7 @@ const ScheduleReportModal = ({ reportType, schedule, onClose, onSave }) => {
       runTime,
       dayOfWeek: frequency === 'Weekly' ? dayOfWeek : undefined,
       dayOfMonth: frequency === 'Monthly' ? dayOfMonth : undefined,
-      recipients: recipients.filter(Boolean),
+      recipients: filled,
     });
 
   };
@@ -175,7 +214,7 @@ const ScheduleReportModal = ({ reportType, schedule, onClose, onSave }) => {
               <div>
                 <label className={labelCls}>Day of Month</label>
                 <select className={inputCls} value={dayOfMonth} onChange={e => setDayOfMonth(e.target.value)}>
-                  {Array.from({ length: 28 }, (_, i) => i + 1).map(d => (
+                  {Array.from({ length: 30 }, (_, i) => i + 1).map(d => (
                     <option key={d} value={String(d)}>{d}</option>
                   ))}
                 </select>
@@ -188,13 +227,16 @@ const ScheduleReportModal = ({ reportType, schedule, onClose, onSave }) => {
             <div className="flex items-center gap-2">
               <Mail className="w-4 h-4 text-gray-500" />
               <span className="text-sm font-medium text-gray-800 dark:text-white">Email Distribution</span>
+              <span className="text-xs font-medium text-red-500 dark:text-red-400">*</span>
               <span className="ml-auto text-xs text-gray-400">Report auto-sent on completion</span>
             </div>
             <div className="space-y-2">
               {recipients.map((r, i) => (
                 <div key={i} className="flex gap-2">
                   <input
-                    type="email"
+                    type="text"
+                    inputMode="email"
+                    autoComplete="email"
                     placeholder="recipient@company.com"
                     value={r}
                     onChange={e => updateRecipient(i, e.target.value)}
@@ -219,6 +261,9 @@ const ScheduleReportModal = ({ reportType, schedule, onClose, onSave }) => {
                 <Plus className="w-3.5 h-3.5" />
                 Add recipient
               </button>
+              {error && (
+                <p className="text-xs text-red-500 dark:text-red-400">{error}</p>
+              )}
             </div>
           </div>
 

@@ -38,11 +38,6 @@ const CreateEditAclPolicyModal = ({
   const [policyNameError, setPolicyNameError] = useState("");
   const [usersError, setUsersError] = useState("");
   const [deviceError, setDeviceError] = useState("");
-  useEffect(() => {
-
-    console.log(deviceOptions)
-    console.log(selectedDeviceValues)
-  }, [deviceOptions])
   const handleChange = (key, value) => {
     setFormValues((prev) => ({
       ...prev,
@@ -185,7 +180,7 @@ const CreateEditAclPolicyModal = ({
               onChange={(e) => handleChange("status", e.target.value)}
             />
 
-            <FormRadio
+            {/* <FormRadio
               label="Stop Evaluation On Match"
               options={[
                 { label: "Yes", value: true },
@@ -198,7 +193,7 @@ const CreateEditAclPolicyModal = ({
                   e.target.value === "true"
                 )
               }
-            />
+            /> */}
 
             <FormInput
               label="Custom Deny Message"

@@ -179,8 +179,18 @@ assetRequestController.listAvailableAssets = async (req, res) => {
         const page = parseInt(req.query.page, 10) || 0;
         const limit = parseInt(req.query.limit, 10) || 10;
         const search = req.query.search || '';
+        const protocol = req.query.protocol || '';
+        const authMode = req.query.auth_mode || req.query.authMode || '';
+        const eligibility = req.query.eligibility || '';
 
-        const result = await assetRequestService.listAvailableAssets({ page, limit, search });
+        const result = await assetRequestService.listAvailableAssets({
+            page,
+            limit,
+            search,
+            protocol,
+            authMode,
+            eligibility,
+        });
         res.status(result.status).json(result);
     } catch (error) {
         console.error('[AssetRequest] listAvailableAssets error:', error.message);

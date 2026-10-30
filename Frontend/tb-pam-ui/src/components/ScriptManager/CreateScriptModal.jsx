@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { X, Terminal } from 'lucide-react';
-import { SCRIPT_TYPES } from './data';
+import { CREATE_SCRIPT_TYPES } from './data';
 import { FormInput, FormSelect, FormMultiSelect } from "@tb/cybersio-platform-shared";
 import { getApiData, postApiData, putApiData } from '../../utils/api_new';
 import { PAM_BACKEND_API } from '../../constants/pam_backend_api';
+import { VAULT_SSH_WORKBENCH_PARAMS, mapWorkbenchConnectionToDeviceOption } from '../../utils/requestAccessUtils';
 import toast from 'react-hot-toast';
 
 const inputCls = 'w-full px-3 py-2 rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
@@ -47,21 +48,15 @@ const CreateScriptModal = ({ script, onClose, onSuccess }) => {
     }
   }, [script]);
 
-  const extractAssets = (node, result = []) => {
-    node?.childConnections?.forEach(c =>
-      result.push({ label: c.name, value: String(c.identifier), type: 'connection' })
-    );
-    node?.childConnectionGroups?.forEach(g => {
-      result.push({ label: g.name, value: String(g.identifier), type: 'connectionGroup' });
-      extractAssets(g, result);
-    });
-    return result;
-  };
-
   const fetchAssets = async () => {
-    const res = await getApiData(PAM_BACKEND_API.WORKBENCHASSET);
-    const tree = res?.data ?? res ?? {};
-    const mapped = extractAssets(tree);
+    const res = await getApiData(
+      PAM_BACKEND_API.WORKBENCH_ASSETS(0, 5000, '', VAULT_SSH_WORKBENCH_PARAMS),
+    );
+    const connections = res?.data?.childConnections ?? [];
+    const mapped = connections.map((c) => ({
+      ...mapWorkbenchConnectionToDeviceOption(c),
+      type: 'connection',
+    }));
     setAllAssets(mapped);
     setAssets(mapped.slice(0, LIMIT));
     setAssetPage(0);
@@ -160,7 +155,7 @@ const CreateScriptModal = ({ script, onClose, onSuccess }) => {
               label="Type"
               value={form.type}
               onChange={e => set('type', e.target.value)}
-              options={SCRIPT_TYPES}
+              options={CREATE_SCRIPT_TYPES}
             />
           </div>
 

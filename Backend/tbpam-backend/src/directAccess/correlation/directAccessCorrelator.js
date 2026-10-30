@@ -15,6 +15,23 @@ export const normalizeSourceIp = (ip) => {
   return raw.split('/')[0];
 };
 
+/** Collapse multiple gateway Accepteds in one PAM open into one dedupe bucket (ingest + list). */
+export const loginDedupeWallSecond = ({
+  wallSecond,
+  sourceIp,
+  authResult,
+  gatewayIps = directAccessConfig.gatewayIps,
+  burstSec = directAccessConfig.pamGatewayLoginBurstSec,
+}) => {
+  if (authResult !== 'accepted') return wallSecond;
+  const ip = normalizeSourceIp(sourceIp);
+  const gateways = new Set((gatewayIps || []).map(normalizeSourceIp));
+  if (!ip || !gateways.has(ip)) return wallSecond;
+  const burst = Number(burstSec);
+  if (!Number.isFinite(burst) || burst <= 0) return wallSecond;
+  return Math.floor(wallSecond / burst) * burst;
+};
+
 /**
  * True only for the SSH session this collect opened (IP + client port from SSH_CLIENT).
  * Other logins from the same server IP stay in the table.
@@ -57,6 +74,29 @@ export const shouldSkipCollectorSshLine = ({
       const port = extractSshClientPortFromMessage(message);
       if (port && knownCollectorPorts?.has(String(port))) return true;
     }
+  }
+  return false;
+};
+
+/** Vault broker rotation probes gateway SSH as VAULT_SSH_USER before Guacamole opens the session. */
+export const isPamVaultBrokerNoiseLine = ({
+  sourceIp,
+  message,
+  username,
+  authResult,
+  gatewayIps,
+  vaultSshUser = process.env.VAULT_SSH_USER || 'vault-ssh',
+}) => {
+  if (authResult !== 'failed') return false;
+  const ip = normalizeSourceIp(sourceIp);
+  const gateways = new Set((gatewayIps || []).map(normalizeSourceIp));
+  if (!ip || !gateways.has(ip)) return false;
+  const brokerUser = String(vaultSshUser || 'vault-ssh').trim().toLowerCase();
+  const osUser = String(username || '').trim().toLowerCase();
+  if (brokerUser && osUser === brokerUser) return true;
+  const msg = String(message || '');
+  if (brokerUser && new RegExp(`Invalid user\\s+${brokerUser.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(msg)) {
+    return true;
   }
   return false;
 };

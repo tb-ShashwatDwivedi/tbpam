@@ -26,7 +26,8 @@ import { createSSHConnection, executeSSHCommand, addHostToInventory, addHostsToI
 import geoip from "geoip-lite";
 import { isArray } from "util";
 import { notificationService } from "./notificationService.js";
-import { listConnectionAssets } from "./connectionAssetsService.js";
+import { listConnectionAssets, getVaultSshConnectionsByIds } from "./connectionAssetsService.js";
+import { resolveCollectorCredentials } from "../directAccess/credentials/resolveCredentials.js";
 import PDFDocument from "pdfkit";
 import * as XLSX from "xlsx";
 import { log } from "console";
@@ -43,6 +44,7 @@ import {
 } from "./cybersioSyncService.js";
 import { isPlaceholderEmail, resolveCanonicalEmail } from "./emailSync.js";
 import { getAdminToken } from "./itsmService.js";
+import { shouldListAllActiveConnections } from "../helpers/guacamoleSystemPermission.js";
 import { normalizeClientIp } from "../helpers/ipUtils.js";
 import {
     resolveCoreUrlByToken,
@@ -51,6 +53,7 @@ import {
 } from "./coreTokenService.js";
 import { buildCoreClientUrl, buildRecordingUrl } from "../helpers/coreUrlBuilder.js";
 import { toReportFilePayload } from "../helpers/reportFilePayload.js";
+import { getReportBrandImageBuffers, formatReportGeneratedOn } from "../helpers/reportBranding.js";
 import { syncCommandLogs as syncCommandLogsFromService } from "./commandLogService.js";
 
 // services
@@ -808,8 +811,25 @@ service.getChartData = async (chart, after, before, points) => {
 
 // workbench assets (DB-backed; replaces /tree for UI lists)
 
-service.workbenchAssets = ({ page = 0, limit = 10, search = '' }) =>
-    listConnectionAssets({ page, limit, search });
+service.workbenchAssets = ({
+    page = 0,
+    limit = 10,
+    search = '',
+    protocol = '',
+    authMode = '',
+    eligibility = '',
+    username = '',
+    userScoped = false,
+}) => listConnectionAssets({
+    page,
+    limit,
+    search,
+    protocol,
+    authMode,
+    eligibility,
+    username,
+    userScoped,
+});
 
 // tree (legacy Guacamole proxy — prefer GET /workbench/assets)
 
@@ -847,14 +867,30 @@ service.tree = async ({ token, page = 0, limit = 1000, search = '' }) => {
 // activeConnections
 
 
-service.activeConnections = async ({ token, page = 0, limit = 10, search = '' }) => {
-    const activeConnectionsData = await getHelperFunction({ url: BACKEND_API.ACTIVE_CONNECTIONS, token });
+const guacamoleActiveConnectionsArray = (payload) =>
+    Array.isArray(payload?.data) ? payload.data : Object.values(payload?.data || {});
+
+service.activeConnections = async ({ token, username, page = 0, limit = 10, search = '' }) => {
+    let guacToken = token;
+    if (await shouldListAllActiveConnections(username)) {
+        try {
+            guacToken = await getAdminToken();
+        } catch (error) {
+            console.warn(
+                '[activeConnections] auditor needs TBPAM_CORE_API_ADMIN_* for all sessions:',
+                error.message,
+            );
+        }
+    }
+
+    const activeConnectionsData = await getHelperFunction({
+        url: BACKEND_API.ACTIVE_CONNECTIONS,
+        token: guacToken,
+    });
 
     if (activeConnectionsData.status !== 200) return activeConnectionsData;
 
-    const connectionsArray = Array.isArray(activeConnectionsData?.data)
-        ? activeConnectionsData.data
-        : Object.values(activeConnectionsData?.data || {});
+    const connectionsArray = guacamoleActiveConnectionsArray(activeConnectionsData);
 
     // Filter out entries with an empty username
     const filtered = connectionsArray.filter(c => c.username && c.username.trim() !== '' && c.username.trim() !== '-');
@@ -895,7 +931,6 @@ const normalizeToArray = (value) => {
 // historyConnections
 service.historyConnections = async ({ search_query, token, page, limit, search, interval, startDate, endDate }) => {
     const historyConnectionData = await getHelperFunction({ url: BACKEND_API.GET_HISTORY_CONNECTIONS(search_query), token });
-    // console.log("------------historyConnectionData--------------------", historyConnectionData.status);
     if (historyConnectionData.status !== 200) return historyConnectionData;
 
     let data = normalizeToArray(historyConnectionData?.data).filter(c => c.username && c.username.trim() !== '');
@@ -968,7 +1003,7 @@ service.historyConnectionsExport = async ({ token, search_query = '', interval =
         if (historyConnectionData.status !== 200) return historyConnectionData;
 
         let data = normalizeToArray(historyConnectionData?.data).filter(
-            (c) => c.username && c.username.trim() !== ''
+            (c) => c.username && c.username.trim() !== '',
         );
 
         if (search) {
@@ -994,7 +1029,18 @@ service.historyConnectionsExport = async ({ token, search_query = '', interval =
             });
         }
 
-        data = data.map(({ logs, attributes, sharingProfileIdentifier, sharingProfileName, ...rest }) => rest);
+        data = data.map(
+            ({
+                logs,
+                attributes,
+                sharingProfileIdentifier,
+                sharingProfileName,
+                identifier,
+                uuid,
+                active,
+                ...rest
+            }) => rest,
+        );
 
         return { status: 200, data };
     } catch (error) {
@@ -1692,6 +1738,52 @@ service.deleteUserByUsername = async (payload = {}, currentUser = null) => {
 // groups
 
 
+const enrichUserGroupsForList = async (groupsArray) => {
+    if (!groupsArray?.length) return groupsArray;
+
+    try {
+        const [statsRes, permRes] = await Promise.all([
+            query(`
+                SELECT ge.name AS identifier,
+                    COUNT(DISTINCT CASE WHEN me.type = 'USER' THEN ugm.member_entity_id END)::int AS member_user_count,
+                    COUNT(DISTINCT CASE WHEN me.type = 'USER_GROUP' THEN ugm.member_entity_id END)::int AS member_group_count
+                FROM guacamole_entity ge
+                INNER JOIN guacamole_user_group gug ON gug.entity_id = ge.entity_id
+                LEFT JOIN guacamole_user_group_member ugm ON ugm.user_group_id = gug.user_group_id
+                LEFT JOIN guacamole_entity me ON me.entity_id = ugm.member_entity_id
+                WHERE ge.type = 'USER_GROUP'
+                GROUP BY ge.name
+            `),
+            query(`
+                SELECT ge.name AS identifier,
+                    string_agg(DISTINCT gsp.permission::text, ', ' ORDER BY gsp.permission::text) AS system_permissions
+                FROM guacamole_entity ge
+                INNER JOIN guacamole_system_permission gsp ON gsp.entity_id = ge.entity_id
+                WHERE ge.type = 'USER_GROUP'
+                GROUP BY ge.name
+            `),
+        ]);
+
+        const statsByName = new Map((statsRes.rows || []).map((r) => [r.identifier, r]));
+        const permsByName = new Map((permRes.rows || []).map((r) => [r.identifier, r.system_permissions]));
+
+        return groupsArray.map((group) => {
+            const id = group?.identifier;
+            const stats = statsByName.get(id);
+            const systemPermissions = permsByName.get(id) || '';
+            return {
+                ...group,
+                memberUserCount: stats?.member_user_count ?? 0,
+                memberGroupCount: stats?.member_group_count ?? 0,
+                systemPermissions,
+            };
+        });
+    } catch (err) {
+        console.warn('[groups] list enrichment failed:', err.message);
+        return groupsArray;
+    }
+};
+
 service.groups = async ({ token, page = 0, limit = 10, search = '' }) => {
     const groupsData = await getHelperFunction({ url: BACKEND_API.GET_GROUPS, token });
 
@@ -1702,15 +1794,16 @@ service.groups = async ({ token, page = 0, limit = 10, search = '' }) => {
         ? groupsData.data
         : Object.values(groupsData?.data || {});
 
+    const enrichedGroups = await enrichUserGroupsForList(groupsArray);
 
     return {
         status: 200,
         ...paginationHelper({
-            data: groupsArray,
+            data: enrichedGroups,
             page: page,
             limit: limit,
             search: search,
-            searchable: ['identifier', 'attributes']
+            searchable: ['identifier', 'systemPermissions']
         })
     };
 }
@@ -1860,9 +1953,17 @@ service.createConnection = async (data, token, currentUser) => {
     return result;
 }
 
-service.killConnection = async (data, token) => {
-    return await pathcHelperFunction({ url: BACKEND_API.ACTIVE_CONNECTIONS, data: data, token })
-}
+service.killConnection = async (data, token, username) => {
+    let guacToken = token;
+    if (await shouldListAllActiveConnections(username)) {
+        try {
+            guacToken = await getAdminToken();
+        } catch {
+            /* fall back to user token */
+        }
+    }
+    return await pathcHelperFunction({ url: BACKEND_API.ACTIVE_CONNECTIONS, data, token: guacToken });
+};
 // createConnectionGroup
 service.createConnectionGroup = async (data, token) => {
     const result = await postHelperFunction({ url: BACKEND_API.CONNECTION_GROUPS, data: data, token });
@@ -3111,13 +3212,25 @@ service.getTotalManagedCredentials = async () => {
 service.getRotationToday = async () => {
     try {
         const rotationQuery = `
-        SELECT COUNT(*)::int AS rotation_count
+        SELECT
+            COUNT(*)::int AS rotation_count,
+            COUNT(*) FILTER (
+                WHERE message ILIKE '%successful%'
+                   OR message ILIKE '%success%'
+                   OR message ILIKE '%rotated%'
+            )::int AS successful,
+            COUNT(*) FILTER (
+                WHERE message ILIKE '%failure%'
+                   OR message ILIKE '%fail%'
+                   OR message ILIKE '%failed%'
+            )::int AS failed
         FROM notification_events
         WHERE event_type = 'hsm_events'
           AND (
                 message ILIKE '%Password rotation%'
              OR message ILIKE '%Password rotated%'
           )
+          AND created_at >= date_trunc('day', NOW())
     `;
         const res = await query(rotationQuery, []);
        
@@ -4640,6 +4753,16 @@ service.updateCommandAclPolicy = async (id, data, performed_by) => {
     }
 }
 
+const appendCommandLogTypeFilter = (type, conditions, params, nextParamIndex) => {
+    if (!type) return nextParamIndex;
+    if (String(type).toLowerCase() === 'audit') {
+        conditions.push(`type IN ('restricted', 'dangerous')`);
+        return nextParamIndex;
+    }
+    conditions.push(`type = $${nextParamIndex}`);
+    params.push(type);
+    return nextParamIndex + 1;
+};
 
 service.getCommandLogs = async ({
     page = 0,
@@ -4662,10 +4785,7 @@ service.getCommandLogs = async ({
         const conditions = [];
         const params = [];
 
-        if (type) {
-            conditions.push(`type = $${paramIndex++}`);
-            params.push(type);
-        }
+        paramIndex = appendCommandLogTypeFilter(type, conditions, params, paramIndex);
 
         if (username) {
             conditions.push(`username ILIKE $${paramIndex++}`);
@@ -4705,7 +4825,7 @@ service.getCommandLogs = async ({
         };
 
         if (interval && intervalMap[interval]) {
-            conditions.push(`created_at >= NOW() - ($${paramIndex++})::interval`);
+            conditions.push(`timestamp >= NOW() - ($${paramIndex++})::interval`);
             params.push(intervalMap[interval]);
         }
 
@@ -4791,10 +4911,7 @@ service.exportCommandLogs = async ({
         const conditions = [];
         const params = [];
 
-        if (type) {
-            conditions.push(`type = $${paramIndex++}`);
-            params.push(type);
-        }
+        paramIndex = appendCommandLogTypeFilter(type, conditions, params, paramIndex);
 
         if (username) {
             conditions.push(`username ILIKE $${paramIndex++}`);
@@ -4833,7 +4950,7 @@ service.exportCommandLogs = async ({
         };
 
         if (interval && intervalMap[interval]) {
-            conditions.push(`created_at >= NOW() - ($${paramIndex++})::interval`);
+            conditions.push(`timestamp >= NOW() - ($${paramIndex++})::interval`);
             params.push(intervalMap[interval]);
         }
 
@@ -4929,13 +5046,17 @@ service.getCommandMonitoringByInterval = async ({ interval = '1d', type, search 
             throw new Error('Invalid interval');
         }
 
-        const conditions = [`created_at >= NOW() - INTERVAL '${intervalMap[interval]}'`];
+        const conditions = [`timestamp >= NOW() - INTERVAL '${intervalMap[interval]}'`];
         const values = [];
         const normalizedSearch = search !== undefined && search !== null ? String(search).trim() : '';
 
         if (type) {
-            values.push(type);
-            conditions.push(`type = $${values.length}`);
+            if (String(type).toLowerCase() === 'audit') {
+                conditions.push(`type IN ('restricted', 'dangerous')`);
+            } else {
+                values.push(type);
+                conditions.push(`type = $${values.length}`);
+            }
         }
 
         if (normalizedSearch) {
@@ -4948,10 +5069,10 @@ service.getCommandMonitoringByInterval = async ({ interval = '1d', type, search 
         const text = `
             SELECT 
                 asset_ip, connection_session_id, session_id, 
-                username, execution_path, command, type, command_status, created_at
+                username, execution_path, command, type, command_status, timestamp, created_at
             FROM command_logs
             WHERE ${conditions.join(' AND ')}
-            ORDER BY created_at DESC
+            ORDER BY timestamp DESC
         `;
 
         const res = await query(text, values);
@@ -7980,6 +8101,7 @@ const computeNextRun = (frequency, runTime = '08:00', dayOfWeek, dayOfMonth) => 
 const buildReportEmailBody = (typeLabel, format, dateRange, rowCount, generatedBy, monthLabel) => {
     const ts = new Date().toISOString();
     const dateRangeLabel = (dateRange || '').replace(/_/g, ' ');
+
     return `
     <div style="font-family:Arial,sans-serif;background:#f4f6f9;padding:20px;">
         <div style="max-width:600px;margin:auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,0.08);">
@@ -7988,13 +8110,14 @@ const buildReportEmailBody = (typeLabel, format, dateRange, rowCount, generatedB
                 <p style="margin:4px 0 0;font-size:13px;opacity:0.85;">${typeLabel} — ${monthLabel}</p>
             </div>
             <div style="padding:20px;">
+                <p style="margin:0 0 14px;font-size:14px;color:#334155;">Your scheduled report is attached. Summary:</p>
                 <table style="width:100%;border-collapse:collapse;font-size:14px;">
                     <tr><td style="padding:8px 12px;font-weight:600;border-bottom:1px solid #eee;">Report Type</td><td style="padding:8px 12px;border-bottom:1px solid #eee;">${typeLabel}</td></tr>
                     <tr><td style="padding:8px 12px;font-weight:600;border-bottom:1px solid #eee;">Format</td><td style="padding:8px 12px;border-bottom:1px solid #eee;">${format}</td></tr>
                     <tr><td style="padding:8px 12px;font-weight:600;border-bottom:1px solid #eee;">Date Range</td><td style="padding:8px 12px;border-bottom:1px solid #eee;">${dateRangeLabel}</td></tr>
                     <tr><td style="padding:8px 12px;font-weight:600;border-bottom:1px solid #eee;">Records</td><td style="padding:8px 12px;border-bottom:1px solid #eee;">${rowCount}</td></tr>
                     <tr><td style="padding:8px 12px;font-weight:600;border-bottom:1px solid #eee;">Generated By</td><td style="padding:8px 12px;border-bottom:1px solid #eee;">${generatedBy}</td></tr>
-                    <tr><td style="padding:8px 12px;font-weight:600;">Timestamp</td><td style="padding:8px 12px;">${ts}</td></tr>
+                    <tr><td style="padding:8px 12px;font-weight:600;">Timestamp (UTC)</td><td style="padding:8px 12px;">${ts}</td></tr>
                 </table>
             </div>
             <div style="background:#f9fafb;padding:14px 20px;font-size:12px;color:#666;">
@@ -8056,6 +8179,58 @@ const buildExcelAttachmentBuffer = (rows = []) => {
     const worksheet = XLSX.utils.json_to_sheet(worksheetRows);
     XLSX.utils.book_append_sheet(workbook, worksheet, "Report");
     return XLSX.write(workbook, { type: "buffer", bookType: "xlsx" });
+};
+
+const drawReportPdfBrandHeader = (document, { reportName, typeLabel }) => {
+    const pageWidth = document.page.width;
+    const marginLeft = document.page.margins.left;
+    const marginRight = document.page.margins.right;
+    const contentWidth = pageWidth - marginLeft - marginRight;
+    const bannerTop = document.page.margins.top;
+    const bannerHeight = 92;
+    const title = reportName || `${typeLabel || "tbPAM"} Report`;
+    const generatedOn = formatReportGeneratedOn();
+    const { techBridgeLogo, cyberSioLogo } = getReportBrandImageBuffers();
+
+    document.save();
+    document.fillColor("#001F5B");
+    document.rect(0, bannerTop - 8, pageWidth, bannerHeight + 8).fill();
+    document.restore();
+
+    const logoY = bannerTop + 10;
+    if (techBridgeLogo) {
+        document.image(techBridgeLogo, marginLeft, logoY, { fit: [118, 44], align: "left", valign: "center" });
+    } else {
+        document.font("Helvetica-Bold").fontSize(11).fillColor("#ffffff")
+            .text("TechBridge", marginLeft, logoY + 14, { lineBreak: false });
+    }
+
+    if (cyberSioLogo) {
+        document.image(
+            cyberSioLogo,
+            pageWidth - marginRight - 118,
+            logoY + 4,
+            { fit: [118, 32], align: "right", valign: "center" },
+        );
+    } else {
+        document.font("Helvetica-Bold").fontSize(11).fillColor("#ffffff")
+            .text("CyberSIO", pageWidth - marginRight - 72, logoY + 14, { lineBreak: false });
+    }
+
+    const centerX = marginLeft + contentWidth * 0.24;
+    const centerW = contentWidth * 0.52;
+    document.font("Helvetica-Bold").fontSize(14).fillColor("#ffffff")
+        .text(title, centerX, bannerTop + 16, {
+            width: centerW,
+            align: "center",
+        });
+    document.font("Helvetica").fontSize(9).fillColor("#ffffff")
+        .text(`Generated On: ${generatedOn}`, centerX, bannerTop + 38, {
+            width: centerW,
+            align: "center",
+        });
+
+    document.y = bannerTop + bannerHeight + 12;
 };
 
 const buildPdfAttachmentBuffer = async ({ rows = [], reportName, typeLabel, dateRange, generatedBy }) => {
@@ -8124,12 +8299,7 @@ const buildPdfAttachmentBuffer = async ({ rows = [], reportName, typeLabel, date
         const generatedAt = new Date().toLocaleString("en-US", { hour12: false });
         const displayDateRange = String(dateRange || "").replace(/_/g, " ");
 
-        document.font("Helvetica-Bold").fontSize(18).fillColor(primaryColor)
-            .text(reportName || "tbPAM Report", { align: "left" });
-        document.moveDown(0.2);
-        document.font("Helvetica").fontSize(10).fillColor(mutedColor)
-            .text("Automated security report", { align: "left" });
-        document.moveDown(0.8);
+        drawReportPdfBrandHeader(document, { reportName, typeLabel });
 
         const infoBoxY = document.y;
         const infoBoxHeight = 72;
@@ -8764,23 +8934,15 @@ service.createScript = async ({
             ? tags.split(',').map(t => t.trim())
             : tags;
 
-        // ✅ Validate asset_ids
         if (asset_ids.length > 0) {
-            const validAssetCheck = await query(
-                `SELECT connection_id 
-                 FROM guacamole_connection 
-                 WHERE connection_id = ANY($1)`,
-                [asset_ids]
-            );
-
-            const validIds = validAssetCheck.rows.map(r => r.connection_id);
-            const invalid = asset_ids.filter(id => !validIds.includes(id));
-
+            const vaultSsh = await getVaultSshConnectionsByIds(asset_ids);
+            const validIds = vaultSsh.map((r) => r.connection_id);
+            const invalid = asset_ids.filter((id) => !validIds.includes(Number(id)));
             if (invalid.length > 0) {
                 return {
                     status: 400,
                     success: false,
-                    message: `Invalid asset IDs: ${invalid.join(",")}`
+                    message: `Only SSH protocol or Vault auth assets are allowed. Invalid: ${invalid.join(',')}`,
                 };
             }
         }
@@ -8846,23 +9008,15 @@ service.updateScript = async ({
             ? tags.split(',').map(t => t.trim())
             : tags;
 
-        // ✅ Validate asset_ids
         if (asset_ids.length > 0) {
-            const validAssetCheck = await query(
-                `SELECT connection_id 
-                 FROM guacamole_connection 
-                 WHERE connection_id = ANY($1)`,
-                [asset_ids]
-            );
-
-            const validIds = validAssetCheck.rows.map(r => r.connection_id);
-            const invalid = asset_ids.filter(id => !validIds.includes(id));
-
+            const vaultSsh = await getVaultSshConnectionsByIds(asset_ids);
+            const validIds = vaultSsh.map((r) => r.connection_id);
+            const invalid = asset_ids.filter((id) => !validIds.includes(Number(id)));
             if (invalid.length > 0) {
                 return {
                     status: 400,
                     success: false,
-                    message: `Invalid asset IDs: ${invalid.join(",")}`
+                    message: `Only SSH protocol or Vault auth assets are allowed. Invalid: ${invalid.join(',')}`,
                 };
             }
         }
@@ -8972,38 +9126,34 @@ service.scriptExecution = async ({
 
         const executionGroupId = uuidv4();
 
-        // ✅ Fetch hosts (optimized)
-        const hostRes = await query(
-            `SELECT saa.asset_id, gcp.parameter_value AS host
-             FROM script_access_assets saa
-             JOIN guacamole_connection_parameter gcp
-               ON saa.asset_id = gcp.connection_id
-             WHERE saa.script_id=$1
-               AND saa.asset_id=ANY($2)
-               AND gcp.parameter_name='hostname'`,
-            [scriptId, validAssets]
-        );
+        const targets = await getVaultSshConnectionsByIds(validAssets);
+        const targetById = new Map(targets.map((t) => [t.connection_id, t]));
 
-        const hostMap = {};
-        hostRes.rows.forEach(r => {
-            hostMap[r.asset_id] = r.host;
-        });
-
-        // ✅ Execute
         const results = await Promise.all(validAssets.map(async (assetId) => {
             const start = Date.now();
 
             try {
-                const host = hostMap[assetId];
-                if (!host) throw new Error("Host not found");
+                const target = targetById.get(Number(assetId));
+                if (!target?.hostname) {
+                    throw new Error('Asset is not an SSH Vault connection or hostname is missing');
+                }
 
-                const ssh = new SSH({
-                    host,
-                    port: 22,
-                    username: process.env.SERVICE_ACCOUNT_USER,
-                    password: process.env.SERVICE_ACCOUNT_PASSWORD
+                const creds = await resolveCollectorCredentials({
+                    connection_id: target.connection_id,
+                    hostname: target.hostname,
+                    ssh_port: target.ssh_port,
                 });
 
+                const sshOpts = {
+                    host: creds.host,
+                    port: creds.port || 22,
+                    username: creds.username,
+                };
+                if (creds.privateKey) sshOpts.privateKey = creds.privateKey;
+                else if (creds.password) sshOpts.password = creds.password;
+                else throw new Error('credential_unavailable: no password or key');
+
+                const ssh = new SSH(sshOpts);
                 await ssh.connect();
 
                 const command = path
@@ -9018,19 +9168,21 @@ service.scriptExecution = async ({
                     `INSERT INTO script_execution 
                     (execution_group_id, script_id, initiated_by, asset_id, status, output, duration)
                     VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-                    [executionGroupId, scriptId, username, assetId, "success", output, Date.now() - start],
+                    [executionGroupId, scriptId, username, assetId, "success", String(output ?? ''), Date.now() - start],
                     { isWrite: true }
                 );
 
-                return { asset_id: assetId, status: "success", host };
+                return { asset_id: assetId, status: "success", host: creds.host };
             } catch (err) {
+                const msg = String(err?.message || err);
                 await query(
                     `INSERT INTO script_execution 
                     (execution_group_id, script_id, initiated_by, asset_id, status, output, duration)
                     VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-                    [executionGroupId, scriptId, username, assetId, "failed", err.message, Date.now() - start],
+                    [executionGroupId, scriptId, username, assetId, "failed", msg, Date.now() - start],
                     { isWrite: true }
                 );
+                return { asset_id: assetId, status: "failed", error: msg };
             }
         }));
 

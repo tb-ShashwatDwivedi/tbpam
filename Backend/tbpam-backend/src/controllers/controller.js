@@ -197,7 +197,22 @@ controller.workbenchAssets = async (req, res) => {
         const page = parseInt(req.query.page, 10) || 0;
         const limit = parseInt(req.query.limit, 10) || 10;
         const search = req.query.search || '';
-        const response = await service.workbenchAssets({ page, limit, search });
+        const protocol = req.query.protocol || '';
+        const authMode = req.query.auth_mode || req.query.authMode || '';
+        const eligibility = req.query.eligibility || '';
+        const userScoped =
+            req.query.user_scoped === 'true' || req.query.user_scoped === '1';
+        const username = req.pam_current_user?.username || '';
+        const response = await service.workbenchAssets({
+            page,
+            limit,
+            search,
+            protocol,
+            authMode,
+            eligibility,
+            username,
+            userScoped,
+        });
         res.status(response.status || 200).json(response);
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -221,7 +236,13 @@ controller.activeConnections = async (req, res) => {
         const page = parseInt(req.query.page) || 0;
         const limit = parseInt(req.query.limit) || 10;
         const search = req.query.search || '';
-        const response = await service.activeConnections({ token: req.pam_auth_token, page, limit, search });
+        const response = await service.activeConnections({
+            token: req.pam_auth_token,
+            username: req.pam_current_user?.username,
+            page,
+            limit,
+            search,
+        });
         res.status(response.status || 200).json(response);
     } catch (error) {
         res.status(500).json({ message: error.message });
@@ -614,7 +635,11 @@ controller.updateConnection = async (req, res) => {
 controller.killConnection = async (req, res) => {
     try {
         const data = req.body;
-        const response = await service.killConnection(data, req.pam_auth_token);
+        const response = await service.killConnection(
+            data,
+            req.pam_auth_token,
+            req.pam_current_user?.username,
+        );
         // res.status(response.status).json(response);
         res.send(response);
 
