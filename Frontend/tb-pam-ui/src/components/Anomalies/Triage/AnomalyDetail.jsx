@@ -133,6 +133,8 @@ const AnomalyDetail = () => {
   }
 
   const metadata = anomaly.metadata || {}
+  // Volume anomalies aggregate sessions per user; connection_id is not meaningful.
+  const showConnectionId = anomaly.type !== 'unusual_session_volume'
 
   return (
     <div>
@@ -192,7 +194,12 @@ const AnomalyDetail = () => {
                 <MetadataCard label="Threshold" value={metadata.threshold} />
                 <MetadataCard label="Observed" value={metadata.observed} />
                 <MetadataCard label="Window (min)" value={metadata.time_window_minutes} />
-                <MetadataCard label="Connection ID" value={metadata.connection_id ?? anomaly.connection_id} />
+                {showConnectionId ? (
+                  <MetadataCard
+                    label="Connection ID"
+                    value={metadata.connection_id ?? anomaly.connection_id}
+                  />
+                ) : null}
               </div>
             </DetailSection>
 
@@ -261,7 +268,9 @@ const AnomalyDetail = () => {
             />
             <ContextRow label="User ID" value={anomaly.user_id} />
             <ContextRow label="Session" value={anomaly.session_id} />
-            <ContextRow label="Connection ID" value={anomaly.connection_id} />
+            {showConnectionId ? (
+              <ContextRow label="Connection ID" value={anomaly.connection_id} />
+            ) : null}
             <ContextRow label="Auto action" value={formatActionLabel(anomaly.action_taken)} />
             <ContextRow label="Resolved at" value={anomaly.resolved_at ? formatDetectedAt(anomaly.resolved_at) : '—'} />
             <ContextRow label="Fingerprint" value={anomaly.fingerprint} />

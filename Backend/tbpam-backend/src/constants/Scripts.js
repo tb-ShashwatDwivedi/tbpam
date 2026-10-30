@@ -613,6 +613,17 @@ ANALYTICS_DET_UNAUTHORIZED_SERVER_ACCESS: `
           WHERE gu.user_id = h.user_id
             AND gsp.permission = 'ADMINISTER'
       )
+      -- Same authorization as assetRequestService.checkAssetAccess (approved + calendar window).
+      AND NOT EXISTS (
+          SELECT 1
+          FROM asset_requests ar
+          WHERE ar.type = 'Asset'
+            AND ar.status = 'approved'
+            AND ar.username = h.username
+            AND TRIM(ar.asset_id) = TRIM(h.connection_id::text)
+            AND $1::date >= ar.start_date
+            AND $1::date <= ar.end_date
+      )
 `,
 ANALYTICS_DET_FREQUENT_RECONNECTS: `
     SELECT h.user_id, MIN(h.username) AS username, h.connection_id,

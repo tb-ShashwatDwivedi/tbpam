@@ -9,6 +9,7 @@ import {
     isGuacamoleSessionIdentifier,
     normalizeActiveConnections,
 } from '../helpers/sessionKillIdentifier.js';
+import { getTodayCalendarDateKey } from '../helpers/assetRequestDateUtils.js';
 
 /**
  * Analytics service — Privileged Session Anomaly Detection.
@@ -922,7 +923,8 @@ const detectors = {
         return count;
     },
     unauthorized_server_access: async (cfg) => {
-        const res = await query(script.ANALYTICS_DET_UNAUTHORIZED_SERVER_ACCESS);
+        const accessToday = getTodayCalendarDateKey();
+        const res = await query(script.ANALYTICS_DET_UNAUTHORIZED_SERVER_ACCESS, [accessToday]);
         let count = 0;
         for (const r of res.rows) {
             const a = await emitAnomaly({
