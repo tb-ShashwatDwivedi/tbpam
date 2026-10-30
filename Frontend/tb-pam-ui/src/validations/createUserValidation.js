@@ -1,6 +1,10 @@
 import * as yup from "yup";
 import { nameField, usernameField } from "./fieldSchemas";
 import { getAccountValidityFieldErrors } from "../utils/timeRestrictionUtils";
+import {
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_MIN_LENGTH_MESSAGE,
+} from "../constants/password";
 
 /**
  * Shared email rules for create and edit user forms.
@@ -37,9 +41,8 @@ export const editUserValidationSchema = userValidationSchema;
  * Validate create/edit user form with the same rules for both modes.
  * @param {object} data - Submit payload
  * @param {boolean} isEdit - When true, password is optional
- * @param {{ bulkUpload?: boolean }} options - bulkUpload: password min length 8 only
  */
-export const validateCreateUserForm = async (data, isEdit = false, options = {}) => {
+export const validateCreateUserForm = async (data, isEdit = false) => {
   const errors = {};
 
   try {
@@ -58,10 +61,8 @@ export const validateCreateUserForm = async (data, isEdit = false, options = {})
   if (!isEdit && (!password || !String(password).trim())) {
     errors.password = "Password is required";
   } else if (password && String(password).trim()) {
-    if (options.bulkUpload) {
-      if (String(password).length < 8) {
-        errors.password = "Password must be at least 8 characters";
-      }
+    if (String(password).length < PASSWORD_MIN_LENGTH) {
+      errors.password = PASSWORD_MIN_LENGTH_MESSAGE;
     }
   }
 

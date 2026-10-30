@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { X, Mail, Plus, Trash2, FileText, Loader2, Download, Send } from 'lucide-react';
+import { validateRecipients } from '../../utils/reportRecipients';
 
 const inputCls = 'w-full rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
 const labelCls = 'block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1.5 uppercase tracking-wide';
-const EMAIL_REGEX = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 
 const getTableForReportType = (id) => {
   switch (id) {
@@ -17,12 +17,6 @@ const getTableForReportType = (id) => {
       return '';
   }
 };
-
-const getInvalidRecipients = (recipients) =>
-  recipients
-    .map((r) => r.trim())
-    .filter((r) => r.length > 0)
-    .filter((r) => !EMAIL_REGEX.test(r));
 
 const GenerateModal = ({ isOpen, onClose, reportType, onGenerate }) => {
   const [dateRange, setDateRange] = useState('last_7_days');
@@ -51,23 +45,14 @@ const GenerateModal = ({ isOpen, onClose, reportType, onGenerate }) => {
     setRecipients(prev => prev.map((r, idx) => idx === i ? val : r));
   };
 
-  const runReport = async ({ format, emailDistribution, emailOnly, successLabel }) => {
+  const runReport = async ({ format, emailOnly, successLabel }) => {
     setError(null);
 
     const resolvedTable = table || getTableForReportType(reportType?.id);
-    const invalidRecipients = getInvalidRecipients(recipients);
+    const { valid, message, recipients: filled } = validateRecipients(recipients);
 
-    if (invalidRecipients.length > 0) {
-      setError(
-        invalidRecipients.length === 1
-          ? `Invalid email: ${invalidRecipients[0]}`
-          : 'One or more recipient emails are invalid.'
-      );
-      return;
-    }
-
-    if (emailOnly && emailDistribution.length === 0) {
-      setError('Add at least one recipient to send the report by email.');
+    if (!valid) {
+      setError(message);
       return;
     }
 
@@ -78,7 +63,7 @@ const GenerateModal = ({ isOpen, onClose, reportType, onGenerate }) => {
       format,
       dateRange,
       table: resolvedTable,
-      emailDistribution,
+      emailDistribution: filled,
       emailOnly,
     };
     try {
@@ -97,16 +82,13 @@ const GenerateModal = ({ isOpen, onClose, reportType, onGenerate }) => {
   const handleDownload = (format) =>
     runReport({
       format,
-      emailDistribution: [],
       emailOnly: false,
       successLabel: 'Report downloaded successfully!',
     });
 
   const handleSend = () => {
-    const filledRecipients = recipients.map((r) => r.trim()).filter(Boolean);
     runReport({
       format: emailFormat,
-      emailDistribution: filledRecipients,
       emailOnly: true,
       successLabel: 'Report sent successfully!',
     });
@@ -153,12 +135,13 @@ const GenerateModal = ({ isOpen, onClose, reportType, onGenerate }) => {
               <div className="flex items-center gap-2">
                 <Mail className="w-4 h-4 text-gray-500" />
                 <span className="text-sm font-medium text-gray-800 dark:text-white">Email Distribution</span>
+                <span className="text-xs font-medium text-red-500 dark:text-red-400">*</span>
               </div>
             </div>
 
             <div className="space-y-2 pt-1">
                 <p className="text-xs text-gray-500 dark:text-gray-400">
-                  Optional — use Send Email to deliver the report. Download buttons save a copy locally only.
+                  Required — the report is emailed to these recipients when the run completes.
                 </p>
                 <div>
                   <label className={labelCls}>Email Format</label>
@@ -177,7 +160,7 @@ const GenerateModal = ({ isOpen, onClose, reportType, onGenerate }) => {
                       type="text"
                       inputMode="email"
                       autoComplete="email"
-                      placeholder="recipient@company.com (optional)"
+                      placeholder="recipient@company.com"
                       value={r}
                       onChange={e => updateRecipient(i, e.target.value)}
                       className={`${inputCls} flex-1`}

@@ -9,10 +9,8 @@ export const GroupHeaderCells = (openEditModal, onDeleteClick) => {
       renderCell: (row) => (
         <span>{row?.row?.identifier}</span>
       )
+      
     },
-
-  
-  
     {
       key: "systemPermissions",
       header: "System permissions",
