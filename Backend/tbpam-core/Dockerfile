@@ -1,5 +1,7 @@
 FROM tomcat:9-jdk17
 
+ARG POSTGRESQL_JDBC_VERSION=42.7.4
+
 ENV GUACAMOLE_HOME=/etc/guacamole
 ENV LD_LIBRARY_PATH=/usr/local/lib
 ENV DEBIAN_FRONTEND=noninteractive
@@ -55,11 +57,24 @@ COPY config/guacamole/ /etc/guacamole/
 
 # Ensure extensions are properly copied and PostgreSQL driver is available
 RUN mkdir -p /usr/local/tomcat/.guacamole/lib && \
-    # Copy PostgreSQL JDBC driver from config/lib to Tomcat's lib directory
-    if [ -d "/etc/guacamole/lib" ]; then \
-        cp /etc/guacamole/lib/*.jar /usr/local/tomcat/.guacamole/lib/ 2>/dev/null || true; \
-        cp /etc/guacamole/lib/*.jar /usr/local/tomcat/lib/ 2>/dev/null || true; \
+    PG_JAR="/etc/guacamole/lib/postgresql.jar" && \
+    MIN_JAR_BYTES=512000 && \
+    is_valid_postgresql_jar() { \
+        local f="$1"; \
+        [ -f "$f" ] && [ ! -L "$f" ] && [ "$(stat -c%s "$f" 2>/dev/null || echo 0)" -ge "$MIN_JAR_BYTES" ]; \
+    } && \
+    if ! is_valid_postgresql_jar "$PG_JAR"; then \
+        echo "postgresql.jar missing or invalid in /etc/guacamole/lib, attempting download..."; \
+        wget -q --timeout=60 "https://repo1.maven.org/maven2/org/postgresql/postgresql/${POSTGRESQL_JDBC_VERSION}/postgresql-${POSTGRESQL_JDBC_VERSION}.jar" -O "$PG_JAR" || \
+        curl -fsSL --connect-timeout 60 "https://repo1.maven.org/maven2/org/postgresql/postgresql/${POSTGRESQL_JDBC_VERSION}/postgresql-${POSTGRESQL_JDBC_VERSION}.jar" -o "$PG_JAR" || true; \
     fi && \
+    if ! is_valid_postgresql_jar "$PG_JAR"; then \
+        echo "ERROR: Valid postgresql.jar required (regular file, >= ${MIN_JAR_BYTES} bytes)."; \
+        ls -la /etc/guacamole/lib/ 2>/dev/null || true; \
+        exit 1; \
+    fi && \
+    cp "$PG_JAR" /usr/local/tomcat/.guacamole/lib/postgresql.jar && \
+    cp "$PG_JAR" /usr/local/tomcat/lib/postgresql.jar && \
     # Remove invalid extension if exists
     if [ -f "/etc/guacamole/extensions/tbpam-auth-totp-1.6.0.jar" ]; then \
         rm -f /etc/guacamole/extensions/tbpam-auth-totp-1.6.0.jar; \
