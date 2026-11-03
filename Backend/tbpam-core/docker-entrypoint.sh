@@ -54,28 +54,61 @@ SCAN_HOLD_DIR="${TBPAM_SCAN_HOLD_DIR:-/var/lib/guacamole/scan-hold}"
 # SSL configuration
 SSL_PASSWORD="${SSL_PASSWORD:-ChangeMe@123}"
 
+POSTGRESQL_JDBC_VERSION="${POSTGRESQL_JDBC_VERSION:-42.7.4}"
+POSTGRESQL_JDBC_MIN_BYTES="${POSTGRESQL_JDBC_MIN_BYTES:-512000}"
+
+is_valid_postgresql_jar() {
+    local path="$1"
+    [ -f "$path" ] || return 1
+    [ ! -L "$path" ] || return 1
+    local size
+    size=$(stat -c%s "$path" 2>/dev/null || echo 0)
+    [ "$size" -ge "$POSTGRESQL_JDBC_MIN_BYTES" ] || return 1
+    return 0
+}
+
+install_postgresql_jar() {
+    local src="$1"
+    cp "$src" /usr/local/tomcat/.guacamole/lib/postgresql.jar
+    cp "$src" /usr/local/tomcat/lib/postgresql.jar
+}
+
 # Setup JDBC driver
 setup_jdbc_driver() {
     info "Setting up PostgreSQL JDBC driver..."
     mkdir -p /usr/local/tomcat/.guacamole/lib
 
-    if [ -f "/etc/guacamole/lib/postgresql.jar" ]; then
-        cp /etc/guacamole/lib/postgresql.jar /usr/local/tomcat/.guacamole/lib/
-        cp /etc/guacamole/lib/postgresql.jar /usr/local/tomcat/lib/
+    local mount_jar="/etc/guacamole/lib/postgresql.jar"
+    local baked_jar="/usr/local/tomcat/lib/postgresql.jar"
+    local maven_url="https://repo1.maven.org/maven2/org/postgresql/postgresql/${POSTGRESQL_JDBC_VERSION}/postgresql-${POSTGRESQL_JDBC_VERSION}.jar"
+
+    if is_valid_postgresql_jar "$mount_jar"; then
+        install_postgresql_jar "$mount_jar"
         ok "JDBC driver installed from /etc/guacamole/lib/"
-    elif [ -f "/usr/local/tomcat/.guacamole/lib/postgresql.jar" ]; then
-        ok "JDBC driver already in place"
-    else
-        warn "JDBC driver not found, downloading..."
-        cd /tmp
-        wget -q --timeout=30 https://jdbc.postgresql.org/download/postgresql-42.7.2.jar -O postgresql.jar || \
-        curl -sSL --connect-timeout 30 https://jdbc.postgresql.org/download/postgresql-42.7.2.jar -o postgresql.jar || true
-        if [ -f "/tmp/postgresql.jar" ]; then
-            cp /tmp/postgresql.jar /usr/local/tomcat/.guacamole/lib/
-            cp /tmp/postgresql.jar /usr/local/tomcat/lib/
-            ok "JDBC driver downloaded and installed"
-        fi
+        return 0
     fi
+
+    if [ -e "$mount_jar" ]; then
+        warn "Ignoring invalid postgresql.jar on mount (symlink, empty, or too small): $mount_jar"
+    fi
+
+    if is_valid_postgresql_jar "$baked_jar"; then
+        ok "JDBC driver already in place from image build"
+        return 0
+    fi
+
+    warn "JDBC driver not found, downloading postgresql-${POSTGRESQL_JDBC_VERSION}.jar..."
+    local tmp_jar="/tmp/postgresql-${POSTGRESQL_JDBC_VERSION}.jar"
+    wget -q --timeout=60 "$maven_url" -O "$tmp_jar" || \
+        curl -fsSL --connect-timeout 60 "$maven_url" -o "$tmp_jar" || true
+
+    if is_valid_postgresql_jar "$tmp_jar"; then
+        install_postgresql_jar "$tmp_jar"
+        ok "JDBC driver downloaded and installed"
+        return 0
+    fi
+
+    error_exit "No valid PostgreSQL JDBC driver (need regular file >= ${POSTGRESQL_JDBC_MIN_BYTES} bytes). Place postgresql.jar in config/guacamole/lib/ on the host or rebuild the image with network access."
 }
 
 # Update ONLY database settings in guacamole.properties

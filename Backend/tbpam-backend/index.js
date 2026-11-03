@@ -21,7 +21,7 @@ app.disable("x-powered-by");
 
 
 app.use(cors({
-  origin: '*',
+  origin: true,
   methods: ALLOWED_METHODS,
   credentials: true
 }));
