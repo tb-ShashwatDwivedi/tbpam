@@ -81,7 +81,7 @@ pipeline {
         //   - When the feature is fixed: replace the placeholder logic with
         //     withCredentials([file(credentialsId: 'tb-pam-vault-broker-id-rsa',
         //                            variable: 'ID_RSA_FILE')]) { ... }
-        stage('Sync Infrastructure to Stable Dir') {
+        stage('Copy to Infra Dir') {
             steps {
                 sh '''
                     set -e
