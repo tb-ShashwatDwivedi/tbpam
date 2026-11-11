@@ -72,65 +72,92 @@ pipeline {
             }
         }
 
-        // ↓ CHANGE 1: id_rsa from Jenkins Secret-file credential; no `rm -rf Infra`;
-        //   only repo-managed config is wiped; state dirs (vault data, hsm tokens)
-        //   are mkdir -p only. Postgres init relocated to Infra/postgres/init.sql.
-        //   Dead copies (discover_account.yml, tbpam-core/config, tbpam-core/schema,
-        //   hsm/tokens from repo) removed — those are baked into images now.
-        //
-        //   PREREQUISITE: Jenkins Secret-file credential
-        //     ID   = tb-pam-vault-broker-id-rsa
-        //     Kind = Secret file
-        //     File = the id_rsa currently at /home/jenkins/workspace/tb-PAM/Infra/tbpam-backend/id_rsa
+        // ↓ Sync: no credential required. id_rsa handling deferred to ticket.
+        //   - If the file already exists, it is preserved (chmod only).
+        //   - If missing, an empty placeholder is created so the bind mount
+        //     resolves to a file, not a directory (regression seen 2026-11-11).
+        //   - The vault-broker feature is non-functional (no vault-ssh user);
+        //     an empty key breaks nothing that was not already broken.
+        //   - When the feature is fixed: replace the placeholder logic with
+        //     withCredentials([file(credentialsId: 'tb-pam-vault-broker-id-rsa',
+        //                            variable: 'ID_RSA_FILE')]) { ... }
         stage('Sync Infrastructure to Stable Dir') {
             steps {
-                script {
-                    withCredentials([file(credentialsId: 'tb-pam-vault-broker-id-rsa',
-                                           variable: 'ID_RSA_FILE')]) {
-                        sh '''
-                            set -e
-                            mkdir -p "${STABLE_DEPLOY_DIR}" "${CERT_DIR}"
+                sh '''
+                    set -e
+                    mkdir -p "${STABLE_DEPLOY_DIR}" "${CERT_DIR}"
 
-                            cp "${DOCKER_COMPOSE_FILE}" "${STABLE_COMPOSE_FILE}"
+                    cp "${DOCKER_COMPOSE_FILE}" "${STABLE_COMPOSE_FILE}"
 
-                            if [ ! -f "${STABLE_DEPLOY_DIR}/.env" ]; then
-                                echo "⚠️  ${STABLE_DEPLOY_DIR}/.env missing — compose may fail on required env vars"
-                            fi
+                    if [ ! -f "${STABLE_DEPLOY_DIR}/.env" ]; then
+                        echo "⚠️  ${STABLE_DEPLOY_DIR}/.env missing — compose may fail on required env vars"
+                    fi
 
-                            # ---- State dirs: create if absent, NEVER wipe ----
-                            mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-backend"
-                            mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-hsm/tokens"
-                            mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/data"
+                    # ---- State dirs: create if absent, NEVER wipe ----
+                    mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-backend"
+                    mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-hsm/tokens"
+                    mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/data"
 
-                            # ---- Secrets: overwrite each run so credential rotation propagates ----
-                            cp "$ID_RSA_FILE" "${STABLE_DEPLOY_DIR}/Infra/tbpam-backend/id_rsa"
-                            chmod 600         "${STABLE_DEPLOY_DIR}/Infra/tbpam-backend/id_rsa"
+                    # ---- id_rsa: preserve if present; placeholder if missing ----
+                    ID_RSA="${STABLE_DEPLOY_DIR}/Infra/tbpam-backend/id_rsa"
+                    if [ ! -f "$ID_RSA" ]; then
+                        echo "⚠️  id_rsa missing — creating empty placeholder."
+                        echo "    Vault-broker SSH is non-functional (see ticket);"
+                        echo "    a placeholder prevents the bind-mount becoming a directory."
+                        install -m 600 /dev/null "$ID_RSA"
+                    else
+                        chmod 600 "$ID_RSA"
+                        echo "✅ id_rsa present (preserved, size=$(stat -c%s "$ID_RSA") bytes)"
+                    fi
 
-                            # ---- Repo-managed config: wipe + recreate from repo ----
-                            rm -rf "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/local-config"
-                            mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/local-config"
-                            if [ -d "Backend/tbpam-vault/local-config" ]; then
-                                cp -r "Backend/tbpam-vault/local-config/." \
-                                      "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/local-config/"
-                            fi
+                    # ---- Repo-managed config: wipe + recreate from repo ----
+                    rm -rf "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/local-config"
+                    mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/local-config"
+                    if [ -d "Backend/tbpam-vault/local-config" ]; then
+                        cp -r "Backend/tbpam-vault/local-config/." \
+                              "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/local-config/"
+                    fi
 
-                            # ---- Postgres init: from repo, world-readable ----
-                            rm -rf "${STABLE_DEPLOY_DIR}/Infra/postgres"
-                            mkdir -p "${STABLE_DEPLOY_DIR}/Infra/postgres"
-                            if [ -f "Backend/tbpam-core/schema/tbpam_schema_clean.sql" ]; then
-                                cp "Backend/tbpam-core/schema/tbpam_schema_clean.sql" \
-                                   "${STABLE_DEPLOY_DIR}/Infra/postgres/init.sql"
-                                chmod 644 "${STABLE_DEPLOY_DIR}/Infra/postgres/init.sql"
-                            fi
+                    # ---- Postgres init: from repo ----
+                    rm -rf "${STABLE_DEPLOY_DIR}/Infra/postgres"
+                    mkdir -p "${STABLE_DEPLOY_DIR}/Infra/postgres"
+                    if [ -f "Backend/tbpam-core/schema/tbpam_schema_clean.sql" ]; then
+                        cp "Backend/tbpam-core/schema/tbpam_schema_clean.sql" \
+                           "${STABLE_DEPLOY_DIR}/Infra/postgres/init.sql"
+                        chmod 644 "${STABLE_DEPLOY_DIR}/Infra/postgres/init.sql"
+                    fi
 
-                            echo "✅ Infrastructure synced to ${STABLE_DEPLOY_DIR}"
-                            ls -laR "${STABLE_DEPLOY_DIR}/Infra"
-                        '''
-                    }
-                }
+                    echo "✅ Infrastructure synced to ${STABLE_DEPLOY_DIR}"
+                    ls -laR "${STABLE_DEPLOY_DIR}/Infra"
+                '''
             }
         }
 
+        stage('Sync Infrastructure Scripts') {
+            options { timeout(time: 5, unit: 'MINUTES') }
+            steps {
+                sh '''
+                    set -e
+                    echo "=== Sync infrastructure scripts ==="
+                    [ -d "${WORKSPACE}/Infrastructure/scripts" ] || { echo "❌ ${WORKSPACE}/Infrastructure/scripts missing"; exit 1; }
+
+                    mkdir -p "${STABLE_DEPLOY_DIR}"
+
+                    rsync -a --itemize-changes \
+                        --exclude 'docker-compose.yaml' \
+                        --exclude 'certs/' \
+                        --exclude '.env' \
+                        --exclude 'Infra/' \
+                        --exclude 'logs/' \
+                        "${WORKSPACE}/Infrastructure/scripts/" \
+                        "${STABLE_DEPLOY_DIR}/"
+
+                    echo "✅ Scripts synced"
+                    ls -la "${STABLE_DEPLOY_DIR}/install.sh"
+                '''
+            }
+        }
+        
         stage('Git Info') {
             steps { sh 'git log --oneline -5 && git rev-parse HEAD' }
         }
@@ -162,6 +189,8 @@ pipeline {
                     [ -f "Backend/tbpam-core/schema/tbpam_schema_clean.sql" ] || { echo "❌ tbpam-core schema/tbpam_schema_clean.sql (postgres init source)"; exit 1; }
 
                     [ -f "Backend/tbpam-clamav/system-packages.txt" ]         || { echo "❌ tbpam-clamav system-packages.txt"; exit 1; }
+                    # ↓ install.sh must be present in the repo (synced to STABLE_DEPLOY_DIR below)
+                    [ -f "Infrastructure/scripts/install.sh" ] || { echo "❌ Infrastructure/scripts/install.sh missing from repo"; exit 1; }
 
                     for svc in ''' + FRONTEND_SERVICES.join(" ") + '''; do
                         [ -f "Frontend/${svc}/Dockerfile" ]   || { echo "❌ Frontend/${svc}/Dockerfile missing"; exit 1; }
