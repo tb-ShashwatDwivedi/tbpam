@@ -98,17 +98,6 @@ pipeline {
                     mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-hsm/tokens"
                     mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/data"
 
-                    # ---- id_rsa: preserve if present; placeholder if missing ----
-                    ID_RSA="${STABLE_DEPLOY_DIR}/Infra/tbpam-backend/id_rsa"
-                    if [ ! -f "$ID_RSA" ]; then
-                        echo "⚠️  id_rsa missing — creating empty placeholder."
-                        echo "    Vault-broker SSH is non-functional (see ticket);"
-                        echo "    a placeholder prevents the bind-mount becoming a directory."
-                        install -m 600 /dev/null "$ID_RSA"
-                    else
-                        chmod 600 "$ID_RSA"
-                        echo "✅ id_rsa present (preserved, size=$(stat -c%s "$ID_RSA") bytes)"
-                    fi
 
                     # ---- Repo-managed config: wipe + recreate from repo ----
                     rm -rf "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/local-config"
