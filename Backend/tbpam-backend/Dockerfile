@@ -51,6 +51,8 @@ RUN --mount=type=cache,target=/root/.npm,sharing=locked \
 # dist/ from builder (webpack output → dist/bundle.js); data/ is static geoip DBs
 COPY --from=builder /app/dist ./dist/
 COPY data/ ./data
+COPY discover_account.yml ./discover_account.yml
+COPY discover_account.yml ./dist/discover_account.yml
 
 RUN mkdir -p /var/log && touch /var/log/tbpam.log && chmod 666 /var/log/tbpam.log
 
