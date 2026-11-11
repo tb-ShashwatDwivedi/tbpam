@@ -1,7 +1,11 @@
 def FRONTEND_SERVICES = ["tb-pam-ui"]
 // tbpam-vault runs hashicorp/vault:latest — pulled, not built. Not listed here.
-// tbpam-cape runs tbpam-cape:fixed — prebuilt out-of-band. Not listed here.
+// It is started implicitly via tbpam-backend's depends_on (Option 2).
 def BACKEND_SERVICES  = ["tbpam-backend", "tbpam-core", "tbpam-hsm", "tbpam-clamav"]
+// ↓ cape change: lifecycle-only. Started by this pipeline; never built, stopped,
+//   removed, or health-polled. Compose brings up cape-postgres and mongo via
+//   tbpam-cape's depends_on in docker-compose.yaml.
+def START_ONLY_SERVICES = ["tbpam-cape"]
 
 pipeline {
     agent { label 'agent-168' }
@@ -159,6 +163,15 @@ pipeline {
                         [ -f "Frontend/${svc}/package.json" ] || { echo "❌ Frontend/${svc}/package.json missing"; exit 1; }
                     done
 
+                    # ↓ cape change: tbpam-cape:fixed is built out-of-band. Fail fast
+                    # if it is missing, instead of letting `up` try to pull from Docker Hub.
+                    if ! docker image inspect tbpam-cape:fixed >/dev/null 2>&1; then
+                        echo "❌ tbpam-cape:fixed not present on agent"
+                        echo "   This pipeline does not build cape. Build and tag it out-of-band"
+                        echo "   before running this pipeline."
+                        exit 1
+                    fi
+
                     echo "✅ Preflight OK"
                 '''
             }
@@ -206,8 +219,10 @@ pipeline {
         stage('Docker Run & Validate') {
             steps {
                 script {
-                    def backendNames  = BACKEND_SERVICES.join(" ")
-                    def frontendNames = FRONTEND_SERVICES.join(" ")
+                    def backendNames   = BACKEND_SERVICES.join(" ")
+                    def frontendNames  = FRONTEND_SERVICES.join(" ")
+                    // ↓ cape change
+                    def startOnlyNames = START_ONLY_SERVICES.join(" ")
                     sh """
                         set -e
                         cd "${env.STABLE_DEPLOY_DIR}"
@@ -228,13 +243,15 @@ pipeline {
                             docker compose -f ${env.STABLE_COMPOSE_FILE} rm -f \$SERVICES || true
                         fi
 
+                        # ↓ cape change: buildable services + lifecycle-only services.
+                        #   --no-build is a no-op for tbpam-cape (no build: section); it
+                        #   uses image tbpam-cape:fixed as-is. Compose brings up
+                        #   cape-postgres and mongo via tbpam-cape's depends_on.
                         echo "🚀 Starting containers (--no-build)..."
-                        if [ -z "\$SERVICES" ]; then
-                            docker compose -f ${env.STABLE_COMPOSE_FILE} up -d --no-build
-                        else
-                            docker compose -f ${env.STABLE_COMPOSE_FILE} up -d --no-build \$SERVICES
-                        fi
+                        docker compose -f ${env.STABLE_COMPOSE_FILE} up -d --no-build \$SERVICES ${startOnlyNames}
 
+                        # ↓ unchanged: poll only the built services. cape is excluded
+                        #   because its start_period is 180s > the 60s window.
                         echo "⏳ Polling health (60s)..."
                         TIMEOUT=60
                         INTERVAL=5
