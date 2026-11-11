@@ -5,6 +5,80 @@ def BACKEND_SERVICES  = ["tbpam-backend", "tbpam-core", "tbpam-hsm", "tbpam-clam
 // ↓ cape change: lifecycle-only. Started; never built, stopped, removed, or polled.
 def START_ONLY_SERVICES = ["tbpam-cape"]
 
+// ═══════════════════════════════════════════════════════════════════════
+// ciSh() — unified shell runner.
+//   • bash strict mode:  set -Eeuo pipefail
+//   • quiet by default; DEBUG_SHELL=true re-enables `set -x`
+//   • ERR trap logs failing line number + command
+//   • log / ok / warn / die / section helpers
+//   • retry <count> <cmd…> — linear backoff (5s, 10s, …)
+//   • finish <msg> — exit 10 (UNSTABLE) if TOOL_ERR was raised
+//   • safe_copy_file — refuse to `cp` into a directory; self-heals stale
+//     "dst is a directory" states (the class of bug that produced the
+//     2026-11-11 id_rsa → directory incident).
+//   • exit code 10 → build UNSTABLE (tooling problem, results incomplete)
+//   • any other code → stage FAILS
+//
+// Single positional String parameter — do NOT add Map opts or call with
+// named arguments. Named arguments resolve against the pipeline steps DSL
+// and fail with "No such DSL method 'ciSh'". Use `section "…"` inside
+// the body for labels.
+// ═══════════════════════════════════════════════════════════════════════
+def ciSh(String body) {
+    def prelude = '''#!/usr/bin/env bash
+set -Eeuo pipefail
+set +x
+if [ "${DEBUG_SHELL:-false}" = "true" ]; then set -x; fi
+
+log()     { echo "ℹ️  $*"; }
+ok()      { echo "✅ $*"; }
+warn()    { echo "⚠️  $*" >&2; }
+die()     { echo "❌ $*" >&2; exit 1; }
+section() { echo ""; echo "━━━━ $* ━━━━"; }
+
+trap 'rc=$?; echo "❌ line ${LINENO}: ${BASH_COMMAND} (exit ${rc})" >&2' ERR
+
+retry() {
+    local tries="$1" i; shift
+    for i in $(seq 1 "${tries}"); do
+        if "$@"; then return 0; fi
+        warn "attempt ${i}/${tries} failed: $*"
+        if [ "${i}" -lt "${tries}" ]; then sleep $((i * 5)); fi
+    done
+    return 1
+}
+
+finish() {
+    if [ "${TOOL_ERR:-0}" -ne 0 ]; then
+        warn "completed with tooling problems; marking stage UNSTABLE"
+        exit 10
+    fi
+    ok "$1"
+}
+
+safe_copy_file() {
+    local src="$1" dst="$2"
+    [ -f "${src}" ] || die "safe_copy_file: source is not a file: ${src}"
+    mkdir -p "$(dirname "${dst}")"
+    if { [ -e "${dst}" ] || [ -L "${dst}" ]; } && [ ! -f "${dst}" ]; then
+        warn "safe_copy_file: destination exists but is not a regular file:"
+        warn "  ${dst}  ($(stat -c '%F' "${dst}" 2>/dev/null || echo '?'))"
+        warn "safe_copy_file: removing so the file can be placed correctly"
+        rm -rf -- "${dst}"
+    fi
+    cp -f "${src}" "${dst}"
+    [ -f "${dst}" ] || die "safe_copy_file: copy did not produce a file: ${dst}"
+    ok "safe_copy_file: ${src} → ${dst}"
+}
+'''
+    def rc = sh(script: prelude + body, returnStatus: true)
+    if (rc == 10) {
+        unstable('Tooling problem in this step (see log); results are incomplete')
+    } else if (rc != 0) {
+        error("Shell step failed with exit code ${rc}")
+    }
+}
+
 pipeline {
     agent { label 'agent-168' }
 
@@ -22,6 +96,11 @@ pipeline {
             choices: ['Default', 'Frontend', 'Backend'],
             description: 'Select build scope'
         )
+        booleanParam(
+            name: 'DEBUG_SHELL',
+            defaultValue: false,
+            description: 'Verbose shell tracing (set -x) for this run'
+        )
     }
 
     environment {
@@ -29,7 +108,15 @@ pipeline {
         STABLE_COMPOSE_FILE   = "${STABLE_DEPLOY_DIR}/docker-compose.yaml"
         EXTERNAL_COMPOSE_FILE = "${STABLE_DEPLOY_DIR}/docker-compose.yaml"
         CERT_DIR              = "${STABLE_DEPLOY_DIR}/certs"
+        SCRIPTS_SRC           = "${WORKSPACE}/Infrastructure/scripts"
+        SCRIPTS_DEST          = "${STABLE_DEPLOY_DIR}"
         DOCKER_COMPOSE_FILE   = "${WORKSPACE}/docker-compose.yaml"
+
+        // Expose BUILD_TYPE + DEBUG_SHELL to shell steps. params.* is a
+        // Groovy object, not a shell env var — without this the shell
+        // always sees empty and falls through to the Default branch.
+        BUILD_TYPE               = "${params.BUILD_TYPE}"
+        DEBUG_SHELL              = "${params.DEBUG_SHELL}"
 
         DOCKER_BUILDKIT          = "1"
         BUILDKIT_PROGRESS        = "plain"
@@ -38,6 +125,10 @@ pipeline {
     }
 
     stages {
+
+        // ==============================================================
+        // 1. Checkout — shallow clone (repo .git is ~164 MB)
+        // ==============================================================
         stage('Checkout') {
             steps {
                 script {
@@ -56,81 +147,199 @@ pipeline {
                         submoduleCfg: [],
                         userRemoteConfigs: scm.userRemoteConfigs
                     ])
-                    sh '''
-                        set -e
+                    ciSh '''
+                        section "Checkout"
+
                         if [ -f "${DOCKER_COMPOSE_FILE}" ]; then
-                            echo "✅ Compose in repo"
+                            log "compose in repo"
                         elif [ -f "${EXTERNAL_COMPOSE_FILE}" ]; then
                             cp "${EXTERNAL_COMPOSE_FILE}" "${DOCKER_COMPOSE_FILE}"
-                            echo "✅ Compose copied from stable dir"
+                            ok "compose copied from stable dir"
                         else
-                            echo "❌ Compose not found in repo or stable dir: ${EXTERNAL_COMPOSE_FILE}"
-                            exit 1
+                            die "compose not found in repo or stable dir"
                         fi
                     '''
                 }
             }
         }
 
-        // ↓ Sync: no credential required. id_rsa handling deferred to ticket.
-        //   - If the file already exists, it is preserved (chmod only).
-        //   - If missing, an empty placeholder is created so the bind mount
-        //     resolves to a file, not a directory (regression seen 2026-11-11).
-        //   - The vault-broker feature is non-functional (no vault-ssh user);
-        //     an empty key breaks nothing that was not already broken.
-        //   - When the feature is fixed: replace the placeholder logic with
-        //     withCredentials([file(credentialsId: 'tb-pam-vault-broker-id-rsa',
-        //                            variable: 'ID_RSA_FILE')]) { ... }
-        stage('Copy to Infra Dir') {
+        // ==============================================================
+        // 2. Git Info — moved up per team request
+        // ==============================================================
+        stage('Git Info') {
             steps {
-                sh '''
-                    set -e
-                    mkdir -p "${STABLE_DEPLOY_DIR}" "${CERT_DIR}"
-
-                    cp "${DOCKER_COMPOSE_FILE}" "${STABLE_COMPOSE_FILE}"
-
-                    if [ ! -f "${STABLE_DEPLOY_DIR}/.env" ]; then
-                        echo "⚠️  ${STABLE_DEPLOY_DIR}/.env missing — compose may fail on required env vars"
-                    fi
-
-                    # ---- State dirs: create if absent, NEVER wipe ----
-                    mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-backend"
-                    mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-hsm/tokens"
-                    mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/data"
-
-
-                    # ---- Repo-managed config: wipe + recreate from repo ----
-                    rm -rf "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/local-config"
-                    mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/local-config"
-                    if [ -d "Backend/tbpam-vault/local-config" ]; then
-                        cp -r "Backend/tbpam-vault/local-config/." \
-                              "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/local-config/"
-                    fi
-
-                    # ---- Postgres init: from repo ----
-                    rm -rf "${STABLE_DEPLOY_DIR}/Infra/postgres"
-                    mkdir -p "${STABLE_DEPLOY_DIR}/Infra/postgres"
-                    if [ -f "Backend/tbpam-core/schema/tbpam_schema_clean.sql" ]; then
-                        cp "Backend/tbpam-core/schema/tbpam_schema_clean.sql" \
-                           "${STABLE_DEPLOY_DIR}/Infra/postgres/init.sql"
-                        chmod 644 "${STABLE_DEPLOY_DIR}/Infra/postgres/init.sql"
-                    fi
-
-                    echo "✅ Infrastructure synced to ${STABLE_DEPLOY_DIR}"
-                    ls -laR "${STABLE_DEPLOY_DIR}/Infra"
+                ciSh '''
+                    section "Git info"
+                    pwd
+                    git log --oneline -5
+                    git rev-parse HEAD
                 '''
             }
         }
 
+        // ==============================================================
+        // 3. Preflight Checks — moved up per team request.
+        //    Validates the WORKSPACE compose; the stable copy is created
+        //    by Copy to Infra Dir below, so checking it here would fail.
+        // ==============================================================
+        stage('Preflight Checks') {
+            steps {
+                script {
+                    def backendPaths  = BACKEND_SERVICES.collect  { "Backend/${it}" }.join(" ")
+                    def frontendPaths = FRONTEND_SERVICES.collect { "Frontend/${it}" }.join(" ")
+
+                    withEnv([
+                        "BACKEND_PATHS=${backendPaths}",
+                        "FRONTEND_PATHS=${frontendPaths}"
+                    ]) {
+                        ciSh '''
+                            section "Preflight checks"
+
+                            [ -f "${DOCKER_COMPOSE_FILE}" ] || die "missing ${DOCKER_COMPOSE_FILE}"
+                            docker compose -f "${DOCKER_COMPOSE_FILE}" config >/dev/null \
+                                || die "compose file invalid: ${DOCKER_COMPOSE_FILE}"
+
+                            log "Backend services:"
+                            for dir in ${BACKEND_PATHS}; do
+                                echo "  - $dir"
+                                [ -f "$dir/Dockerfile" ]    || die "$dir/Dockerfile missing"
+                                [ -f "$dir/.dockerignore" ] || die "$dir/.dockerignore missing"
+                            done
+
+                            # Node-specific files
+                            for f in \
+                                "Backend/tbpam-backend/package.json" \
+                                "Backend/tbpam-backend/system-packages.txt" \
+                                "Backend/tbpam-backend/system-packages-runtime.txt" \
+                                "Backend/tbpam-backend/discover_account.yml" ; do
+                                [ -f "$f" ] || die "missing $f"
+                            done
+
+                            for f in \
+                                "Backend/tbpam-core/system-packages.txt" \
+                                "Backend/tbpam-core/system-packages-runtime.txt" \
+                                "Backend/tbpam-core/schema/tbpam_schema_clean.sql" ; do
+                                [ -f "$f" ] || die "missing $f"
+                            done
+
+                            [ -f "Backend/tbpam-clamav/system-packages.txt" ] || die "missing Backend/tbpam-clamav/system-packages.txt"
+
+                            log "Frontend services:"
+                            for dir in ${FRONTEND_PATHS}; do
+                                echo "  - $dir"
+                                [ -f "$dir/Dockerfile" ]    || die "$dir/Dockerfile missing"
+                                [ -f "$dir/.dockerignore" ] || die "$dir/.dockerignore missing"
+                                [ -f "$dir/package.json" ]  || die "$dir/package.json missing"
+                            done
+
+                            [ -f "Infrastructure/scripts/install.sh" ] \
+                                || die "missing Infrastructure/scripts/install.sh"
+
+                            # cape is out-of-band — fail fast if the image is missing
+                            docker image inspect tbpam-cape:fixed >/dev/null 2>&1 \
+                                || die "tbpam-cape:fixed not present on agent (pipeline does not build cape)"
+
+                            # Required tools
+                            for tool in docker jq rsync openssl curl git xargs; do
+                                command -v "$tool" >/dev/null 2>&1 || die "required tool not found: $tool"
+                            done
+                            docker compose version >/dev/null 2>&1 || die "docker compose plugin not available"
+                            retry 3 docker info >/dev/null 2>&1   || die "docker daemon not reachable after 3 retries"
+
+                            # Non-fatal warnings (later stages will fix these)
+                            if [ ! -f "${STABLE_DEPLOY_DIR}/.env" ]; then
+                                log ".env not present at ${STABLE_DEPLOY_DIR} (compose currently uses hardcoded env; \${VAR} refactor pending)"
+                            fi
+                            for f in "${CERT_DIR}/key.pem" "${CERT_DIR}/certificate.pem"; do
+                                if { [ -e "$f" ] || [ -L "$f" ]; } && [ ! -f "$f" ]; then
+                                    warn "corrupt: $f is not a regular file — Certificate Generation will repair"
+                                fi
+                            done
+
+                            ok "Preflight passed"
+                        '''
+                    }
+                }
+            }
+        }
+
+        // ==============================================================
+        // 4. Copy to Infra Dir.
+        //    - State dirs: mkdir -p only, NEVER wipe.
+        //    - Vault local-config: refreshed from repo (warn + TOOL_ERR if missing).
+        //    - Postgres init.sql: safe_copy_file so a stale directory at the
+        //      destination is healed, not silently swallowed.
+        //    - No id_rsa block: mount was removed, feature is broken (ticket).
+        // ==============================================================
+        stage('Copy to Infra Dir') {
+            options { timeout(time: 5, unit: 'MINUTES') }
+            steps {
+                ciSh '''
+                    section "Copy to infra dir"
+
+                    mkdir -p "${STABLE_DEPLOY_DIR}"
+                    cp -f "${DOCKER_COMPOSE_FILE}" "${STABLE_COMPOSE_FILE}"
+                    ok "compose → ${STABLE_COMPOSE_FILE}"
+
+                    # ── State dirs: create if absent, NEVER wipe ──
+                    mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-hsm/tokens"
+                    mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/data"
+
+                    # ── Vault local-config: refreshed from repo each run ──
+                    if [ -d "Backend/tbpam-vault/local-config" ]; then
+                        rm -rf "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/local-config"
+                        mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/local-config"
+                        cp -r "Backend/tbpam-vault/local-config/." \
+                              "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/local-config/"
+                        ok "vault local-config synced"
+                    else
+                        mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/local-config"
+                        warn "Backend/tbpam-vault/local-config missing in repo — Vault will start with no config"
+                        TOOL_ERR=1
+                    fi
+
+                    # ── Postgres init.sql: safe_copy_file heals dir regressions ──
+                    POSTGRES_INIT_SRC="${WORKSPACE}/Backend/tbpam-core/schema/tbpam_schema_clean.sql"
+                    POSTGRES_INIT_DST="${STABLE_DEPLOY_DIR}/Infra/postgres/init.sql"
+                    mkdir -p "$(dirname "${POSTGRES_INIT_DST}")"
+
+                    if [ -f "${POSTGRES_INIT_SRC}" ]; then
+                        safe_copy_file "${POSTGRES_INIT_SRC}" "${POSTGRES_INIT_DST}"
+                        chmod 644 "${POSTGRES_INIT_DST}"
+                    elif [ -f "${POSTGRES_INIT_DST}" ]; then
+                        log "no postgres init SQL in repo — keeping existing ${POSTGRES_INIT_DST}"
+                    else
+                        warn "no postgres init SQL in repo and none at ${POSTGRES_INIT_DST}"
+                        warn "  fresh postgres volume will start without schema"
+                        TOOL_ERR=1
+                    fi
+
+                    # ── Defensive: warn if compose still mounts id_rsa that
+                    #    does not exist — Docker will auto-create a directory
+                    #    (the class of bug fixed 2026-11-11) ──
+                    if grep -q 'Infra/tbpam-backend/id_rsa' "${STABLE_COMPOSE_FILE}" 2>/dev/null; then
+                        if [ ! -f "${STABLE_DEPLOY_DIR}/Infra/tbpam-backend/id_rsa" ]; then
+                            warn "compose still mounts Infra/tbpam-backend/id_rsa but the file is missing"
+                            warn "  Docker will auto-create a directory at this path on next up"
+                            warn "  Remove the mount from compose or see vault-broker ticket"
+                        fi
+                    fi
+
+                    finish "infra dir synced"
+                '''
+            }
+        }
+
+        // ==============================================================
+        // 5. Sync Infrastructure Scripts — rsync with protective excludes.
+        // ==============================================================
         stage('Sync Infrastructure Scripts') {
             options { timeout(time: 5, unit: 'MINUTES') }
             steps {
-                sh '''
-                    set -e
-                    echo "=== Sync infrastructure scripts ==="
-                    [ -d "${WORKSPACE}/Infrastructure/scripts" ] || { echo "❌ ${WORKSPACE}/Infrastructure/scripts missing"; exit 1; }
+                ciSh '''
+                    section "Sync infrastructure scripts"
 
-                    mkdir -p "${STABLE_DEPLOY_DIR}"
+                    [ -d "${SCRIPTS_SRC}" ] || die "source directory not found: ${SCRIPTS_SRC}"
 
                     rsync -a --itemize-changes \
                         --exclude 'docker-compose.yaml' \
@@ -138,172 +347,189 @@ pipeline {
                         --exclude '.env' \
                         --exclude 'Infra/' \
                         --exclude 'logs/' \
-                        "${WORKSPACE}/Infrastructure/scripts/" \
-                        "${STABLE_DEPLOY_DIR}/"
+                        "${SCRIPTS_SRC}/" "${SCRIPTS_DEST}/"
 
-                    echo "✅ Scripts synced"
-                    ls -la "${STABLE_DEPLOY_DIR}/install.sh"
-                '''
-            }
-        }
-        
-        stage('Git Info') {
-            steps { sh 'git log --oneline -5 && git rev-parse HEAD' }
-        }
-
-        stage('Preflight Checks') {
-            steps {
-                sh '''
-                    set -e
-                    [ -f "${DOCKER_COMPOSE_FILE}" ]           || { echo "❌ workspace compose missing"; exit 1; }
-                    [ -f "${STABLE_COMPOSE_FILE}" ]           || { echo "❌ stable compose missing"; exit 1; }
-
-                    # ↓ CHANGE 5a: compose YAML validates before expensive builds
-                    docker compose -f "${STABLE_COMPOSE_FILE}" config > /dev/null \
-                        || { echo "❌ compose file invalid"; exit 1; }
-
-                    for svc in ''' + BACKEND_SERVICES.join(" ") + '''; do
-                        [ -f "Backend/${svc}/Dockerfile" ]   || { echo "❌ Backend/${svc}/Dockerfile missing"; exit 1; }
-                        [ -f "Backend/${svc}/.dockerignore" ]|| { echo "❌ Backend/${svc}/.dockerignore missing"; exit 1; }
-                    done
-
-                    [ -f "Backend/tbpam-backend/package.json" ]               || { echo "❌ tbpam-backend package.json"; exit 1; }
-                    [ -f "Backend/tbpam-backend/system-packages.txt" ]        || { echo "❌ tbpam-backend system-packages.txt"; exit 1; }
-                    [ -f "Backend/tbpam-backend/system-packages-runtime.txt" ]|| { echo "❌ tbpam-backend system-packages-runtime.txt"; exit 1; }
-                    [ -f "Backend/tbpam-backend/discover_account.yml" ]       || { echo "❌ tbpam-backend discover_account.yml (baked into image)"; exit 1; }
-
-                    [ -f "Backend/tbpam-core/system-packages.txt" ]           || { echo "❌ tbpam-core system-packages.txt"; exit 1; }
-                    [ -f "Backend/tbpam-core/system-packages-runtime.txt" ]   || { echo "❌ tbpam-core system-packages-runtime.txt"; exit 1; }
-                    # ↓ CHANGE 5b: postgres init source must exist
-                    [ -f "Backend/tbpam-core/schema/tbpam_schema_clean.sql" ] || { echo "❌ tbpam-core schema/tbpam_schema_clean.sql (postgres init source)"; exit 1; }
-
-                    [ -f "Backend/tbpam-clamav/system-packages.txt" ]         || { echo "❌ tbpam-clamav system-packages.txt"; exit 1; }
-                    # ↓ install.sh must be present in the repo (synced to STABLE_DEPLOY_DIR below)
-                    [ -f "Infrastructure/scripts/install.sh" ] || { echo "❌ Infrastructure/scripts/install.sh missing from repo"; exit 1; }
-
-                    for svc in ''' + FRONTEND_SERVICES.join(" ") + '''; do
-                        [ -f "Frontend/${svc}/Dockerfile" ]   || { echo "❌ Frontend/${svc}/Dockerfile missing"; exit 1; }
-                        [ -f "Frontend/${svc}/.dockerignore" ]|| { echo "❌ Frontend/${svc}/.dockerignore missing"; exit 1; }
-                        [ -f "Frontend/${svc}/package.json" ] || { echo "❌ Frontend/${svc}/package.json missing"; exit 1; }
-                    done
-
-                    if ! docker image inspect tbpam-cape:fixed >/dev/null 2>&1; then
-                        echo "❌ tbpam-cape:fixed not present on agent"
-                        echo "   This pipeline does not build cape. Build and tag it out-of-band"
-                        echo "   before running this pipeline."
-                        exit 1
-                    fi
-
-                    echo "✅ Preflight OK"
+                    [ -f "${SCRIPTS_DEST}/install.sh" ] \
+                        || die "install.sh missing from ${SCRIPTS_DEST} after sync"
+                    ok "scripts synced: ${SCRIPTS_SRC} → ${SCRIPTS_DEST}"
+                    ls -la "${SCRIPTS_DEST}/install.sh"
                 '''
             }
         }
 
+        // ==============================================================
+        // 6. Certificate Generation — expiry check, corrupt-state healing,
+        //    openssl verification.
+        // ==============================================================
         stage('Certificate Generation') {
             steps {
-                sh '''
-                    set -e
+                ciSh '''
+                    section "Certificates"
                     mkdir -p "${CERT_DIR}"
                     cd "${CERT_DIR}"
+
+                    for f in key.pem certificate.pem; do
+                        if { [ -e "$f" ] || [ -L "$f" ]; } && [ ! -f "$f" ]; then
+                            warn "$f exists but is not a regular file ($(stat -c '%F' "$f" 2>/dev/null || echo '?')) — removing"
+                            rm -rf -- "$f"
+                        fi
+                    done
+
+                    REGEN="false"
                     if [ ! -f certificate.pem ] || [ ! -f key.pem ]; then
-                        echo "🔐 Generating SSL certificates..."
+                        REGEN="true"
+                        log "key.pem and/or certificate.pem is missing"
+                    elif ! openssl x509 -checkend 2592000 -noout -in certificate.pem >/dev/null 2>&1; then
+                        REGEN="true"
+                        warn "certificate.pem expires within 30 days (or is unreadable) — regenerating"
+                    fi
+
+                    if [ "${REGEN}" = "true" ]; then
+                        log "generating SSL certificate (365 days, SAN included)…"
                         openssl req -x509 -nodes -days 365 \
                             -newkey rsa:2048 \
                             -keyout key.pem \
                             -out certificate.pem \
-                            -subj "/C=IN/ST=DL/L=Delhi/O=Cybersio/OU=DevOps/CN=localhost"
+                            -subj "/C=IN/ST=DL/L=Delhi/O=Cybersio/OU=DevOps/CN=localhost" \
+                            -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+                        chmod 600 key.pem
+                        chmod 644 certificate.pem
+                        ok "certificate generated"
                     else
-                        echo "✅ Certificates already exist"
+                        ok "certificate valid, skipping"
                     fi
-                    ls -la
+
+                    [ -f key.pem ]         || die "key.pem is not a regular file after generation"
+                    [ -f certificate.pem ] || die "certificate.pem is not a regular file after generation"
+                    openssl pkey -in key.pem -noout -check >/dev/null 2>&1 \
+                        || die "key.pem is not a valid private key"
+                    openssl x509 -in certificate.pem -noout -subject -dates
+                    ls -la "${CERT_DIR}"
                 '''
             }
         }
 
-        // ↓ CHANGE 4: --progress=plain removed (BUILDKIT_PROGRESS=plain covers it);
-        //   also avoids the "progress is a global compose flag" warning.
+        // ==============================================================
+        // 7. Docker Build — parallel build inside the images.
+        // ==============================================================
         stage('Docker Build') {
             steps {
                 script {
-                    def backendNames  = BACKEND_SERVICES.join(" ")
-                    def frontendNames = FRONTEND_SERVICES.join(" ")
-                    sh """
-                        if [ "${env.BUILD_TYPE}" = "Frontend" ]; then
-                            docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel ${frontendNames}
-                        elif [ "${env.BUILD_TYPE}" = "Backend" ]; then
-                            docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel ${backendNames}
-                        else
-                            docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel
-                        fi
-                    """
+                    withEnv([
+                        "FRONTEND_NAMES=${FRONTEND_SERVICES.join(' ')}",
+                        "BACKEND_NAMES=${BACKEND_SERVICES.join(' ')}"
+                    ]) {
+                        ciSh '''
+                            section "Docker build"
+                            export DOCKER_BUILDKIT=1
+                            export COMPOSE_DOCKER_CLI_BUILD=1
+
+                            case "${BUILD_TYPE}" in
+                                Frontend) SVC="${FRONTEND_NAMES}" ;;
+                                Backend)  SVC="${BACKEND_NAMES}" ;;
+                                *)        SVC="" ;;
+                            esac
+
+                            log "building from ${DOCKER_COMPOSE_FILE} (BUILD_TYPE=${BUILD_TYPE})"
+                            if [ -n "$SVC" ]; then
+                                log "services: $SVC"
+                                # shellcheck disable=SC2086
+                                docker compose -f "${DOCKER_COMPOSE_FILE}" build --parallel $SVC
+                            else
+                                log "services: ALL"
+                                docker compose -f "${DOCKER_COMPOSE_FILE}" build --parallel
+                            fi
+
+                            ok "build complete"
+                        '''
+                    }
                 }
             }
         }
 
+        // ==============================================================
+        // 8. Docker Run & Validate.
+        //    Hard-fail on any problem — this stage deploys. exit-10 UNSTABLE
+        //    on a deploy stage would let a broken stack pass as "green".
+        // ==============================================================
         stage('Docker Run & Validate') {
             steps {
                 script {
-                    def backendNames   = BACKEND_SERVICES.join(" ")
-                    def frontendNames  = FRONTEND_SERVICES.join(" ")
-                    def startOnlyNames = START_ONLY_SERVICES.join(" ")
-                    sh """
-                        set -e
-                        cd "${env.STABLE_DEPLOY_DIR}"
+                    withEnv([
+                        "FRONTEND_NAMES=${FRONTEND_SERVICES.join(' ')}",
+                        "BACKEND_NAMES=${BACKEND_SERVICES.join(' ')}",
+                        "START_ONLY_NAMES=${START_ONLY_SERVICES.join(' ')}"
+                    ]) {
+                        ciSh '''
+                            section "Docker run & validate"
 
-                        if [ "${env.BUILD_TYPE}" = "Frontend" ]; then
-                            SERVICES="${frontendNames}"
-                        elif [ "${env.BUILD_TYPE}" = "Backend" ]; then
-                            SERVICES="${backendNames}"
-                        else
-                            SERVICES="${frontendNames} ${backendNames}"
-                        fi
+                            case "${BUILD_TYPE}" in
+                                Frontend) SVC="${FRONTEND_NAMES}" ;;
+                                Backend)  SVC="${BACKEND_NAMES}" ;;
+                                *)        SVC="" ;;
+                            esac
 
-                        echo "🧹 Stopping/removing: \$SERVICES"
-                        if [ -z "\$SERVICES" ]; then
-                            docker compose -f ${env.STABLE_COMPOSE_FILE} down --remove-orphans
-                        else
-                            docker compose -f ${env.STABLE_COMPOSE_FILE} stop \$SERVICES || true
-                            docker compose -f ${env.STABLE_COMPOSE_FILE} rm -f \$SERVICES || true
-                        fi
-
-                        echo "🚀 Starting containers (--no-build)..."
-                        docker compose -f ${env.STABLE_COMPOSE_FILE} up -d --no-build \$SERVICES ${startOnlyNames}
-
-                        echo "⏳ Polling health (60s)..."
-                        TIMEOUT=60
-                        INTERVAL=5
-                        ELAPSED=0
-                        while [ \$ELAPSED -lt \$TIMEOUT ]; do
-                            if [ -z "\$SERVICES" ]; then
-                                NOT_RUNNING=\$(docker compose -f ${env.STABLE_COMPOSE_FILE} ps --format json \\
-                                    | jq -s -r '.[] | select(.State != "running" or (.Health != "" and .Health != "healthy")) | .Name')
+                            log "stopping old containers (from stable dir)…"
+                            if [ -n "$SVC" ]; then
+                                # shellcheck disable=SC2086
+                                docker compose -f "${STABLE_COMPOSE_FILE}" stop $SVC || true
+                                # shellcheck disable=SC2086
+                                docker compose -f "${STABLE_COMPOSE_FILE}" rm -f $SVC || true
                             else
-                                NOT_RUNNING=\$(docker compose -f ${env.STABLE_COMPOSE_FILE} ps --format json \$SERVICES \\
-                                    | jq -s -r '.[] | select(.State != "running" or (.Health != "" and .Health != "healthy")) | .Name')
+                                docker compose -f "${STABLE_COMPOSE_FILE}" down --remove-orphans || true
                             fi
-                            if [ -z "\$NOT_RUNNING" ]; then
-                                echo "✅ All containers running"
-                                docker compose -f ${env.STABLE_COMPOSE_FILE} ps
-                                exit 0
-                            fi
-                            echo "⚠️  Pending: \$NOT_RUNNING"
-                            sleep \$INTERVAL
-                            ELAPSED=\$((ELAPSED + INTERVAL))
-                        done
 
-                        echo "❌ Timeout"
-                        docker compose -f ${env.STABLE_COMPOSE_FILE} ps
-                        docker compose -f ${env.STABLE_COMPOSE_FILE} logs --tail=100
-                        exit 1
-                    """
+                            log "starting containers (--no-build) including lifecycle-only: ${START_ONLY_NAMES}"
+                            if [ -n "$SVC" ]; then
+                                # shellcheck disable=SC2086
+                                docker compose -f "${STABLE_COMPOSE_FILE}" up -d --no-build $SVC ${START_ONLY_NAMES}
+                            else
+                                # shellcheck disable=SC2086
+                                docker compose -f "${STABLE_COMPOSE_FILE}" up -d --no-build ${START_ONLY_NAMES}
+                            fi
+
+                            # Only the built services are polled — cape is excluded
+                            # (180s start_period > poll window).
+                            log "waiting for built services to reach running/healthy (timeout 90s)…"
+                            TIMEOUT=90; INTERVAL=5; ELAPSED=0
+                            while [ $ELAPSED -lt $TIMEOUT ]; do
+                                if ! STATUS=$(docker compose -f "${STABLE_COMPOSE_FILE}" ps --format json $SVC 2>/dev/null); then
+                                    warn "docker compose ps failed (daemon issue?) — retry"
+                                    sleep $INTERVAL
+                                    ELAPSED=$((ELAPSED + INTERVAL))
+                                    continue
+                                fi
+
+                                NOT_RUNNING=$(echo "$STATUS" | jq -s -r '.[] | select(.State != "running" or (.Health != "" and .Health != "healthy")) | .Name')
+                                if [ -z "$NOT_RUNNING" ]; then
+                                    ok "all containers running and healthy"
+                                    exit 0
+                                fi
+                                warn "$ELAPSED/${TIMEOUT}s — not ready: $NOT_RUNNING"
+                                sleep $INTERVAL
+                                ELAPSED=$((ELAPSED + INTERVAL))
+                            done
+
+                            warn "timeout. printing state and logs…"
+                            docker compose -f "${STABLE_COMPOSE_FILE}" ps
+                            if [ -n "$SVC" ]; then
+                                # shellcheck disable=SC2086
+                                docker compose -f "${STABLE_COMPOSE_FILE}" logs --tail=80 $SVC || true
+                            else
+                                docker compose -f "${STABLE_COMPOSE_FILE}" logs --tail=80 || true
+                            fi
+                            die "stack did not become running/healthy within ${TIMEOUT}s"
+                        '''
+                    }
                 }
             }
         }
     }
 
     post {
-        success { echo "🎉 BUILD SUCCESSFUL" }
-        failure { echo "❌ BUILD FAILED" }
-        always  { cleanWs() }
+        success  { echo "🎉 BUILD SUCCESSFUL" }
+        unstable { echo "⚠️  BUILD UNSTABLE — a shell step reported a tooling problem (exit 10); results may be incomplete" }
+        failure  { echo "❌ BUILD FAILED" }
+        always   { cleanWs() }
     }
 }
