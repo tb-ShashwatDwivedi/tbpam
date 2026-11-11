@@ -1,50 +1,58 @@
-# Use official Node.js image with Debian slim variant
-FROM node:20-bookworm-slim AS builder
+# syntax=docker/dockerfile:1.7
+# Multi-stage build for tbpam-backend.
+# - Builder stage: installs full dev deps + system-packages.txt, runs tests + webpack.
+# - Production stage: runtime-only deps + system-packages-runtime.txt + dist from builder.
+#
+# Tests are gated by default. To unblock a rollout when tests are red,
+# pass --build-arg SKIP_TESTS=true AND file a ticket. Do NOT remove the gate.
 
+FROM node:24.5.0-bookworm-slim AS builder
 WORKDIR /app
+ENV DEBIAN_FRONTEND=noninteractive
 
-# Copy system packages list and install dependencies
 COPY system-packages.txt /tmp/
-RUN apt-get update && \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && \
     xargs -a /tmp/system-packages.txt apt-get install -y --no-install-recommends && \
-    apt-get clean && \
-    rm -rf /var/lib/apt/lists/* /tmp/*
+    rm -rf /tmp/*
 
-# Copy package files first for better layer caching
 COPY package*.json ./
+RUN --mount=type=cache,target=/root/.npm,sharing=locked \
+    npm ci --legacy-peer-deps --no-audit --no-fund
 
-# Install all dependencies (including dev dependencies for build)
-RUN npm ci --legacy-peer-deps
-
-# Copy source code
 COPY . .
 
-# Production stage
-FROM node:20-bookworm-slim AS production
+ARG SKIP_TESTS=false
+RUN if [ "$SKIP_TESTS" = "true" ]; then \
+        echo "⚠️  TESTS SKIPPED (SKIP_TESTS=true) — TICKET REQUIRED"; \
+    else \
+        npm run test:coverage; \
+    fi && \
+    NODE_OPTIONS="--max-old-space-size=1536" npm run build
 
+# --- Production image ---
+FROM node:24.5.0-bookworm-slim AS production
 WORKDIR /app
+ENV DEBIAN_FRONTEND=noninteractive
+ENV NODE_ENV=production
 
-# Copy system packages (optional - if needed at runtime)
-COPY system-packages.txt /tmp/
-RUN apt-get update && \
-    xargs -a /tmp/system-packages.txt apt-get install -y --no-install-recommends && \
-    apt-get clean && \
-    rm -rf /var/lib/apt/lists/* /tmp/*
+COPY system-packages-runtime.txt /tmp/
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && \
+    xargs -a /tmp/system-packages-runtime.txt apt-get install -y --no-install-recommends && \
+    rm -rf /tmp/*
 
-# Copy package files and install only production dependencies
 COPY package*.json ./
-RUN npm ci --only=production --legacy-peer-deps
+RUN --mount=type=cache,target=/root/.npm,sharing=locked \
+    npm ci --omit=dev --legacy-peer-deps --no-audit --no-fund
 
-# Copy built application from builder stage
+# dist/ from builder (webpack output → dist/bundle.js); data/ is static geoip DBs
 COPY --from=builder /app/dist ./dist/
 COPY data/ ./data
-
-# Optional: Copy other necessary files (if any)
-# COPY --from=builder /app/.env ./.env
 
 RUN mkdir -p /var/log && touch /var/log/tbpam.log && chmod 666 /var/log/tbpam.log
 
 EXPOSE 4002
-
-# Simple CMD with node directly (no PM2 needed in container)
 CMD ["node", "dist/bundle.js"]
