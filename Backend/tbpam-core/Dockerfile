@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1.7
 # tbpam-core: Tomcat 9 / JDK17 / Guacamole. Single-stage is correct here —
 # the .war is a checked-in pre-built artifact, no build-stage compilation happens.
 
