@@ -54,6 +54,9 @@ COPY data/ ./data
 COPY discover_account.yml ./discover_account.yml
 COPY discover_account.yml ./dist/discover_account.yml
 
+# Ansible config previously mounted from host /etc/ansible (now baked)
+COPY config/ansible/ /etc/ansible/
+
 RUN mkdir -p /var/log && touch /var/log/tbpam.log && chmod 666 /var/log/tbpam.log
 
 EXPOSE 4002
