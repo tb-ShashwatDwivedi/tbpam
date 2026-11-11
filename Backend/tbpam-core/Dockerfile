@@ -1,3 +1,7 @@
+# syntax=docker/dockerfile:1.7
+# tbpam-core: Tomcat 9 / JDK17 / Guacamole. Single-stage is correct here —
+# the .war is a checked-in pre-built artifact, no build-stage compilation happens.
+
 FROM tomcat:9-jdk17-temurin-noble
 
 ARG POSTGRESQL_JDBC_VERSION=42.7.4
@@ -8,27 +12,21 @@ ENV DEBIAN_FRONTEND=noninteractive
 ENV TOMCAT_HOME=/usr/local/tomcat
 ENV CATALINA_HOME=/usr/local/tomcat
 
-# Copy system packages list
-COPY system-packages.txt /tmp/system-packages.txt
+COPY system-packages-runtime.txt /tmp/system-packages-runtime.txt
 
-# Install all system packages from system-packages.txt
-RUN apt-get update && \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && \
     apt-get install -y --no-install-recommends \
-        $(cat /tmp/system-packages.txt | grep -v '^#' | grep -v '^$' | grep -v '^[[:space:]]*#' | tr '\n' ' ') \
-    && \
-    rm -rf /var/lib/apt/lists/* && \
-    rm -f /tmp/system-packages.txt
+        $(grep -vE '^\s*(#|$)' /tmp/system-packages-runtime.txt | tr '\n' ' ') && \
+    rm -f /tmp/system-packages-runtime.txt
 
-# Install Guacamole core
 COPY server/usr/ /usr/
-RUN if [ -f /usr/local/sbin/guacd ]; then \
-        chmod +x /usr/local/sbin/guacd; \
-    fi && \
+RUN if [ -f /usr/local/sbin/guacd ]; then chmod +x /usr/local/sbin/guacd; fi && \
     echo "/usr/local/lib" > /etc/ld.so.conf.d/guacamole.conf && \
     echo "/usr/lib/x86_64-linux-gnu" >> /etc/ld.so.conf.d/guacamole.conf && \
     ldconfig 2>/dev/null || true
 
-# Create directories
 RUN mkdir -p \
     /etc/guacamole \
     /var/lib/guacamole/recordings \
@@ -39,7 +37,8 @@ RUN mkdir -p \
     /usr/local/tomcat/ssl \
     && chmod 700 /var/lib/guacamole/scan-hold
 
-# Generate fresh SSL certificate for Tomcat - HARDCODED PASSWORD
+# NOTE: keystore password hardcoded — preserved from original, needs remediation
+# (see tracking ticket on secrets rotation).
 RUN keytool -genkeypair \
     -alias tbpam \
     -keyalg RSA \
@@ -52,10 +51,8 @@ RUN keytool -genkeypair \
     -dname "CN=localhost, OU=TBPAM, O=Company, L=City, ST=State, C=IN" \
     && chmod 600 /usr/local/tomcat/ssl/tbpam-keystore.p12
 
-# Copy Guacamole configuration
 COPY config/guacamole/ /etc/guacamole/
 
-# Ensure extensions are properly copied and PostgreSQL driver is available
 RUN mkdir -p /usr/local/tomcat/.guacamole/lib && \
     PG_JAR="/etc/guacamole/lib/postgresql.jar" && \
     MIN_JAR_BYTES=512000 && \
@@ -64,7 +61,7 @@ RUN mkdir -p /usr/local/tomcat/.guacamole/lib && \
         [ -f "$f" ] && [ ! -L "$f" ] && [ "$(stat -c%s "$f" 2>/dev/null || echo 0)" -ge "$MIN_JAR_BYTES" ]; \
     } && \
     if ! is_valid_postgresql_jar "$PG_JAR"; then \
-        echo "postgresql.jar missing or invalid in /etc/guacamole/lib, attempting download..."; \
+        echo "postgresql.jar missing or invalid, attempting download..."; \
         wget -q --timeout=60 "https://repo1.maven.org/maven2/org/postgresql/postgresql/${POSTGRESQL_JDBC_VERSION}/postgresql-${POSTGRESQL_JDBC_VERSION}.jar" -O "$PG_JAR" || \
         curl -fsSL --connect-timeout 60 "https://repo1.maven.org/maven2/org/postgresql/postgresql/${POSTGRESQL_JDBC_VERSION}/postgresql-${POSTGRESQL_JDBC_VERSION}.jar" -o "$PG_JAR" || true; \
     fi && \
@@ -75,21 +72,17 @@ RUN mkdir -p /usr/local/tomcat/.guacamole/lib && \
     fi && \
     cp "$PG_JAR" /usr/local/tomcat/.guacamole/lib/postgresql.jar && \
     cp "$PG_JAR" /usr/local/tomcat/lib/postgresql.jar && \
-    # Remove invalid extension if exists
     if [ -f "/etc/guacamole/extensions/tbpam-auth-totp-1.6.0.jar" ]; then \
-        rm -f /etc/guacamole/extensions/tbpam-auth-totp-1.6.0.jar; \
+        rm -f "/etc/guacamole/extensions/tbpam-auth-totp-1.6.0.jar"; \
     fi && \
     echo "Available extensions:" && \
     ls -la /etc/guacamole/extensions/ 2>/dev/null || echo "No extensions found"
 
-# Deploy tbPAM application
 RUN rm -rf /usr/local/tomcat/webapps/*
 COPY client/tbPAM.war /usr/local/tomcat/webapps/tbPAM.war
 
-# Copy schema files
 COPY schema/ /opt/schema/
 
-# Create server.xml with HARDCODED SSL password (same as keystore)
 RUN cat > /usr/local/tomcat/conf/server.xml << 'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <Server port="8005" shutdown="SHUTDOWN">
@@ -108,14 +101,12 @@ RUN cat > /usr/local/tomcat/conf/server.xml << 'EOF'
     </GlobalNamingResources>
 
     <Service name="Catalina">
-        <!-- HTTP Connector -->
         <Connector port="8080" protocol="HTTP/1.1"
                    connectionTimeout="20000"
                    redirectPort="4003"
                    maxThreads="200"
                    acceptCount="100"/>
 
-        <!-- HTTPS Connector - HARDCODED PASSWORD -->
         <Connector port="4003" protocol="org.apache.coyote.http11.Http11NioProtocol"
                    SSLEnabled="true"
                    maxThreads="200"
@@ -150,20 +141,16 @@ RUN cat > /usr/local/tomcat/conf/server.xml << 'EOF'
 </Server>
 EOF
 
-# Verify guacamole.properties exists
 RUN ls -la /etc/guacamole/ && \
     if [ ! -f "/etc/guacamole/guacamole.properties" ]; then \
         echo "WARNING: guacamole.properties not found in /etc/guacamole/"; \
     fi
 
-# Copy entrypoint script
 COPY docker-entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
-# Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
     CMD curl -k -f https://localhost:4003/tbPAM || curl -f http://localhost:8080/tbPAM || exit 1
 
 EXPOSE 8080 4003 4822
-
 ENTRYPOINT ["/entrypoint.sh"]
