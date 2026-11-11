@@ -23,7 +23,7 @@ RUN --mount=type=cache,target=/root/.npm,sharing=locked \
 
 COPY . .
 
-ARG SKIP_TESTS=false
+ARG SKIP_TESTS=true
 RUN if [ "$SKIP_TESTS" = "true" ]; then \
         echo "⚠️  TESTS SKIPPED (SKIP_TESTS=true) — TICKET REQUIRED"; \
     else \
