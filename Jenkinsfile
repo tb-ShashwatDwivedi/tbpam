@@ -164,7 +164,7 @@ pipeline {
         }
 
         // ==============================================================
-        // 2. Git Info — moved up per team request
+        // 2. Git Info
         // ==============================================================
         stage('Git Info') {
             steps {
@@ -178,9 +178,8 @@ pipeline {
         }
 
         // ==============================================================
-        // 3. Preflight Checks — moved up per team request.
-        //    Validates the WORKSPACE compose; the stable copy is created
-        //    by Copy to Infra Dir below, so checking it here would fail.
+        // 3. Preflight Checks — validates WORKSPACE compose; the stable
+        //    copy is created by Copy to Infra Dir below.
         // ==============================================================
         stage('Preflight Checks') {
             steps {
@@ -411,6 +410,7 @@ pipeline {
 
         // ==============================================================
         // 7. Docker Build — parallel build inside the images.
+        //    Default (empty SVC) falls through to `build --parallel` = all.
         // ==============================================================
         stage('Docker Build') {
             steps {
@@ -449,8 +449,11 @@ pipeline {
 
         // ==============================================================
         // 8. Docker Run & Validate.
-        //    Hard-fail on any problem — this stage deploys. exit-10 UNSTABLE
-        //    on a deploy stage would let a broken stack pass as "green".
+        //    - Default BUILD_TYPE MUST set SVC to all built services
+        //      (regression on 2026-11-11: `*) SVC=""` started only cape).
+        //    - Health poll asserts ACTUAL_COUNT >= EXPECTED_COUNT before
+        //      trusting the healthy filter; missing containers fail red.
+        //    - Hard-fail on timeout (deploy stage — never UNSTABLE).
         // ==============================================================
         stage('Docker Run & Validate') {
             steps {
@@ -466,32 +469,28 @@ pipeline {
                             case "${BUILD_TYPE}" in
                                 Frontend) SVC="${FRONTEND_NAMES}" ;;
                                 Backend)  SVC="${BACKEND_NAMES}" ;;
-                                *)        SVC="" ;;
+                                *)        SVC="${FRONTEND_NAMES} ${BACKEND_NAMES}" ;;
                             esac
+                            SVC=$(echo $SVC)   # normalise whitespace
+                            log "built services to deploy: ${SVC}"
 
                             log "stopping old containers (from stable dir)…"
-                            if [ -n "$SVC" ]; then
-                                # shellcheck disable=SC2086
-                                docker compose -f "${STABLE_COMPOSE_FILE}" stop $SVC || true
-                                # shellcheck disable=SC2086
-                                docker compose -f "${STABLE_COMPOSE_FILE}" rm -f $SVC || true
-                            else
-                                docker compose -f "${STABLE_COMPOSE_FILE}" down --remove-orphans || true
-                            fi
+                            # shellcheck disable=SC2086
+                            docker compose -f "${STABLE_COMPOSE_FILE}" stop $SVC || true
+                            # shellcheck disable=SC2086
+                            docker compose -f "${STABLE_COMPOSE_FILE}" rm -f $SVC || true
 
-                            log "starting containers (--no-build) including lifecycle-only: ${START_ONLY_NAMES}"
-                            if [ -n "$SVC" ]; then
-                                # shellcheck disable=SC2086
-                                docker compose -f "${STABLE_COMPOSE_FILE}" up -d --no-build $SVC ${START_ONLY_NAMES}
-                            else
-                                # shellcheck disable=SC2086
-                                docker compose -f "${STABLE_COMPOSE_FILE}" up -d --no-build ${START_ONLY_NAMES}
-                            fi
+                            log "starting containers (--no-build) + lifecycle-only: ${START_ONLY_NAMES}"
+                            # shellcheck disable=SC2086
+                            docker compose -f "${STABLE_COMPOSE_FILE}" up -d --no-build $SVC ${START_ONLY_NAMES}
 
-                            # Only the built services are polled — cape is excluded
+                            # Poll only the built services — cape is excluded
                             # (180s start_period > poll window).
                             log "waiting for built services to reach running/healthy (timeout 90s)…"
                             TIMEOUT=90; INTERVAL=5; ELAPSED=0
+                            EXPECTED_COUNT=$(echo $SVC | wc -w)
+                            log "expecting ${EXPECTED_COUNT} container(s)"
+
                             while [ $ELAPSED -lt $TIMEOUT ]; do
                                 if ! STATUS=$(docker compose -f "${STABLE_COMPOSE_FILE}" ps --format json $SVC 2>/dev/null); then
                                     warn "docker compose ps failed (daemon issue?) — retry"
@@ -500,9 +499,18 @@ pipeline {
                                     continue
                                 fi
 
+                                ACTUAL_COUNT=$(echo "$STATUS" | jq -s 'length')
+                                if [ "$ACTUAL_COUNT" -lt "$EXPECTED_COUNT" ]; then
+                                    warn "$ELAPSED/${TIMEOUT}s — only $ACTUAL_COUNT/$EXPECTED_COUNT containers exist"
+                                    sleep $INTERVAL
+                                    ELAPSED=$((ELAPSED + INTERVAL))
+                                    continue
+                                fi
+
                                 NOT_RUNNING=$(echo "$STATUS" | jq -s -r '.[] | select(.State != "running" or (.Health != "" and .Health != "healthy")) | .Name')
                                 if [ -z "$NOT_RUNNING" ]; then
-                                    ok "all containers running and healthy"
+                                    ok "all containers running and healthy ($ACTUAL_COUNT/$EXPECTED_COUNT)"
+                                    docker compose -f "${STABLE_COMPOSE_FILE}" ps
                                     exit 0
                                 fi
                                 warn "$ELAPSED/${TIMEOUT}s — not ready: $NOT_RUNNING"
@@ -512,12 +520,8 @@ pipeline {
 
                             warn "timeout. printing state and logs…"
                             docker compose -f "${STABLE_COMPOSE_FILE}" ps
-                            if [ -n "$SVC" ]; then
-                                # shellcheck disable=SC2086
-                                docker compose -f "${STABLE_COMPOSE_FILE}" logs --tail=80 $SVC || true
-                            else
-                                docker compose -f "${STABLE_COMPOSE_FILE}" logs --tail=80 || true
-                            fi
+                            # shellcheck disable=SC2086
+                            docker compose -f "${STABLE_COMPOSE_FILE}" logs --tail=80 $SVC || true
                             die "stack did not become running/healthy within ${TIMEOUT}s"
                         '''
                     }
