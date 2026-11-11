@@ -1,5 +1,3 @@
-# tbpam-clamav is single-stage: all packages in system-packages.txt are runtime.
-# File retained for consistency with the backend pattern; content identical.
 clamav
 clamav-daemon
 clamav-freshclam
