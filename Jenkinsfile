@@ -248,7 +248,7 @@ pipeline {
 
                             # Non-fatal warnings (later stages will fix these)
                             if [ ! -f "${STABLE_DEPLOY_DIR}/.env" ]; then
-                                log ".env not present at ${STABLE_DEPLOY_DIR} (compose currently uses hardcoded env; \${VAR} refactor pending)"
+                                log ".env not present at ${STABLE_DEPLOY_DIR} (compose uses hardcoded env; VAR-refactor pending)"
                             fi
                             for f in "${CERT_DIR}/key.pem" "${CERT_DIR}/certificate.pem"; do
                                 if { [ -e "$f" ] || [ -L "$f" ]; } && [ ! -f "$f" ]; then
