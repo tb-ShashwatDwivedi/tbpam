@@ -1,10 +1,8 @@
 def FRONTEND_SERVICES = ["tb-pam-ui"]
-// tbpam-vault runs hashicorp/vault:latest — pulled, not built. Not listed here.
-// It is started implicitly via tbpam-backend's depends_on (Option 2).
+// tbpam-vault runs hashicorp/vault:latest — pulled, not built. Started via
+// tbpam-backend depends_on (Option 2).
 def BACKEND_SERVICES  = ["tbpam-backend", "tbpam-core", "tbpam-hsm", "tbpam-clamav"]
-// ↓ cape change: lifecycle-only. Started by this pipeline; never built, stopped,
-//   removed, or health-polled. Compose brings up cape-postgres and mongo via
-//   tbpam-cape's depends_on in docker-compose.yaml.
+// ↓ cape change: lifecycle-only. Started; never built, stopped, removed, or polled.
 def START_ONLY_SERVICES = ["tbpam-cape"]
 
 pipeline {
@@ -31,8 +29,6 @@ pipeline {
         STABLE_COMPOSE_FILE   = "${STABLE_DEPLOY_DIR}/docker-compose.yaml"
         EXTERNAL_COMPOSE_FILE = "${STABLE_DEPLOY_DIR}/docker-compose.yaml"
         CERT_DIR              = "${STABLE_DEPLOY_DIR}/certs"
-        SCRIPTS_SRC           = "${WORKSPACE}"
-        SCRIPTS_DEST          = "${STABLE_DEPLOY_DIR}"
         DOCKER_COMPOSE_FILE   = "${WORKSPACE}/docker-compose.yaml"
 
         DOCKER_BUILDKIT          = "1"
@@ -76,59 +72,62 @@ pipeline {
             }
         }
 
+        // ↓ CHANGE 1: id_rsa from Jenkins Secret-file credential; no `rm -rf Infra`;
+        //   only repo-managed config is wiped; state dirs (vault data, hsm tokens)
+        //   are mkdir -p only. Postgres init relocated to Infra/postgres/init.sql.
+        //   Dead copies (discover_account.yml, tbpam-core/config, tbpam-core/schema,
+        //   hsm/tokens from repo) removed — those are baked into images now.
+        //
+        //   PREREQUISITE: Jenkins Secret-file credential
+        //     ID   = tb-pam-vault-broker-id-rsa
+        //     Kind = Secret file
+        //     File = the id_rsa currently at /home/jenkins/workspace/tb-PAM/Infra/tbpam-backend/id_rsa
         stage('Sync Infrastructure to Stable Dir') {
             steps {
-                sh '''
-                    set -e
-                    mkdir -p "${SCRIPTS_DEST}"
+                script {
+                    withCredentials([file(credentialsId: 'tb-pam-vault-broker-id-rsa',
+                                           variable: 'ID_RSA_FILE')]) {
+                        sh '''
+                            set -e
+                            mkdir -p "${STABLE_DEPLOY_DIR}" "${CERT_DIR}"
 
-                    # Certs — generated once, persist
-                    mkdir -p "${CERT_DIR}"
+                            cp "${DOCKER_COMPOSE_FILE}" "${STABLE_COMPOSE_FILE}"
 
-                    # Compose file
-                    cp "${DOCKER_COMPOSE_FILE}" "${STABLE_COMPOSE_FILE}"
+                            if [ ! -f "${STABLE_DEPLOY_DIR}/.env" ]; then
+                                echo "⚠️  ${STABLE_DEPLOY_DIR}/.env missing — compose may fail on required env vars"
+                            fi
 
-                    # .env for compose secrets (created manually during migration; must exist)
-                    if [ ! -f "${STABLE_DEPLOY_DIR}/.env" ]; then
-                        echo "⚠️  ${STABLE_DEPLOY_DIR}/.env missing — compose may fail on required env vars"
-                    fi
+                            # ---- State dirs: create if absent, NEVER wipe ----
+                            mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-backend"
+                            mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-hsm/tokens"
+                            mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/data"
 
-                    # Infra bind-mount sources (per-service layout, mirrors old pipeline)
-                    rm -rf "${STABLE_DEPLOY_DIR}/Infra"
-                    mkdir -p "${STABLE_DEPLOY_DIR}/Infra"
+                            # ---- Secrets: overwrite each run so credential rotation propagates ----
+                            cp "$ID_RSA_FILE" "${STABLE_DEPLOY_DIR}/Infra/tbpam-backend/id_rsa"
+                            chmod 600         "${STABLE_DEPLOY_DIR}/Infra/tbpam-backend/id_rsa"
 
-                    # tbpam-backend
-                    mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-backend"
-                    [ -f "Backend/tbpam-backend/discover_account.yml" ] && \
-                        cp "Backend/tbpam-backend/discover_account.yml" \
-                           "${STABLE_DEPLOY_DIR}/Infra/tbpam-backend/discover_account.yml"
-                    [ -f "Backend/tbpam-backend/id_rsa" ] && \
-                        cp "Backend/tbpam-backend/id_rsa" \
-                           "${STABLE_DEPLOY_DIR}/Infra/tbpam-backend/id_rsa"
+                            # ---- Repo-managed config: wipe + recreate from repo ----
+                            rm -rf "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/local-config"
+                            mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/local-config"
+                            if [ -d "Backend/tbpam-vault/local-config" ]; then
+                                cp -r "Backend/tbpam-vault/local-config/." \
+                                      "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/local-config/"
+                            fi
 
-                    # tbpam-core
-                    mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-core"
-                    [ -d "Backend/tbpam-core/config" ] && \
-                        cp -r "Backend/tbpam-core/config" "${STABLE_DEPLOY_DIR}/Infra/tbpam-core/config"
-                    [ -d "Backend/tbpam-core/schema" ] && \
-                        cp -r "Backend/tbpam-core/schema" "${STABLE_DEPLOY_DIR}/Infra/tbpam-core/schema"
+                            # ---- Postgres init: from repo, world-readable ----
+                            rm -rf "${STABLE_DEPLOY_DIR}/Infra/postgres"
+                            mkdir -p "${STABLE_DEPLOY_DIR}/Infra/postgres"
+                            if [ -f "Backend/tbpam-core/schema/tbpam_schema_clean.sql" ]; then
+                                cp "Backend/tbpam-core/schema/tbpam_schema_clean.sql" \
+                                   "${STABLE_DEPLOY_DIR}/Infra/postgres/init.sql"
+                                chmod 644 "${STABLE_DEPLOY_DIR}/Infra/postgres/init.sql"
+                            fi
 
-                    # tbpam-hsm
-                    mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-hsm"
-                    [ -d "Backend/tbpam-hsm/tokens" ] && \
-                        cp -r "Backend/tbpam-hsm/tokens" "${STABLE_DEPLOY_DIR}/Infra/tbpam-hsm/tokens"
-
-                    # tbpam-vault (pulled image; needs local-config from repo + persistent data dir)
-                    mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault"
-                    [ -d "Backend/tbpam-vault/local-config" ] && \
-                        cp -r "Backend/tbpam-vault/local-config" \
-                              "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/local-config"
-                    # Preserve existing vault data across builds — do NOT delete
-                    mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/data"
-
-                    echo "✅ Infrastructure synced to ${STABLE_DEPLOY_DIR}"
-                    ls -laR "${STABLE_DEPLOY_DIR}" | head -60
-                '''
+                            echo "✅ Infrastructure synced to ${STABLE_DEPLOY_DIR}"
+                            ls -laR "${STABLE_DEPLOY_DIR}/Infra"
+                        '''
+                    }
+                }
             }
         }
 
@@ -143,6 +142,10 @@ pipeline {
                     [ -f "${DOCKER_COMPOSE_FILE}" ]           || { echo "❌ workspace compose missing"; exit 1; }
                     [ -f "${STABLE_COMPOSE_FILE}" ]           || { echo "❌ stable compose missing"; exit 1; }
 
+                    # ↓ CHANGE 5a: compose YAML validates before expensive builds
+                    docker compose -f "${STABLE_COMPOSE_FILE}" config > /dev/null \
+                        || { echo "❌ compose file invalid"; exit 1; }
+
                     for svc in ''' + BACKEND_SERVICES.join(" ") + '''; do
                         [ -f "Backend/${svc}/Dockerfile" ]   || { echo "❌ Backend/${svc}/Dockerfile missing"; exit 1; }
                         [ -f "Backend/${svc}/.dockerignore" ]|| { echo "❌ Backend/${svc}/.dockerignore missing"; exit 1; }
@@ -151,9 +154,12 @@ pipeline {
                     [ -f "Backend/tbpam-backend/package.json" ]               || { echo "❌ tbpam-backend package.json"; exit 1; }
                     [ -f "Backend/tbpam-backend/system-packages.txt" ]        || { echo "❌ tbpam-backend system-packages.txt"; exit 1; }
                     [ -f "Backend/tbpam-backend/system-packages-runtime.txt" ]|| { echo "❌ tbpam-backend system-packages-runtime.txt"; exit 1; }
+                    [ -f "Backend/tbpam-backend/discover_account.yml" ]       || { echo "❌ tbpam-backend discover_account.yml (baked into image)"; exit 1; }
 
                     [ -f "Backend/tbpam-core/system-packages.txt" ]           || { echo "❌ tbpam-core system-packages.txt"; exit 1; }
                     [ -f "Backend/tbpam-core/system-packages-runtime.txt" ]   || { echo "❌ tbpam-core system-packages-runtime.txt"; exit 1; }
+                    # ↓ CHANGE 5b: postgres init source must exist
+                    [ -f "Backend/tbpam-core/schema/tbpam_schema_clean.sql" ] || { echo "❌ tbpam-core schema/tbpam_schema_clean.sql (postgres init source)"; exit 1; }
 
                     [ -f "Backend/tbpam-clamav/system-packages.txt" ]         || { echo "❌ tbpam-clamav system-packages.txt"; exit 1; }
 
@@ -163,8 +169,6 @@ pipeline {
                         [ -f "Frontend/${svc}/package.json" ] || { echo "❌ Frontend/${svc}/package.json missing"; exit 1; }
                     done
 
-                    # ↓ cape change: tbpam-cape:fixed is built out-of-band. Fail fast
-                    # if it is missing, instead of letting `up` try to pull from Docker Hub.
                     if ! docker image inspect tbpam-cape:fixed >/dev/null 2>&1; then
                         echo "❌ tbpam-cape:fixed not present on agent"
                         echo "   This pipeline does not build cape. Build and tag it out-of-band"
@@ -198,6 +202,8 @@ pipeline {
             }
         }
 
+        // ↓ CHANGE 4: --progress=plain removed (BUILDKIT_PROGRESS=plain covers it);
+        //   also avoids the "progress is a global compose flag" warning.
         stage('Docker Build') {
             steps {
                 script {
@@ -205,11 +211,11 @@ pipeline {
                     def frontendNames = FRONTEND_SERVICES.join(" ")
                     sh """
                         if [ "${env.BUILD_TYPE}" = "Frontend" ]; then
-                            docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel --progress=plain ${frontendNames}
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel ${frontendNames}
                         elif [ "${env.BUILD_TYPE}" = "Backend" ]; then
-                            docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel --progress=plain ${backendNames}
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel ${backendNames}
                         else
-                            docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel --progress=plain
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel
                         fi
                     """
                 }
@@ -221,7 +227,6 @@ pipeline {
                 script {
                     def backendNames   = BACKEND_SERVICES.join(" ")
                     def frontendNames  = FRONTEND_SERVICES.join(" ")
-                    // ↓ cape change
                     def startOnlyNames = START_ONLY_SERVICES.join(" ")
                     sh """
                         set -e
@@ -243,15 +248,9 @@ pipeline {
                             docker compose -f ${env.STABLE_COMPOSE_FILE} rm -f \$SERVICES || true
                         fi
 
-                        # ↓ cape change: buildable services + lifecycle-only services.
-                        #   --no-build is a no-op for tbpam-cape (no build: section); it
-                        #   uses image tbpam-cape:fixed as-is. Compose brings up
-                        #   cape-postgres and mongo via tbpam-cape's depends_on.
                         echo "🚀 Starting containers (--no-build)..."
                         docker compose -f ${env.STABLE_COMPOSE_FILE} up -d --no-build \$SERVICES ${startOnlyNames}
 
-                        # ↓ unchanged: poll only the built services. cape is excluded
-                        #   because its start_period is 180s > the 60s window.
                         echo "⏳ Polling health (60s)..."
                         TIMEOUT=60
                         INTERVAL=5
