@@ -1,15 +1,3 @@
-# Runtime-only packages for tbpam-core (Tomcat/Guacamole).
-# Conservative trim: only "-dev" packages whose runtime library is separately
-# listed have been removed. libjpeg-dev and libtelnet-dev are KEPT because no
-# separate runtime lib is declared; removing would risk losing the .so.
-#
-# Removed vs system-packages.txt:
-#   libpq-dev, libpng-dev, libcairo2-dev, libpango1.0-dev,
-#   libssl-dev, libssh2-1-dev, libwebsockets-dev, libflac-dev
-#
-# Keep openjdk-21-jre-headless: the running container depends on it despite
-# base being JDK17; likely required by guacd.
-
 openjdk-21-jre-headless
 postgresql-client
 libpq5
