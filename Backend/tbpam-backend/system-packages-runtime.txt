@@ -1,0 +1,19 @@
+# Runtime-only packages for tbpam-backend.
+# Verified present in running container via `which` at build-image time.
+# Removed vs system-packages.txt: build-essential, g++, make, pkg-config, libpq-dev.
+ansible
+bash
+ca-certificates
+curl
+git
+iproute2
+nginx
+openssh-client
+openssl
+python3
+python3-winrm
+rsync
+sshpass
+vim
+vim-common
+xxd
