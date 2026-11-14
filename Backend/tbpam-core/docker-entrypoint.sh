@@ -181,13 +181,13 @@ EOF
         sed -i "s/^postgresql-password:.*/postgresql-password: $DB_PASSWORD/" "$config_file"
 
         # If extension-priority exists, update it, otherwise add it
-        if grep -q "^extension-priority:" "$config_file"; then
-            sed -i "s/^extension-priority:.*/extension-priority: postgresql/" "$config_file"
-        else
-            echo "extension-priority: postgresql" >> "$config_file"
-        fi
+        #if grep -q "^extension-priority:" "$config_file"; then
+            #sed -i "s/^extension-priority:.*/extension-priority: postgresql/" "$config_file"
+        #else
+            #echo "extension-priority: postgresql" >> "$config_file"
+        #fi
 
-        ok "Database settings updated in guacamole.properties"
+        #ok "Database settings updated in guacamole.properties"
     fi
 
     # Show what was updated (hide password)
