@@ -83,3 +83,4 @@ python3-winrm
 python3-xmltodict
 rsync
 iproute2
+tzdata
