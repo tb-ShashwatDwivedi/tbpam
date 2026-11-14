@@ -9,6 +9,17 @@ LOG_FILE="/var/log/tbpam-docker.log"
 mkdir -p "$(dirname "$LOG_FILE")"
 exec > >(tee -a "$LOG_FILE") 2>&1
 
+# ← NEW: Timezone — honor TZ from environment; default to IST.
+# The compose file sets TZ=Asia/Kolkata; this block makes the container
+# honor it even if that env var is ever unset, and syncs /etc/localtime
+# so the JVM and Tomcat (not just shell `date`) report IST.
+: "${TZ:=Asia/Kolkata}"
+export TZ
+if [ -e "/usr/share/zoneinfo/$TZ" ]; then
+    ln -sfn "/usr/share/zoneinfo/$TZ" /etc/localtime
+    echo "$TZ" > /etc/timezone
+fi
+
 echo "============================================================================"
 echo "Starting tbPAM Docker Container"
 echo "Time: $(date)"
@@ -109,6 +120,33 @@ setup_jdbc_driver() {
     fi
 
     error_exit "No valid PostgreSQL JDBC driver (need regular file >= ${POSTGRESQL_JDBC_MIN_BYTES} bytes). Place postgresql.jar in config/guacamole/lib/ on the host or rebuild the image with network access."
+}
+
+# ← NEW: Load externally-provided, environment-specific guacamole.properties.
+# Source: single-file :ro bind mount at /opt/tbpam-config/guacamole.properties
+# Dest:   /etc/guacamole/guacamole.properties (normal overlay file — sed-safe)
+#
+# Why this exists: the previous design bind-mounted the file directly onto
+# /etc/guacamole/guacamole.properties. `sed -i` performs rename(2) over the
+# target, which the kernel refuses for a bind-mount point (EBUSY). Copying
+# from a staging path restores a normal file that sed can rewrite.
+load_guacamole_properties() {
+    local stage="/opt/tbpam-config/guacamole.properties"
+    local target="/etc/guacamole/guacamole.properties"
+
+    if [ -d "$stage" ]; then
+        error_exit "$stage is a DIRECTORY, not a file. The host-side file is missing, so Docker auto-created a directory at the mount path. On the host, inside the deploy dir: rmdir 'Infra/tbpam-core/guacamole.properties' (only succeeds if empty), then recreate it as a regular file and redeploy."
+    fi
+
+    if [ -f "$stage" ]; then
+        cp -f "$stage" "$target"
+        chmod 600 "$target" 2>/dev/null || true
+        ok "guacamole.properties loaded from $stage → $target"
+    elif [ -f "$target" ]; then
+        info "No staging guacamole.properties; using image-baked $target"
+    else
+        warn "No guacamole.properties in staging or image; will generate default"
+    fi
 }
 
 # Update ONLY database settings in guacamole.properties
@@ -329,6 +367,7 @@ main() {
         error_exit "Could not connect to PostgreSQL"
     fi
 
+    load_guacamole_properties          # ← NEW: stage → /etc/guacamole/ before sed
     update_guacamole_config
     setup_vault_broker_ssl
     init_database
