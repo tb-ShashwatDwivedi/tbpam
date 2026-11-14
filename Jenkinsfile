@@ -283,6 +283,7 @@ pipeline {
                     # ── State dirs: create if absent, NEVER wipe ──
                     mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-hsm/tokens"
                     mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/data"
+                    mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-core"
 
                     # ── Vault local-config: refreshed from repo each run ──
                     if [ -d "Backend/tbpam-vault/local-config" ]; then
@@ -310,6 +311,23 @@ pipeline {
                     else
                         warn "no postgres init SQL in repo and none at ${POSTGRES_INIT_DST}"
                         warn "  fresh postgres volume will start without schema"
+                        TOOL_ERR=1
+                    fi
+
+                    # ── tbpam-core guacamole.properties: refreshed from repo each run ──
+                    GUAC_PROPS_SRC="${WORKSPACE}/Backend/tbpam-core/guacamole.properties"
+                    GUAC_PROPS_DST="${STABLE_DEPLOY_DIR}/Infra/tbpam-core/guacamole.properties"
+                    mkdir -p "$(dirname "${GUAC_PROPS_DST}")"
+                    
+                    if [ -f "${GUAC_PROPS_SRC}" ]; then
+                        safe_copy_file "${GUAC_PROPS_SRC}" "${GUAC_PROPS_DST}"
+                        chmod 600 "${GUAC_PROPS_DST}"
+                        ok "tbpam-core guacamole.properties synced"
+                    elif [ -f "${GUAC_PROPS_DST}" ]; then
+                        log "no guacamole.properties in repo — keeping existing ${GUAC_PROPS_DST}"
+                    else
+                        warn "no guacamole.properties in repo and none at ${GUAC_PROPS_DST}"
+                        warn "  tbpam-core will start with no Guacamole config"
                         TOOL_ERR=1
                     fi
 
