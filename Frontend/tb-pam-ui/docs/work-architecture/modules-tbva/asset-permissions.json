@@ -1,0 +1,349 @@
+{
+  "sheet": "Asset Permissions",
+  "module": "Asset Permissions",
+  "route": "/pam/assets-permissions",
+  "roles": "super_admin (ADMINISTER) - route guarded by ADMIN_ROLES = [tbpamadmin]",
+  "purpose": "Grant a PAM user access to assets. The page loads the users and the connection tree, flattens it into connection and connection-group options and offers both as searchable multi-selects. Saving diffs the form against the current grants.",
+  "architecture_extra": [
+    [
+      "Component",
+      "Technology / Pattern",
+      "Responsibility"
+    ],
+    [
+      "Form primitives",
+      "Shared FormMultiSelect from @tb/cybersio-platform-shared",
+      "Searchable infinite-scroll pickers for the user and the asset selections"
+    ],
+    [
+      "Option loading",
+      "Paged search endpoints plus a client-side tree flatten",
+      "Users are fetched page by page while connections and connection groups are flattened from one tree request"
+    ],
+    [
+      "Permission writing",
+      "JSON patch via patchApiData",
+      "Adds or removes connection permissions, connection group permissions and system permissions"
+    ],
+    [
+      "Diff model",
+      "Original state compared with the current form values",
+      "Only the changed grants are written when the form is saved"
+    ],
+    [
+      "Notifications",
+      "react-hot-toast",
+      "Reports a missing user selection, a failed prefill and a successful save"
+    ]
+  ],
+  "components": [
+    [
+      "Component",
+      "Source / Location",
+      "Frontend Responsibility"
+    ],
+    [
+      "AssetsPermission",
+      "src/components/AssetPolicies/AssetsPermission.jsx",
+      "Page component that loads page 0 of the users and the whole asset tree and owns the permission form state"
+    ],
+    [
+      "ActionsSelector",
+      "src/components/AssetPolicies/ActionsSelector.jsx",
+      "Checkbox group for the ADMINISTER and AUDIT system permissions"
+    ],
+    [
+      "User picker",
+      "src/components/AssetPolicies/AssetsPermission.jsx",
+      "Searchable infinite-scroll multi-select rendered over the paged user search results"
+    ],
+    [
+      "Asset picker",
+      "src/components/AssetPolicies/AssetsPermission.jsx",
+      "Searchable infinite-scroll multi-select rendered over the flattened connection tree"
+    ]
+  ],
+  "shared_components": [
+    [
+      "Shared Item",
+      "Origin",
+      "Usage"
+    ],
+    [
+      "FormMultiSelect",
+      "@tb/cybersio-platform-shared",
+      "Searchable infinite-scroll picker used for the user and the asset selections"
+    ],
+    [
+      "Toast notifications",
+      "react-hot-toast",
+      "Reports a missing user selection, a failed prefill and a successful save"
+    ],
+    [
+      "Styling",
+      "Tailwind CSS",
+      "Page heading, field spacing and the primary Save button styling"
+    ],
+    [
+      "Error parsing",
+      "src/utils/errorHandler.js parseErrorMessage",
+      "Extracts the backend message that is shown in the failure toast"
+    ]
+  ],
+  "workflow_1_title": "3.1 Asset Permission Grant",
+  "workflow_1": [
+    [
+      "Step",
+      "User Action",
+      "Frontend Processing"
+    ],
+    [
+      "1. Open /pam/assets-permissions",
+      "User navigates to the permission page",
+      "AssetsPermission fetches page 0 of the users and the full connection tree on mount and both pickers are populated"
+    ],
+    [
+      "2. Search for a user",
+      "User types in the user picker",
+      "A 300 ms debounce timer refetches page 0 of the user search endpoint and replaces the option list"
+    ],
+    [
+      "3. Pick a user",
+      "User selects a username",
+      "GET /users/{username} is called and the effective connections and system permissions are matched against the asset tree"
+    ],
+    [
+      "4. Adjust grants",
+      "User adds or removes assets and toggles the system role",
+      "The form values change and the diff against the original data is recomputed on save"
+    ],
+    [
+      "5. Save",
+      "User clicks Save",
+      "buildUserPermissionPayload and buildConnectionGroupPayload produce patch ops that are sent as PATCH requests and a success toast is shown"
+    ]
+  ],
+  "workflow_3_title": "3.3 Permission Picker Operations",
+  "workflow_3": [
+    [
+      "Operation",
+      "Frontend Behavior"
+    ],
+    [
+      "User search",
+      "Typing waits 300 ms then refetches page 0 of the user search endpoint and replaces the option list"
+    ],
+    [
+      "User infinite scroll",
+      "loadMoreUsers appends the next page while the current page is still below the reported totalPages"
+    ],
+    [
+      "Asset search",
+      "The asset search filters the already loaded tree by label and shows the first 20 matches"
+    ],
+    [
+      "Asset infinite scroll",
+      "loadMoreAssets appends the next slice of the filtered tree and bumps the asset page counter"
+    ],
+    [
+      "Save guard",
+      "Submitting without a user selection raises a toast and returns before any request is sent"
+    ],
+    [
+      "User change reset",
+      "Changing the selected user clears the original data and the previous asset and system action selection"
+    ]
+  ],
+  "diagram": "AssetsPermission.jsx -> user picker (GET /v1/tbpam/users) and asset tree (GET /v1/tbpam/tree) -> selected user prefill (GET /v1/tbpam/users/{username}) -> diff builder -> PATCH /v1/tbpam/users/permission/{username}",
+  "api_endpoints": [
+    [
+      "Method",
+      "API Constant",
+      "Path Pattern"
+    ],
+    [
+      "GET",
+      "API.SEARCH_USERS",
+      "/v1/tbpam/users?page={page}&limit=20&search={search}"
+    ],
+    [
+      "GET",
+      "API.WORKBENCHASSET",
+      "/v1/tbpam/tree"
+    ],
+    [
+      "GET",
+      "API.EDIT_USER",
+      "/v1/tbpam/users/{username}"
+    ],
+    [
+      "PATCH",
+      "API.USER_PERMISSIONS",
+      "/v1/tbpam/users/permission/{username}"
+    ],
+    [
+      "PATCH",
+      "API.USER_CONNECTION_GROUP_PERMISSIONS (undefined)",
+      "not defined - the constant is missing, so the connection group patch path is unknown"
+    ]
+  ],
+  "api_flow": [
+    [
+      "Layer",
+      "Responsibility"
+    ],
+    [
+      "API constants",
+      "src/constants/pam_backend_api.js holds the user search, tree, user record and permission patch paths"
+    ],
+    [
+      "API helper",
+      "utils/api_new.js wraps axios in getApiData and patchApiData"
+    ],
+    [
+      "Tree flattening",
+      "extractAssets walks childConnections and childConnectionGroups into one flat option list"
+    ],
+    [
+      "Patch builder",
+      "buildUserPermissionPayload and buildConnectionGroupPayload compute the add and remove op sets"
+    ],
+    [
+      "Error handling",
+      "src/utils/errorHandler.js parseErrorMessage extracts the backend message for the failure toast"
+    ]
+  ],
+  "state": [
+    [
+      "State / Handler",
+      "Purpose",
+      "Used In"
+    ],
+    [
+      "formValues",
+      "Selected user, selected assets and selected system actions",
+      "src/components/AssetPolicies/AssetsPermission.jsx"
+    ],
+    [
+      "originalData",
+      "Prefill state of assets and system actions used as the diff baseline",
+      "src/components/AssetPolicies/AssetsPermission.jsx"
+    ],
+    [
+      "users / userPage / userTotalPages",
+      "Paged user options and the infinite-scroll counters",
+      "src/components/AssetPolicies/AssetsPermission.jsx"
+    ],
+    [
+      "allAssets / assets / assetPage",
+      "The flattened tree, the currently visible slice and the asset page counter",
+      "src/components/AssetPolicies/AssetsPermission.jsx"
+    ],
+    [
+      "userSearch / assetSearch",
+      "Debounced search terms for the two pickers",
+      "src/components/AssetPolicies/AssetsPermission.jsx"
+    ],
+    [
+      "processing",
+      "Disables the Save button while the patch requests are in flight",
+      "src/components/AssetPolicies/AssetsPermission.jsx"
+    ],
+    [
+      "hasLoadedUserData",
+      "Ref flag that keeps the user prefill from firing twice for the same selection",
+      "src/components/AssetPolicies/AssetsPermission.jsx"
+    ]
+  ],
+  "logic": [
+    [
+      "Logic",
+      "Implementation",
+      "Result"
+    ],
+    [
+      "Tree flattening",
+      "extractAssets recurses through childConnectionGroups and tags each option as connection or connectionGroup",
+      "src/components/AssetPolicies/AssetsPermission.jsx"
+    ],
+    [
+      "Client-side asset filter",
+      "The asset search filters the already loaded tree by label and slices the first 20 matches",
+      "src/components/AssetPolicies/AssetsPermission.jsx"
+    ],
+    [
+      "Prefill matching",
+      "Selected assets are matched by connection_id for connections and by permission key for connection groups",
+      "src/components/AssetPolicies/AssetsPermission.jsx"
+    ],
+    [
+      "Diff payload",
+      "Removed values produce op remove and new values op add, all with value READ",
+      "src/components/AssetPolicies/AssetsPermission.jsx"
+    ],
+    [
+      "Save guard",
+      "Submitting without a user selection raises a toast and returns before any request",
+      "src/components/AssetPolicies/AssetsPermission.jsx"
+    ],
+    [
+      "User search debounce",
+      "A 300 ms timer refetches page 0 of the user search endpoint on every text change",
+      "src/components/AssetPolicies/AssetsPermission.jsx"
+    ]
+  ],
+  "validation": [
+    [
+      "Area",
+      "Rule",
+      "Component"
+    ],
+    [
+      "Required user",
+      "A user must be selected before the form can be saved",
+      "src/components/AssetPolicies/AssetsPermission.jsx"
+    ],
+    [
+      "System actions",
+      "Only the ADMINISTER and AUDIT permissions can be selected",
+      "src/components/AssetPolicies/ActionsSelector.jsx"
+    ],
+    [
+      "Permission value",
+      "Every connection and connection group permission is written with the hard-coded value READ",
+      "src/components/AssetPolicies/AssetsPermission.jsx"
+    ],
+    [
+      "Endpoint constant",
+      "PAM_BACKEND_API.USER_CONNECTION_GROUP_PERMISSIONS is not defined, so the connection group patch call throws a TypeError",
+      "src/constants/pam_backend_api.js"
+    ],
+    [
+      "No list view",
+      "The route renders only the edit form and there is no table of the permissions this module creates",
+      "src/components/AssetPolicies/AssetsPermission.jsx"
+    ]
+  ],
+  "assumptions": [
+    [
+      "Item",
+      "Detail"
+    ],
+    [
+      "Undefined endpoint constant",
+      "PAM_BACKEND_API.USER_CONNECTION_GROUP_PERMISSIONS is not defined, so the connection group patch call throws a TypeError before the request is sent"
+    ],
+    [
+      "All grants are READ",
+      "Every connection and connection group permission is written with the hard-coded value READ"
+    ],
+    [
+      "No list view",
+      "The route renders only the edit form; there is no table of the permissions created by this module"
+    ],
+    [
+      "Dead sibling files",
+      "src/components/AssetPolicies/CreateAssetPermission.jsx and EditAssetPermission.jsx are entirely commented out"
+    ]
+  ]
+}

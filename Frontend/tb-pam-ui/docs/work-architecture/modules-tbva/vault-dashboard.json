@@ -1,0 +1,317 @@
+{
+  "sheet": "Vault Dashboard",
+  "module": "Vault Dashboard",
+  "route": "/pam/vault/dashboard",
+  "roles": "super_admin (ADMINISTER)",
+  "purpose": "Read-only operational view of the privileged access vault. The page loads vault health, high-availability mode and vault object counters in a single effect, then renders a Vault Status panel with the sealed and initialized flags, an HA Status card and four stat cards for secrets engines, auth methods, ACL policies and active tokens. No create, edit or delete action is exposed here.",
+  "architecture_extra": [
+    [
+      "Component",
+      "Technology / Pattern",
+      "Responsibility"
+    ],
+    [
+      "Data fetching",
+      "getApiData helper (src/utils/api_new.js)",
+      "Issues the three GET vault calls inside one Promise.all in a single useEffect"
+    ],
+    [
+      "API constants",
+      "PAM_BACKEND_API (src/constants/pam_backend_api.js)",
+      "Supplies the HEALTH_STATUS, HA_STATUS and VAULT_STATS path patterns"
+    ],
+    [
+      "State management",
+      "React useState",
+      "vaultStatus, haStatus, hasStats and loading hold every rendered value"
+    ],
+    [
+      "Result presentation",
+      "Local StatusCard and StatCard helpers in AllSecrets.jsx",
+      "Render the sealed/initialized/HA values and the four vault counters"
+    ],
+    [
+      "Failure handling",
+      "try/catch with console.error and a finally block",
+      "Clears the loading flag but keeps no error state for the user"
+    ]
+  ],
+  "components": [
+    [
+      "Component",
+      "Source / Location",
+      "Frontend Responsibility"
+    ],
+    [
+      "AllSecrets",
+      "src/components/SecretsVault/AllSecrets.jsx",
+      "Page container that runs the vault fetch effect and composes the status panel, HA card and stat cards"
+    ],
+    [
+      "Vault Status panel",
+      "src/components/SecretsVault/AllSecrets.jsx",
+      "Shows the lock or unlock icon, the sealed text, the Unlock Vault button and three status cards"
+    ],
+    [
+      "HA Status card",
+      "src/components/SecretsVault/AllSecrets.jsx",
+      "Shows Enabled when the ha-status response is truthy and Disabled otherwise"
+    ],
+    [
+      "StatusCard",
+      "src/components/SecretsVault/AllSecrets.jsx (local helper)",
+      "Renders one labelled value and is reused for the Status, Sealed and Initialized cards"
+    ],
+    [
+      "StatCard",
+      "src/components/SecretsVault/AllSecrets.jsx (local helper)",
+      "Renders one icon, counter and label tile for the four vault object counters"
+    ],
+    [
+      "Unlock Vault button",
+      "src/components/SecretsVault/AllSecrets.jsx",
+      "Rendered only while vaultStatus.sealed is true and carries no onClick handler"
+    ]
+  ],
+  "shared_components": [
+    [
+      "Shared Item",
+      "Origin",
+      "Usage"
+    ],
+    [
+      "lucide-react icons",
+      "npm package lucide-react 0.539.0",
+      "Lock, Unlock, Shield, Server, Activity and CheckCircle glyphs on the status panel and stat cards"
+    ],
+    [
+      "getApiData",
+      "src/utils/api_new.js (platform API client)",
+      "Performs the three GET vault calls and returns the response body"
+    ],
+    [
+      "PAM_BACKEND_API constants",
+      "src/constants/pam_backend_api.js",
+      "Defines HEALTH_STATUS, HA_STATUS and VAULT_STATS endpoint paths"
+    ],
+    [
+      "Tailwind CSS utility classes",
+      "tailwindcss 3.4.17",
+      "Grid layout, card spacing and the light and dark theme colours"
+    ]
+  ],
+  "workflow_1_title": "3.1 Vault Status Load",
+  "workflow_1": [
+    [
+      "Step",
+      "User Action",
+      "Frontend Processing"
+    ],
+    [
+      "1. Open page",
+      "A super admin navigates to /pam/vault/dashboard",
+      "AllSecrets mounts with loading set to true and the 'Loading vault status...' text is rendered"
+    ],
+    [
+      "2. Fetch vault data",
+      "The mount effect calls fetchVaultData()",
+      "Promise.all issues the GET health-status, ha-status and get-dashboard-data calls in parallel"
+    ],
+    [
+      "3. Store responses",
+      "The three promises resolve",
+      "setVaultStatus(healthRes.data), setHasStats(hasStats) and setHaStatus(haRes) are called"
+    ],
+    [
+      "4. Clear loading",
+      "The promise chain settles or throws",
+      "The finally block sets loading to false and the dashboard replaces the loading text"
+    ],
+    [
+      "5. Render panels",
+      "The page re-renders after loading is cleared",
+      "The Vault Status panel, the HA Status card and the four stat cards are drawn from state"
+    ]
+  ],
+  "workflow_3_title": "3.3 Dashboard Card Operations",
+  "workflow_3": [
+    [
+      "Operation",
+      "Frontend Behavior"
+    ],
+    [
+      "Status rendering",
+      "vaultStatus.sealed selects the Lock or Unlock icon, the sealed text and the Locked/Unlocked and Yes/No values"
+    ],
+    [
+      "HA rendering",
+      "The truthiness of haStatus selects Enabled or Disabled inside the HA Mode box"
+    ],
+    [
+      "Counter rendering",
+      "hasStats.data.sec_engines_count minus 2, auth_methods_count and acl_policies_count are read with a null-coalescing fallback to 0"
+    ],
+    [
+      "Active token rendering",
+      "vaultStatus.active_tokens is read with a null-coalescing fallback to 0 for the Active Tokens tile"
+    ],
+    [
+      "Unlock Vault visibility",
+      "The button renders only when vaultStatus.sealed is true, so an unsealed vault shows no action"
+    ]
+  ],
+  "diagram": "AllSecrets.jsx -> useEffect -> getApiData -> GET /v1/tbpam/vault/health-status | ha-status | get-dashboard-data -> status panel, HA card and four stat cards",
+  "api_endpoints": [
+    [
+      "Method",
+      "API Constant",
+      "Path Pattern"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.HEALTH_STATUS",
+      "/v1/tbpam/vault/health-status"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.HA_STATUS",
+      "/v1/tbpam/vault/ha-status"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.VAULT_STATS",
+      "/v1/tbpam/vault/get-dashboard-data"
+    ]
+  ],
+  "api_flow": [
+    [
+      "Layer",
+      "Responsibility"
+    ],
+    [
+      "API constants",
+      "PAM_BACKEND_API in src/constants/pam_backend_api.js defines the three vault path patterns used on this page"
+    ],
+    [
+      "HTTP client",
+      "getApiData from src/utils/api_new.js sends the GET requests through the platform API client"
+    ],
+    [
+      "Component effect",
+      "The single useEffect in AllSecrets.jsx awaits all three calls with Promise.all"
+    ],
+    [
+      "State mapping",
+      "setVaultStatus, setHaStatus and setHasStats store the returned bodies that the cards read"
+    ]
+  ],
+  "state": [
+    [
+      "State / Handler",
+      "Purpose",
+      "Used In"
+    ],
+    [
+      "vaultStatus",
+      "Holds the health-status body with the sealed, initialized and active_tokens fields",
+      "Vault Status panel, Status/Sealed/Initialized cards and the Active Tokens tile"
+    ],
+    [
+      "haStatus",
+      "Holds the ha-status response used for the Enabled or Disabled decision",
+      "HA Status card"
+    ],
+    [
+      "hasStats",
+      "Holds the dashboard-data response with the three vault counters",
+      "Secrets Engines, Auth Methods and Policies tiles"
+    ],
+    [
+      "loading",
+      "Boolean flag that shows the 'Loading vault status...' text until the calls settle",
+      "AllSecrets.jsx early return"
+    ]
+  ],
+  "logic": [
+    [
+      "Logic",
+      "Implementation",
+      "Result"
+    ],
+    [
+      "Single fetch effect",
+      "All three vault endpoints are awaited in one Promise.all inside a single useEffect",
+      "One mount populates the whole page"
+    ],
+    [
+      "Response unwrapping",
+      "getApiData returns the body, so health is read from healthRes.data and counters from hasStats.data",
+      "State holds the payload fields directly"
+    ],
+    [
+      "Engine count adjustment",
+      "The Secrets Engines tile subtracts a hardcoded 2 from sec_engines_count",
+      "The displayed engine count can be lower than the backend value"
+    ],
+    [
+      "HA truthiness check",
+      "The HA card renders Enabled for any truthy haStatus value",
+      "A non-empty response object is treated as Enabled"
+    ],
+    [
+      "Error handling",
+      "The catch block only console.error and the finally block clears loading",
+      "No error state is shown and the page renders zeros on failure"
+    ]
+  ],
+  "validation": [
+    [
+      "Area",
+      "Rule",
+      "Component"
+    ],
+    [
+      "Sealed check",
+      "vaultStatus?.sealed decides the Unlock Vault button, the lock icon and the Locked/Unlocked value",
+      "src/components/SecretsVault/AllSecrets.jsx"
+    ],
+    [
+      "Initialized check",
+      "vaultStatus?.initialized decides the Yes or No value of the Initialized card",
+      "src/components/SecretsVault/AllSecrets.jsx"
+    ],
+    [
+      "Counter fallback",
+      "Nullish counters fall back to 0 through the ?? operator",
+      "src/components/SecretsVault/AllSecrets.jsx"
+    ],
+    [
+      "Form validation",
+      "NA - the page exposes no form fields and no submit handler",
+      "NA"
+    ],
+    [
+      "Route guard",
+      "The route is registered with ADMIN_ROLES and the ADMINISTER permission type",
+      "src/constants/pam_navigation.js"
+    ]
+  ],
+  "assumptions": [
+    [
+      "Item",
+      "Detail"
+    ],
+    [
+      "Unlock Vault button",
+      "The button appears when the vault is sealed but has no onClick handler, so it cannot unseal the vault; Wire it to an unseal endpoint or remove the button"
+    ],
+    [
+      "Secrets Engines counter",
+      "The displayed value is sec_engines_count minus a hardcoded 2, so the number can drift from reality; Return a usable count from the backend"
+    ],
+    [
+      "Error visibility",
+      "Failed vault calls are only console.error'd and the page silently shows empty or zero values; Add a toast or an error banner per call"
+    ]
+  ]
+}

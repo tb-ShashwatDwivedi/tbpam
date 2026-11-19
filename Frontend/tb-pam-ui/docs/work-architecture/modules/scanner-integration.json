@@ -1,0 +1,65 @@
+{
+  "sheet": "Scanners Integration",
+  "title": "tbPAM Frontend - Scanners Integration",
+  "overview": {
+    "Module": "Scanners Integration",
+    "Purpose": "Manage the antimalware and sandbox scanner connections: register them, run health checks, toggle their status and delete them.",
+    "Route": "/pam/scanner/scanners",
+    "Roles": "super_admin (ADMINISTER)",
+    "Main files": "src/components/ScannerIntegration/ScannerIntegration.jsx, src/components/ScannerIntegration/AddScannerModal.jsx",
+    "Technology": "React 18, Vite, Tailwind, react-hot-toast, @tb/cybersio-platform-shared Table/Modal/FormInput, getApiData/postApiData/putApiData/deleteApiData (src/utils/api_new.js)",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Scanner cards", "Card grid showing name, scanner type, health badge, endpoint, TLS, timeouts and last check", "super_admin", "src/components/ScannerIntegration/ScannerCard.jsx"],
+    ["Table view", "The same scanners rendered as a paginated table with edit, delete and status actions", "super_admin", "src/components/ScannerIntegration/ScannerHeaderCells.jsx"],
+    ["Health checks", "A probe is posted for every scanner and the result is merged into the scanner list", "super_admin", "src/components/ScannerIntegration/ScannerIntegration.jsx"],
+    ["Add and edit modal", "Form for name, type, endpoint, status, timeouts, max file size and failure/malware actions", "super_admin", "src/components/ScannerIntegration/AddScannerModal.jsx"],
+    ["Enable and disable", "Status toggle switches the scanner between active and inactive via a PUT", "super_admin", "src/components/ScannerIntegration/ScannerIntegration.jsx"],
+    ["Delete scanner", "Confirm dialog then a DELETE against the scanner record", "super_admin", "src/components/ScannerIntegration/ScannerIntegration.jsx"],
+    ["Health summary chips", "Counts of total, healthy and unhealthy scanners shown above the list", "super_admin", "src/components/ScannerIntegration/ScannerIntegration.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "useEffect -> fetchScanners() -> getApiData(SCANNERS) -> refreshHealthForScanners(list) -> probe each scanner", "Scanner list and health badges render"],
+    ["Add a scanner", "Add Scanner -> AddScannerModal -> onSubmit -> postApiData(SCANNERS, formData) -> toast -> refetch", "New scanner appears in the list"],
+    ["Edit a scanner", "Card pencil -> modal prefilled -> onSubmit -> putApiData(SCANNER_BY_ID(id), formData) -> refetch", "Scanner details updated"],
+    ["Toggle status", "Switch -> putApiData(SCANNER_BY_ID(id), {status}) -> toast -> refetch without a health check", "Scanner toggled between active and inactive"],
+    ["Check health now", "Check Health -> refreshHealthForScanners(scanners, {notify:true}) -> health merged and a toast reports failures", "Health badges and last checked time updated"],
+    ["Delete a scanner", "Trash -> ConfirmDialog -> deleteApiData(SCANNER_BY_ID(id)) -> toast -> refetch", "Scanner removed from the list"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["List scanners", "GET", "/v1/tbpam/scanners", "Scanner rows for the card and table views"],
+    ["Create scanner", "POST", "/v1/tbpam/scanners", "Register a new antimalware or sandbox scanner"],
+    ["Update scanner", "PUT", "/v1/tbpam/scanners/{id}", "Edit scanner settings and toggle the active status"],
+    ["Delete scanner", "DELETE", "/v1/tbpam/scanners/{id}", "Remove a scanner registration"],
+    ["Scanner health check", "POST", "/v1/tbpam/scanners/{id}/health-check", "Probe one scanner and read its health status"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Health merge", "Probe results are matched to scanners by id and overwrite healthStatus, healthDetails and lastHealthCheckAt", "src/components/ScannerIntegration/ScannerIntegration.jsx"],
+    ["Probe isolation", "Each health check is wrapped so a single failure becomes a result object instead of rejecting the batch", "src/components/ScannerIntegration/ScannerIntegration.jsx"],
+    ["Unhealthy classification", "A scanner counts as unhealthy when the probe failed or its status is unhealthy or degraded", "src/components/ScannerIntegration/ScannerIntegration.jsx"],
+    ["Type limit", "Add Scanner is hidden once both scanner types are in use, so only one antimalware and one sandbox can exist", "src/components/ScannerIntegration/ScannerIntegration.jsx"],
+    ["Endpoint validation", "The endpoint field accepts an http/https base URL or host:port and rejects paths and embedded credentials", "src/components/ScannerIntegration/scannerConstants.js"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Health check runs on every load", "Opening the page posts a health probe for every scanner and then re-reads the list", "Fetch health from the list response or cache the probe"],
+    ["Table view has no switch", "The table columns expose edit, delete and status actions but no toggle switch, unlike the card view", "Add a status switch column to the table"],
+    ["Search is disabled", "The DebouncedSearchBox is commented out, so scanners cannot be searched", "Re-enable it with client-side filtering"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "ScannerIntegration.jsx -> getApiData -> GET /v1/tbpam/scanners -> ScannerCard grid or Table -> ScannerHeaderCells"],
+    ["2", "ScannerIntegration.jsx -> postApiData -> POST /v1/tbpam/scanners/{id}/health-check -> health merged into the list"],
+    ["3", "AddScannerModal.jsx -> onSubmit -> postApiData(/v1/tbpam/scanners) or putApiData(/v1/tbpam/scanners/{id}) -> refetch"],
+    ["4", "ConfirmDialog -> deleteApiData -> DELETE /v1/tbpam/scanners/{id} -> refetch"]
+  ],
+  "diagram": "ScannerIntegration.jsx -> GET /v1/tbpam/scanners -> ScannerCard / Table; POST /v1/tbpam/scanners/{id}/health-check -> health badges; AddScannerModal -> POST|PUT /v1/tbpam/scanners",
+  "figure": "Figure 7 - Scanners Integration frontend sequence: list scanners, probe their health, then add, edit, toggle or delete one"
+}

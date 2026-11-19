@@ -1,0 +1,108 @@
+{
+  "sheet": "Anomaly Detail",
+  "module": "Anomaly Detail",
+  "route": "/pam/anomalies/triage/:id",
+  "roles": "super_admin (ADMINISTER)",
+  "purpose": "The Anomaly Detail page presents one detected anomaly in full. It shows the type with severity and status badges, the description, the detection method for that type, the detection metadata cards, the recommended action and the context of the related user, session and connection. The Take Action panel acknowledges, resolves or reopens the anomaly, and a Back link returns to the triage list.",
+
+  "architecture_extra": [
+    ["Component", "Technology / Pattern", "Responsibility"],
+    ["Page shell", "Functional React component with a Tailwind layout", "Composes the header, the detail panels and the action sidebar"],
+    ["Route parameter", "useParams id taken from /pam/anomalies/triage/:id", "Identifies the anomaly that is read and patched"],
+    ["Read call", "useCallback plus getApiData against PAM_BACKEND_API.ANOMALY_BY_ID", "Loads the anomaly record for the route id"],
+    ["Write call", "patchApiData against the same endpoint with a status body", "Acknowledges, resolves or reopens the anomaly"],
+    ["Guarded action", "An actionLoading flag checked before the PATCH is sent", "Prevents a second status change while one is in flight"],
+    ["Presentation helpers", "Format functions and badge class maps in anomalyTriageUtils.js", "Turn raw severity, status and timestamps into readable labels"]
+  ],
+
+  "components": [
+    ["Component", "Source / Location", "Frontend Responsibility"],
+    ["AnomalyDetail", "src/components/Anomalies/Triage/AnomalyDetail.jsx", "Owns the anomaly, loading, error and action state and renders every panel"],
+    ["DetailSection", "src/components/Anomalies/Triage/AnomalyDetail.jsx", "Local presentational wrapper for a labelled block"],
+    ["MetadataCard", "src/components/Anomalies/Triage/AnomalyDetail.jsx", "Renders one threshold, observed, window or connection value"],
+    ["ContextRow", "src/components/Anomalies/Triage/AnomalyDetail.jsx", "Renders one label and value pair of the context panel"],
+    ["ActionButton", "src/components/Anomalies/Triage/AnomalyDetail.jsx", "Renders one status action and highlights the active one"],
+    ["anomalyTriageUtils", "src/components/Anomalies/Triage/anomalyTriageUtils.js", "Type, severity, status and date formatting plus the detection method map"]
+  ],
+
+  "shared_components": [
+    ["Shared Item", "Origin", "Usage"],
+    ["Loader", "@tb/cybersio-platform-shared", "Full page spinner while the anomaly is being fetched"],
+    ["toast", "react-hot-toast", "Success and error feedback for the status update"],
+    ["useParams and useNavigate", "react-router-dom", "Read the route id and navigate back to /pam/anomalies/triage"],
+    ["ArrowLeft, Activity, Zap, Check, CheckCircle and X icons", "lucide-react", "Back link, panel headings and the action button glyphs"]
+  ],
+
+  "workflow_1_title": "3.1 Anomaly Triage Detail Workflow",
+  "workflow_1": [
+    ["Step", "User Action", "Frontend Processing"],
+    ["1. Open the page", "Administrator follows a row from the triage list", "useParams reads the id and the effect calls fetchAnomaly, which issues GET /v1/tbpam/security/anomalies/{id}"],
+    ["2. Read the record", "Administrator reviews the anomaly", "The header shows the formatted type with the severity and status badges and the detected time"],
+    ["3. Review the evidence", "Administrator reads the description and detection method", "The description, the detection method for the type and the observed event are rendered, with the metadata cards below"],
+    ["4. Check the context", "Administrator reviews the related entities", "The context panel lists the privileged user, user ID, session, connection ID, auto action, resolved at and fingerprint"],
+    ["5. Take an action", "Administrator clicks Acknowledge, Mark resolved or Reopen", "updateStatus patches the anomaly with the new status, raises a toast and re-fetches the record"],
+    ["6. Return", "Administrator clicks Back to anomalies", "navigate opens /pam/anomalies/triage"]
+  ],
+
+  "workflow_3_title": "3.3 Status Action Operations",
+  "workflow_3": [
+    ["Operation", "Frontend Behavior"],
+    ["Guarded status update", "updateStatus ignores calls while actionLoading is true and re-fetches the record after a successful PATCH"],
+    ["Active action state", "The action button matching the current status is highlighted and disabled"],
+    ["Connection ID visibility", "The connection ID is hidden for type unusual_session_volume because that detector aggregates sessions per user"],
+    ["Error banner", "The banner prefers err.response.data.message and falls back to a fixed sentence, and offers a Back to anomalies link"],
+    ["Detection method fallback", "An unknown anomaly type falls back to the generic rule based detection text"]
+  ],
+
+  "diagram": "AnomalyDetail.jsx -> getApiData -> GET /v1/tbpam/security/anomalies/{id} -> detail panels; updateStatus -> PATCH /v1/tbpam/security/anomalies/{id} -> toast -> refetch",
+
+  "api_endpoints": [
+    ["Method", "API Constant", "Path Pattern"],
+    ["GET", "PAM_BACKEND_API.ANOMALY_BY_ID(id)", "/v1/tbpam/security/anomalies/{id}"],
+    ["GET", "PAM_BACKEND_API.ANOMALY_BY_ID(id) - detection metadata source", "/v1/tbpam/security/anomalies/{id}"],
+    ["PATCH", "PAM_BACKEND_API.ANOMALY_BY_ID(id) - status update", "/v1/tbpam/security/anomalies/{id}"]
+  ],
+
+  "api_flow": [
+    ["Layer", "Responsibility"],
+    ["API constants", "src/constants/pam_backend_api.js defines ANOMALY_BY_ID as an id taking function used for both the read and the patch"],
+    ["Request helper", "utils/api_new.js exposes getApiData and patchApiData, which prefix BACKEND_URL from localStorage and send the access_token and pam_token headers"],
+    ["Response mapping", "The record is read for type, severity, status, description, recommended_action, metadata, action_taken, resolved_at and fingerprint"],
+    ["Write path", "The PATCH body holds only the status field, and the response message is used for the success toast"]
+  ],
+
+  "state": [
+    ["State / Handler", "Purpose", "Used In"],
+    ["anomaly", "The loaded anomaly record, or null", "Every detail and context panel"],
+    ["loading", "Drives the shared Loader and blocks the render until the record arrives", "The early return at the top of the component"],
+    ["error", "Holds the load failure message", "The red error banner"],
+    ["actionLoading", "Blocks a second status change while a PATCH is in flight", "The disabled state of the three action buttons"],
+    ["fetchAnomaly", "useCallback that reads the anomaly for the route id", "The effect on mount and after every successful status update"],
+    ["updateStatus", "Sends the PATCH, raises the toast and re-fetches the record", "The Acknowledge, Mark resolved and Reopen buttons"]
+  ],
+
+  "logic": [
+    ["Logic", "Implementation", "Result"],
+    ["Guarded status update", "updateStatus ignores calls while actionLoading is true and refetches the record after a successful PATCH", "Only one status change runs at a time and the badge always matches the server"],
+    ["Connection ID visibility", "The connection ID is hidden for type unusual_session_volume", "No misleading identifier is shown for aggregated detections"],
+    ["Detection method map", "DETECTION_METHOD_BY_TYPE maps an anomaly type to explanatory text with a generic rule based fallback", "Each type is explained in plain language"],
+    ["Active action state", "The action button matching the current status is highlighted and disabled", "The current state is visible and cannot be re-applied"],
+    ["Error message source", "The banner prefers err.response.data.message and falls back to a fixed sentence", "The backend message is shown when it exists"]
+  ],
+
+  "validation": [
+    ["Area", "Rule", "Component"],
+    ["Route id", "fetchAnomaly returns early when the route has no id", "AnomalyDetail.jsx"],
+    ["Missing record", "A null anomaly with no error renders the not found message instead of the panels", "AnomalyDetail.jsx"],
+    ["Action guard", "The status buttons are disabled while actionLoading is true or the status already matches", "AnomalyDetail.jsx ActionButton props"],
+    ["Empty values", "A null description, recommended action or context value renders as a dash", "AnomalyDetail.jsx MetadataCard and ContextRow"],
+    ["Type specific fields", "The connection ID is suppressed for unusual_session_volume", "AnomalyDetail.jsx showConnectionId"]
+  ],
+
+  "assumptions": [
+    ["Item", "Detail"],
+    ["Backend payload", "The anomaly is expected to expose id, type, severity, status, description, recommended_action, metadata, username, user_id, session_id, connection_id, action_taken, resolved_at, fingerprint and detected_at"],
+    ["Commented out action", "The Action already taken control exists in the source but is commented out, so the action_taken status is not selectable"],
+    ["No decision history", "The PATCH body carries only the status and the page shows no history of earlier decisions"]
+  ]
+}

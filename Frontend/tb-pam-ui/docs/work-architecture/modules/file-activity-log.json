@@ -1,0 +1,61 @@
+{
+  "sheet": "File Activity Log",
+  "title": "tbPAM Frontend - File Activity Log",
+  "overview": {
+    "Module": "File Activity Log",
+    "Purpose": "Audit SFTP scan decisions and transfer outcomes: log rows with scan result, status, direction and action filters, plus malicious, blocked and allowed counters.",
+    "Route": "/pam/scanner/file-activity",
+    "Roles": "super_admin (ADMINISTER)",
+    "Main files": "src/components/ScannerIntegration/FileActivityLog.jsx, src/components/ScannerIntegration/FileActivityLogHeaderCells.jsx",
+    "Technology": "React 18, Vite, Tailwind, react-hot-toast, @tb/cybersio-platform-shared Table/DebouncedSearchBox, getApiData, exportLogs (src/utils/export_logs.js)",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Activity table", "Paginated table of file scan events with timestamp, file, user, source, destination and outcome", "super_admin", "src/components/ScannerIntegration/FileActivityLog.jsx"],
+    ["Outcome counters", "Stat cards for malicious, blocked and allowed files from the stats endpoint", "super_admin", "src/components/ScannerIntegration/FileActivityLog.jsx"],
+    ["Auto refresh", "The list reloads silently every 10 seconds and shows the last updated time", "super_admin", "src/components/ScannerIntegration/FileActivityLog.jsx"],
+    ["Scan result filter", "Chips select clean, malicious, suspicious, scan error, not scanned or blocked encrypted", "super_admin", "src/components/ScannerIntegration/fileActivityLogConstants.js"],
+    ["Status, direction and action filters", "Three selects narrow by scan status, transfer direction and the taken action", "super_admin", "src/components/ScannerIntegration/FileActivityLog.jsx"],
+    ["Search", "Debounced search over file name, user, source and destination", "super_admin", "src/components/ScannerIntegration/FileActivityLog.jsx"],
+    ["Export", "Downloads the filtered log as CSV or PDF with the filename base 'file_activity_log'", "super_admin", "src/utils/export_logs.js"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "useEffect -> fetchData() -> Promise.all([GET file-scan-events, GET file-scan-events/stats])", "Rows and counters render and the timer starts"],
+    ["Timer tick", "window.setInterval every 10 s -> fetchData({silent:true})", "Rows and counters refresh without a spinner or toast"],
+    ["Apply a filter", "Filter select -> set filter state + resetPage -> fetchData() with the new query params", "Table narrowed and the page set back to 0"],
+    ["Search", "DebouncedSearchBox -> setSearchQuery + resetPage -> listParams adds search -> refetch", "Rows filtered by the search term"],
+    ["Export", "handleExport -> exportLogs(FILE_SCAN_EVENTS_EXPORT, {...listParams(), format})", "CSV or PDF file downloaded"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["File scan event list", "GET", "/v1/tbpam/file-scan-events", "Activity rows with interval, search, scanResult, direction, action and status"],
+    ["File scan event stats", "GET", "/v1/tbpam/file-scan-events/stats", "Malicious, blocked and allowed counters"],
+    ["Export file scan events", "GET", "/v1/tbpam/file-scan-events/export", "CSV or PDF export of the filtered log"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Query assembly", "listParams adds search, scanResult, direction, action and status only when each filter is set", "src/components/ScannerIntegration/FileActivityLog.jsx"],
+    ["Parallel fetch", "The event list and the stats call are issued together in a single Promise.all", "src/components/ScannerIntegration/FileActivityLog.jsx"],
+    ["Client side fallback", "If the stats payload is empty the counters are derived from the loaded rows instead", "src/components/ScannerIntegration/FileActivityLog.jsx"],
+    ["Row aggregation", "Counts are matched on scanResult, scanStatus and action, so a row can raise more than one counter", "src/components/ScannerIntegration/FileActivityLog.jsx"],
+    ["Export column set", "FILE_SCAN_EXPORT_COLUMNS fixes the exported fields, with fileSize currently excluded", "src/components/ScannerIntegration/fileActivityLogConstants.js"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Stats window is hardcoded", "The stats call always requests interval 30d, whatever time range the table is filtered to", "Send the selected interval to the stats endpoint"],
+    ["Pending review counter is not shown", "The stats state carries a pendingReview value but only malicious, blocked and allowed cards are rendered", "Add the pending review card or drop the value"],
+    ["One failed call blanks both views", "The events and stats calls sit in one Promise.all, so a stats failure also clears the rows and shows an error toast", "Fetch the stats separately with its own error handling"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "FileActivityLog.jsx -> getApiData -> GET /v1/tbpam/file-scan-events -> FileActivityLogHeaderCells rows"],
+    ["2", "FileActivityLog.jsx -> getApiData -> GET /v1/tbpam/file-scan-events/stats -> malicious, blocked and allowed stat cards"],
+    ["3", "FileActivityLog.jsx -> exportLogs -> GET /v1/tbpam/file-scan-events/export -> CSV/PDF download"]
+  ],
+  "diagram": "FileActivityLog.jsx -> Promise.all -> GET /v1/tbpam/file-scan-events + GET /v1/tbpam/file-scan-events/stats -> table rows and stat cards; exportLogs -> GET /v1/tbpam/file-scan-events/export",
+  "figure": "Figure 9 - File Activity Log frontend sequence: load the scan event log with its counters, filter it, then export the result"
+}

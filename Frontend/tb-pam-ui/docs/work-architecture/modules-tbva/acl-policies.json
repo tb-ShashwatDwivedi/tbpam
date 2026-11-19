@@ -1,0 +1,352 @@
+{
+  "sheet": "ACL Policies",
+  "module": "ACL Policies",
+  "route": "/pam/acl-policies, /pam/view/acl-policies/:policyName, /pam/acl-policies/:policyName/edit",
+  "roles": "super_admin, user (ADMINISTER)",
+  "purpose": "Lists the Vault ACL policies stored as JSON documents, creates a new policy in a modal with a Monaco JSON editor and a .json file upload, opens a read-only policy view, edits a policy with JSON validation before saving, and deletes a policy from the per-row action menu.",
+  "architecture_extra": [
+    [
+      "Component",
+      "Technology / Pattern",
+      "Responsibility"
+    ],
+    [
+      "JSON editing",
+      "@monaco-editor/react with a Format action",
+      "Holds the policy body for the create, view and edit screens"
+    ],
+    [
+      "Routing",
+      "react-router-dom useParams and navigate",
+      "Reads the :policyName route parameter and moves between the list, view and edit routes"
+    ],
+    [
+      "Data fetching",
+      "getApiData, postApiData and deleteApiData (src/utils/api_new.js)",
+      "Lists, reads, creates, updates and deletes the policy documents"
+    ],
+    [
+      "API constants",
+      "PAM_BACKEND_API (src/constants/pam_backend_api.js)",
+      "ACL_POLICIES, VIEW_POLICY, CREATE_ACL_POLICIES, UPDATE_ACL_POLICIES and DELETE_ACL_POLICIES"
+    ],
+    [
+      "Client-side paging",
+      "slice over the policies array",
+      "Splits the policy names into pages of four rows without a server round trip"
+    ]
+  ],
+  "components": [
+    [
+      "Component",
+      "Source / Location",
+      "Frontend Responsibility"
+    ],
+    [
+      "AclPolicies",
+      "src/components/Access/AclPolicies.jsx",
+      "List page that fetches the policy names, paginates them and hosts the row menu and the create modal"
+    ],
+    [
+      "CreateAclPolicies",
+      "src/components/Access/CreateAclPolicies.jsx",
+      "Modal with a Monaco JSON editor, a Format button, a file upload and the policy name validation"
+    ],
+    [
+      "AclPolicyView",
+      "src/components/Access/AclPolicyView.jsx",
+      "Read-only Monaco editor that loads the stored policy JSON for the :policyName route parameter"
+    ],
+    [
+      "AclPolicyEdit",
+      "src/components/Access/AclPolicyEdit.jsx",
+      "Editable Monaco editor with a Format JSON action and JSON.parse validation before saving"
+    ],
+    [
+      "Row action menu",
+      "src/components/Access/AclPolicies.jsx",
+      "Per-policy dropdown with View, Edit and Delete entries"
+    ],
+    [
+      "Pagination controls",
+      "src/components/Access/AclPolicies.jsx",
+      "Previous and next buttons over a fixed page size of four policies"
+    ]
+  ],
+  "shared_components": [
+    [
+      "Shared Item",
+      "Origin",
+      "Usage"
+    ],
+    [
+      "@monaco-editor/react",
+      "npm package @monaco-editor/react",
+      "JSON editor used for policy creation, viewing and editing"
+    ],
+    [
+      "react-router-dom",
+      "npm package react-router-dom 7.8.0",
+      "useParams reads :policyName and navigate opens the view and edit routes"
+    ],
+    [
+      "react-hot-toast",
+      "npm package react-hot-toast 2.5.2",
+      "Toasts for the create, update, delete, upload and format results"
+    ],
+    [
+      "getApiData, postApiData and deleteApiData",
+      "src/utils/api_new.js (platform API client)",
+      "Send the list, read, create, update and delete calls"
+    ],
+    [
+      "PAM_BACKEND_API constants",
+      "src/constants/pam_backend_api.js",
+      "ACL_POLICIES, VIEW_POLICY, CREATE_ACL_POLICIES, UPDATE_ACL_POLICIES and DELETE_ACL_POLICIES paths"
+    ]
+  ],
+  "workflow_1_title": "3.1 ACL Policy Lifecycle",
+  "workflow_1": [
+    [
+      "Step",
+      "User Action",
+      "Frontend Processing"
+    ],
+    [
+      "1. Open list",
+      "The operator opens /pam/acl-policies",
+      "AclPolicies mounts and calls fetchPolicies() from a useEffect"
+    ],
+    [
+      "2. Load names",
+      "fetchPolicies() calls the acl-policies endpoint",
+      "getApiData returns the body and the policy names are read from res.data.data.keys"
+    ],
+    [
+      "3. Create policy",
+      "The operator opens the modal, enters a name and a JSON body and submits",
+      "validateForm checks the name and the JSON, postApiData creates the policy and fetchPolicies() refreshes the list"
+    ],
+    [
+      "4. View policy",
+      "The operator chooses View in the row menu",
+      "navigate moves to the view route and the page loads the policy into a read-only Monaco editor"
+    ],
+    [
+      "5. Edit policy",
+      "The operator edits the JSON and saves",
+      "AclPolicyEdit parses the JSON, posts the update to the same policy path and returns to the list page"
+    ],
+    [
+      "6. Delete policy",
+      "The operator chooses Delete in the row menu",
+      "deleteApiData removes the policy by name, a toast confirms and fetchPolicies() reloads the list"
+    ]
+  ],
+  "workflow_3_title": "3.3 Policy List Operations",
+  "workflow_3": [
+    [
+      "Operation",
+      "Frontend Behavior"
+    ],
+    [
+      "Pagination",
+      "The policy list is paginated on the client; totalPages is policies.length divided by four and slice selects the rows of the current page"
+    ],
+    [
+      "Name validation",
+      "The name field is checked before the submit; A name must match the letter, number, hyphen and underscore pattern and must not be root or default"
+    ],
+    [
+      "JSON validation",
+      "The editor content is parsed before the save; A JSON.parse failure is surfaced inline and the request is not sent"
+    ],
+    [
+      "Delete guard",
+      "The Delete entry is only rendered for other names; The root and default policies cannot be deleted from the menu"
+    ],
+    [
+      "Format action",
+      "The operator presses Format in the modal or on the edit page; The editor content is re-serialised with indentation and an invalid body raises a toast"
+    ]
+  ],
+  "diagram": "AclPolicies.jsx -> getApiData -> GET /v1/tbpam/vault/acl-policies -> list; view and edit routes -> GET /v1/tbpam/vault/acl-policies/{name} -> Monaco editor",
+  "api_endpoints": [
+    [
+      "Method",
+      "API Constant",
+      "Path Pattern"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.ACL_POLICIES",
+      "/v1/tbpam/vault/acl-policies"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.VIEW_POLICY",
+      "/v1/tbpam/vault/acl-policies/{name}"
+    ],
+    [
+      "POST",
+      "PAM_BACKEND_API.CREATE_ACL_POLICIES",
+      "/v1/tbpam/vault/acl-policies/{name}"
+    ],
+    [
+      "POST",
+      "PAM_BACKEND_API.UPDATE_ACL_POLICIES",
+      "/v1/tbpam/vault/acl-policies/{name}"
+    ],
+    [
+      "DELETE",
+      "PAM_BACKEND_API.DELETE_ACL_POLICIES",
+      "/v1/tbpam/vault/acl-policies/{policy_name}"
+    ]
+  ],
+  "api_flow": [
+    [
+      "Layer",
+      "Responsibility"
+    ],
+    [
+      "API constants",
+      "PAM_BACKEND_API in src/constants/pam_backend_api.js provides the ACL policy path builders"
+    ],
+    [
+      "HTTP client",
+      "getApiData, postApiData and deleteApiData from src/utils/api_new.js send the REST calls"
+    ],
+    [
+      "List layer",
+      "fetchPolicies() in AclPolicies.jsx stores res.data.data.keys in the policies state"
+    ],
+    [
+      "Editor layer",
+      "CreateAclPolicies.jsx, AclPolicyView.jsx and AclPolicyEdit.jsx read and write the policy JSON through Monaco"
+    ]
+  ],
+  "state": [
+    [
+      "State / Handler",
+      "Purpose",
+      "Used In"
+    ],
+    [
+      "policies",
+      "Policy names returned by the list endpoint",
+      "AclPolicies.jsx policy rows"
+    ],
+    [
+      "currentPage",
+      "Current client-side page number",
+      "AclPolicies.jsx pagination controls"
+    ],
+    [
+      "showCreateModal",
+      "Controls whether the create policy modal is open",
+      "AclPolicies.jsx -> CreateAclPolicies"
+    ],
+    [
+      "openMenu",
+      "Index of the row whose action dropdown is open",
+      "AclPolicies.jsx row menu"
+    ],
+    [
+      "policyName and policyContent",
+      "Form values for the policy name and the JSON body",
+      "CreateAclPolicies.jsx"
+    ],
+    [
+      "errors",
+      "Field level validation messages for the name and the policy body",
+      "CreateAclPolicies.jsx and AclPolicyEdit.jsx"
+    ],
+    [
+      "policy",
+      "The loaded policy JSON text bound to the Monaco editor",
+      "AclPolicyView.jsx and AclPolicyEdit.jsx"
+    ]
+  ],
+  "logic": [
+    [
+      "Logic",
+      "Implementation",
+      "Result"
+    ],
+    [
+      "Name validation",
+      "The policy name must match the letter, number, hyphen and underscore pattern and must not be root or default",
+      "An invalid name blocks the submit and shows an inline message"
+    ],
+    [
+      "JSON validation",
+      "The policy content is checked with JSON.parse and the parse message is shown inline",
+      "A malformed body blocks the submit"
+    ],
+    [
+      "Upload handling",
+      "A FileReader loads a .json file into the editor and other file types are rejected with a toast",
+      "Only JSON policy files can be uploaded"
+    ],
+    [
+      "Pagination",
+      "totalPages is policies.length divided by four with slice based paging and no server paging",
+      "The list pages entirely in the browser"
+    ],
+    [
+      "Delete guard",
+      "The Delete button is only rendered for names other than root and default",
+      "The built-in policies are protected from deletion"
+    ]
+  ],
+  "validation": [
+    [
+      "Area",
+      "Rule",
+      "Component"
+    ],
+    [
+      "Policy name",
+      "The name is required, must match the allowed character pattern and must not be root or default",
+      "src/components/Access/CreateAclPolicies.jsx"
+    ],
+    [
+      "Policy content",
+      "The body must be non-empty and must parse as valid JSON",
+      "src/components/Access/CreateAclPolicies.jsx"
+    ],
+    [
+      "File upload",
+      "Only a .json file is accepted and other file types raise a toast",
+      "src/components/Access/CreateAclPolicies.jsx"
+    ],
+    [
+      "Edit save",
+      "JSON.parse must succeed before the update request is sent",
+      "src/components/Access/AclPolicyEdit.jsx"
+    ],
+    [
+      "List search",
+      "NA - the policy list has no search box and the policy JSON body is not searchable",
+      "NA"
+    ]
+  ],
+  "assumptions": [
+    [
+      "Item",
+      "Detail"
+    ],
+    [
+      "Update verb",
+      "Saving an edited policy POSTs to the same acl-policies name path that the create call uses; Confirm with the backend whether a PUT variant is expected"
+    ],
+    [
+      "No list search",
+      "The policy list has no search box and the policy JSON body is not searchable; Add client-side filtering by policy name"
+    ],
+    [
+      "View page error handling",
+      "AclPolicyView has no catch on its fetch and no loading indicator, so a failed load leaves an empty editor; Add loading and error states to the view page"
+    ]
+  ]
+}

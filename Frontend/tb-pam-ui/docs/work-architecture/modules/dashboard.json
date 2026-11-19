@@ -1,0 +1,70 @@
+{
+  "sheet": "Dashboard",
+  "title": "tbPAM Frontend - Dashboard",
+  "overview": {
+    "Module": "Dashboard",
+    "Purpose": "PAM landing page rendering Audit Dashboard and HSM Dashboard panels: identity, access and security metric cards, activity charts and recent-activity tables.",
+    "Route": "/pam",
+    "Roles": "super_admin (ADMINISTER) - route guarded by ADMIN_ROLES = [tbpamadmin]",
+    "Main files": "src/components/Dashboard.jsx, src/components/AuditDashboard/AuditDashboard.jsx, src/context/DashboardContext.jsx, src/components/ConsoleDashboard/ConsoleDashboard.jsx",
+    "Technology": "React 18, Vite, Tailwind, react-router-dom, recharts, lucide-react, @tb/cybersio-platform-shared, utils/api_new.js",
+    "Advanced search": "NA - only a client-side filter over the six loaded history rows in TopHistoryConnectionsTable",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA - all data is fetched per mount, no browser-side persistence"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Audit metric cards", "Identity, access and security KPIs with up/down trend badges", "super_admin", "src/components/AuditDashboard/AuditDashboard.jsx"],
+    ["Activity charts", "Command risk, session activity, weekly login attempts, connections by protocol", "super_admin", "src/components/AuditDashboard/AuditDashboard.jsx"],
+    ["Recent activity", "Recent user logins list plus a searchable top-history-connections table", "super_admin", "src/components/AuditDashboard/AuditDashboard.jsx"],
+    ["HSM dashboard tab", "Managed credentials, rotation today, escrow entries, break-glass readiness", "super_admin", "src/components/AuditDashboard/HsmDashboard/HsmDashboard.jsx"],
+    ["HSM activity card", "Event feed of HSM notifications rendered in a shared activities card", "super_admin", "src/components/AuditDashboard/HsmDashboard/HsmActivitiesCard.jsx"],
+    ["Console widgets", "RealTime counters, asset type doughnut, user activity area chart, login rankings", "Not mounted on /pam", "src/components/ConsoleDashboard/ConsoleDashboard.jsx"],
+    ["Dashboard context", "One state slice per widget, fetched in parallel and republished every 30s", "super_admin", "src/context/DashboardContext.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Open /pam", "Dashboard.jsx -> DashboardProvider -> LinearAccordion renders Audit Dashboard and HSM Dashboard tabs", "Audit tab active, both dashboards mounted"],
+    ["Load audit data", "useEffect -> Promise.allSettled on dashboard-cards, login-attempts-weekly, connection-trends-by-protocol", "Metric cards, charts and recent lists render"],
+    ["Click a metric card", "MetricCard onClick -> navigate() to users, active-connection, audit logs, workbench, command-monitoring or ip-reputation", "Router opens the related module"],
+    ["Load HSM data", "getBackendAPI() -> GET vault/hsm-dashboard-metrics; on 404 fall back to four per-part endpoints", "HSM cards show credential, rotation, escrow and break-glass values"],
+    ["Console poll", "DashboardContext setInterval(fetchDashboardData, 30000) re-runs the same Promise.all", "Counters and rankings refresh every 30 seconds"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Audit dashboard payload", "GET", "/v1/tbpam/dashboard-cards", "Metric totals, session activity, recent logins, history connections"],
+    ["Login attempts trend", "GET", "/v1/tbpam/dashboard/login-attempts-weekly", "LoginAttemptsWeeklyChart series"],
+    ["Connection trend", "GET", "/v1/tbpam/dashboard/connection-trends-by-protocol", "ConnectionTrendsByProtocolChart series"],
+    ["HSM metrics", "GET", "/v1/tbpam/vault/hsm-dashboard-metrics", "HSM dashboard cards and breakdowns"],
+    ["HSM events", "GET", "/v1/tbpam/notifications/events/hsm_events", "HsmActivitiesCard event feed"],
+    ["Realtime counters", "GET", "/v1/tbpam/real-time-count", "ConsoleDashboard RealTime stat cards"],
+    ["Asset type split", "GET", "/v1/tbpam/asset-type-proportion", "ConsoleDashboard doughnut chart"],
+    ["User activity series", "GET", "/v1/tbpam/users-asset-activity", "ConsoleDashboard user activity area chart"],
+    ["Login user ranking", "GET", "/v1/tbpam/login-user-ranking", "ConsoleDashboard login ranking table"],
+    ["Login asset ranking", "GET", "/v1/tbpam/login-asset-ranking", "ConsoleDashboard login ranking table"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Context store", "One state slice per widget published through useDashboard()", "src/context/DashboardContext.jsx"],
+    ["Polling", "setInterval(fetchDashboardData, 30000) repeats the same Promise.all and is cleared on unmount", "src/context/DashboardContext.jsx"],
+    ["Shape mapping", "Backend arrays are reshaped into {date, count} or {key, doc_count} series for the shared charts", "src/context/DashboardContext.jsx"],
+    ["Partial failure", "AuditDashboard uses Promise.allSettled so one failing chart does not blank the whole page", "src/components/AuditDashboard/AuditDashboard.jsx"],
+    ["Metric derivation", "buildDashboardMetrics computes the login success rate and accepts several alternative KPI field names", "src/components/AuditDashboard/AuditDashboard.jsx"],
+    ["HSM fallback", "404 or 'route entry not found' on hsm-dashboard-metrics falls back to four per-part endpoints", "src/components/AuditDashboard/HsmDashboard/HsmDashboard.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Unused dashboard", "No file imports src/components/ConsoleDashboard, so its widgets never render on /pam", "Remove the folder or mount it from Dashboard.jsx"],
+    ["Undefined HSM constants", "PAM_BACKEND_API has no HSM_TOTAL_MANAGED_CREDENTIALS, HSM_ROTATION_TODAY, HSM_ESCROW_ENTRIES or HSM_BREAK_GLASS_READINESS key", "Add the four endpoint constants so the fallback path resolves"],
+    ["Wider poll list", "The context also polls log-count, command-count, execution-count, historical-sessions and users-file-transfer every 30s", "Trim the poll list or batch the calls"],
+    ["Error UX", "Context failures only reach console.error; the audit dashboard shows a plain inline error string", "Surface repeated failures as a toast or retry banner"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "Dashboard.jsx -> DashboardProvider -> LinearAccordion -> AuditDashboard -> MetricCard, charts, TopUsersList, TopHistoryConnectionsTable"],
+    ["2", "Dashboard.jsx -> DashboardProvider -> LinearAccordion -> HsmDashboard -> HsmCards + HsmActivitiesCard"],
+    ["3", "DashboardProvider -> getApiData(PAM_BACKEND_API.*) -> utils/api_new.js -> shared axios client -> GET /v1/tbpam/*"]
+  ],
+  "diagram": "Dashboard.jsx -> DashboardProvider/useDashboard -> getApiData -> GET /v1/tbpam/dashboard-cards and /v1/tbpam/vault/hsm-dashboard-metrics -> metric cards, charts and tables render",
+  "figure": "Figure 1 - Dashboard frontend sequence: /pam mounts the provider, fetches the KPI and HSM endpoints in parallel, maps the responses into context state and renders metric cards, charts and recent-activity tables."
+}

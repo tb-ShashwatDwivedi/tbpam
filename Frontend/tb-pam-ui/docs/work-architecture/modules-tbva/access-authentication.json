@@ -1,0 +1,303 @@
+{
+  "sheet": "Access",
+  "module": "Access",
+  "route": "/pam/access",
+  "roles": "super_admin, user (ADMINISTER)",
+  "purpose": "Lists the authentication methods mounted in the vault with their mount path and accessor, lets the operator open one to review its configuration (type, local, seal wrap, preferred UI login and lease TTLs in days) and disable a mounted method, which removes it from the vault mount list.",
+  "architecture_extra": [
+    [
+      "Component",
+      "Technology / Pattern",
+      "Responsibility"
+    ],
+    [
+      "Data fetching",
+      "getApiData and deleteApiData (src/utils/api_new.js)",
+      "Reads the mounted auth methods and deletes one by its mount type"
+    ],
+    [
+      "API constants",
+      "PAM_BACKEND_API (src/constants/pam_backend_api.js)",
+      "AUTHENTICATION_METHODS and DELETE_AUTHENTICATION_METHODS path builders"
+    ],
+    [
+      "State management",
+      "React useState with a per-row menu index",
+      "methods, selectedMethod, openMenu and loading drive the list and the details view"
+    ],
+    [
+      "Response mapping",
+      "Object.entries over res.data.data.auth",
+      "Turns the keyed auth payload into an array of mountPath plus method rows"
+    ],
+    [
+      "Detail presentation",
+      "TTL conversion helper in AuthMethodDetails.jsx",
+      "Converts lease TTL seconds into whole days and renders '-' when the value is missing"
+    ]
+  ],
+  "components": [
+    [
+      "Component",
+      "Source / Location",
+      "Frontend Responsibility"
+    ],
+    [
+      "AuthenticationMethods",
+      "src/components/Access/AuthenticationMethods.jsx",
+      "Page container that fetches the mounted auth methods and renders the list and its row menu"
+    ],
+    [
+      "AuthMethodDetails",
+      "src/components/Access/AuthMethodDetails.jsx",
+      "Read-only configuration table for the selected method with a back button that calls onBack"
+    ],
+    [
+      "Row context menu",
+      "src/components/Access/AuthenticationMethods.jsx",
+      "Per-method dropdown with View and disable entries"
+    ],
+    [
+      "Loading state",
+      "src/components/Access/AuthenticationMethods.jsx",
+      "Shows the 'Loading authentication methods...' text until the list call returns"
+    ]
+  ],
+  "shared_components": [
+    [
+      "Shared Item",
+      "Origin",
+      "Usage"
+    ],
+    [
+      "react-hot-toast",
+      "npm package react-hot-toast 2.5.2",
+      "Success and error toasts when an authentication method is disabled"
+    ],
+    [
+      "lucide-react icons",
+      "npm package lucide-react 0.539.0",
+      "ArrowLeft and menu glyphs in the details header and the row menu"
+    ],
+    [
+      "getApiData and deleteApiData",
+      "src/utils/api_new.js (platform API client)",
+      "Send the GET list call and the DELETE disable call to the vault API"
+    ],
+    [
+      "PAM_BACKEND_API constants",
+      "src/constants/pam_backend_api.js",
+      "AUTHENTICATION_METHODS and DELETE_AUTHENTICATION_METHODS endpoint paths"
+    ]
+  ],
+  "workflow_1_title": "3.1 Authentication Method Flow",
+  "workflow_1": [
+    [
+      "Step",
+      "User Action",
+      "Frontend Processing"
+    ],
+    [
+      "1. Open page",
+      "The operator opens /pam/access",
+      "AuthenticationMethods mounts, sets loading to true and calls fetchAuthMethods()"
+    ],
+    [
+      "2. Load methods",
+      "fetchAuthMethods() calls the authentication-method endpoint",
+      "getApiData returns the body and the methods are read from res.data.data.auth"
+    ],
+    [
+      "3. Build rows",
+      "Object.entries converts the keyed auth object",
+      "The methods state holds an array of mountPath plus the full method payload"
+    ],
+    [
+      "4. View a method",
+      "The operator chooses View in the row menu",
+      "selectedMethod is set and AuthMethodDetails renders the configuration table"
+    ],
+    [
+      "5. Disable a method",
+      "The operator chooses the disable entry in the row menu",
+      "deleteMethod calls the delete endpoint and the local list is refreshed"
+    ]
+  ],
+  "workflow_3_title": "3.3 Method List Operations",
+  "workflow_3": [
+    [
+      "Operation",
+      "Frontend Behavior"
+    ],
+    [
+      "Row identity",
+      "Rows are keyed by method.accessor and the open menu index is tracked by the same accessor; The menu opens on the clicked row only"
+    ],
+    [
+      "Disable result check",
+      "The local list is filtered only when the delete response status equals 204; The row disappears only after a 204 response"
+    ],
+    [
+      "Back navigation",
+      "AuthMethodDetails calls the onBack callback; setSelectedMethod(null) returns the page to the list view"
+    ],
+    [
+      "List filtering",
+      "Type and name filter inputs exist in the source but are commented out; The list is always shown unfiltered"
+    ]
+  ],
+  "diagram": "AuthenticationMethods.jsx -> getApiData -> GET /v1/tbpam/vault/authentication-method -> list -> AuthMethodDetails (details) | DELETE /v1/tbpam/vault/authentication-method/{type}",
+  "api_endpoints": [
+    [
+      "Method",
+      "API Constant",
+      "Path Pattern"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.AUTHENTICATION_METHODS",
+      "/v1/tbpam/vault/authentication-method"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.AUTHENTICATION_METHODS (reused by AuthMethodDetails)",
+      "/v1/tbpam/vault/authentication-method"
+    ],
+    [
+      "DELETE",
+      "PAM_BACKEND_API.DELETE_AUTHENTICATION_METHODS",
+      "/v1/tbpam/vault/authentication-method/{type}"
+    ]
+  ],
+  "api_flow": [
+    [
+      "Layer",
+      "Responsibility"
+    ],
+    [
+      "API constants",
+      "PAM_BACKEND_API in src/constants/pam_backend_api.js defines the auth method list and delete paths"
+    ],
+    [
+      "HTTP client",
+      "getApiData and deleteApiData from src/utils/api_new.js send the REST calls"
+    ],
+    [
+      "List layer",
+      "fetchAuthMethods() in AuthenticationMethods.jsx maps res.data.data.auth into the methods array"
+    ],
+    [
+      "Render layer",
+      "The list rows and the AuthMethodDetails configuration table are both composed by AuthenticationMethods.jsx"
+    ]
+  ],
+  "state": [
+    [
+      "State / Handler",
+      "Purpose",
+      "Used In"
+    ],
+    [
+      "methods",
+      "Array of mounted auth methods built from the keyed auth payload",
+      "AuthenticationMethods.jsx method rows"
+    ],
+    [
+      "selectedMethod",
+      "The method currently open in the details view",
+      "AuthenticationMethods.jsx -> AuthMethodDetails"
+    ],
+    [
+      "openMenu",
+      "Accessor of the row whose action dropdown is open",
+      "AuthenticationMethods.jsx row menu"
+    ],
+    [
+      "loading",
+      "Boolean flag that shows the 'Loading authentication methods...' text",
+      "AuthenticationMethods.jsx early return"
+    ]
+  ],
+  "logic": [
+    [
+      "Logic",
+      "Implementation",
+      "Result"
+    ],
+    [
+      "Response path",
+      "Methods are read from res.data.data.auth and converted from an object into an array of mountPath plus the method payload",
+      "The table renders one row per mount"
+    ],
+    [
+      "Row identity",
+      "Rows are keyed by method.accessor and the open menu index is tracked by the same accessor",
+      "The menu state stays attached to one row"
+    ],
+    [
+      "Disable confirmation",
+      "The local list is filtered only when the delete response status equals 204",
+      "A non-204 response leaves the row in place"
+    ],
+    [
+      "TTL formatting",
+      "Lease TTL seconds are converted to whole days and render as '-' when the value is missing",
+      "The details table always shows a TTL value"
+    ],
+    [
+      "Missing description",
+      "The details view destructures description and config with a default empty object",
+      "The configuration table never reads an undefined config"
+    ]
+  ],
+  "validation": [
+    [
+      "Area",
+      "Rule",
+      "Component"
+    ],
+    [
+      "Mount type",
+      "The delete path is built from the mount type of the selected method",
+      "src/components/Access/AuthenticationMethods.jsx"
+    ],
+    [
+      "Delete status check",
+      "The row is removed from the local list only when the delete response status equals 204",
+      "src/components/Access/AuthenticationMethods.jsx"
+    ],
+    [
+      "TTL guard",
+      "A missing or zero TTL renders as '-' instead of a number",
+      "src/components/Access/AuthMethodDetails.jsx"
+    ],
+    [
+      "Form validation",
+      "NA - the page has no create or edit form, so there is no field level validation",
+      "NA"
+    ],
+    [
+      "Route guard",
+      "The route is registered with USER_ROLES and the ADMINISTER permission type",
+      "src/constants/pam_navigation.js"
+    ]
+  ],
+  "assumptions": [
+    [
+      "Item",
+      "Detail"
+    ],
+    [
+      "Delete status check",
+      "deleteApiData returns the response body, so res.status is normally undefined and the disable toast reports failure; Check the HTTP status separately or always refetch the list"
+    ],
+    [
+      "No enable flow",
+      "The page can only list, view and disable methods and there is no UI to mount a new auth method; Add an enable form if the backend supports it"
+    ],
+    [
+      "Filters are commented out",
+      "Type and name filter inputs exist in the source but are commented out, so there is no list search; Re-enable them with client-side filtering"
+    ]
+  ]
+}

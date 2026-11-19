@@ -1,0 +1,62 @@
+{
+  "sheet": "File Review",
+  "title": "tbPAM Frontend - File Review",
+  "overview": {
+    "Module": "File Review",
+    "Purpose": "Show the durable review history of scanned files and let an administrator approve or reject a held file with an optional comment.",
+    "Route": "/pam/scanner/file-review",
+    "Roles": "super_admin (ADMINISTER)",
+    "Main files": "src/components/ScannerIntegration/FileReviewQueue.jsx, src/components/ScannerIntegration/FileReviewModal.jsx",
+    "Technology": "React 18, Vite, Tailwind, react-hot-toast, @tb/cybersio-platform-shared Table/DebouncedSearchBox/Modal, getApiData/patchApiData, exportLogs (src/utils/export_logs.js)",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Review queue table", "Paginated table of file scan events pending or already reviewed", "super_admin", "src/components/ScannerIntegration/FileReviewQueue.jsx"],
+    ["Auto refresh", "The list reloads silently every 10 seconds and shows the last updated time", "super_admin", "src/components/ScannerIntegration/FileReviewQueue.jsx"],
+    ["Review modal", "Shows file, user, session, source, destination, scanner, result, hold reason, policies and CAPE score", "super_admin", "src/components/ScannerIntegration/FileReviewModal.jsx"],
+    ["Approve or reject", "Submitting the modal PATCHes the review endpoint with the decision and comment", "super_admin", "src/components/ScannerIntegration/FileReviewQueue.jsx"],
+    ["Search", "Debounced search over file name and user; changing it returns to the first page", "super_admin", "src/components/ScannerIntegration/FileReviewQueue.jsx"],
+    ["Time range", "1, 7 or 30 day window, default 30 days, sent as the interval query parameter", "super_admin", "src/components/ScannerIntegration/FileReviewQueue.jsx"],
+    ["Export", "Downloads the review list as CSV or PDF with the filename base 'file_review'", "super_admin", "src/utils/export_logs.js"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "useEffect -> fetchData() -> getApiData(FILE_SCAN_EVENTS(page+1, 10, {forReview, interval, search}))", "Review rows render and the timer starts"],
+    ["Timer tick", "window.setInterval every 10 s -> fetchData({silent:true}) -> rows replaced without a loading spinner", "List stays current without blocking the UI"],
+    ["Open a held file", "Row click -> setSelected(row) -> FileReviewModal opens", "Scan details shown in the modal"],
+    ["Approve or reject", "onSubmit -> patchApiData(FILE_SCAN_EVENT_REVIEW(id), {decision, comment}) -> toast -> silent refetch", "Decision recorded and the row leaves the pending list"],
+    ["Export", "handleExport -> exportLogs(FILE_SCAN_EVENTS_EXPORT, {forReview, interval, search, format})", "CSV or PDF file downloaded"],
+    ["Change page", "handlePageChange -> setPage -> fetchData() with the new page number", "Next slice of review rows loaded"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["File scan event list", "GET", "/v1/tbpam/file-scan-events", "Review rows with forReview, interval, search, page and limit"],
+    ["Record review decision", "PATCH", "/v1/tbpam/file-scan-events/{id}/review", "Approve or reject a held file"],
+    ["Export file scan events", "GET", "/v1/tbpam/file-scan-events/export", "CSV or PDF export of the review list"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Review scope", "listParams always sends forReview=true together with the interval and the optional search term", "src/components/ScannerIntegration/FileReviewQueue.jsx"],
+    ["One based paging", "The table page index is zero based but the request uses page + 1 as the backend page number", "src/components/ScannerIntegration/FileReviewQueue.jsx"],
+    ["Silent refresh", "The 10 second timer calls fetchData with silent true, so errors are not toasted and the loader is not shown", "src/components/ScannerIntegration/FileReviewQueue.jsx"],
+    ["Decision payload", "The review PATCH body holds only the decision and the comment", "src/components/ScannerIntegration/FileReviewQueue.jsx"],
+    ["Page number parsing", "resolvePageNumber accepts a number, an object with selected, page or currentPage, and falls back to 0", "src/components/ScannerIntegration/FileReviewQueue.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Comment box is hidden", "The comment textarea in the review modal is commented out, so decisions are sent without a reason", "Restore the comment field for an audit trail"],
+    ["forReview filters the history", "The list is requested with forReview=true although the page describes itself as the full review history", "Confirm the intended scope with the backend"],
+    ["Export label says File type", "The dropdown offering CSV and PDF is labelled 'File type' next to the time range", "Rename the label to Export format"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "FileReviewQueue.jsx -> getApiData -> GET /v1/tbpam/file-scan-events?forReview=true -> FileReviewHeaderCells rows"],
+    ["2", "FileReviewQueue.jsx -> FileReviewModal -> onSubmit -> patchApiData -> PATCH /v1/tbpam/file-scan-events/{id}/review -> toast -> refetch"],
+    ["3", "FileReviewQueue.jsx -> exportLogs -> GET /v1/tbpam/file-scan-events/export -> CSV/PDF download"]
+  ],
+  "diagram": "FileReviewQueue.jsx -> getApiData -> GET /v1/tbpam/file-scan-events (forReview=true) -> Table -> FileReviewModal -> PATCH /v1/tbpam/file-scan-events/{id}/review",
+  "figure": "Figure 8 - File Review frontend sequence: load the review queue, open a held file, approve or reject it, then export the history"
+}

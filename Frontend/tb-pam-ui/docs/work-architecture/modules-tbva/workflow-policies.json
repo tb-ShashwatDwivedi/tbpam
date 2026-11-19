@@ -1,0 +1,99 @@
+{
+  "sheet": "Workflow Policies",
+  "module": "Workflow Policies",
+  "route": "/pam/workbench/workflow-policies",
+  "roles": "super_admin, user (route roles USER_ROLES, permissionType ADMINISTER)",
+  "purpose": "Shows the asset access request workflow audit trail in a paginated table with a status filter and a debounced free text search. A view action on each row opens a read only modal with the log detail that was already loaded with the list, and a refresh button reloads the audit rows.",
+
+  "architecture_extra": [
+    ["Component", "Technology / Pattern", "Responsibility"],
+    ["Data fetching", "Shared Table apiEndpoint prop", "Fetches the workflow log rows with pagination, the search term and the status extra parameter"],
+    ["Refresh strategy", "Numeric refresh key", "The refreshTrigger prop of the table is bumped instead of calling a refetch function"],
+    ["Detail view", "Client side modal", "The detail modal renders the row that is already in the table, no extra request is made"]
+  ],
+
+  "components": [
+    ["Component", "Source / Location", "Frontend Responsibility"],
+    ["WorkflowPolicies", "src/components/WorkBench/WorkflowPolicies.jsx", "Page shell with the heading, refresh button, status filter, search box and the shared Table"],
+    ["AssetRequestWorkflowLogsHeaderCells", "src/components/WorkBench/workflow/AssetRequestWorkflowLogsHeaderCells.jsx", "Column definitions and the view action that opens the log detail"],
+    ["WorkflowLogDetailModal", "src/components/WorkBench/workflow/WorkflowLogDetailModal.jsx", "Read only modal that renders the selected workflow log row"],
+    ["PAM_BACKEND_API", "src/constants/pam_backend_api.js", "Holds the asset request logs endpoint constant used by the table"]
+  ],
+
+  "shared_components": [
+    ["Shared Item", "Origin", "Usage"],
+    ["Table", "@tb/cybersio-platform-shared", "Server paginated log list, 10 rows per page, column selector hidden"],
+    ["DebouncedSearchBox", "@tb/cybersio-platform-shared", "Free text search over request ID, asset, user or comments"],
+    ["Modal", "@tb/cybersio-platform-shared", "Container for the read only workflow log detail"],
+    ["lucide-react icons", "npm package", "RefreshCw icon marks the manual refresh button"]
+  ],
+
+  "workflow_1_title": "3.1 Workflow Log Review",
+  "workflow_1": [
+    ["Step", "User Action", "Frontend Processing"],
+    ["1. Open page", "User opens Workflow Policies", "Table mounts with apiEndpoint PAM_BACKEND_API.ASSET_REQUEST_LOGS_ENDPOINT and calls GET /v1/tbpam/asset-requests/logs"],
+    ["2. Search", "User types a request ID, asset, user or comment", "DebouncedSearchBox updates logsSearchQuery and the table refetches with the term"],
+    ["3. Filter by status", "User picks All, Pending, Approved, Rejected or On Hold", "handleStatusFilterChange stores the value, bumps the refresh key and the table refetches with extraParams {status}"],
+    ["4. View a log", "User clicks the view action on a row", "handleViewLog stores the row in selectedLog and opens WorkflowLogDetailModal with that row"],
+    ["5. Close detail", "User closes the modal", "detailOpen is set to false and selectedLog is cleared so a stale row is not shown again"],
+    ["6. Refresh", "User clicks the refresh button", "The refresh key is incremented and the table refetches the audit rows"]
+  ],
+
+  "workflow_3_title": "3.3 Table Operations",
+  "workflow_3": [
+    ["Operation", "Frontend Behavior"],
+    ["Search", "Debounced free text search passed to the table as searchQuery"],
+    ["Status filter", "A select with five options whose value is sent as the status extra parameter"],
+    ["Pagination", "Server side pagination with 10 rows per page (max=10)"],
+    ["View action", "Opens the detail modal with the row that is already loaded, no extra fetch"],
+    ["Manual refresh", "The refresh button increments the refresh key so the table reloads the current filters"]
+  ],
+
+  "diagram": "WorkflowPolicies -> shared Table -> GET /v1/tbpam/asset-requests/logs -> log rows -> view action -> WorkflowLogDetailModal -> close clears selectedLog",
+
+  "api_endpoints": [
+    ["Method", "API Constant", "Path Pattern"],
+    ["GET", "PAM_BACKEND_API.ASSET_REQUEST_LOGS_ENDPOINT", "/v1/tbpam/asset-requests/logs"],
+    ["GET", "PAM_BACKEND_API.ASSET_REQUEST_LOGS", "/v1/tbpam/asset-requests/logs?page=&limit=&search=&request_id=&status="],
+    ["NA (client side)", "NA", "The detail modal renders the row that the table already loaded, no extra request is sent"]
+  ],
+
+  "api_flow": [
+    ["Layer", "Responsibility"],
+    ["API constants", "PAM_BACKEND_API in src/constants/pam_backend_api.js holds the workflow log endpoint"],
+    ["Shared Table", "The Table component builds the query from the endpoint, the search term and the status extra parameter"],
+    ["HTTP helper", "The shared Table uses the api helpers in src/utils/api_new.js to reach the PAM backend"],
+    ["Client detail", "WorkflowLogDetailModal only renders props, so opening a log does not touch the network"]
+  ],
+
+  "state": [
+    ["State / Handler", "Purpose", "Used In"],
+    ["logsSearchQuery", "Holds the debounced search term passed to the table", "WorkflowPolicies.jsx"],
+    ["logsStatusFilter", "Holds the selected status that is sent as the status extra parameter", "WorkflowPolicies.jsx"],
+    ["logsRefreshKey", "Numeric key bumped to make the table reload the current filters", "WorkflowPolicies.jsx"],
+    ["selectedLog and detailOpen", "Hold the row being inspected and the visibility of the detail modal", "WorkflowPolicies.jsx"],
+    ["handleViewLog and handleStatusFilterChange", "Callbacks that open the modal and apply a new status filter", "WorkflowPolicies.jsx"]
+  ],
+
+  "logic": [
+    ["Logic", "Implementation", "Result"],
+    ["Extra params", "logsExtraParams is memoised from logsStatusFilter and passed to the table as extraParams", "Only the selected status is requested"],
+    ["Column memoisation", "Column definitions are memoised on the stable handleViewLog callback", "The columns are not rebuilt on every render"],
+    ["Modal state", "Closing the modal clears selectedLog in the same handler", "No stale log row is rendered on the next open"],
+    ["Empty state", "The table receives emptyMessage 'No workflow logs found'", "A clear message is shown when the filter matches no row"]
+  ],
+
+  "validation": [
+    ["Area", "Rule", "Component"],
+    ["Status options", "Only All, Pending, Approved, Rejected and On Hold can be selected", "WorkflowPolicies.jsx"],
+    ["Row selection", "The detail modal opens only after handleViewLog stores a log row", "WorkflowPolicies.jsx"],
+    ["Detail content", "The modal shows only the fields that the list row already carries", "WorkflowLogDetailModal.jsx"]
+  ],
+
+  "assumptions": [
+    ["Item", "Detail"],
+    ["Page scope", "The page is titled Workflow Policies but only renders workflow activity logs, no policy configuration screen exists"],
+    ["Detail depth", "Deeper log fields are not fetched separately, the modal works on the list row only"],
+    ["Error surface", "Request failures are handled by the shared Table, the page has no local error toast"]
+  ]
+}

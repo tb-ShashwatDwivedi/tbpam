@@ -1,0 +1,60 @@
+{
+  "sheet": "Active Sessions",
+  "title": "tbPAM Frontend - Active Sessions",
+  "overview": {
+    "Module": "Active Sessions",
+    "Purpose": "Monitor live privileged sessions across jump servers with risk scores and session stats, and allow an administrator to terminate a running session.",
+    "Route": "/pam/anomalies/sessions",
+    "Roles": "super_admin (ADMINISTER)",
+    "Main files": "src/components/Anomalies/ActiveSessions/ActiveSessions.jsx, src/components/Anomalies/ActiveSessions/ActiveSessionsHeaderCells.jsx",
+    "Technology": "React 18, Vite, Tailwind, @tb/cybersio-platform-shared Table/DebouncedSearchBox, react-hot-toast, getApiData/patchApiData (src/utils/api_new.js)",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Session stat cards", "Active sessions, high-risk sessions, average risk score and protocol count", "super_admin", "src/components/Anomalies/ActiveSessions/SessionStatsCards.jsx"],
+    ["Sessions table", "Shared Table lists risk gauge, user, server, protocol, duration, status and risk level", "super_admin", "src/components/Anomalies/ActiveSessions/ActiveSessions.jsx"],
+    ["Risk gauge", "Circular risk badge coloured by the risk level derived from the score and threshold", "super_admin", "src/components/Anomalies/ActiveSessions/ActiveSessionsHeaderCells.jsx"],
+    ["Status chips", "All, active and ended chips filter the table by session status", "super_admin", "src/components/Anomalies/ActiveSessions/SessionFilterChips.jsx"],
+    ["Search box", "Debounced search over user and server fields", "super_admin", "src/components/Anomalies/ActiveSessions/ActiveSessions.jsx"],
+    ["Terminate session", "Power action opens a confirm dialog, then kills the connection through the kill endpoint", "super_admin", "src/components/Anomalies/ActiveSessions/ActiveSessions.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "useEffect -> fetchStats() -> getApiData(SECURITY_SESSION_STATS) and Table -> GET /v1/tbpam/security/sessions", "Stat cards and session rows render"],
+    ["Change the status chip", "setStatusFilter + setReloadKey -> Table refetch with the status param", "Rows narrowed to the chosen status"],
+    ["Terminate a session", "Power action -> setPendingSession(row) + setTerminateOpen(true) -> ConfirmDialog", "Confirmation dialog with user and server name"],
+    ["Confirm termination", "handleConfirmTerminate -> patchApiData(DELETE_CONNECTION, [{op:'remove', path:'/{id}'}]) -> toast -> refresh()", "Session killed and the table reloaded"],
+    ["Cancel termination", "onCancel clears the dialog and the pending session unless a terminate call is in flight", "No request is sent"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Session stats", "GET", "/v1/tbpam/security/sessions/stats", "Stat cards and the high-risk threshold used by the risk gauge"],
+    ["Active session list", "GET", "/v1/tbpam/security/sessions", "Rows of the sessions table via the shared Table component"],
+    ["Kill connection", "PATCH", "/v1/tbpam/kill-connection", "Terminate the connection behind the selected session"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Kill payload", "Termination sends a JSON Patch document [{op:'remove', path:'/{session id}'}] to the kill endpoint", "src/components/Anomalies/ActiveSessions/ActiveSessions.jsx"],
+    ["Risk threshold", "The high risk threshold comes from stats.high_risk_threshold and falls back to 50", "src/components/Anomalies/ActiveSessions/ActiveSessions.jsx"],
+    ["Risk level", "getRiskLevel compares the row risk_score with the threshold to pick the badge and ring colour", "src/components/Anomalies/ActiveSessions/sessionUtils.js"],
+    ["Terminate guard", "handleConfirmTerminate returns early when pendingSession has no id; cancel is blocked while the call runs", "src/components/Anomalies/ActiveSessions/ActiveSessions.jsx"],
+    ["Row identity", "The reconnect count is shown under the user name only when it is greater than zero", "src/components/Anomalies/ActiveSessions/ActiveSessionsHeaderCells.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Terminate success check", "patchApiData returns the response body, so res.status is undefined and the success toast is not shown", "Check the HTTP status separately or always refresh"],
+    ["Live monitoring is manual", "The list only refreshes on demand or after a filter change; there is no polling interval", "Add a timed refresh like the file pages"],
+    ["Stats failure is silent", "A failed stats call is only logged and nulls the cards, while the table keeps its own error handling", "Show a toast when the stats call fails"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "ActiveSessions.jsx -> getApiData -> GET /v1/tbpam/security/sessions/stats -> SessionStatsCards and risk threshold"],
+    ["2", "ActiveSessions.jsx -> shared Table -> GET /v1/tbpam/security/sessions -> ActiveSessionsHeaderCells rows"],
+    ["3", "ActiveSessions.jsx -> ConfirmDialog -> patchApiData -> PATCH /v1/tbpam/kill-connection -> toast -> refresh"]
+  ],
+  "diagram": "ActiveSessions.jsx -> getApiData -> GET /v1/tbpam/security/sessions/stats -> stat cards; shared Table -> GET /v1/tbpam/security/sessions -> rows; ConfirmDialog -> PATCH /v1/tbpam/kill-connection",
+  "figure": "Figure 4 - Active Sessions frontend sequence: load session stats and rows, filter by status, then terminate a session"
+}

@@ -1,0 +1,103 @@
+{
+  "sheet": "Command Request Logs",
+  "module": "Command Request Logs",
+  "route": "/pam/command-request-logs",
+  "roles": "super_admin (route roles ADMIN_ROLES, permissionType ADMINISTER)",
+  "purpose": "Lists the command access requests raised by all users in an externally paginated table with a status filter and a debounced search. An administrator can open a request in the review modal and approve, hold or reject it with a comment, and the refresh button reloads the current page of rows.",
+
+  "architecture_extra": [
+    ["Component", "Technology / Pattern", "Responsibility"],
+    ["Manual fetching", "getApiData with a query object", "Rows are fetched in the page component instead of the table apiEndpoint prop"],
+    ["External pagination", "Table with externalPagination", "Page and total are held in component state and passed to the table as props"],
+    ["Approval flow", "Modal with local comment state", "Approve, hold and reject are sent as a PATCH with status and comment"]
+  ],
+
+  "components": [
+    ["Component", "Source / Location", "Frontend Responsibility"],
+    ["CommandRequestLogs", "src/components/AssetPolicies/CommandRequest/CommandRequestLogs.jsx", "Page shell with the heading, refresh button, status filter, search box and the table"],
+    ["CommandLogsHeaderCells", "src/components/AssetPolicies/CommandRequest/CommandLogsHeaderCells.jsx", "Command log columns and the review row action"],
+    ["CommandRequestReviewModal", "src/components/AssetPolicies/CommandRequest/CommandRequestReviewModal.jsx", "Detail with the approve, hold and reject actions, opened with canApprove true"],
+    ["api_new helper", "src/utils/api_new.js", "getApiData fetches the log rows with page, limit, search and status"],
+    ["PAM_BACKEND_API", "src/constants/pam_backend_api.js", "Holds the command log list and command request status constants"]
+  ],
+
+  "shared_components": [
+    ["Shared Item", "Origin", "Usage"],
+    ["Table", "@tb/cybersio-platform-shared", "Renders the externally paginated log rows, 10 rows per page, column selector hidden"],
+    ["DebouncedSearchBox", "@tb/cybersio-platform-shared", "Free text search over request ID, asset, user or comments"],
+    ["Modal", "@tb/cybersio-platform-shared", "Container for the review and approval dialog"],
+    ["react-hot-toast", "npm package", "Success and error feedback for the status decision"]
+  ],
+
+  "workflow_1_title": "3.1 Command Log Review",
+  "workflow_1": [
+    ["Step", "User Action", "Frontend Processing"],
+    ["1. Open page", "User opens Command Request Logs", "useEffect runs fetchLogs and calls GET /v1/tbpam/command/all-requests with page, limit, search and status"],
+    ["2. Search", "User types a request ID, asset, user or comment", "The search term is stored and the page is reset to 0 before the rows are refetched"],
+    ["3. Filter by status", "User picks All, Pending, Approved, Rejected or On Hold", "The status is stored, the page is reset to 0 and the refresh key is bumped"],
+    ["4. Page", "User moves to another page", "resolvePageNumber converts the table argument into a page number and fetchLogs runs with the new page"],
+    ["5. Decide", "User opens a request and approves, holds or rejects it", "The modal sends PATCH /v1/tbpam/command-requests/{id}/status with the status and the trimmed comment"],
+    ["6. Refresh", "User clicks the refresh button", "The refresh key is bumped and the current page of rows is fetched again"]
+  ],
+
+  "workflow_3_title": "3.3 Table Operations",
+  "workflow_3": [
+    ["Operation", "Frontend Behavior"],
+    ["Search", "Debounced free text search that resets the page to 0"],
+    ["Status filter", "The status is only added to the query when a status is selected"],
+    ["Pagination", "External pagination, the table renders the rows and the total held in component state"],
+    ["Row action", "Opens the review modal with canApprove true"],
+    ["Manual refresh", "The refresh button increments the refresh key so the current page is fetched again"]
+  ],
+
+  "diagram": "CommandRequestLogs -> getApiData -> GET /v1/tbpam/command/all-requests -> rows state -> shared Table (externalPagination) -> review modal -> PATCH /v1/tbpam/command-requests/{id}/status",
+
+  "api_endpoints": [
+    ["Method", "API Constant", "Path Pattern"],
+    ["GET", "PAM_BACKEND_API.COMMAND_REQUEST_LOGS_ENDPOINT", "/v1/tbpam/command/all-requests"],
+    ["GET", "PAM_BACKEND_API.COMMAND_REQUEST_LOGS", "/v1/tbpam/command/all-requests?page=&limit=&search=&status="],
+    ["PATCH", "PAM_BACKEND_API.COMMAND_REQUEST_STATUS", "/v1/tbpam/command-requests/{id}/status"]
+  ],
+
+  "api_flow": [
+    ["Layer", "Responsibility"],
+    ["API constants", "PAM_BACKEND_API in src/constants/pam_backend_api.js holds the log list and the status path"],
+    ["HTTP helper", "getApiData in src/utils/api_new.js sends the query object with page, limit, search and status"],
+    ["Page component", "fetchLogs stores the rows and the total, the table only renders what it receives"],
+    ["Review modal", "The modal sends the decision as a PATCH with status and the trimmed comment"]
+  ],
+
+  "state": [
+    ["State / Handler", "Purpose", "Used In"],
+    ["rows", "Holds the fetched command request rows that the table renders", "CommandRequestLogs.jsx"],
+    ["page", "Current page index, reset to 0 on a search or status change", "CommandRequestLogs.jsx"],
+    ["totalRecords", "Total number of rows, taken from pagination.totalRecords with a fallback to the row length", "CommandRequestLogs.jsx"],
+    ["logsSearchQuery and logsStatusFilter", "Hold the search term and the selected status sent with the query", "CommandRequestLogs.jsx"],
+    ["selectedRequest and reviewOpen", "Hold the request opened in the review modal and its visibility", "CommandRequestLogs.jsx"],
+    ["logsRefreshKey and loading", "Drive the manual refresh and the loading state of the table", "CommandRequestLogs.jsx"]
+  ],
+
+  "logic": [
+    ["Logic", "Implementation", "Result"],
+    ["Manual fetching", "Rows are fetched with getApiData instead of the table apiEndpoint prop", "The page owns pagination and filtering"],
+    ["Page resolution", "resolvePageNumber accepts a number, a page object with a selected value, or falls back to 0", "The table page argument is normalised before the fetch"],
+    ["Total count", "The total comes from pagination.totalRecords with a fallback to the length of the returned rows", "The pager shows the correct number of pages when the API provides it"],
+    ["Query building", "The status parameter is only added when a status is selected", "The all option sends no status parameter"],
+    ["Failure handling", "A failed fetch clears the rows and the total and writes the error to the console", "The table is left empty without a message"]
+  ],
+
+  "validation": [
+    ["Area", "Rule", "Component"],
+    ["Status options", "Only All, Pending, Approved, Rejected and On Hold can be selected", "CommandRequestLogs.jsx"],
+    ["Page reset", "A search or a status change resets the page to 0 before the rows are fetched", "CommandRequestLogs.jsx"],
+    ["Rejection reason", "A non empty comment is mandatory before a request can be rejected", "CommandRequestReviewModal.jsx"],
+    ["Decision visibility", "The approve, hold and reject buttons only render for pending, hold or rejected requests", "CommandRequestReviewModal.jsx"]
+  ],
+
+  "assumptions": [
+    ["Item", "Detail"],
+    ["Page base", "The component starts at page 0 and the endpoint helper also defaults to page 0, other pages use page 1 style parameters"],
+    ["Log detail", "The request log fetch inside the review modal is commented out, so no per request history is shown"],
+    ["Error surface", "Fetch failures are only logged and the table is left empty, the admin gets no message"]
+  ]
+}

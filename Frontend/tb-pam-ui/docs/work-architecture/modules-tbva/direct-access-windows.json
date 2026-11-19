@@ -1,0 +1,116 @@
+{
+  "sheet": "Direct Access - Windows",
+  "module": "Direct Access - Windows",
+  "route": "/pam/direct-access/windows",
+  "roles": "super_admin (ADMINISTER)",
+  "purpose": "Lists Windows Security logons (4624 and 4625) collected over WinRM and separates PAM-brokered logons from direct access. The admin picks an RDP asset, triggers a collect, then filters the server-paginated table by outcome, source IP and time range, opens the event JSON in a detail modal and exports the range.",
+
+  "architecture_extra": [
+    ["Component", "Technology / Pattern", "Responsibility"],
+    ["Event list loading", "useWindowsActivityList custom hook", "Fetches the server-paginated direct-access events with the outcome, interval, source IP, connection and sourceOs=windows filters"],
+    ["RDP asset picker", "useRdpAssetPicker + LinuxAssetFilter", "Loads the Guacamole RDP connections once and filters them locally by name, hostname or connection id"],
+    ["Log collection", "useDirectAccessCollect single-flight hook", "Runs a WinRM Security log pull for one asset or for every Windows asset and reports the inserted count"],
+    ["Collector config probe", "GET /v1/tbpam/direct-access/config on mount", "Reads windowsEnabled to decide whether scheduled Windows collection is enabled"],
+    ["Export", "src/utils/export_logs.js with jspdf", "Fetches up to 2000 rows for the active filters and saves a CSV or PDF blob to disk"]
+  ],
+
+  "components": [
+    ["Component", "Source / Location", "Frontend Responsibility"],
+    ["DirectAccessWindowsActivity", "src/components/DirectAccess/DirectAccessWindowsActivity.jsx", "Page shell that wires the asset picker, the filter row, the shared Table, the export button and the event detail modal"],
+    ["useWindowsActivityList", "src/components/DirectAccess/useWindowsActivityList.js", "Loads the paginated Windows logon rows, drops stale responses and exposes the reload callback used after a collect"],
+    ["useRdpAssetPicker", "src/components/DirectAccess/useRdpAssetPicker.js", "Loads the RDP connection list once and exposes the local search query and the asset count"],
+    ["LinuxAssetFilter", "src/components/DirectAccess/LinuxAssetFilter.jsx", "Reused picker that renders the asset dropdown, the local search box and the selected asset label"],
+    ["useDirectAccessCollect", "src/components/DirectAccess/useDirectAccessCollect.js", "Single-flight collect hook that posts the run or per-target collect request and toasts the WinRM outcome"],
+    ["EventLogDetailModal", "src/components/DirectAccess/EventLogDetailModal.jsx", "Shows the selected event with the pretty-printed Security JSON and the correlation detail"],
+    ["DirectAccessWindowsHeaderCells", "src/components/DirectAccess/DirectAccessWindowsHeaderCells.jsx", "Defines the table columns, derives the 4624 or 4625 event id and wires the View action"]
+  ],
+
+  "shared_components": [
+    ["Shared Item", "Origin", "Usage"],
+    ["Table", "@tb/cybersio-platform-shared", "Externally paginated logon grid fed by the rows returned from useWindowsActivityList"],
+    ["DebouncedSearchBox", "@tb/cybersio-platform-shared", "Debounced client IP filter that resets the page to 0 on every change"],
+    ["Loader", "@tb/cybersio-platform-shared", "Spinner shown while the first page of logons is still loading"],
+    ["Modal", "@tb/cybersio-platform-shared", "Dialog shell used by the event detail modal"],
+    ["RefreshCw / Monitor / FileDown icons", "lucide-react 0.539.0", "Refresh, page title and export icons in the header and the filter row"]
+  ],
+
+  "workflow_1_title": "3.1 Windows Activity Review",
+  "workflow_1": [
+    ["Step", "User Action", "Frontend Processing"],
+    ["1. Open /pam/direct-access/windows", "Admin opens the Windows direct access page", "The page reads the collector config, useRdpAssetPicker loads the RDP assets and the list hook requests the stored logons"],
+    ["2. Manual collection", "Admin clicks Refresh list", "runCollect posts to /v1/tbpam/direct-access/run with sourceOs=windows and toasts the inserted count before reloading"],
+    ["3. Select an asset", "Admin picks an RDP host in the asset dropdown", "applyAsset stores the connection id, resets the page to 0 and runs a per-target collect for that host"],
+    ["4. Filter the logons", "Admin changes the outcome, range or source IP control", "The filter state changes, the page resets to 0 and the list hook re-requests with the new query string"],
+    ["5. Inspect a logon", "Admin clicks View on a table row", "useEventDetail fetches the event by id and the modal renders the pretty-printed Security JSON and correlation detail"],
+    ["6. Export the range", "Admin picks CSV or PDF and clicks Export", "exportLogs requests up to 2000 rows for the active filters and saves the resulting blob to disk"]
+  ],
+
+  "workflow_3_title": "3.3 Logon Table Operations",
+  "workflow_3": [
+    ["Operation", "Frontend Behavior"],
+    ["Refresh list", "Posts a collect for the selected asset or for every Windows asset and reloads the table once the collect answers"],
+    ["Outcome filter", "Select with All, PAM access, Direct access and Failed values; every change resets the page to 0"],
+    ["Time range filter", "Select with 7 days and 30 days; the chosen interval is sent with every list and export call"],
+    ["Source IP search", "The debounced value is only sent to the API when it is at least 2 characters long"],
+    ["Asset load failure", "A failed RDP asset request is shown as a red banner while the event table keeps working"],
+    ["Export", "Exports the filtered range with the logon type replacing the auth column and stays disabled while the total is zero"]
+  ],
+
+  "diagram": "DirectAccessWindowsActivity.jsx -> useWindowsActivityList -> GET /v1/tbpam/direct-access/events -> shared Table; Refresh list -> useDirectAccessCollect -> POST /v1/tbpam/direct-access/run -> reload -> GET events",
+
+  "api_endpoints": [
+    ["Method", "API Constant", "Path Pattern"],
+    ["GET", "API.DIRECT_ACCESS_EVENTS", "/v1/tbpam/direct-access/events?page=&limit=&outcome=&interval=&sourceIp=&connectionId=&sourceOs=windows"],
+    ["GET", "API.DIRECT_ACCESS_EVENT", "/v1/tbpam/direct-access/events/{id}"],
+    ["GET", "API.DIRECT_ACCESS_RDP_ASSETS", "/v1/tbpam/direct-access/rdp-assets?limit={limit}"],
+    ["GET", "API.DIRECT_ACCESS_CONFIG", "/v1/tbpam/direct-access/config"],
+    ["POST", "API.DIRECT_ACCESS_RUN", "/v1/tbpam/direct-access/run?sourceOs=windows"],
+    ["POST", "API.DIRECT_ACCESS_COLLECT_TARGET", "/v1/tbpam/direct-access/targets/{connectionId}/collect"]
+  ],
+
+  "api_flow": [
+    ["Layer", "Responsibility"],
+    ["API constants", "src/constants/pam_backend_api.js holds the direct-access event, asset, config, run and collect paths"],
+    ["API helper", "src/utils/api_new.js wraps axios in getApiData and postApiData with timeout and abort options"],
+    ["List hook", "useWindowsActivityList builds the query string and drops out-of-order responses through a request id counter"],
+    ["Collect hook", "useDirectAccessCollect owns the single-flight lock and translates the WinRM warnings into actionable toasts"],
+    ["Export helper", "src/utils/export_logs.js requests the range and renders the CSV or PDF blob"]
+  ],
+
+  "state": [
+    ["State / Handler", "Purpose", "Used In"],
+    ["page", "Current page index of the logon table, sent to the API as page plus one", "src/components/DirectAccess/DirectAccessWindowsActivity.jsx"],
+    ["outcomeFilter / intervalDays", "Selected outcome and the 7 or 30 day range sent with every list and export call", "src/components/DirectAccess/DirectAccessWindowsActivity.jsx"],
+    ["sourceIpQuery", "Debounced client IP text that is only sent when it is at least 2 characters long", "src/components/DirectAccess/DirectAccessWindowsActivity.jsx"],
+    ["connectionId / selectedAsset", "Guacamole connection id of the picked asset and the asset object used in the banners", "src/components/DirectAccess/DirectAccessWindowsActivity.jsx"],
+    ["config / windowsOff", "Collector configuration read on mount and the derived flag for the disabled Windows collection banner", "src/components/DirectAccess/DirectAccessWindowsActivity.jsx"],
+    ["exporting / exportFormat", "Export in-flight flag and the CSV or PDF selection used by the export control", "src/components/DirectAccess/DirectAccessWindowsActivity.jsx"]
+  ],
+
+  "logic": [
+    ["Logic", "Implementation", "Result"],
+    ["OS pinning", "sourceOs=windows is sent on every list and export call so the unpaged view cannot list Linux logons", "src/components/DirectAccess/useWindowsActivityList.js"],
+    ["Event id derivation", "4624 and 4625 are mapped from auth_result because the list query truncates raw_line to 128 characters", "src/components/DirectAccess/DirectAccessWindowsHeaderCells.jsx"],
+    ["Raw line rendering", "The Windows raw_line is parsed and pretty-printed as JSON while Linux raw lines stay as plain auth.log text", "src/components/DirectAccess/EventLogDetailModal.jsx"],
+    ["Collector warnings", "invalid_json and empty_message produce a WinRM port hint and no_lines reports an empty Security log window", "src/components/DirectAccess/useDirectAccessCollect.js"],
+    ["Stale response guard", "A request id counter drops out-of-order responses so a slow page change cannot overwrite the current page", "src/components/DirectAccess/useWindowsActivityList.js"],
+    ["Asset error banner", "An RDP asset load failure is shown as a red banner while the table keeps working", "src/components/DirectAccess/DirectAccessWindowsActivity.jsx"]
+  ],
+
+  "validation": [
+    ["Area", "Rule", "Component"],
+    ["Source IP filter", "The value is only sent to the API when it is at least 2 characters long", "src/components/DirectAccess/DirectAccessWindowsActivity.jsx"],
+    ["Outcome selection", "Only All, PAM access, Direct access and Failed are offered by the select", "src/components/DirectAccess/DirectAccessWindowsActivity.jsx"],
+    ["Time range selection", "Only 7 days and 30 days are offered by the range select", "src/components/DirectAccess/DirectAccessWindowsActivity.jsx"],
+    ["Button guards", "Refresh and Export are disabled while the list loads, a collect runs, an export runs or the total is zero", "src/components/DirectAccess/DirectAccessWindowsActivity.jsx"],
+    ["Empty states", "The table shows a different empty message when no RDP asset exists or when the range holds no logons", "src/components/DirectAccess/DirectAccessWindowsActivity.jsx"]
+  ],
+
+  "assumptions": [
+    ["Item", "Detail"],
+    ["Config banner disabled", "The windowsEnabled warning block is commented out, so the config fetch result is never shown to the admin"],
+    ["No auto collect", "Unlike the Linux page the Windows page does not collect on open; the admin must press Refresh list"],
+    ["Event id is inferred", "The Event column is derived from auth_result because raw_line is truncated in the list responses"],
+    ["Asset list limit", "The picker loads at most 300 RDP connections, so a larger fleet is not selectable"]
+  ]
+}

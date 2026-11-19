@@ -1,0 +1,107 @@
+{
+  "sheet": "File Review",
+  "module": "File Review",
+  "route": "/pam/scanner/file-review",
+  "roles": "super_admin (ADMINISTER)",
+  "purpose": "The File Review page shows the durable review history of the scanned files. It lists the scan events with their file, user, session, source, destination, scanner and result, refreshes silently every ten seconds and shows the last update time. Opening a row shows the scan details and the hold reason in a modal, where the administrator approves or rejects the file and can export the list.",
+
+  "architecture_extra": [
+    ["Component", "Technology / Pattern", "Responsibility"],
+    ["Page shell", "Functional React component with a Tailwind layout", "Owns the rows, the paging, the search, the range and the modal state"],
+    ["Polling", "window.setInterval of 10 s with a clear on unmount", "Keeps the review queue current without a manual reload"],
+    ["Silent refresh", "fetchData accepts a silent flag that skips the loader and the toast", "A background refresh does not interrupt the user"],
+    ["Server side paging", "The table uses externalPagination with a zero based page index", "The list is fetched one page at a time"],
+    ["Review write", "patchApiData against FILE_SCAN_EVENT_REVIEW with a decision and a comment", "Records the approve or the reject decision"],
+    ["Export", "exportLogs with the fixed export column set", "Downloads the filtered list as CSV or PDF"]
+  ],
+
+  "components": [
+    ["Component", "Source / Location", "Frontend Responsibility"],
+    ["FileReviewQueue", "src/components/ScannerIntegration/FileReviewQueue.jsx", "Owns the rows, the paging, the timer, the search and the review submit handler"],
+    ["FileReviewHeaderCells", "src/components/ScannerIntegration/FileReviewHeaderCells.jsx", "Column factory for the review table and the row open action"],
+    ["FileReviewModal", "src/components/ScannerIntegration/FileReviewModal.jsx", "Shows the scan details of the held file and the approve and reject controls"],
+    ["fileActivityLogConstants", "src/components/ScannerIntegration/fileActivityLogConstants.js", "Export column set and the row transform used by the export"]
+  ],
+
+  "shared_components": [
+    ["Shared Item", "Origin", "Usage"],
+    ["Table", "@tb/cybersio-platform-shared", "Renders the review rows with external pagination and a fixed page size of 10"],
+    ["DebouncedSearchBox", "@tb/cybersio-platform-shared", "Debounced search over the file name and the user"],
+    ["Loader", "@tb/cybersio-platform-shared", "Full page spinner while the first page loads"],
+    ["toast", "react-hot-toast", "Success and error feedback for the review decision and the load failure"],
+    ["exportLogs", "src/utils/export_logs.js", "Builds the export request and downloads the CSV or PDF file"]
+  ],
+
+  "workflow_1_title": "3.1 File Review Decision Workflow",
+  "workflow_1": [
+    ["Step", "User Action", "Frontend Processing"],
+    ["1. Open page", "Administrator opens File Review", "fetchData issues GET /v1/tbpam/file-scan-events with forReview, the interval, the search term, the page and the limit"],
+    ["2. Read the queue", "Administrator reviews the pending and the reviewed rows", "The rows are stored and rendered by the shared Table together with the last updated time"],
+    ["3. Automatic refresh", "The ten second timer fires", "fetchData runs with the silent flag, so the rows are replaced without a loader and without a toast"],
+    ["4. Open a held file", "Administrator clicks a row", "setSelected stores the row and the FileReviewModal opens with the scan details"],
+    ["5. Decide", "Administrator approves or rejects the file", "handleSubmit patches FILE_SCAN_EVENT_REVIEW with the decision and the comment, raises a toast and silently refetches"],
+    ["6. Filter and export", "Administrator changes the search or the window and exports", "The search resets the page, the range changes the interval and exportLogs downloads the filtered list"]
+  ],
+
+  "workflow_3_title": "3.3 Queue, Refresh and Export Operations",
+  "workflow_3": [
+    ["Operation", "Frontend Behavior"],
+    ["Review scope", "listParams always sends forReview=true together with the interval and the optional search term"],
+    ["One based paging", "The table page index is zero based but the request uses page + 1 as the backend page number"],
+    ["Silent refresh", "The ten second timer calls fetchData with the silent flag, so errors are not toasted and the loader is not shown"],
+    ["Decision payload", "The review patch body holds only the decision and the comment"],
+    ["Page number parsing", "resolvePageNumber accepts a number, an object with selected, page or currentPage, and falls back to 0"]
+  ],
+
+  "diagram": "FileReviewQueue.jsx -> getApiData -> GET /v1/tbpam/file-scan-events (forReview=true) -> Table -> FileReviewModal -> PATCH /v1/tbpam/file-scan-events/{id}/review",
+
+  "api_endpoints": [
+    ["Method", "API Constant", "Path Pattern"],
+    ["GET", "PAM_BACKEND_API.FILE_SCAN_EVENTS(page, limit, params)", "/v1/tbpam/file-scan-events"],
+    ["PATCH", "PAM_BACKEND_API.FILE_SCAN_EVENT_REVIEW(id)", "/v1/tbpam/file-scan-events/{id}/review"],
+    ["GET", "PAM_BACKEND_API.FILE_SCAN_EVENTS_EXPORT", "/v1/tbpam/file-scan-events/export"]
+  ],
+
+  "api_flow": [
+    ["Layer", "Responsibility"],
+    ["API constants", "src/constants/pam_backend_api.js defines FILE_SCAN_EVENTS, FILE_SCAN_EVENT_REVIEW and FILE_SCAN_EVENTS_EXPORT"],
+    ["Request helper", "utils/api_new.js exposes getApiData and patchApiData, which prefix BACKEND_URL from localStorage and send the access_token and pam_token headers"],
+    ["Query assembly", "FILE_SCAN_EVENTS builds the URL with the page, the limit and the forReview, interval and search parameters"],
+    ["Export path", "exportLogs appends the format and the filter parameters and applies the fixed export column set and the row transform"]
+  ],
+
+  "state": [
+    ["State / Handler", "Purpose", "Used In"],
+    ["rows", "The review rows of the current page", "The Table data prop"],
+    ["loading", "Drives the shared Loader and the table loading flags", "The early return and the Table loading props"],
+    ["page", "Zero based page index of the review list", "The list request and the table pager"],
+    ["lastUpdatedAt", "The time of the last successful fetch, shown under the title", "The last updated caption"],
+    ["selected and saving", "The file row whose review modal is open and the flag that blocks a second decision", "The FileReviewModal file, isOpen and saving props"],
+    ["searchQuery, exportDays and exportFormat", "The debounced search term, the selected window and the export format", "The list parameters and the export payload"]
+  ],
+
+  "logic": [
+    ["Logic", "Implementation", "Result"],
+    ["Review scope", "listParams always sends forReview=true together with the interval and the optional search term", "Only the review relevant events are requested"],
+    ["One based paging", "The table page index is zero based but the request uses page + 1 as the backend page number", "The correct page is fetched from the backend"],
+    ["Silent refresh", "The ten second timer calls fetchData with the silent flag", "The list stays current without blocking the user"],
+    ["Decision payload", "The review patch body holds only the decision and the comment", "The backend records the outcome of the review"],
+    ["Page number parsing", "resolvePageNumber accepts a number, an object with selected, page or currentPage, and falls back to 0", "The pager works with the shared Table page event shape"]
+  ],
+
+  "validation": [
+    ["Area", "Rule", "Component"],
+    ["Search reset", "Changing the search term also sets the page back to 0", "FileReviewQueue.jsx DebouncedSearchBox"],
+    ["Range reset", "Changing the time range also sets the page back to 0", "FileReviewQueue.jsx time range select"],
+    ["Decision precondition", "handleSubmit returns early when the selected row has no id", "FileReviewQueue.jsx"],
+    ["Close guard", "The modal close handler does nothing while the decision is being saved", "FileReviewQueue.jsx onClose"],
+    ["Empty list", "The table shows the empty message No review history when there is no row", "FileReviewQueue.jsx Table emptyMessage"]
+  ],
+
+  "assumptions": [
+    ["Item", "Detail"],
+    ["Backend payload", "A review row is expected to expose the file name, user, session, source, destination, scanner, result, hold reason, policies and CAPE score"],
+    ["Comment hidden", "The comment textarea in the review modal is commented out, so the decisions are sent without a reason"],
+    ["Review scope", "The list is requested with forReview=true although the page describes itself as the full review history"]
+  ]
+}

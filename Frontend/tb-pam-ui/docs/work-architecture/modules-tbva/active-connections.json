@@ -1,0 +1,109 @@
+{
+  "sheet": "Active Connections",
+  "module": "Active Connections",
+  "route": "/pam/audit/active-connection",
+  "roles": "super_admin, user (AUDIT permission type; sidebar entry is super_admin only)",
+  "purpose": "The Active Connections page lists the PAM sessions that are live right now. An operator can join a running session through a Guacamole popup, refresh the list at any time, and terminate a session from the row action. The page itself keeps no row state: the shared Table owns the listing, while the page owns the confirm dialog, the reload counter and the join popup.",
+
+  "architecture_extra": [
+    ["Component", "Technology / Pattern", "Responsibility"],
+    ["Page shell", "Functional React component, Tailwind layout", "Renders the page header, the Refresh button, the ConfirmDialog and the shared Table"],
+    ["Column factory", "Column-array factory pattern", "ActiveConnectionHeaderCells(onDeleteClick) returns the column definitions plus the join and terminate actions"],
+    ["Row actions", "Event handler wiring", "ArrowUpRight calls handleRedirect(row); Trash2 calls onDeleteClick(identifier, username)"],
+    ["Popup session join", "window.open plus document.write", "Opens a centred popup and writes the Guacamole iframe markup into it"],
+    ["Core URL resolution", "Cached promise helper", "resolveCoreUrl() supplies coreUrl used to build the join URL"]
+  ],
+
+  "components": [
+    ["Component", "Source / Location", "Frontend Responsibility"],
+    ["ActiveConnection page", "src/components/Audits/ActiveConnection/ActiveConnection.jsx", "Owns deleteDialogOpen, pendingDelete, username and reload; renders the Table with the ACTIVE_CONNECTIONS endpoint"],
+    ["ActiveConnectionHeaderCells", "src/components/Audits/ActiveConnection/ActiveConnectionHeaderCells.jsx", "Defines username, connection name, remote host, start date, connectable and actions columns and the join handler"],
+    ["ConfirmDialog", "src/utils/delete_table_item.jsx", "Modal that asks for confirmation before a connection is terminated"],
+    ["resolveCoreUrl", "src/utils/resolveCoreUrl.js", "Calls RESOLVE_CORE_URL once and caches the resolved coreUrl, recordingUrl and coreId"],
+    ["api_new helpers", "src/utils/api_new.js", "Supplies getApiData for the key lookups and patchApiData for the terminate PATCH"]
+  ],
+
+  "shared_components": [
+    ["Shared Item", "Origin", "Usage"],
+    ["Table", "@tb/cybersio-platform-shared", "Fetches apiEndpoint, paginates with max={10} and refetches when refreshTrigger changes"],
+    ["ConfirmDialog", "src/utils/delete_table_item.jsx", "Shared confirmation modal reused by the delete and terminate flows"],
+    ["api (axios instance)", "@tb/cybersio-platform-shared", "Underlying HTTP client used by utils/api_new.js for every PAM request"],
+    ["toast", "react-hot-toast", "Success and error notifications for the terminate and join actions"],
+    ["lucide-react icons", "lucide-react", "ArrowUpRight join icon and Trash2 terminate icon in the actions cell"]
+  ],
+
+  "workflow_1_title": "3.1 Live Session Monitoring and Termination",
+  "workflow_1": [
+    ["Step", "User Action", "Frontend Processing"],
+    ["1. Open page", "Operator opens Active Connections", "The shared Table issues GET /v1/tbpam/activeConnections and renders username, connection name, remote host, start date and connectable columns"],
+    ["2. Refresh list", "Operator clicks the Refresh button", "handleRefresh increments the reload counter, which is passed to the Table as refreshTrigger so the list refetches"],
+    ["3. Join a session", "Operator clicks the ArrowUpRight row action", "handleRedirect opens the popup window first, then reads monitoring_key from the live monitoring key response and resolveCoreUrl()"],
+    ["4. Display the session", "The Guacamole iframe finishes loading", "The popup is rewritten with a full-page iframe whose src is coreUrl + ?key=<monitoring_key>, and the iframe load handler clears GUAC_AUTH_TOKEN from popup and same-origin iframe storage"],
+    ["5. Terminate a session", "Operator clicks the Trash2 row action", "onDeleteClick stores the session identifier and username and opens the ConfirmDialog"],
+    ["6. Confirm termination", "Operator confirms in the dialog", "confirmDelete sends a JSON Patch remove op for the session id and, on status 200, shows a toast and bumps the reload counter"]
+  ],
+
+  "workflow_3_title": "3.3 Table Operations",
+  "workflow_3": [
+    ["Operation", "Frontend Behavior"],
+    ["List fetch", "The Table owns the GET call to /v1/tbpam/activeConnections; the page only passes apiEndpoint, columns, refreshTrigger and max={10}"],
+    ["Pagination", "Pagination is enabled with max={10} and showColumnSelector={false}; the page keeps no row or page state"],
+    ["Cell rendering", "Missing values render as \"-\", startDate is formatted with toLocaleString(\"en-IN\") and connectable is shown as Yes or No"],
+    ["Join action", "The ArrowUpRight click calls handleRedirect(row), which opens the popup before any await so the browser popup blocker does not block the join"],
+    ["Terminate action", "The Trash2 click raises onDeleteClick(identifier, username) and the PATCH is sent only after the dialog is confirmed"]
+  ],
+
+  "diagram": "ActiveConnection.jsx -> shared Table -> GET /v1/tbpam/activeConnections -> rows; row action -> GET /v1/tbpam/monitoring-key/{id} + resolve-core-url -> popup iframe; row action -> ConfirmDialog -> PATCH /v1/tbpam/kill-connection",
+
+  "api_endpoints": [
+    ["Method", "API Constant", "Path Pattern"],
+    ["GET", "PAM_BACKEND_API.ACTIVE_CONNECTIONS", "/v1/tbpam/activeConnections"],
+    ["PATCH", "PAM_BACKEND_API.DELETE_CONNECTION", "/v1/tbpam/kill-connection"],
+    ["GET", "PAM_BACKEND_API.LIVE_MONITORING(sessionId)", "/v1/tbpam/monitoring-key/{sessionId}"],
+    ["GET", "PAM_BACKEND_API.RESOLVE_CORE_URL", "/v1/tbpam/resolve-core-url"],
+    ["GET", "PAM_BACKEND_API.USERS", "/v1/tbpam/users?page=0&limit=1"]
+  ],
+
+  "api_flow": [
+    ["Layer", "Responsibility"],
+    ["API constants", "src/constants/pam_backend_api.js holds every path this page uses: ACTIVE_CONNECTIONS, DELETE_CONNECTION, LIVE_MONITORING, RESOLVE_CORE_URL and USERS"],
+    ["Request helper", "utils/api_new.js exposes getApiData and patchApiData; each call prefixes BACKEND_URL from localStorage and sends access_token and pam_token headers"],
+    ["Shared HTTP client", "@tb/cybersio-platform-shared api (axios) performs the GET and PATCH and returns response.data to the caller"],
+    ["Response handling", "The Table renders the active connection payload, the header cells read response.data.monitoring_key, and the terminate branch checks response.status === 200"]
+  ],
+
+  "state": [
+    ["State / Handler", "Purpose", "Used In"],
+    ["deleteDialogOpen", "Boolean that opens and closes the terminate confirmation modal", "ConfirmDialog props and the confirmDelete finally block"],
+    ["pendingDelete", "Session identifier of the connection waiting to be terminated", "confirmDelete builds the JSON Patch path from it"],
+    ["username", "Username of the session being terminated, shown in the confirmation message", "ConfirmDialog message text"],
+    ["reload", "Counter incremented after a successful terminate and on manual refresh", "Passed to the Table as refreshTrigger"],
+    ["handleRedirect", "Async handler that joins a live session through the monitoring key", "ArrowUpRight action cell"],
+    ["clearGuacAuthTokenFromStorage / tryClearGuacAuthToken", "Removes GUAC_AUTH_TOKEN from popup and iframe storage", "Guacamole iframe load handler"]
+  ],
+
+  "logic": [
+    ["Logic", "Implementation", "Result"],
+    ["Popup timing", "window.open is called synchronously before the monitoring key lookup", "The browser popup blocker does not stop the join"],
+    ["Join guard", "row.identifier is the session UUID, so connection/vault is not called and only the monitoring key is used", "The join URL is built from coreUrl plus ?key=<monitoring_key>"],
+    ["Terminate payload", "patchApiData is sent with the JSON Patch array [{op:'remove',path:'/<id>'}]", "The running session is terminated by the backend"],
+    ["Storage cleanup", "GUAC_AUTH_TOKEN removal is attempted on popup storage and on same-origin iframe storage, catching the cross-origin access error", "A stale Guacamole token does not break the new session"],
+    ["Date formatting", "startDate is rendered with new Date(value).toLocaleString(\"en-IN\", ...) and missing values render as \"-\"", "Start times are readable in the local locale"]
+  ],
+
+  "validation": [
+    ["Area", "Rule", "Component"],
+    ["Confirm before terminate", "The PATCH is sent only after the operator confirms; an empty pendingDelete aborts the call", "ActiveConnection.jsx confirmDelete"],
+    ["Terminate status check", "The success path runs only when res.status === 200; any other status shows the error toast", "ActiveConnection.jsx confirmDelete"],
+    ["Monitoring key presence", "A missing monitoring_key closes the popup and shows the \"Monitoring key not found\" error", "ActiveConnectionHeaderCells.jsx handleRedirect"],
+    ["Popup availability", "A null popup window dismisses the loading toast and reports that the popup was blocked", "ActiveConnectionHeaderCells.jsx handleRedirect"],
+    ["Storage access", "Popup and iframe localStorage access is wrapped in try/catch for the cross-origin case", "ActiveConnectionHeaderCells.jsx tryClearGuacAuthToken"]
+  ],
+
+  "assumptions": [
+    ["Item", "Detail"],
+    ["Backend payload", "Active connection rows are expected to expose username, connection_name, remoteHost, startDate, connectable and identifier, and the monitoring key response exposes monitoring_key"],
+    ["Open follow-up", "The join pre-check reads if (!response?.status === 200), which is never true, so a failing users call does not abort the join; the intended test is response?.status !== 200"],
+    ["Dead code", "encodeGuacamoleIdentifierCompatible is defined in the header cells file but never used, and liveKey and redirectUrl are logged on every join attempt"]
+  ]
+}

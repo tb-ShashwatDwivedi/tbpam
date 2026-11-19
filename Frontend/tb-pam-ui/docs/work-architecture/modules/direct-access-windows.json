@@ -1,0 +1,67 @@
+{
+  "sheet": "Direct Access - Windows",
+  "title": "tbPAM Frontend - Direct Access - Windows",
+  "overview": {
+    "Module": "Direct Access - Windows",
+    "Purpose": "Lists Windows Security logons (4624/4625) collected over WinRM and separates PAM-brokered logons from direct access, with RDP asset, outcome, IP and time-range filters plus CSV/PDF export.",
+    "Route": "/pam/direct-access/windows",
+    "Roles": "super_admin (ADMINISTER)",
+    "Main files": "src/components/DirectAccess/DirectAccessWindowsActivity.jsx, src/components/DirectAccess/useWindowsActivityList.js, src/components/DirectAccess/useDirectAccessCollect.js",
+    "Technology": "React 18, Vite, Tailwind, @tb/cybersio-platform-shared (Table, DebouncedSearchBox), lucide-react, react-hot-toast, getApiData/postApiData (src/utils/api_new.js), export_logs (jspdf)",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Windows activity table", "Server-paginated logons with event time, outcome, asset, OS user, source IP, logon type and event id columns", "super_admin", "src/components/DirectAccess/DirectAccessWindowsActivity.jsx"],
+    ["RDP asset picker", "Dropdown of Guacamole RDP connections; loaded once and searched locally on name, hostname or connection id", "super_admin", "src/components/DirectAccess/LinuxAssetFilter.jsx"],
+    ["WinRM collect", "Refresh list pulls Security logons from one asset or from every Windows asset over WinRM, then reloads the table", "super_admin", "src/components/DirectAccess/useDirectAccessCollect.js"],
+    ["Logon type and event id", "Logon type comes from auth_method; the 4624/4625 event id is derived from auth_result instead of the truncated raw line", "super_admin", "src/components/DirectAccess/DirectAccessWindowsHeaderCells.jsx"],
+    ["Event detail modal", "Shows time, asset, outcome, OS user, source IP, logon type, event id, message, the pretty-printed Security event JSON and correlation detail", "super_admin", "src/components/DirectAccess/EventLogDetailModal.jsx"],
+    ["Export", "Exports the currently filtered range to CSV or PDF; the logon type replaces the auth column in the export row", "super_admin", "src/utils/export_logs.js"],
+    ["Collector config probe", "The page reads the backend direct-access config on mount and derives windowsEnabled, but the banner that would show it is commented out", "super_admin", "src/components/DirectAccess/DirectAccessWindowsActivity.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "getApiData(direct-access/config) and useRdpAssetPicker -> GET rdp-assets -> useWindowsActivityList -> GET events", "Stored Windows logons are listed"],
+    ["Manual collect", "Refresh list -> runCollect(undefined) -> POST /v1/tbpam/direct-access/run?sourceOs=windows -> toast with inserted count -> reload()", "Security logons are pulled and the table refreshes"],
+    ["Collect one asset", "Select asset -> setConnectionId + runCollect(id) -> POST targets/{id}/collect -> reload with connectionId", "Only that host's logons are listed"],
+    ["Open an event", "View link -> useEventDetail -> GET /v1/tbpam/direct-access/events/{id} -> EventLogDetailModal", "Full event JSON and correlation detail are shown"],
+    ["Export", "handleExport -> exportLogs -> GET events?page=1&limit=2000 with sourceOs=windows -> CSV or PDF blob download", "A local file with the filtered rows is saved"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Windows login events", "GET", "/v1/tbpam/direct-access/events?page=&limit=&outcome=&interval=&sourceIp=&connectionId=&sourceOs=windows", "Table rows with server-side pagination and filters"],
+    ["Event detail", "GET", "/v1/tbpam/direct-access/events/{id}", "Full raw_line and correlation_detail for the modal"],
+    ["RDP asset list", "GET", "/v1/tbpam/direct-access/rdp-assets?limit=300", "Options shown in the asset picker"],
+    ["Collector configuration", "GET", "/v1/tbpam/direct-access/config", "Reads windowsEnabled to decide whether scheduled Windows collection is on"],
+    ["Collect all Windows assets", "POST", "/v1/tbpam/direct-access/run?sourceOs=windows", "Sweep the Security log over WinRM on every RDP asset"],
+    ["Collect a single asset", "POST", "/v1/tbpam/direct-access/targets/{connectionId}/collect", "Pull Security logons from the selected host"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["OS pinning", "sourceOs=windows is sent on every list and export call so the unpaged view cannot list Linux logons", "src/components/DirectAccess/useWindowsActivityList.js"],
+    ["Event id derivation", "4624 and 4625 are mapped from auth_result because the list query truncates raw_line to 128 characters", "src/components/DirectAccess/DirectAccessWindowsHeaderCells.jsx"],
+    ["Raw line rendering", "Windows raw_line is parsed and pretty-printed as JSON, Linux raw lines stay as plain auth.log text", "src/components/DirectAccess/EventLogDetailModal.jsx"],
+    ["Collector warnings", "invalid_json and empty_message produce a WinRM port hint, no_lines reports an empty Security log window", "src/components/DirectAccess/useDirectAccessCollect.js"],
+    ["Stale response guard", "A request id counter drops out-of-order responses so a slow page change cannot overwrite the current page", "src/components/DirectAccess/useWindowsActivityList.js"],
+    ["Asset error banner", "An RDP asset load failure is shown as a red banner while the table keeps working", "src/components/DirectAccess/DirectAccessWindowsActivity.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Config banner disabled", "The windowsEnabled warning block is commented out, so the config fetch result is never shown to the admin", "Re-enable the banner or drop the unused config request"],
+    ["No auto collect", "Unlike the Linux page the Windows page does not collect on open; the admin must press Refresh list", "Decide whether Windows should mirror the Linux auto collect"],
+    ["Event id is inferred", "The Event column is derived from auth_result because raw_line is truncated in list responses", "Return the event id as a column if the backend can expose it directly"],
+    ["Asset list limit", "The picker loads at most 300 RDP connections, so a larger fleet is not selectable", "Add server-side paging or a higher limit to the asset endpoint"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "DirectAccessWindowsActivity.jsx -> useRdpAssetPicker -> GET /v1/tbpam/direct-access/rdp-assets -> asset picker options"],
+    ["2", "DirectAccessWindowsActivity.jsx -> useWindowsActivityList -> GET /v1/tbpam/direct-access/events -> shared Table rows"],
+    ["3", "DirectAccessWindowsActivity.jsx -> useDirectAccessCollect -> POST /v1/tbpam/direct-access/run -> reload() -> useWindowsActivityList"],
+    ["4", "DirectAccessWindowsActivity.jsx -> useEventDetail -> GET /v1/tbpam/direct-access/events/{id} -> EventLogDetailModal"]
+  ],
+  "diagram": "DirectAccessWindowsActivity.jsx -> useWindowsActivityList -> GET /v1/tbpam/direct-access/events -> Table; Refresh -> POST /v1/tbpam/direct-access/run -> reload -> GET events",
+  "figure": "Figure 12 - Direct Access Windows frontend sequence: pick an RDP asset, collect Security logons over WinRM, then list, filter, inspect and export the logons"
+}

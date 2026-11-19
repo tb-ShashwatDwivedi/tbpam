@@ -1,0 +1,405 @@
+{
+  "sheet": "Accounts",
+  "module": "Accounts",
+  "route": "/pam/discover/accounts",
+  "roles": "super_admin (ADMINISTER) - route guarded by ADMIN_ROLES = [tbpamadmin]",
+  "purpose": "Manage PAM accounts and run account discovery. A LinearAccordion hosts discovered accounts, discovery tasks and execution history. The account modal creates or edits a general account. Execute opens an SSE stream of live discovery logs.",
+  "architecture_extra": [
+    [
+      "Component",
+      "Technology / Pattern",
+      "Responsibility"
+    ],
+    [
+      "Panel layout",
+      "Shared LinearAccordion from @tb/cybersio-platform-shared",
+      "Composes the discovered accounts, discovery task and execution history panels"
+    ],
+    [
+      "List rendering",
+      "Shared Table from @tb/cybersio-platform-shared",
+      "Paginated grids for accounts, discovered accounts, tasks and history"
+    ],
+    [
+      "Live log transport",
+      "Browser EventSource over Server-Sent Events",
+      "Streams discovery log lines, the done summary and backend errors into the log modal"
+    ],
+    [
+      "Validation",
+      "yup schemas in src/validations",
+      "Account name, username, password strength and asset rules run before the write"
+    ],
+    [
+      "Notifications",
+      "react-hot-toast",
+      "Reports account create, update and delete outcomes"
+    ]
+  ],
+  "components": [
+    [
+      "Component",
+      "Source / Location",
+      "Frontend Responsibility"
+    ],
+    [
+      "Discover",
+      "src/components/DiscoverAccounts/Discover.jsx",
+      "Composes the three discovery panels inside the shared LinearAccordion"
+    ],
+    [
+      "AccountDiscovery",
+      "src/components/DiscoverAccounts/AccountDiscovery.jsx",
+      "Renders the discovered accounts table with search and a row delete action"
+    ],
+    [
+      "DiscoverAccounts",
+      "src/components/DiscoverAccounts/DiscoverAccounts.jsx",
+      "Renders the command-eligible asset table and opens the SSE log modal on Execute"
+    ],
+    [
+      "ExecutionHistory",
+      "src/components/DiscoverAccounts/ExecutionHistory.jsx",
+      "Renders the paginated table of past discovery executions"
+    ],
+    [
+      "Accounts",
+      "src/components/Accounts/Accounts.jsx",
+      "Renders the general account table with the create, edit and delete actions"
+    ],
+    [
+      "CreateAccount",
+      "src/components/Accounts/CreateAccount.jsx",
+      "Modal form that creates or edits a general account with its asset multi-select"
+    ],
+    [
+      "EditAccount",
+      "src/components/Accounts/EditAccount.jsx",
+      "Loads one account record and reuses the CreateAccount modal in edit mode"
+    ],
+    [
+      "VirtualAccounts",
+      "src/components/Accounts/VirtualAccounts.jsx",
+      "Renders the virtual accounts table inside the Accounts accordion mounted at the /pam/accounts route"
+    ]
+  ],
+  "shared_components": [
+    [
+      "Shared Item",
+      "Origin",
+      "Usage"
+    ],
+    [
+      "LinearAccordion",
+      "@tb/cybersio-platform-shared",
+      "Accordion shell that hosts the three discovery panels"
+    ],
+    [
+      "Table",
+      "@tb/cybersio-platform-shared",
+      "Paginated grid for accounts, discovered accounts, discovery tasks and execution history"
+    ],
+    [
+      "DebouncedSearchBox",
+      "@tb/cybersio-platform-shared",
+      "Debounced filter for the discovery tables"
+    ],
+    [
+      "Modal / FormInput / FormMultiSelect",
+      "@tb/cybersio-platform-shared",
+      "Account form fields and the asset multi-select"
+    ],
+    [
+      "Loader",
+      "@tb/cybersio-platform-shared",
+      "Spinner shown while an account or the asset list is loading"
+    ],
+    [
+      "Icons",
+      "lucide-react",
+      "X button that closes the streaming log modal"
+    ]
+  ],
+  "workflow_1_title": "3.1 Account and Discovery Lifecycle",
+  "workflow_1": [
+    [
+      "Step",
+      "User Action",
+      "Frontend Processing"
+    ],
+    [
+      "1. Open /pam/discover/accounts",
+      "User navigates to the discovery page",
+      "Discover.jsx renders a LinearAccordion with Discover Accounts, Account Discovery Tasks and Execution History"
+    ],
+    [
+      "2. Create an account",
+      "User fills the account modal and saves",
+      "validateCreateAccountForm runs, postApiData posts to /v1/tbpam/general-account and the table is refreshed"
+    ],
+    [
+      "3. Edit an account",
+      "User clicks the row edit icon",
+      "The account record is loaded, the modal is prefilled and PATCH /v1/tbpam/general-account/{id} updates it"
+    ],
+    [
+      "4. Run a discovery",
+      "User clicks the Execute icon on a task row",
+      "DiscoverAccounts opens an EventSource on /account-discovery/stream?asset_name= and appends the log lines to the modal"
+    ],
+    [
+      "5. Watch the run",
+      "The SSE stream pushes log events",
+      "Each log event is appended to streamData and a useEffect scrolls the log box to the bottom"
+    ],
+    [
+      "6. Finish the run",
+      "The backend sends a done or error event",
+      "The stream is closed and the summary with hosts processed and accounts stored is shown, or a backend error line is appended"
+    ]
+  ],
+  "workflow_3_title": "3.3 Discovery and Account Table Operations",
+  "workflow_3": [
+    [
+      "Operation",
+      "Frontend Behavior"
+    ],
+    [
+      "Search",
+      "DebouncedSearchBox updates searchQuery and the shared Table applies it to the discovery table request"
+    ],
+    [
+      "Execute",
+      "The Execute icon opens a new EventSource and closes any previous stream before starting"
+    ],
+    [
+      "Stream close",
+      "The EventSource is closed on the done and error events and again when the log modal is closed"
+    ],
+    [
+      "Account edit",
+      "The row edit icon loads the account record and opens the prefilled account modal"
+    ],
+    [
+      "Delete",
+      "The delete confirmation calls DELETE /v1/tbpam/general-account without the selected account id in the URL"
+    ]
+  ],
+  "diagram": "Discover.jsx -> AccountDiscovery / DiscoverAccounts / ExecutionHistory -> shared Table -> GET /v1/tbpam/account-discovery/* -> rows render; Execute opens an EventSource on /v1/tbpam/account-discovery/stream",
+  "api_endpoints": [
+    [
+      "Method",
+      "API Constant",
+      "Path Pattern"
+    ],
+    [
+      "GET",
+      "API.ACCOUNTS",
+      "/v1/tbpam/general-accounts"
+    ],
+    [
+      "GET",
+      "API.EDIT_ACCOUNT",
+      "/v1/tbpam/general-account/{id}"
+    ],
+    [
+      "POST",
+      "API.CREATE_ACCOUNT",
+      "/v1/tbpam/general-account"
+    ],
+    [
+      "PATCH",
+      "API.EDIT_ACCOUNT",
+      "/v1/tbpam/general-account/{id}"
+    ],
+    [
+      "DELETE",
+      "API.DELETE_ACCOUNT",
+      "/v1/tbpam/general-account"
+    ],
+    [
+      "GET",
+      "API.ASSETS_LIST",
+      "/v1/tbpam/assets_list"
+    ],
+    [
+      "GET",
+      "API.DISCOVER_ACCOUNTS",
+      "/v1/tbpam/account-discovery/accounts"
+    ],
+    [
+      "GET",
+      "API.WORKBENCH",
+      "/v1/tbpam/workbench/assets"
+    ],
+    [
+      "GET",
+      "API.EXECUTION_HISTORY",
+      "/v1/tbpam/account-discovery/execution-history"
+    ],
+    [
+      "GET",
+      "API.ASSET_STREAM_EVENTS",
+      "/v1/tbpam/account-discovery/stream?asset_name={name}"
+    ]
+  ],
+  "api_flow": [
+    [
+      "Layer",
+      "Responsibility"
+    ],
+    [
+      "API constants",
+      "src/constants/pam_backend_api.js holds the general-account, discovery and execution history paths"
+    ],
+    [
+      "API helper",
+      "utils/api_new.js wraps axios in getApiData, postApiData and patchApiData"
+    ],
+    [
+      "Validation",
+      "validateCreateAccountForm in src/validations/createAccountValidation.js runs before the account write"
+    ],
+    [
+      "SSE transport",
+      "The browser EventSource connects to the discovery stream and the base URL is read from the BACKEND_URL localStorage entry"
+    ],
+    [
+      "Delete helper",
+      "src/utils/delete_table_item.js wraps the DELETE call with toasts and a refresh callback"
+    ]
+  ],
+  "state": [
+    [
+      "State / Handler",
+      "Purpose",
+      "Used In"
+    ],
+    [
+      "formValues",
+      "Name, username, privileged and active flags, secret, secret type, password, assets and comment",
+      "src/components/Accounts/CreateAccount.jsx"
+    ],
+    [
+      "assets",
+      "Asset options loaded from API.ASSETS_LIST for the multi-select",
+      "src/components/Accounts/CreateAccount.jsx"
+    ],
+    [
+      "errors",
+      "Per-field validation messages mapped from the schema and the error response",
+      "src/components/Accounts/CreateAccount.jsx"
+    ],
+    [
+      "streamData",
+      "Lines received from the discovery SSE stream, rendered in the log modal",
+      "src/components/DiscoverAccounts/DiscoverAccounts.jsx"
+    ],
+    [
+      "eventSourceRef",
+      "Holds the live EventSource instance so that it can be closed",
+      "src/components/DiscoverAccounts/DiscoverAccounts.jsx"
+    ],
+    [
+      "streamOpen",
+      "Controls the visibility of the streaming log modal",
+      "src/components/DiscoverAccounts/DiscoverAccounts.jsx"
+    ],
+    [
+      "data / deleteDialogOpen / pendingDelete",
+      "Local dummy rows and delete state in the discovered accounts panel",
+      "src/components/DiscoverAccounts/AccountDiscovery.jsx"
+    ]
+  ],
+  "logic": [
+    [
+      "Logic",
+      "Implementation",
+      "Result"
+    ],
+    [
+      "Accordion layout",
+      "Discover.jsx composes three panels through the shared LinearAccordion component",
+      "src/components/DiscoverAccounts/Discover.jsx"
+    ],
+    [
+      "SSE lifecycle",
+      "The EventSource is stored in a ref, closed on the done or error event and closed again when the modal closes",
+      "src/components/DiscoverAccounts/DiscoverAccounts.jsx"
+    ],
+    [
+      "Auto scroll",
+      "A useEffect scrolls the log box to the bottom whenever a new stream line is appended",
+      "src/components/DiscoverAccounts/DiscoverAccounts.jsx"
+    ],
+    [
+      "Asset options",
+      "The account form maps the assets_list payload into {value, label} pairs for the multi-select",
+      "src/components/Accounts/CreateAccount.jsx"
+    ],
+    [
+      "Field errors",
+      "A validation object in the error response is mapped to per-field messages and scrolled to",
+      "src/components/Accounts/CreateAccount.jsx"
+    ],
+    [
+      "Task query",
+      "The discovery task Table is rendered with COMMAND_ELIGIBLE_DEVICE_PARAMS as extra params",
+      "src/components/DiscoverAccounts/DiscoverAccounts.jsx"
+    ]
+  ],
+  "validation": [
+    [
+      "Area",
+      "Rule",
+      "Component"
+    ],
+    [
+      "Account name",
+      "Required and trimmed by the shared nameField rule",
+      "src/validations/fieldSchemas.js"
+    ],
+    [
+      "Username",
+      "Required and trimmed by the shared usernameField rule",
+      "src/validations/fieldSchemas.js"
+    ],
+    [
+      "Password on create",
+      "Required and checked by the shared passwordField rule",
+      "src/validations/createAccountValidation.js"
+    ],
+    [
+      "Password on edit",
+      "Optional, but when present it must be at least 8 characters with upper, lower and special characters",
+      "src/validations/createAccountValidation.js"
+    ],
+    [
+      "Assets",
+      "The asset array is required on create",
+      "src/validations/createAccountValidation.js"
+    ]
+  ],
+  "assumptions": [
+    [
+      "Item",
+      "Detail"
+    ],
+    [
+      "Delete endpoint without an id",
+      "PAM_BACKEND_API.DELETE_ACCOUNT is the plain string /v1/tbpam/general-account, so the selected account id is not part of the DELETE URL"
+    ],
+    [
+      "Dummy data in the panel",
+      "AccountDiscovery keeps a hard-coded dummyData array and local search and delete state that the rendered Table never reads"
+    ],
+    [
+      "Literal endpoint",
+      "The VirtualAccounts table hard-codes /v1/tbpam/virtual-accounts instead of using a constant from pam_backend_api.js"
+    ],
+    [
+      "Asset prefill shape",
+      "On edit the asset multi-select is prefilled with accountDetails.asset.id, a single value rather than a list"
+    ]
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "sheet": "Request Access",
+  "title": "tbPAM Frontend - Request Access",
+  "overview": {
+    "Module": "Request Access",
+    "Purpose": "Lets a user browse eligible assets, see current access status and submit an asset access request with justification and dates.",
+    "Route": "/pam/request-access",
+    "Roles": "user, auditor (workbench request roles, WORKBENCH permission type)",
+    "Main files": "src/components/RequestAccess/RequestAccess.jsx, src/components/RequestAccess/RequestAccessModal.jsx, src/components/RequestAccess/RequestStatsCards.jsx, src/utils/requestAccessUtils.js",
+    "Technology": "React 18, Vite, Tailwind, @tb/cybersio-platform-shared (Table, DebouncedSearchBox, Modal), react-hot-toast, lucide-react, utils/api_new.js",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Asset stat cards", "Total, available, pending and approved asset counts act as status filters", "Clickable cards", "src/components/RequestAccess/RequestStatsCards.jsx"],
+    ["Asset table", "Shows application, protocol, access status and an action button per asset", "Server pagination when filter is all", "src/components/RequestAccess/RequestAccessHeaderCells.jsx"],
+    ["Request access action", "Opens the request modal for the selected asset", "Blocked by existing request or access", "src/components/RequestAccess/RequestAccess.jsx"],
+    ["Request form", "Justification, start and end date, priority and optional comment with validation", "Start date defaults to today, end date to one month later", "src/components/RequestAccess/RequestAccessModal.jsx"],
+    ["Access pre-check", "Calls the access check endpoint before opening and again before submitting", "Existing access blocks the request", "src/components/RequestAccess/RequestAccessModal.jsx"],
+    ["Status filter modes", "All uses the server table, other filters use the client side filtered row set", "Filter state switches the Table data source", "src/components/RequestAccess/RequestAccess.jsx"],
+    ["Debounced search", "Search over asset name, ID or protocol", "Free text", "src/components/RequestAccess/RequestAccess.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "useEffect -> fetchSupportingData -> Promise.all of my requests and workbench assets", "Request map and asset list set"],
+    ["Stats derivation", "buildRequestMapByAssetId + getBlockingRequestStatus classify each asset", "Available, pending and approved counts"],
+    ["Filter change", "Stat card click sets statusFilter -> client side filter or server table swap", "Filtered rows shown"],
+    ["Request access", "Action -> blocking status check -> GET access check -> open modal", "Request modal opened"],
+    ["Submit", "Modal validates dates and justification -> re-checks access -> POST asset request", "Pending request created and list reloaded"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["My existing requests", "GET", "/v1/tbpam/asset-requests/mine?page=0&limit=500", "Map current requests per asset"],
+    ["Eligible assets", "GET", "/v1/tbpam/workbench/assets?page=0&limit=5000&eligibility=ssh_or_vault", "Asset list and stat counts"],
+    ["Asset table (server mode)", "GET", "/v1/tbpam/workbench/assets", "Paginated table when status filter is all"],
+    ["Access check", "GET", "/v1/tbpam/asset-requests/access/check?asset_id={assetId}", "Verify existing access before requesting"],
+    ["Submit request", "POST", "/v1/tbpam/asset-requests", "Create the asset access request"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Blocking status", "Rejected, expired and past end_date approved requests do not block a new request", "src/utils/requestAccessUtils.js"],
+    ["Latest request wins", "Request map keeps the newest request per asset_id by created_at", "src/utils/requestAccessUtils.js"],
+    ["Eligibility filter", "Assets are fetched with eligibility=ssh_or_vault, SSH or Vault auth mode", "src/utils/requestAccessUtils.js"],
+    ["Dual table mode", "useServerPagination switches between apiEndpoint table and client data table", "src/components/RequestAccess/RequestAccess.jsx"],
+    ["Date validation", "Start date cannot be before today and end date cannot precede the start date", "src/utils/requestAccessUtils.js"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Large fetch", "Supporting data pulls up to 5000 assets and 500 requests in one call on every reload", "Consider server side filtering for scale"],
+    ["Empty filter state", "With a non-all filter the filtered list is empty and the table is empty, the base list is replaced", "Verify empty state copy"],
+    ["Error surface", "Supporting data failures only log to console and clear the lists", "Add a toast so the user knows data is missing"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "RequestAccess.jsx -> getApiData -> asset-requests/mine + workbench/assets -> request map and asset list"],
+    ["2", "RequestAccess.jsx -> AssetStatsCards -> stat cards -> statusFilter -> client or server table"],
+    ["3", "RequestAccess.jsx -> RequestAccessHeaderCells -> action -> access check -> RequestAccessModal -> POST asset-requests"]
+  ],
+  "diagram": "RequestAccess -> api_new getApiData -> GET mine + GET workbench/assets -> stats and table -> access check -> RequestAccessModal -> POST /v1/tbpam/asset-requests",
+  "figure": "Figure 1 - Request Access frontend flow: asset browsing, status filtering and access request submission"
+}

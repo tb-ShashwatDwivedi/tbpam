@@ -1,0 +1,66 @@
+{
+  "sheet": "Direct Access - Linux",
+  "title": "tbPAM Frontend - Direct Access - Linux",
+  "overview": {
+    "Module": "Direct Access - Linux",
+    "Purpose": "Lists Linux SSH login events collected from auth.log and separates PAM-brokered access from direct access, with asset, outcome, IP and time-range filters plus CSV/PDF export.",
+    "Route": "/pam/direct-access/linux",
+    "Roles": "super_admin (ADMINISTER)",
+    "Main files": "src/components/DirectAccess/DirectAccessEvents.jsx, src/components/DirectAccess/useLinuxActivityList.js, src/components/DirectAccess/useDirectAccessCollect.js, src/components/DirectAccess/LinuxAssetFilter.jsx",
+    "Technology": "React 18, Vite, Tailwind, @tb/cybersio-platform-shared (Table, DebouncedSearchBox), lucide-react, react-hot-toast, getApiData/postApiData (src/utils/api_new.js), export_logs (jspdf)",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Linux activity table", "Server-paginated login events with event time, outcome, asset, OS user, source IP and auth result columns", "super_admin", "src/components/DirectAccess/DirectAccessEvents.jsx"],
+    ["Asset picker", "Dropdown of Guacamole SSH connections; the list is loaded once and searched locally on name, hostname or connection id", "super_admin", "src/components/DirectAccess/LinuxAssetFilter.jsx"],
+    ["Outcome and range filters", "Outcome select (All, PAM access, Direct access, Failed) plus a 7 day / 30 day interval select, both reset the page to 0", "super_admin", "src/components/DirectAccess/DirectAccessEvents.jsx"],
+    ["Source IP search", "Debounced client IP box; the value is only sent to the API when it is at least 2 characters long", "super_admin", "src/components/DirectAccess/useLinuxActivityList.js"],
+    ["Refresh list", "Runs a collect for one asset or for every Linux asset over SSH and then reloads the table", "super_admin", "src/components/DirectAccess/useDirectAccessCollect.js"],
+    ["Event detail modal", "Shows time, asset, outcome, OS user, source IP, auth result, message, the raw auth.log line and the correlation JSON", "super_admin", "src/components/DirectAccess/EventLogDetailModal.jsx"],
+    ["Export", "Exports the currently filtered range to CSV or PDF with humanised column headers", "super_admin", "src/utils/export_logs.js"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "useSshAssetPicker -> GET ssh-assets -> one auto collect -> useLinuxActivityList -> GET events", "Stored Linux events are listed"],
+    ["Auto collect", "assets loaded -> runCollect(undefined) -> POST /v1/tbpam/direct-access/run?sourceOs=linux -> toast with inserted count -> reload()", "Fresh auth.log lines are pulled and the table refreshes"],
+    ["Filter by asset", "Select asset -> setConnectionId + runCollect(id) -> POST targets/{id}/collect -> reload with connectionId", "Only that host's events are listed"],
+    ["Open an event", "View link -> useEventDetail -> GET /v1/tbpam/direct-access/events/{id} -> EventLogDetailModal", "Raw line and correlation detail are shown"],
+    ["Export", "handleExport -> exportLogs -> GET events?page=1&limit=2000 with the active filters -> CSV or PDF blob download", "A local file with the filtered rows is saved"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Linux login events", "GET", "/v1/tbpam/direct-access/events?page=&limit=&outcome=&interval=&sourceIp=&connectionId=&sourceOs=linux", "Table rows with server-side pagination and filters"],
+    ["Event detail", "GET", "/v1/tbpam/direct-access/events/{id}", "Full raw_line and correlation_detail for the modal"],
+    ["SSH asset list", "GET", "/v1/tbpam/direct-access/ssh-assets?limit=300", "Options shown in the asset picker"],
+    ["Collect all Linux assets", "POST", "/v1/tbpam/direct-access/run?sourceOs=linux", "Sweep auth.log on every SSH asset"],
+    ["Collect a single asset", "POST", "/v1/tbpam/direct-access/targets/{connectionId}/collect", "Pull auth.log from the selected host"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["OS pinning", "sourceOs=linux is sent on every list and export call so the Linux page never mixes in Windows logons", "src/components/DirectAccess/useLinuxActivityList.js"],
+    ["Stale response guard", "A request id counter drops out-of-order responses; the request is deliberately not aborted because aborting left Refresh stuck on old rows", "src/components/DirectAccess/useLinuxActivityList.js"],
+    ["Single-flight collect", "An in-flight ref blocks a second collect and shows a toast; server answers busy, advisory_lock or already_running_in_process are explained separately", "src/components/DirectAccess/useDirectAccessCollect.js"],
+    ["Auto collect guard", "autoCollectedRef keeps a StrictMode double mount or re-render from triggering a second full SSH sweep", "src/components/DirectAccess/DirectAccessEvents.jsx"],
+    ["Time formatting", "The server event_time_display is preferred so RFC3164 lines are not shifted by the browser timezone", "src/components/DirectAccess/directAccessFormatTime.js"],
+    ["Outcome mapping", "correlation_outcome is translated to PAM access, Direct access, Failed, Safe or Pending with colour classes", "src/components/DirectAccess/directAccessOutcome.js"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Collection is page scoped", "auth.log is only pulled when the Linux page is opened or Refresh is pressed, nothing runs in the background", "Consider a server-side scheduler for continuous collection"],
+    ["Timeout is not a failure", "On a client timeout the hook shows a wait message and skips the reload because the server-side pull is still running", "Confirm the backend keeps collecting after the browser gives up"],
+    ["Fixed page size", "The hook hard-codes 15 rows per page and the export fetches at most 2000 rows", "Make the page size configurable or server-driven"],
+    ["Asset list limit", "The picker loads at most 300 SSH connections, so a larger fleet is not selectable", "Add server-side paging or a higher limit to the asset endpoint"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "DirectAccessEvents.jsx -> useSshAssetPicker -> GET /v1/tbpam/direct-access/ssh-assets -> asset picker options"],
+    ["2", "DirectAccessEvents.jsx -> useLinuxActivityList -> GET /v1/tbpam/direct-access/events -> shared Table rows"],
+    ["3", "DirectAccessEvents.jsx -> useDirectAccessCollect -> POST /v1/tbpam/direct-access/run -> reload() -> useLinuxActivityList"],
+    ["4", "DirectAccessEvents.jsx -> useEventDetail -> GET /v1/tbpam/direct-access/events/{id} -> EventLogDetailModal"]
+  ],
+  "diagram": "DirectAccessEvents.jsx -> useLinuxActivityList -> GET /v1/tbpam/direct-access/events -> Table; Refresh -> POST /v1/tbpam/direct-access/run -> reload -> GET events",
+  "figure": "Figure 11 - Direct Access Linux frontend sequence: pick an SSH asset, collect auth.log, then list, filter, inspect and export the stored login events"
+}

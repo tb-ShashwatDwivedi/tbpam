@@ -1,0 +1,67 @@
+{
+  "sheet": "Assets",
+  "title": "tbPAM Frontend - Assets",
+  "overview": {
+    "Module": "Assets",
+    "Purpose": "Register PAM assets (connections): browse the host asset list, create or edit a connection with protocol, credentials and login restrictions, bulk import from CSV and delete assets.",
+    "Route": "/pam/assets",
+    "Roles": "super_admin (ADMINISTER) - route guarded by ADMIN_ROLES = [tbpamadmin]",
+    "Main files": "src/components/Assets/Assets.jsx, src/components/Assets/Host/Host.jsx, src/components/Assets/AssetsForm.jsx, src/components/Assets/AssetsBulkUpload.jsx, src/components/Assets/Host/EditHost.jsx",
+    "Technology": "React 18, Vite, Tailwind, @tb/cybersio-platform-shared Table/Modal/FormInput/LinearAccordion, react-hot-toast, utils/api_new.js",
+    "Advanced search": "NA - DebouncedSearchBox searchQuery is passed to the shared Table list query",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Asset list", "Paginated table of asset name, protocol, ip with edit and delete icons", "super_admin", "src/components/Assets/Host/Host.jsx"],
+    ["List search", "Debounced search box filters the asset list", "super_admin", "src/components/Assets/Host/Host.jsx"],
+    ["Create / edit asset", "Modal form with name, protocol, hostname, port, credentials and RDP or DB-shell options", "super_admin", "src/components/Assets/AssetsForm.jsx"],
+    ["Protocol support", "SSH, RDP, VNC, Telnet, Kubernetes and DB shell connection types", "super_admin", "src/components/Assets/AssetsForm.jsx"],
+    ["Login restrictions", "Allowed and denied time slots and hosts written as guac-restrict-* attributes", "super_admin", "src/components/Assets/AssetsForm.jsx"],
+    ["Session recording", "Optional recording-path and recording-name parameters added to the connection", "super_admin", "src/components/Assets/AssetsForm.jsx"],
+    ["Bulk CSV import", "Parses a CSV of connections and posts each row after per-row validation", "super_admin", "src/components/Assets/AssetsBulkUpload.jsx"],
+    ["Platform catalogue", "Asset platforms and nodes are loaded once and shared through HostPlatformsContext", "super_admin", "src/components/Assets/Assets.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Open /pam/assets", "Assets.jsx fetches the platform catalogue and node list, then renders the asset accordion", "Host asset table is shown"],
+    ["Open the create form", "Create button -> AssetsForm with type host, host platforms and nodes", "Asset form modal is ready"],
+    ["Create an asset", "Fill form -> validateAssetForm -> POST /connections -> success toast -> reload trigger", "Asset appears in the list"],
+    ["Edit an asset", "Edit icon -> GET /connections/{id} -> prefilled form -> PUT /connections/{id}", "Asset details are updated"],
+    ["Bulk import", "Pick CSV -> parseCSV -> validateAssetForm per row -> POST /connections per row -> progress panel", "Imported assets are listed, failed rows reported"],
+    ["Delete an asset", "Trash icon -> ConfirmDialog -> handleDeleteRow -> DELETE /connections/{uuid} -> refreshTrigger toggled", "Asset is removed from the list"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Asset list and platform catalogue", "GET", "/v1/tbpam/connections", "Host asset table and the platform list filtered by category"],
+    ["Node list", "GET", "/v1/tbpam/nodes", "Node options offered in the asset form"],
+    ["Load one asset", "GET", "/v1/tbpam/connections/{id}", "Prefill the edit form from the connection record"],
+    ["Create asset", "POST", "/v1/tbpam/connections", "Create form submit and each bulk CSV row"],
+    ["Update asset", "PUT", "/v1/tbpam/connections/{id}", "Edit form submit"],
+    ["Delete asset", "DELETE", "/v1/tbpam/connections/{uuid}", "Delete confirmation action"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Platform split", "One GET of /connections is filtered client side into host, web, database, device and cloud platform lists", "src/components/Assets/Assets.jsx"],
+    ["Context sharing", "HostPlatformsContext carries the platform lists and node list down to the Host panel", "src/components/Assets/Assets.jsx"],
+    ["Parameter building", "DB-shell connections get a db-type and read-only parameter set; RDP adds ignore-cert", "src/components/Assets/AssetsForm.jsx"],
+    ["Restriction encoding", "Time slots are serialised and host lists joined by comma into guac-restrict-* attributes", "src/utils/timeRestrictionUtils.js"],
+    ["Bulk validation", "Each CSV row is validated with validateAssetForm before it is posted", "src/components/Assets/AssetsBulkUpload.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Only host panel enabled", "The Device, Database, Cloud and Web entries of the accordion are commented out in Assets.jsx", "Re-enable them or drop the dead imports"],
+    ["Protocol mismatch", "The form offers dbshell but the CSV bulk uploader accepts only kubernetes, vnc, ssh, telnet and rdp", "Share one protocol list between the form and the uploader"],
+    ["Silent validation failure", "When validateAssetForm fails the asset form only console.logs the errors, unlike the toast used for request failures", "Show the validation errors in the form"],
+    ["Ip column", "HostHeaderCells renders row.ip but the create and edit payload only sends parameters.hostname", "Read the ip field from the connection parameters"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "Assets.jsx -> getApiData(ASSET_PLATFORM) and getApiData(NODES) -> HostPlatformsContext -> LinearAccordion -> Host panel"],
+    ["2", "Host.jsx -> shared Table (apiEndpoint ASSET_PLATFORM) -> HostHeaderCells row actions"],
+    ["3", "Host.jsx -> AssetsForm -> validateAssetForm -> postApiData/putApiData -> POST or PUT /v1/tbpam/connections"]
+  ],
+  "diagram": "Host.jsx -> AssetsForm -> validateAssetForm -> postApiData -> POST /v1/tbpam/connections (or PUT /v1/tbpam/connections/{id}) -> shared Table refreshes from GET /v1/tbpam/connections",
+  "figure": "Figure 1 - Assets frontend sequence: the page loads the connection catalogue and node list, the form builds a connection payload with protocol parameters and writes it via the connections endpoints."
+}

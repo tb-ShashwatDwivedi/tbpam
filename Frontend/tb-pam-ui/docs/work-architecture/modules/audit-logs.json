@@ -1,0 +1,58 @@
+{
+  "sheet": "Audit Logs",
+  "title": "tbPAM Frontend - Audit Logs",
+  "overview": {
+    "Module": "Audit Logs",
+    "Purpose": "Shows PAM login and logout monitoring with success/failure/blocked counters, server-side pagination, search, time range and CSV/PDF export.",
+    "Route": "/pam/audit/logs",
+    "Roles": "super_admin, user (AUDIT permission type; sidebar link is super_admin only)",
+    "Main files": "src/components/AuditLogs/AuditLogs.jsx, src/components/AuditLogs/AuditLogsHeaderCells.jsx, src/utils/api_new.js, src/utils/export_logs.js",
+    "Technology": "React 18, Vite, Tailwind, lucide-react, @tb/cybersio-platform-shared, utils/api_new.js, utils/export_logs.js",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Stat cards", "Total, Successful, Failed and Blocked counters read from the login-logs stats endpoint", "Cards show a dash while loading", "src/components/AuditLogs/AuditLogs.jsx"],
+    ["Login event table", "Status, username, IP address, login time and logout time columns with colour coded status pills", "External pagination, 10 rows per page", "src/components/AuditLogs/AuditLogs.jsx"],
+    ["Search and time range", "Debounced search on username or IP plus a 1d/7d/30d range select; both reset the page index to 0", "super_admin, user", "src/components/AuditLogs/AuditLogs.jsx"],
+    ["Manual refresh", "Refresh button refetches the stats and increments reloadKey, which is used as the Table key so the table remounts", "super_admin, user", "src/components/AuditLogs/AuditLogs.jsx"],
+    ["Export", "Export button calls exportLogs against the login-logs-by-interval endpoint for CSV or PDF output", "super_admin, user", "src/components/AuditLogs/AuditLogs.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "useEffect -> fetchStats() and fetchTableData() -> stat cards and the first page of rows", "Counters and log rows rendered"],
+    ["Search or range change", "setSearchQuery / setTimeRange -> page reset to 0 -> useEffect dependency change -> both fetches run again", "Filtered list and refreshed counters"],
+    ["Page change", "Table onPageChange -> resolvePageNumber(event, page) -> setPage -> effect refetches the next page", "Next page of login logs"],
+    ["Export", "Export click -> exportLogs(LOGIN_LOGS_INTERVAL, {interval, format, search}) -> GET -> CSV blob or jsPDF file", "Exported file downloaded"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Login logs list", "GET", "/v1/tbpam/login-logs?search=&limit=&page=&interval=", "Server-side paginated login event table"],
+    ["Login log stats", "GET", "/v1/tbpam/login-logs-stats", "Total, successful, failed and blocked counters"],
+    ["Login logs export", "GET", "/v1/tbpam/login-logs-by-interval", "Rows used to build the CSV or PDF export"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Stats mapping", "Each card falls back through several payload key aliases (successful_logins, success_logs, success) before defaulting to 0", "src/components/AuditLogs/AuditLogs.jsx"],
+    ["Pagination parsing", "resolvePageNumber accepts both the (page) and the (event, page) call shapes and clamps the result to a zero based index", "src/components/AuditLogs/AuditLogs.jsx"],
+    ["External pagination", "The page owns rows, page and totalRecords and passes them with externalPagination, so the Table does not fetch on its own", "src/components/AuditLogs/AuditLogs.jsx"],
+    ["Table remount", "reloadKey is used as the Table key, so a refresh rebuilds the table instead of refetching in place", "src/components/AuditLogs/AuditLogs.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Export uses a different endpoint", "The export button calls /v1/tbpam/login-logs-by-interval, not the /v1/tbpam/login-logs/download endpoint defined in the constants", "Confirm which export service is intended"],
+    ["Errors are only logged", "Stats and table failures are caught and written to console.error with no toast or empty state message", "Add user-facing error feedback"],
+    ["Status colour by substring", "The status pill colour is derived by matching success, fail or block inside the label text", "Map explicit status values instead"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "src/constants/pam_navigation.js route /pam/audit/logs -> AuditLogs.jsx"],
+    ["2", "AuditLogs.jsx -> getApiData -> GET /v1/tbpam/login-logs-stats -> stat cards"],
+    ["3", "AuditLogs.jsx -> getApiData -> GET /v1/tbpam/login-logs -> rows -> shared Table with externalPagination"],
+    ["4", "AuditLogs.jsx -> exportLogs -> GET /v1/tbpam/login-logs-by-interval -> CSV/PDF download"]
+  ],
+  "diagram": "AuditLogs.jsx -> getApiData -> GET /v1/tbpam/login-logs-stats and GET /v1/tbpam/login-logs -> stat cards + Table; exportLogs -> GET /v1/tbpam/login-logs-by-interval",
+  "figure": "Figure 3 - Audit Logs frontend sequence: parallel stats and list fetches, external pagination, and CSV/PDF export."
+}

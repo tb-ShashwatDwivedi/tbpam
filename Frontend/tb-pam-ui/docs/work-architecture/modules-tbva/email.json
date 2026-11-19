@@ -1,0 +1,116 @@
+{
+  "sheet": "Email",
+  "module": "Email",
+  "route": "/pam/email",
+  "roles": "super_admin, user (ADMINISTER)",
+  "purpose": "Manages the SMTP server used for notifications and the notification rules that decide which PAM events are emailed and to which recipients. The admin registers the SMTP server in a modal, reviews the active configuration in a card, then creates, views, edits and deletes notification rules in a shared table with row actions.",
+
+  "architecture_extra": [
+    ["Component", "Technology / Pattern", "Responsibility"],
+    ["SMTP configuration card", "Local SmtpConfigCard component in Email.jsx", "Shows provider, host, port, TLS mode, username, from address, from name and the last update time"],
+    ["Notification rules table", "Shared Table with apiEndpoint and refreshTrigger", "Loads the rules from the backend and reloads them whenever the rules reload counter changes"],
+    ["SMTP form validation", "yup schema in src/validations/smtpValidation.js", "Validates provider, host, port, username, password and from address before the save"],
+    ["Rule validation", "Local validate function in AddNotificationRuleModal.jsx", "Checks the rule name, the event type and the comma separated recipient list"],
+    ["Provider presets", "Provider map in AddSmtpServerModal.jsx", "Fills host, port, from address and from name when Gmail or Outlook is selected"]
+  ],
+
+  "components": [
+    ["Component", "Source / Location", "Frontend Responsibility"],
+    ["Email", "src/components/Syslog/Email/Email.jsx", "Page shell that loads the SMTP configuration, renders the card or the empty state and hosts the rules table"],
+    ["AddSmtpServerModal", "src/components/Syslog/Email/AddSmtpServerModal.jsx", "Modal form for the provider, host, port, username, password and from fields of the SMTP server"],
+    ["AddNotificationRuleModal", "src/components/Syslog/Email/AddNotificationRuleModal.jsx", "Modal form for the rule name, event type, priority, recipients and enabled flag used for create and edit"],
+    ["ViewNotificationRuleModal", "src/components/Syslog/Email/ViewNotificationRuleModal.jsx", "Read-only modal that shows the selected rule and hands over to the edit form"],
+    ["NotificationRulesHeaderCells", "src/components/Syslog/Email/NotificationRulesHeaderCells.jsx", "Defines the rules table columns and wires the view, edit and delete row actions"],
+    ["ConfirmDeleteRuleModal", "src/components/Syslog/Email/Email.jsx", "Local confirmation modal that names the rule before the delete request is sent"]
+  ],
+
+  "shared_components": [
+    ["Shared Item", "Origin", "Usage"],
+    ["Table", "@tb/cybersio-platform-shared", "Paginated notification rules grid loaded from the rules endpoint with a refresh trigger"],
+    ["Modal", "@tb/cybersio-platform-shared", "Dialog shell for the SMTP server form and the notification rule form"],
+    ["FormInput", "@tb/cybersio-platform-shared", "Text inputs for the rule name, the recipients and the SMTP credentials"],
+    ["FormSelect", "@tb/cybersio-platform-shared", "Selects for the SMTP provider and the rule event type"],
+    ["Loader", "@tb/cybersio-platform-shared", "Spinner shown while the SMTP configuration request is in flight"],
+    ["Plus / AlertTriangle icons", "lucide-react 0.539.0", "Add button and delete confirmation icons"]
+  ],
+
+  "workflow_1_title": "3.1 Email Notification Setup",
+  "workflow_1": [
+    ["Step", "User Action", "Frontend Processing"],
+    ["1. Open /pam/email", "Admin opens the email page", "fetchSmtpConfig calls GET /v1/tbpam/notifications/email-setup and the shared Table loads the notification rules"],
+    ["2. Add an SMTP server", "Admin clicks Add SMTP Server and fills the form", "validateSmtpForm checks the payload and postApiData posts it to the email-setup endpoint"],
+    ["3. Review the configuration", "Admin reads the SMTP card", "The card renders the provider, host, port, TLS mode, username, from address and last updated values"],
+    ["4. Add a rule", "Admin clicks Add Rule and fills the form", "The local validate function runs and postApiData posts the rule to the notification rules endpoint"],
+    ["5. View and edit a rule", "Admin clicks View then Edit on a row", "The view modal shows the rule details and the edit modal posts the updated rule with putApiData"],
+    ["6. Delete a rule", "Admin clicks the delete action and confirms", "deleteApiData calls DELETE /v1/tbpam/notifications/rules/{id} and the rules reload counter is incremented"]
+  ],
+
+  "workflow_3_title": "3.3 Notification Rule Operations",
+  "workflow_3": [
+    ["Operation", "Frontend Behavior"],
+    ["View", "The view modal opens with the selected rule and offers a handover to the edit modal"],
+    ["Edit", "The edit modal is prefilled from the rule, including the recipients array joined back into a comma separated string"],
+    ["Delete", "A confirmation modal names the rule and then the delete request runs before the table reloads"],
+    ["Reload", "Every write increments the rules reload counter that is handed to the shared Table as refreshTrigger"],
+    ["Add SMTP server", "The Add SMTP Server button only renders when no configuration exists, so the card can never be replaced from the page"]
+  ],
+
+  "diagram": "Email.jsx -> GET /v1/tbpam/notifications/email-setup -> SMTP card; shared Table -> GET /v1/tbpam/notifications/rules -> rules; modals -> POST / PUT / DELETE /v1/tbpam/notifications",
+
+  "api_endpoints": [
+    ["Method", "API Constant", "Path Pattern"],
+    ["GET", "API.EMAIL_SETUP", "/v1/tbpam/notifications/email-setup"],
+    ["POST", "API.EMAIL_SETUP", "/v1/tbpam/notifications/email-setup"],
+    ["GET", "API.NOTIFICATION_RULES", "/v1/tbpam/notifications/rules"],
+    ["POST", "API.NOTIFICATION_RULES", "/v1/tbpam/notifications/rules"],
+    ["PUT", "API.NOTIFICATION_RULE", "/v1/tbpam/notifications/rules/{id}"],
+    ["DELETE", "API.NOTIFICATION_RULE", "/v1/tbpam/notifications/rules/{id}"]
+  ],
+
+  "api_flow": [
+    ["Layer", "Responsibility"],
+    ["API constants", "src/constants/pam_backend_api.js holds the email-setup and notification rule paths"],
+    ["API helper", "src/utils/api_new.js wraps axios in getApiData, postApiData, putApiData and deleteApiData"],
+    ["Page fetch", "fetchSmtpConfig in Email.jsx owns the SMTP request and the 404 handling"],
+    ["Table fetch", "The shared Table reads the rules from apiEndpoint and reloads on refreshTrigger"],
+    ["Modal submit", "The SMTP and rule modals validate locally and post or put the payload themselves"]
+  ],
+
+  "state": [
+    ["State / Handler", "Purpose", "Used In"],
+    ["smtpConfig / smtpLoading / smtpError", "Active SMTP configuration, its loading flag and the inline error message", "src/components/Syslog/Email/Email.jsx"],
+    ["smtpModalOpen", "Visibility of the Add SMTP Server modal", "src/components/Syslog/Email/Email.jsx"],
+    ["ruleModalOpen / editRule", "Visibility of the rule modal and the rule that is being edited", "src/components/Syslog/Email/Email.jsx"],
+    ["viewRuleModalOpen / selectedRule", "Visibility of the read-only rule modal and the rule it displays", "src/components/Syslog/Email/Email.jsx"],
+    ["deleteRule / deleteLoading", "Pending deletion target and the disabled state of the confirm buttons", "src/components/Syslog/Email/Email.jsx"],
+    ["rulesReload", "Counter incremented after a rule write and handed to the Table as refreshTrigger", "src/components/Syslog/Email/Email.jsx"]
+  ],
+
+  "logic": [
+    ["Logic", "Implementation", "Result"],
+    ["SMTP save verb", "The SMTP modal always posts to email-setup because there is no separate update route or id", "src/components/Syslog/Email/AddSmtpServerModal.jsx"],
+    ["Provider presets", "Choosing a provider overwrites host, port, from address and from name, except in edit mode", "src/components/Syslog/Email/AddSmtpServerModal.jsx"],
+    ["Rule payload shape", "Recipients are parsed from a comma separated string into recipients.email and channels are fixed to email", "src/components/Syslog/Email/AddNotificationRuleModal.jsx"],
+    ["TLS mode fallback", "The card shows tls_mode and falls back to ssl or starttls based on the secure flag when tls_mode is absent", "src/components/Syslog/Email/Email.jsx"],
+    ["404 means unconfigured", "A 404 on email-setup sets the configuration to null without showing an error banner", "src/components/Syslog/Email/Email.jsx"],
+    ["Table owns the rules list", "Email.jsx never fetches the rules itself; the shared Table reads apiEndpoint and reloads on refreshTrigger", "src/components/Syslog/Email/Email.jsx"]
+  ],
+
+  "validation": [
+    ["Area", "Rule", "Component"],
+    ["SMTP provider", "Required and limited to gmail, refiffmail, other, outlook, Yahoo or Zoho", "src/validations/smtpValidation.js"],
+    ["SMTP host and username", "Both are required and trimmed before the save", "src/validations/smtpValidation.js"],
+    ["SMTP port", "Optional number between 1 and 65535", "src/validations/smtpValidation.js"],
+    ["SMTP password", "Required on create and optional in edit mode", "src/validations/smtpValidation.js"],
+    ["From address", "Required and must match the email address pattern", "src/validations/smtpValidation.js"],
+    ["Rule fields", "Rule name and event type are required and at least one valid recipient address is needed", "src/components/Syslog/Email/AddNotificationRuleModal.jsx"]
+  ],
+
+  "assumptions": [
+    ["Item", "Detail"],
+    ["SMTP cannot be edited", "The Add SMTP Server button only renders when no configuration exists, so an existing server cannot be changed from the page"],
+    ["Password is never read back", "The stored password is not returned to the form, so a change always sends a new password field"],
+    ["Priority is dropped", "The form collects a priority value but the POST body only sends rule_name, event_type, channels, recipients and enabled"],
+    ["No list search", "The notification rules table has no search box or extra filter props"]
+  ]
+}
