@@ -1,0 +1,62 @@
+{
+  "sheet": "Asset Permissions",
+  "title": "tbPAM Frontend - Asset Permissions",
+  "overview": {
+    "Module": "Asset Permissions",
+    "Purpose": "Grant a PAM user access to assets: pick a user, choose asset connections and connection groups, toggle the system role and save the resulting permission patch.",
+    "Route": "/pam/assets-permissions",
+    "Roles": "super_admin (ADMINISTER) - route guarded by ADMIN_ROLES = [tbpamadmin]",
+    "Main files": "src/components/AssetPolicies/AssetsPermission.jsx, src/components/AssetPolicies/ActionsSelector.jsx",
+    "Technology": "React 18, Vite, Tailwind, @tb/cybersio-platform-shared FormMultiSelect, react-hot-toast, utils/api_new.js",
+    "Advanced search": "NA - the user and asset pickers use paginated search on SEARCH_USERS and a client-side filter over the loaded asset tree",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["User picker", "Searchable infinite-scroll multi-select of users loaded page by page", "super_admin", "src/components/AssetPolicies/AssetsPermission.jsx"],
+    ["Asset picker", "Searchable infinite-scroll multi-select of asset connections and connection groups", "super_admin", "src/components/AssetPolicies/AssetsPermission.jsx"],
+    ["Asset tree flattening", "Nested connection groups are walked recursively into a flat option list", "super_admin", "src/components/AssetPolicies/AssetsPermission.jsx"],
+    ["System role selector", "Checkboxes for the ADMINISTER and AUDIT system permissions", "super_admin", "src/components/AssetPolicies/ActionsSelector.jsx"],
+    ["Existing permission prefill", "Selecting a user loads their current effective connections and system permissions", "super_admin", "src/components/AssetPolicies/AssetsPermission.jsx"],
+    ["Save permissions", "Diffs current selection against the loaded state and writes add and remove operations", "super_admin", "src/components/AssetPolicies/AssetsPermission.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Open /pam/assets-permissions", "Component fetches page 0 of users and the full asset tree on mount", "User and asset pickers are populated"],
+    ["Search for a user", "Typing waits 300ms then refetches page 0 of the user search endpoint", "Matching users replace the option list"],
+    ["Pick a user", "GET /users/{username} -> effective connections and system permissions matched against the asset tree", "Form is prefilled with the user's current grants"],
+    ["Adjust grants", "Add or remove assets and toggle the system role in the form", "Diff list is recomputed on save"],
+    ["Save", "buildUserPermissionPayload and buildConnectionGroupPayload produce patch ops sent as PATCH requests", "Success toast and the parent list refresh"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["User search", "GET", "/v1/tbpam/users?page={page}&limit=20&search={search}", "Paginated user options for the user picker"],
+    ["Asset tree", "GET", "/v1/tbpam/tree", "Connection and connection group tree flattened into asset options"],
+    ["Load user permissions", "GET", "/v1/tbpam/users/{username}", "Read current effective connections and system permissions for prefill"],
+    ["User permissions patch", "PATCH", "/v1/tbpam/users/permission/{username}", "Add or remove connectionPermissions and systemPermissions for the user"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Tree flattening", "extractAssets recurses through childConnectionGroups and tags each option as connection or connectionGroup", "src/components/AssetPolicies/AssetsPermission.jsx"],
+    ["Client-side asset filter", "The asset search filters the already loaded tree by label and slices the first 20 matches", "src/components/AssetPolicies/AssetsPermission.jsx"],
+    ["Prefill matching", "Selected assets are matched by connection_id for connections and by permission key for connection groups", "src/components/AssetPolicies/AssetsPermission.jsx"],
+    ["Diff payload", "Removed values produce op remove and new values op add, all with value READ", "src/components/AssetPolicies/AssetsPermission.jsx"],
+    ["Save guard", "Submitting without a user selection raises a toast and returns before any request", "src/components/AssetPolicies/AssetsPermission.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Undefined endpoint constant", "PAM_BACKEND_API.USER_CONNECTION_GROUP_PERMISSIONS is not defined, so the connection group patch call throws a TypeError", "Add the constant to pam_backend_api.js"],
+    ["All grants are READ", "Every connection and connection group permission is written with the hard-coded value READ", "Support additional verbs if the backend allows them"],
+    ["No list view", "The route renders only the edit form; there is no table of the permissions created by this module", "Add a list or link from the group permission page"],
+    ["Dead sibling file", "src/components/AssetPolicies/CreateAssetPermission.jsx and EditAssetPermission.jsx are entirely commented out", "Delete them or restore the components"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "AssetsPermission.jsx -> FormMultiSelect (user, assets) + ActionsSelector -> form state"],
+    ["2", "AssetsPermission.jsx -> getApiData(SEARCH_USERS) and getApiData(WORKBENCHASSET) -> option lists"],
+    ["3", "AssetsPermission.jsx -> buildUserPermissionPayload / buildConnectionGroupPayload -> patchApiData -> PATCH /v1/tbpam/users/permission/{username}"]
+  ],
+  "diagram": "AssetsPermission.jsx -> user picker (GET /v1/tbpam/users) and asset tree (GET /v1/tbpam/tree) -> selected user prefill (GET /v1/tbpam/users/{username}) -> diff builder -> PATCH /v1/tbpam/users/permission/{username}",
+  "figure": "Figure 1 - Asset Permissions frontend sequence: the page loads users and the asset tree, prefills the selected user's current grants, diffs the form against that state and writes the result as JSON patch operations."
+}

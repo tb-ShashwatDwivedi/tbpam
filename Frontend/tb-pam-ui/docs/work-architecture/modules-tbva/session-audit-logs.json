@@ -1,0 +1,372 @@
+{
+  "sheet": "Session Audit Logs",
+  "module": "Session Audit Logs",
+  "route": "/pam/session-list, /pam/audit-command, /pam/file-transfer, /pam/login-logs, /pam/operation-logs, /pam/password-update-logs",
+  "roles": "super_admin, auditor (AUDIT permission type)",
+  "purpose": "Session Audit Logs groups six auditor facing log pages. Session List shows online and historical sessions in an accordion with terminate and pause actions, Audit Command lists the commands run inside audited sessions, File Transfer lists the files moved, and Login, Operation and Password Update Logs each render a filtered log table.",
+  "architecture_extra": [
+    [
+      "Component",
+      "Technology / Pattern",
+      "Responsibility"
+    ],
+    [
+      "Accordion shell",
+      "Shared LinearAccordion component",
+      "SessionList defines two options, Online Sessions and Historical Sessions, and renders the selected pane"
+    ],
+    [
+      "Table-owned fetching",
+      "Shared Table with apiEndpoint prop",
+      "Each page passes its endpoint and the Table fetches the rows, the search term and the date bounds"
+    ],
+    [
+      "Date range gating",
+      "Conditional startDate and endDate props",
+      "A bound is sent only when the opposite end of the range is set, so a half filled range is not sent"
+    ],
+    [
+      "Confirm dialog",
+      "Shared ConfirmDialog component",
+      "Guards the terminate action before the kill-session request is sent"
+    ],
+    [
+      "Export hook",
+      "Shared exportLogs helper",
+      "Builds a CSV blob or a jsPDF file from the export endpoint response"
+    ]
+  ],
+  "components": [
+    [
+      "Component",
+      "Source / Location",
+      "Frontend Responsibility"
+    ],
+    [
+      "SessionList",
+      "src/components/Audits/SessionAudit/SessionList.jsx",
+      "Renders the LinearAccordion with the Online Sessions and Historical Sessions panes"
+    ],
+    [
+      "OnlineSessions",
+      "src/components/Audits/SessionAudit/OnlineSessions.jsx",
+      "Renders the online session table with terminate and pause actions and calls the kill and lock endpoints"
+    ],
+    [
+      "HistoricalSessions",
+      "src/components/Audits/SessionAudit/HistoricalSessions.jsx",
+      "Renders the closed session table with the extended session column set"
+    ],
+    [
+      "AuditCommand",
+      "src/components/Audits/SessionAudit/AuditCommand.jsx",
+      "Renders the session command audit table with search and date range filters"
+    ],
+    [
+      "FileTransfer",
+      "src/components/Audits/SessionAudit/FileTransfer.jsx",
+      "Renders the session file transfer audit table with the shared export button"
+    ],
+    [
+      "LoginLogs",
+      "src/components/Audits/LogsAudit/LoginLogs.jsx",
+      "Renders the login log table with search, date range and export"
+    ],
+    [
+      "OperationLogs / PasswordUpdateLogs",
+      "src/components/Audits/LogsAudit/OperationLogs.jsx, src/components/Audits/LogsAudit/PasswordUpdateLogs.jsx",
+      "Render the operation log and password update log tables with search and date range filters"
+    ]
+  ],
+  "shared_components": [
+    [
+      "Shared Item",
+      "Origin",
+      "Usage"
+    ],
+    [
+      "Table",
+      "@tb/cybersio-platform-shared",
+      "Fetches apiEndpoint, sends searchQuery, startDate and endDate, and paginates with max={10}"
+    ],
+    [
+      "DebouncedSearchBox",
+      "@tb/cybersio-platform-shared",
+      "Debounced search input used by every page in the group"
+    ],
+    [
+      "DateRangeFilter",
+      "@tb/cybersio-platform-shared",
+      "Start and end date picker that writes into the dateRange state"
+    ],
+    [
+      "LinearAccordion",
+      "@tb/cybersio-platform-shared",
+      "Renders the Online Sessions and Historical Sessions panes of the session list"
+    ],
+    [
+      "ConfirmDialog / toast / exportLogs",
+      "src/utils/delete_table_item.jsx, react-hot-toast, src/utils/export_logs.js",
+      "Terminate confirmation, action notifications and CSV or PDF download"
+    ]
+  ],
+  "workflow_1_title": "3.1 Session and Log Audit Workflow",
+  "workflow_1": [
+    [
+      "Step",
+      "User Action",
+      "Frontend Processing"
+    ],
+    [
+      "1. Open session list",
+      "Auditor opens /pam/session-list",
+      "SessionList renders the LinearAccordion with the Online Sessions and Historical Sessions components, and the online pane is shown first"
+    ],
+    [
+      "2. Terminate a session",
+      "Auditor clicks the X icon on a live session",
+      "onTerminateClick stores the session id and user and opens the ConfirmDialog"
+    ],
+    [
+      "3. Confirm termination",
+      "Auditor confirms in the dialog",
+      "confirmDelete posts the session id as a single element array to the kill-session endpoint and, on status 200, shows a toast and toggles the reload flag"
+    ],
+    [
+      "4. Pause or resume",
+      "Auditor clicks the Pause or Play icon",
+      "onPauseClick posts session_id and task_name to the toggle-lock-session endpoint and shows a toast"
+    ],
+    [
+      "6. Filter a log table",
+      "Auditor types in the search box or picks a date range",
+      "searchQuery and dateRange change and the shared Table refetches with them as query parameters"
+    ],
+    [
+      "7. Export a log table",
+      "Auditor clicks the table export button",
+      "onExport calls exportLogs against the download endpoint, which produces a CSV blob or a jsPDF file"
+    ]
+  ],
+  "workflow_3_title": "3.3 Table Operations",
+  "workflow_3": [
+    [
+      "Operation",
+      "Frontend Behavior"
+    ],
+    [
+      "List fetch",
+      "Each page lets the shared Table fetch its own apiEndpoint with searchQuery and, when both range bounds are set, startDate and endDate"
+    ],
+    [
+      "Pagination",
+      "Every table uses max={10} with pagination enabled; the pages keep no row or page state"
+    ],
+    [
+      "Session columns",
+      "The online and historical tables share the extended SessionHeaderCells set, and the online table adds the action cell on top"
+    ],
+    [
+      "Boolean rendering",
+      "Shared session columns such as has_replay, can_terminate, is_locked, is_success and can_join render as Yes or No"
+    ],
+    [
+      "Export button",
+      "The file transfer, login and operation tables enable showExportButton and pass an onExport handler that calls exportLogs"
+    ]
+  ],
+  "diagram": "pam_navigation.js -> SessionList / AuditCommand / FileTransfer / LoginLogs / OperationLogs / PasswordUpdateLogs -> shared Table -> GET log endpoints; OnlineSessions -> POST kill-session and toggle-lock-session",
+  "api_endpoints": [
+    [
+      "Method",
+      "API Constant",
+      "Path Pattern"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.ONLINE_SESSIONS",
+      "/v1/tbpam/online-sessions/"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.HISTORICAL_SESSIONS",
+      "/v1/tbpam/historical-sessions"
+    ],
+    [
+      "POST",
+      "PAM_BACKEND_API.KILL_SESSION",
+      "/v1/tbpam/terminal/tasks/kill-session/"
+    ],
+    [
+      "POST",
+      "PAM_BACKEND_API.TOGGLE_LOCK_SESSION",
+      "/v1/tbpam/terminal/tasks/toggle-lock-session/"
+    ],
+    [
+      "GET",
+      "inline literal (no constant)",
+      "/v1/tbpam/session-commands"
+    ],
+    [
+      "GET",
+      "inline literal (no constant)",
+      "/v1/tbpam/file-transfers"
+    ],
+    [
+      "GET",
+      "inline literal (no constant)",
+      "/v1/tbpam/login-logs"
+    ],
+    [
+      "GET",
+      "inline literal (no constant)",
+      "/v1/tbpam/audits/operate-logs"
+    ],
+    [
+      "GET",
+      "inline literal (no constant)",
+      "/v1/tbpam/password-change-logs"
+    ]
+  ],
+  "api_flow": [
+    [
+      "Layer",
+      "Responsibility"
+    ],
+    [
+      "API constants",
+      "src/constants/pam_backend_api.js supplies ONLINE_SESSIONS, HISTORICAL_SESSIONS, KILL_SESSION, TOGGLE_LOCK_SESSION and the export download constants"
+    ],
+    [
+      "Request helper",
+      "utils/api_new.js exposes getApiData, postApiData and the shared export path; each call prefixes BACKEND_URL and sends access_token and pam_token headers"
+    ],
+    [
+      "Shared HTTP client",
+      "@tb/cybersio-platform-shared api (axios) performs the GET and POST requests and returns response.data"
+    ],
+    [
+      "Monitor link",
+      "PAM_TOOL_LUNA_URL from localStorage is used to build the /luna/monitor/{sessionId} link for the live monitor tab"
+    ]
+  ],
+  "state": [
+    [
+      "State / Handler",
+      "Purpose",
+      "Used In"
+    ],
+    [
+      "searchQuery",
+      "Debounced search term for the active log table",
+      "Table searchQuery prop"
+    ],
+    [
+      "dateRange",
+      "Start and end date bounds for the active log table",
+      "Table startDate and endDate props"
+    ],
+    [
+      "reload",
+      "Boolean flag toggled after a terminate or a filter change",
+      "Table refreshTrigger prop"
+    ],
+    [
+      "deleteDialogOpen",
+      "Boolean that opens and closes the terminate confirmation modal",
+      "ConfirmDialog props"
+    ],
+    [
+      "pendingDelete",
+      "Session id and user of the session waiting to be terminated",
+      "confirmDelete request body and dialog message"
+    ],
+    [
+      "isPaused",
+      "Local flag in the actions cell that shows Pause or Play",
+      "ActionsCell in OnlineSessionsHeaderCells.jsx"
+    ]
+  ],
+  "logic": [
+    [
+      "Logic",
+      "Implementation",
+      "Result"
+    ],
+    [
+      "Table ownership",
+      "Every log page lets the shared Table fetch its own apiEndpoint with searchQuery and startDate / endDate",
+      "One request path shared by all six pages"
+    ],
+    [
+      "Date range gating",
+      "AuditCommand, FileTransfer and the LogsAudit pages only send a date bound when the opposite end of the range is also set",
+      "A half filled range is not sent to the backend"
+    ],
+    [
+      "Terminate flow",
+      "confirmDelete posts the session id as a single element array to the kill-session endpoint and toggles the reload flag on success",
+      "The session is terminated and the list refreshes"
+    ],
+    [
+      "Pause state",
+      "The actions cell keeps a local isPaused flag and flips it after the toggle-lock call resolves; onPauseClick swallows the error so the flag still flips",
+      "The icon can show a state the backend did not accept"
+    ],
+    [
+      "Monitor link",
+      "The monitor icon opens PAM_TOOL_LUNA_URL plus /luna/monitor/{sessionId} in a new browser tab",
+      "The live session opens in the PAM monitor tool"
+    ]
+  ],
+  "validation": [
+    [
+      "Area",
+      "Rule",
+      "Component"
+    ],
+    [
+      "Terminate confirmation",
+      "The kill-session request is only sent after the operator confirms in the ConfirmDialog",
+      "OnlineSessions.jsx confirmDelete"
+    ],
+    [
+      "Response status",
+      "The success toast and the reload toggle run only when the response status is 200",
+      "OnlineSessions.jsx confirmDelete and onPauseClick"
+    ],
+    [
+      "Date bound pairing",
+      "startDate is sent only when endDate is set, and endDate is sent only when startDate is set",
+      "AuditCommand.jsx, FileTransfer.jsx and the LogsAudit pages"
+    ],
+    [
+      "Range filter refresh",
+      "A change of searchQuery or of either date bound toggles the reload flag so the Table refetches",
+      "OnlineSessions.jsx useEffect on filters"
+    ],
+    [
+      "Task name mapping",
+      "The pause action sends task_name lock_session to pause and unlock_session to resume",
+      "OnlineSessionsHeaderCells.jsx handlePauseToggle"
+    ]
+  ],
+  "assumptions": [
+    [
+      "Item",
+      "Detail"
+    ],
+    [
+      "Backend payload",
+      "Session rows are expected to expose id, user, asset, account, protocol, date_start, date_end, duration and the boolean flags, and log rows expose their own audit fields"
+    ],
+    [
+      "Open follow-up",
+      "AuditCommand, FileTransfer and the LogsAudit pages inline their endpoint strings instead of using pam_backend_api.js, and exportLogs is called with no params so exports ignore the on-screen filters"
+    ],
+    [
+      "Pause indicator",
+      "onPauseClick catches API errors without rethrowing, so the local isPaused flag flips even when the pause request failed"
+    ]
+  ]
+}

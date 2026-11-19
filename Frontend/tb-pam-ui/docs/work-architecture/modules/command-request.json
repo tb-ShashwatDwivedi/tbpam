@@ -1,0 +1,61 @@
+{
+  "sheet": "Command Request",
+  "title": "tbPAM Frontend - Command Request",
+  "overview": {
+    "Module": "Command Request",
+    "Purpose": "Lets a user pick an SSH asset and submit a command access request, with a live restriction check on the typed command.",
+    "Route": "/pam/command-request",
+    "Roles": "user, auditor (workbench request roles, WORKBENCH permission type)",
+    "Main files": "src/components/AssetPolicies/CommandRequest/CommandRequest.jsx, .../CommandRequestModal.jsx, .../CommandRequestHeaderCells.jsx, src/utils/requestAccessUtils.js",
+    "Technology": "React 18, Vite, Tailwind, @tb/cybersio-platform-shared (Table, DebouncedSearchBox, Modal), react-hot-toast, lucide-react, utils/api_new.js",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Asset table", "Lists SSH assets the user already has access to with application, protocol, identifier and action", "Protocol ssh and user_scoped params", "src/components/AssetPolicies/CommandRequest/CommandRequest.jsx"],
+    ["Debounced search", "Search assets by name, ID or protocol", "Free text", "src/components/AssetPolicies/CommandRequest/CommandRequest.jsx"],
+    ["Command request form", "Justification, command text, priority and optional comment", "Command is required", "src/components/AssetPolicies/CommandRequest/CommandRequestModal.jsx"],
+    ["Restriction check", "Debounced 400 ms call checks whether the typed command is restricted for the asset", "Runs while typing", "src/components/AssetPolicies/CommandRequest/CommandRequestModal.jsx"],
+    ["Already approved guard", "Command field is blocked when the backend reports the command is already approved", "Client side validation", "src/components/AssetPolicies/CommandRequest/CommandRequestModal.jsx"],
+    ["Asset scope", "Table query uses protocol=ssh and user_scoped true", "Filters to SSH assets the user already has", "src/utils/requestAccessUtils.js"],
+    ["Manual refresh", "Refresh button re-fetches the asset table", "Reload key", "src/components/AssetPolicies/CommandRequest/CommandRequest.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "Table mounts with extraParams {protocol: ssh, user_scoped: true} -> GET workbench/assets", "Eligible SSH assets rendered"],
+    ["Search", "DebouncedSearchBox -> setSearchQuery -> table refetch", "Filtered assets"],
+    ["Open form", "Action -> setSelectedAsset + open CommandRequestModal -> restriction check fires for the empty command first", "Command form opened"],
+    ["Typing a command", "400 ms debounce -> GET command-requests/restriction/check with asset_id and command", "Restriction and already approved flags set"],
+    ["Submit", "Validate -> re-check restriction -> POST command-requests with type Command", "Pending command request created and list reloaded"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Command eligible assets", "GET", "/v1/tbpam/workbench/assets?protocol=ssh&user_scoped=true", "Asset table rows"],
+    ["Restriction check", "GET", "/v1/tbpam/command-requests/restriction/check?asset_id={assetId}&command={command}", "Validate the typed command against command ACLs"],
+    ["Create command request", "POST", "/v1/tbpam/command-requests/", "Submit the command access request"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Command scope", "Only commands that are restricted for the asset can be requested", "src/components/AssetPolicies/CommandRequest/CommandRequestModal.jsx"],
+    ["Debounce", "The restriction check runs 400 ms after the last keystroke and is cancelled on unmount", "src/components/AssetPolicies/CommandRequest/CommandRequestModal.jsx"],
+    ["Double check", "The restriction endpoint is called again right before the POST", "src/components/AssetPolicies/CommandRequest/CommandRequestModal.jsx"],
+    ["Payload", "Request is sent with type Command, status pending, asset id, name, description, priority and command", "src/components/AssetPolicies/CommandRequest/CommandRequestModal.jsx"],
+    ["Submit gate", "Submit stays disabled while the restriction check is loading, unrestricted or already approved", "src/components/AssetPolicies/CommandRequest/CommandRequestModal.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["No stat cards", "The AssetStatsCards block is commented out in the page component", "Remove the dead code or enable the cards"],
+    ["Page title", "The heading reads 'Command Request Access' while the sheet covers command requests", "Align wording with the nav label"],
+    ["Check failure", "A failed restriction check leaves the flags null, which does not block typing", "Consider blocking submit until the check succeeds"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "CommandRequest.jsx -> shared Table -> GET /v1/tbpam/workbench/assets?protocol=ssh -> asset rows"],
+    ["2", "CommandRequest.jsx -> CommandRequestHeaderCells -> action -> CommandRequestModal"],
+    ["3", "CommandRequestModal -> restriction check -> POST /v1/tbpam/command-requests/ -> toast and refresh"]
+  ],
+  "diagram": "CommandRequest -> Table -> GET /v1/tbpam/workbench/assets (ssh) -> asset rows -> CommandRequestModal -> restriction check -> POST command-requests",
+  "figure": "Figure 1 - Command Request frontend flow: eligible asset list, command restriction check and submission"
+}

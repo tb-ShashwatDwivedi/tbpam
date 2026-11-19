@@ -1,0 +1,62 @@
+{
+  "sheet": "ACL Policies",
+  "title": "tbPAM Frontend - ACL Policies",
+  "overview": {
+    "Module": "ACL Policies",
+    "Purpose": "Create, list, view, edit and delete Vault ACL policies stored as JSON documents, with client-side validation and Monaco editing.",
+    "Route": "/pam/acl-policies, /pam/view/acl-policies/:policyName, /pam/acl-policies/:policyName/edit",
+    "Roles": "super_admin, user (ADMINISTER)",
+    "Main files": "src/components/Access/AclPolicies.jsx, src/components/Access/AclPolicyView.jsx, src/components/Access/AclPolicyEdit.jsx, src/components/Access/CreateAclPolicies.jsx",
+    "Technology": "React 18, Vite, Tailwind, react-router-dom, @monaco-editor/react, react-hot-toast, getApiData/postApiData/deleteApiData (src/utils/api_new.js)",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Policy list", "Lists policy names taken from res.data.data.keys with a per-row action menu", "super_admin, user", "src/components/Access/AclPolicies.jsx"],
+    ["Client-side pagination", "Page size is fixed at 4 policies per page with previous and next controls", "super_admin, user", "src/components/Access/AclPolicies.jsx"],
+    ["Create policy modal", "Monaco JSON editor, Format button, .json file upload and policy name validation", "super_admin, user", "src/components/Access/CreateAclPolicies.jsx"],
+    ["Policy view", "Read-only Monaco editor showing the stored policy JSON for the route parameter", "super_admin, user", "src/components/Access/AclPolicyView.jsx"],
+    ["Policy edit", "Editable Monaco editor with Format JSON and JSON.parse validation before saving", "super_admin, user", "src/components/Access/AclPolicyEdit.jsx"],
+    ["Delete policy", "Row action deletes the policy and refreshes the list; hidden for root and default", "super_admin, user", "src/components/Access/AclPolicies.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "useEffect -> fetchPolicies() -> getApiData(/v1/tbpam/vault/acl-policies) -> setPolicies(res.data.data.keys)", "Policy list rendered"],
+    ["Create policy", "Modal validateForm -> postApiData(/v1/tbpam/vault/acl-policies/{name}, {name, policy}) -> onSuccess -> fetchPolicies()", "New policy added to the list"],
+    ["View policy", "Menu View -> navigate(/pam/view/acl-policies/{name}) -> getApiData(VIEW_POLICY) -> read-only Monaco", "Policy JSON displayed"],
+    ["Edit policy", "navigate to /pam/acl-policies/{name}/edit -> load policy -> edit and Format JSON -> handleUpdate -> postApiData(UPDATE_ACL_POLICIES)", "Policy saved and the list page is shown again"],
+    ["Delete policy", "deletePolicy(name) -> deleteApiData(/v1/tbpam/vault/acl-policies/{name}) -> toast -> fetchPolicies()", "Policy removed from the list"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["List ACL policies", "GET", "/v1/tbpam/vault/acl-policies", "Policy name list"],
+    ["Read a single ACL policy", "GET", "/v1/tbpam/vault/acl-policies/{name}", "Content of the View and Edit pages"],
+    ["Create an ACL policy", "POST", "/v1/tbpam/vault/acl-policies/{name}", "Create Policy modal submit"],
+    ["Update an ACL policy", "POST", "/v1/tbpam/vault/acl-policies/{name}", "Edit page save, same path as create"],
+    ["Delete an ACL policy", "DELETE", "/v1/tbpam/vault/acl-policies/{policy_name}", "Delete entry in the row menu"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Name validation", "Policy name must match /^[a-zA-Z0-9-_]+$/ and must not be root or default", "src/components/Access/CreateAclPolicies.jsx"],
+    ["JSON validation", "Policy content is checked with JSON.parse and the parse message is shown inline", "src/components/Access/CreateAclPolicies.jsx"],
+    ["Upload handling", "FileReader loads a .json file into the editor; other file types are rejected with a toast", "src/components/Access/CreateAclPolicies.jsx"],
+    ["Pagination", "totalPages = policies.length / 4 with slice based client-side paging and no server paging", "src/components/Access/AclPolicies.jsx"],
+    ["Delete guard", "The Delete button is only rendered for names other than root and default", "src/components/Access/AclPolicies.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Update verb", "Saving an edited policy POSTs to the same /v1/tbpam/vault/acl-policies/{name} path used for creation", "Confirm with the backend whether a PUT variant is expected"],
+    ["No list search", "The policy list has no search box and the policy JSON body is not searchable", "Add client-side filtering by policy name"],
+    ["View page error handling", "AclPolicyView has no catch on its fetch and no loading indicator, so a failed load leaves an empty editor", "Add loading and error states to the view page"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "AclPolicies.jsx -> fetchPolicies() -> getApiData -> GET /v1/tbpam/vault/acl-policies -> policy list"],
+    ["2", "AclPolicies.jsx -> CreateAclPolicies.jsx -> postApiData -> POST /v1/tbpam/vault/acl-policies/{name} -> fetchPolicies() refresh"],
+    ["3", "AclPolicyView.jsx / AclPolicyEdit.jsx -> useParams(policyName) -> getApiData(VIEW_POLICY) -> Monaco Editor"]
+  ],
+  "diagram": "AclPolicies.jsx -> getApiData -> GET /v1/tbpam/vault/acl-policies -> list; view and edit routes -> GET /v1/tbpam/vault/acl-policies/{name} -> Monaco",
+  "figure": "Figure 4 - ACL Policies frontend sequence: list policies, create one in a modal, then view, edit and delete the JSON policies"
+}

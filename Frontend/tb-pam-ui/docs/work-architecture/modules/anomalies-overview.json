@@ -1,0 +1,61 @@
+{
+  "sheet": "Anomalies Overview",
+  "title": "tbPAM Frontend - Anomalies Overview",
+  "overview": {
+    "Module": "Anomalies Overview",
+    "Purpose": "Security overview for privileged access: KPI cards, session volume, anomaly severity mix, detection coverage, posture score and recent detections.",
+    "Route": "/pam/anomalies/overview",
+    "Roles": "super_admin (ADMINISTER)",
+    "Main files": "src/components/Anomalies/Overview/SecurityDashboardOverview.jsx, src/components/Anomalies/Overview/overviewUtils.js",
+    "Technology": "React 18, Vite, Tailwind, recharts, lucide-react, react-router-dom, getApiData (src/utils/api_new.js)",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["KPI cards", "Active sessions, open and critical anomalies, average session risk, MFA coverage and user counts", "super_admin", "src/components/Anomalies/Overview/OverviewKpiCards.jsx"],
+    ["Session volume chart", "Recharts line chart of privileged sessions started per hour over the last 24 hours", "super_admin", "src/components/Anomalies/Overview/SessionVolumeChart.jsx"],
+    ["Severity mix chart", "Recharts pie chart of anomaly counts per severity with the total anomaly count", "super_admin", "src/components/Anomalies/Overview/SeverityMixChart.jsx"],
+    ["Detection coverage", "Open hits grouped by detector type, with a Configure link to the anomaly configuration page", "super_admin", "src/components/Anomalies/Overview/DetectionCoverage.jsx"],
+    ["Security posture panel", "Posture score and bars for sessions, servers, users and anomalies, scored from the KPI counters", "super_admin", "src/components/Anomalies/Overview/SecurityPosturePanel.jsx"],
+    ["Recent anomalies panel", "Latest detections with severity badges; clicking a row opens the matching triage detail page", "super_admin", "src/components/Anomalies/Overview/RecentAnomaliesPanel.jsx"],
+    ["Refresh and error banner", "Refresh button re-fetches the payload; a red banner reports load failures", "super_admin", "src/components/Anomalies/Overview/SecurityDashboardOverview.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "useEffect -> fetchOverview() -> getApiData(SECURITY_DASHBOARD_OVERVIEW) -> setData(res.data)", "KPI cards, charts and panels render from one payload"],
+    ["Refresh", "Refresh button -> setReloadKey(k+1) -> useEffect re-runs fetchOverview()", "Overview data reloaded, spinner stops"],
+    ["Open a recent anomaly", "RecentAnomaliesPanel row click -> navigate('/pam/anomalies/triage/' + id)", "Anomaly detail page opens"],
+    ["Open configuration", "DetectionCoverage 'Configure' link -> /pam/anomalies/configuration", "Anomaly configuration page opens"],
+    ["Load failure", "catch -> console.error + setError(message) + setData(null)", "Red error banner shown above the KPI skeleton cards"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Security overview payload", "GET", "/v1/tbpam/security/dashboard/overview", "Single call backing every widget on the page"],
+    ["KPI counters", "GET", "/v1/tbpam/security/dashboard/overview", "kpis object -> OverviewKpiCards and SecurityPosturePanel"],
+    ["Chart series", "GET", "/v1/tbpam/security/dashboard/overview", "charts object -> session volume, severity mix and detection coverage"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Single payload split", "The response is split into kpis, charts and recent_anomalies with empty defaults for missing keys", "src/components/Anomalies/Overview/SecurityDashboardOverview.jsx"],
+    ["Posture score", "Score = 100 - min(open,100)*0.15 - critical*8 - min(risk,100)*0.2 + mfa*0.1, clamped to 0-100", "src/components/Anomalies/Overview/overviewUtils.js"],
+    ["Posture bands", "Score of 75 or more is Healthy, 50 or more is At risk, anything lower is Critical", "src/components/Anomalies/Overview/overviewUtils.js"],
+    ["Chart row building", "Session and severity rows are built by helper functions before being handed to recharts", "src/components/Anomalies/Overview/overviewUtils.js"],
+    ["Loading skeletons", "Cards and charts render pulse placeholders while the loading flag is true", "src/components/Anomalies/Overview/OverviewKpiCards.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Posture score is computed in the browser", "The posture score is derived from KPI counters client-side, not returned by the backend", "Move the rule server-side if it must be consistent"],
+    ["No time range control", "The page always renders the payload as returned and offers no interval picker", "Add an interval selector if the endpoint supports a range"],
+    ["Load failure only shows a banner", "A failed call sets an inline red banner; no toast is raised and there is no retry button", "Add a toast and a retry action on the banner"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "SecurityDashboardOverview.jsx -> getApiData -> GET /v1/tbpam/security/dashboard/overview -> OverviewKpiCards, SessionVolumeChart, SeverityMixChart, DetectionCoverage, SecurityPosturePanel, RecentAnomaliesPanel"],
+    ["2", "RecentAnomaliesPanel.jsx -> navigate(/pam/anomalies/triage/{id}) -> AnomalyDetail.jsx"],
+    ["3", "DetectionCoverage.jsx -> Link -> /pam/anomalies/configuration -> AnomalyConfiguration.jsx"]
+  ],
+  "diagram": "SecurityDashboardOverview.jsx -> getApiData -> GET /v1/tbpam/security/dashboard/overview -> kpis/charts/recent -> KPI cards, recharts charts, posture panel, recent list -> navigate to AnomalyDetail",
+  "figure": "Figure 1 - Anomalies Overview frontend sequence: load the overview payload, render KPI cards and charts, then jump to a recent anomaly detail"
+}

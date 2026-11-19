@@ -1,0 +1,107 @@
+{
+  "sheet": "Command Asset Requests",
+  "module": "Command Asset Requests",
+  "route": "/pam/command-asset-requests",
+  "roles": "user, auditor (route roles WORKBENCH_REQUEST_ROLES, permissionType WORKBENCH, workbenchRequestOnly)",
+  "purpose": "Lets a requester track the command access requests they submitted, with a status filter and a debounced search over the owner scoped list. Each row can be opened in a read only review modal, edited while it is still pending with a fresh restriction check on the command, or cancelled through a confirmation dialog.",
+
+  "architecture_extra": [
+    ["Component", "Technology / Pattern", "Responsibility"],
+    ["Owner scope", "Owner scoped endpoint on the table", "The table reads the my-command-requests endpoint so only the own command requests are listed"],
+    ["Edit validation", "Restriction check before the PUT", "The edited command is checked against the command ACLs before it is saved"],
+    ["Delete flow", "deleteApiData plus a confirm dialog", "The cancel action confirms first and then deletes the command request by id"]
+  ],
+
+  "components": [
+    ["Component", "Source / Location", "Frontend Responsibility"],
+    ["CommandAssetRequest", "src/components/AssetPolicies/CommandRequest/CommandAssetRequest.jsx", "Page shell with the heading, refresh button, search box, table and the three modals"],
+    ["CommandAssetRequestHeaderCells", "src/components/AssetPolicies/CommandRequest/CommandAssetRequestHeaderCells.jsx", "Command request columns and the review, edit and cancel row actions"],
+    ["CommandRequestReviewModal", "src/components/AssetPolicies/CommandRequest/CommandRequestReviewModal.jsx", "Read only detail opened with canApprove false"],
+    ["EditCommandRequestModal", "src/components/AssetPolicies/CommandRequest/EditCommandRequestModal.jsx", "Edits justification, command, priority and comment with a restriction check"],
+    ["ConfirmDialog", "src/utils/delete_table_item.js", "Shared confirmation dialog used before a command request is cancelled"]
+  ],
+
+  "shared_components": [
+    ["Shared Item", "Origin", "Usage"],
+    ["Table", "@tb/cybersio-platform-shared", "Server paginated command request list, 10 rows per page, column selector hidden"],
+    ["DebouncedSearchBox", "@tb/cybersio-platform-shared", "Free text search over request ID, asset or justification"],
+    ["Modal", "@tb/cybersio-platform-shared", "Container for the review and edit dialogs"],
+    ["react-hot-toast", "npm package", "Success and error feedback for the edit, resubmit and cancel calls"]
+  ],
+
+  "workflow_1_title": "3.1 Command Request Lifecycle",
+  "workflow_1": [
+    ["Step", "User Action", "Frontend Processing"],
+    ["1. Open page", "User opens My Command Requests", "useEffect runs fetchStats against GET /v1/tbpam/asset-requests/stats and the table mounts on the my-command-requests endpoint"],
+    ["2. Filter", "User selects a status value", "tableExtraParams sends status as an extra parameter and the table refetches"],
+    ["3. Review", "User clicks the review action", "The row is stored in reviewRequest and CommandRequestReviewModal opens with canApprove false"],
+    ["4. Edit", "User clicks the edit action", "EditCommandRequestModal validates the command with the restriction check and saves with PUT /v1/tbpam/edit/command-requests/{id}"],
+    ["5. Cancel", "User confirms the cancel dialog", "deleteApiData calls DELETE /v1/tbpam/command-requests/{id} and the list is reloaded"],
+    ["6. Refresh", "User clicks the refresh button", "The reload key is bumped, which refetches the stats and refreshes the table"]
+  ],
+
+  "workflow_3_title": "3.3 Table Operations",
+  "workflow_3": [
+    ["Operation", "Frontend Behavior"],
+    ["Search", "Debounced free text search passed to the table as searchQuery"],
+    ["Status filter", "The selected status is sent as the status extra parameter, empty means all requests"],
+    ["Pagination", "Server side pagination with 10 rows per page (max=10)"],
+    ["Row actions", "Review, edit and cancel are wired through the CommandAssetRequestHeaderCells options object"],
+    ["Manual refresh", "The refresh button increments the reload key that drives both the stats call and the table refreshTrigger"]
+  ],
+
+  "diagram": "CommandAssetRequest -> shared Table -> GET /v1/tbpam/my-command-requests -> rows -> review modal / edit modal (restriction check, PUT) / confirm dialog (DELETE)",
+
+  "api_endpoints": [
+    ["Method", "API Constant", "Path Pattern"],
+    ["GET", "PAM_BACKEND_API.ASSET_REQUESTS_STATS", "/v1/tbpam/asset-requests/stats"],
+    ["GET", "PAM_BACKEND_API.ASSET_REQUESTS_COMMAND", "/v1/tbpam/my-command-requests"],
+    ["GET", "PAM_BACKEND_API.COMMAND_REQUEST_RESTRICTION_CHECK", "/v1/tbpam/command-requests/restriction/check?asset_id={assetId}&command={command}"],
+    ["PATCH", "PAM_BACKEND_API.COMMAND_REQUEST_STATUS", "/v1/tbpam/command-requests/{id}/status"],
+    ["PUT", "PAM_BACKEND_API.COMMAND_REQUEST_EDIT", "/v1/tbpam/edit/command-requests/{id}"],
+    ["DELETE", "PAM_BACKEND_API.COMMAND_REQUEST_DELETE", "/v1/tbpam/command-requests/{id}"]
+  ],
+
+  "api_flow": [
+    ["Layer", "Responsibility"],
+    ["API constants", "PAM_BACKEND_API in src/constants/pam_backend_api.js holds the stats, list, restriction, edit and delete paths"],
+    ["HTTP helper", "getApiData, putApiData, patchApiData and deleteApiData in src/utils/api_new.js carry the calls"],
+    ["Shared Table", "The table requests the owner scoped my-command-requests endpoint with search and status parameters"],
+    ["Edit modal", "The edit modal performs the restriction check and the PUT, and may follow with a status PATCH to resubmit"]
+  ],
+
+  "state": [
+    ["State / Handler", "Purpose", "Used In"],
+    ["requestStats", "Holds the counters fetched from the shared asset request stats endpoint", "CommandAssetRequest.jsx"],
+    ["statusFilter", "Selected status value, the constant all means no status filter", "CommandAssetRequest.jsx"],
+    ["searchQuery", "Debounced search term passed to the table", "CommandAssetRequest.jsx"],
+    ["reviewRequest and reviewOpen", "Hold the request opened in the review modal and its visibility", "CommandAssetRequest.jsx"],
+    ["editRequest and editOpen", "Hold the request opened in the edit modal and its visibility", "CommandAssetRequest.jsx"],
+    ["deleteRequest, deleteOpen and deleteLoading", "Hold the request to cancel, the dialog visibility and the in flight delete flag", "CommandAssetRequest.jsx"]
+  ],
+
+  "logic": [
+    ["Logic", "Implementation", "Result"],
+    ["Owner scope", "The list reads the my-command-requests endpoint", "Only the own command requests are listed"],
+    ["Approve rights", "The review modal is opened with canApprove false", "No decision buttons are shown to the owner"],
+    ["Edit validation", "The edit modal blocks saving when the command is unrestricted or already approved", "Only a requestable command is saved"],
+    ["Resubmit", "When the request was rejected, a status PATCH with status pending follows the successful PUT", "The edited request returns to the approver queue"],
+    ["Status payload", "The status PATCH sends the same comment text under both the comment and the comments key", "The backend receives the note under two keys"]
+  ],
+
+  "validation": [
+    ["Area", "Rule", "Component"],
+    ["Business justification", "The description must not be empty after trimming", "EditCommandRequestModal.jsx"],
+    ["Command text", "The command field must not be empty after trimming", "EditCommandRequestModal.jsx"],
+    ["Restriction state", "The edited command must be reported as restricted for the asset before it is saved", "EditCommandRequestModal.jsx"],
+    ["Already approved", "A command the backend reports as already approved cannot be saved", "EditCommandRequestModal.jsx"],
+    ["Cancel target", "The delete only runs when the selected row has an id", "CommandAssetRequest.jsx"]
+  ],
+
+  "assumptions": [
+    ["Item", "Detail"],
+    ["Stats scope", "Command requests load their counters from the asset request stats endpoint, so a command specific stats endpoint is missing"],
+    ["Hidden counters", "The counters are stored in state but no stat cards are rendered on this page"],
+    ["Duplicated payload", "The status PATCH sends the comment under both the comment and the comments key"]
+  ]
+}

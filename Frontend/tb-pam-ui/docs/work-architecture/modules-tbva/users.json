@@ -1,0 +1,385 @@
+{
+  "sheet": "Users",
+  "module": "Users",
+  "route": "/pam/users",
+  "roles": "super_admin (ADMINISTER) - route guarded by ADMIN_ROLES = [tbpamadmin]",
+  "purpose": "Manage PAM user accounts. A shared Table lists username, email and role with edit and delete actions. One modal form creates or edits a user, assigns the ADMINISTER or AUDIT permission and stores login restrictions as guac attributes.",
+  "architecture_extra": [
+    [
+      "Component",
+      "Technology / Pattern",
+      "Responsibility"
+    ],
+    [
+      "List rendering",
+      "Shared Table from @tb/cybersio-platform-shared",
+      "Paginated user grid fed by the USERS endpoint with search and refresh support"
+    ],
+    [
+      "Form handling",
+      "Shared Modal / FormInput from @tb/cybersio-platform-shared",
+      "One modal form serves both the create and the edit flow"
+    ],
+    [
+      "Validation",
+      "yup schemas in src/validations",
+      "Field rules run before any write request is sent"
+    ],
+    [
+      "Permission patching",
+      "JSON patch via patchApiData",
+      "Adds or removes ADMINISTER and AUDIT system permissions for a user"
+    ],
+    [
+      "Notifications",
+      "react-hot-toast",
+      "Reports create, update, delete and import outcomes"
+    ]
+  ],
+  "components": [
+    [
+      "Component",
+      "Source / Location",
+      "Frontend Responsibility"
+    ],
+    [
+      "Users",
+      "src/components/Users/Users.jsx",
+      "Mounts the shared Table on the USERS endpoint with the search box and the Create and Bulk Upload actions"
+    ],
+    [
+      "UsersHeaderCells",
+      "src/components/Users/UsersHeaderCells.jsx",
+      "Defines the list columns and wires the per-row edit and delete icon handlers"
+    ],
+    [
+      "CreateUser",
+      "src/components/Users/CreateUser.jsx",
+      "Modal form for create and edit that builds the guac attribute payload and submits it"
+    ],
+    [
+      "EditUser",
+      "src/components/Users/EditUser.jsx",
+      "Loads one user record and reuses the CreateUser modal in edit mode"
+    ],
+    [
+      "UsersBulkUpload",
+      "src/components/Users/UsersBulkUpload.jsx",
+      "Parses a CSV, validates and creates each row one by one with a per-row progress report"
+    ],
+    [
+      "AdditionalLogRestriction",
+      "src/components/Users/AdditionalLogRestriction.jsx",
+      "Captures the access window, valid-from and valid-until dates, allowed and denied time slots and hosts"
+    ],
+    [
+      "ActionsSelector",
+      "src/components/AssetPolicies/ActionsSelector.jsx",
+      "Checkbox group for the ADMINISTER and AUDIT system permissions"
+    ]
+  ],
+  "shared_components": [
+    [
+      "Shared Item",
+      "Origin",
+      "Usage"
+    ],
+    [
+      "Table",
+      "@tb/cybersio-platform-shared",
+      "Paginated user grid with pagination, refreshTrigger and searchQuery support"
+    ],
+    [
+      "DebouncedSearchBox",
+      "@tb/cybersio-platform-shared",
+      "Debounced list filter for the user table"
+    ],
+    [
+      "Modal",
+      "@tb/cybersio-platform-shared",
+      "Dialog shell for the create, edit and bulk-upload forms"
+    ],
+    [
+      "FormInput",
+      "@tb/cybersio-platform-shared",
+      "Labelled text and password inputs with a show-password toggle"
+    ],
+    [
+      "Loader",
+      "@tb/cybersio-platform-shared",
+      "Spinner shown while a user record is loading"
+    ],
+    [
+      "Icons",
+      "lucide-react",
+      "Pencil and trash icons used inside the row action cells"
+    ]
+  ],
+  "workflow_1_title": "3.1 User Lifecycle",
+  "workflow_1": [
+    [
+      "Step",
+      "User Action",
+      "Frontend Processing"
+    ],
+    [
+      "1. Open /pam/users",
+      "User navigates to the user list",
+      "Users.jsx mounts the shared Table on API.USERS with pagination, a search box and the Create and Bulk Upload buttons"
+    ],
+    [
+      "2. Create a user",
+      "User fills the modal and clicks Create",
+      "validateCreateUserForm runs, postApiData posts to /v1/tbpam/users and a system-permission patch follows when a role was chosen"
+    ],
+    [
+      "3. Edit a user",
+      "User clicks the row edit icon",
+      "EditUser loads GET /users/{username} and the CreateUser modal is rendered prefilled in edit mode"
+    ],
+    [
+      "4. Save an edit",
+      "User changes a field and clicks Update",
+      "putApiData sends PUT /users/{username} and buildSystemPermissionPatch sends a permission patch only when it differs"
+    ],
+    [
+      "5. Bulk import",
+      "User picks a CSV file",
+      "parseCSV splits the rows, each row is validated and posted one by one and the progress panel counts successes and failures"
+    ],
+    [
+      "6. Delete a user",
+      "User clicks the row trash icon",
+      "ConfirmDialog opens and handleDeleteRow issues DELETE /users/{username} then toggles the refresh trigger"
+    ]
+  ],
+  "workflow_3_title": "3.3 User Table Operations",
+  "workflow_3": [
+    [
+      "Operation",
+      "Frontend Behavior"
+    ],
+    [
+      "Search",
+      "DebouncedSearchBox updates searchQuery and the shared Table applies the term to the list request"
+    ],
+    [
+      "Edit",
+      "The row edit icon loads the user record and opens the prefilled CreateUser modal"
+    ],
+    [
+      "Delete",
+      "A ConfirmDialog collects the username and handleDeleteRow wraps the DELETE call with success and error toasts"
+    ],
+    [
+      "Refresh",
+      "setReload toggles the reload state that is handed to the Table as refreshTrigger after a write"
+    ],
+    [
+      "Column selector",
+      "The Table is rendered with showColumnSelector={false}, so the visible columns are fixed by UsersHeaderCells"
+    ]
+  ],
+  "diagram": "Users.jsx -> CreateUser / UsersBulkUpload -> validateCreateUserForm -> postApiData or putApiData -> POST or PUT /v1/tbpam/users -> patchApiData -> PATCH /v1/tbpam/users/permission/{username} -> table refresh",
+  "api_endpoints": [
+    [
+      "Method",
+      "API Constant",
+      "Path Pattern"
+    ],
+    [
+      "GET",
+      "API.USERS",
+      "/v1/tbpam/users"
+    ],
+    [
+      "GET",
+      "API.EDIT_USER",
+      "/v1/tbpam/users/{username}"
+    ],
+    [
+      "POST",
+      "API.CREATE_USER",
+      "/v1/tbpam/users"
+    ],
+    [
+      "PUT",
+      "API.EDIT_USER",
+      "/v1/tbpam/users/{username}"
+    ],
+    [
+      "DELETE",
+      "API.DELETE_USER",
+      "/v1/tbpam/users/{username}"
+    ],
+    [
+      "PATCH",
+      "API.USER_PERMISSIONS",
+      "/v1/tbpam/users/permission/{username}"
+    ]
+  ],
+  "api_flow": [
+    [
+      "Layer",
+      "Responsibility"
+    ],
+    [
+      "API constants",
+      "src/constants/pam_backend_api.js holds the user list, create, edit, delete and permission-patch paths"
+    ],
+    [
+      "API helper",
+      "utils/api_new.js wraps axios in getApiData, postApiData, putApiData and patchApiData"
+    ],
+    [
+      "Validation",
+      "validateCreateUserForm in src/validations/createUserValidation.js runs before any write"
+    ],
+    [
+      "Permission helpers",
+      "src/utils/userSystemPermissions.js builds the permission patch and applies it for new users"
+    ],
+    [
+      "Delete helper",
+      "src/utils/delete_table_item.js wraps the DELETE call with toasts and a refresh callback"
+    ]
+  ],
+  "state": [
+    [
+      "State / Handler",
+      "Purpose",
+      "Used In"
+    ],
+    [
+      "formValues",
+      "Name, username, email, password and organization of the user being edited",
+      "src/components/Users/CreateUser.jsx"
+    ],
+    [
+      "loginRestrictions",
+      "Access window, valid-from and valid-until dates, allowed and denied time slots and hosts",
+      "src/components/Users/CreateUser.jsx"
+    ],
+    [
+      "systemPermissions / originalSystemPermissions",
+      "Current and initial system permission sets used for the diff",
+      "src/components/Users/CreateUser.jsx"
+    ],
+    [
+      "errors",
+      "Field-level validation messages shown under each input",
+      "src/components/Users/CreateUser.jsx"
+    ],
+    [
+      "isOpen / isEditMode / user_id",
+      "Control which modal is mounted and which record it edits",
+      "src/components/Users/Users.jsx"
+    ],
+    [
+      "reload",
+      "Boolean refresh trigger handed to the Table after a write",
+      "src/components/Users/Users.jsx"
+    ],
+    [
+      "uploadProgress",
+      "Current row, success count and per-row error list for the CSV import",
+      "src/components/Users/UsersBulkUpload.jsx"
+    ]
+  ],
+  "logic": [
+    [
+      "Logic",
+      "Implementation",
+      "Result"
+    ],
+    [
+      "Form validation",
+      "validateCreateUserForm collects yup errors plus the password and validity-window checks and returns {isValid, errors}",
+      "src/components/Users/CreateUser.jsx"
+    ],
+    [
+      "Attribute mapping",
+      "Form fields become guac-full-name, guac-email-address, guac-organization and guac-restrict-* attributes with timezone fixed to Indian/Antananarivo",
+      "src/components/Users/CreateUser.jsx"
+    ],
+    [
+      "Permission diff",
+      "buildSystemPermissionPatch compares the original and the selected permissions and only sends a patch when they differ",
+      "src/utils/userSystemPermissions.js"
+    ],
+    [
+      "Error focus",
+      "scrollToFirstError focuses the first invalid field through the local fieldRefs map",
+      "src/utils/scroll_to_error.js"
+    ],
+    [
+      "Bulk loop",
+      "Rows are awaited one at a time so each result is counted and a single failure does not abort the batch",
+      "src/components/Users/UsersBulkUpload.jsx"
+    ],
+    [
+      "Delete helper",
+      "handleDeleteRow wraps the DELETE call with success and error toasts and a refresh callback",
+      "src/utils/delete_table_item.js"
+    ]
+  ],
+  "validation": [
+    [
+      "Area",
+      "Rule",
+      "Component"
+    ],
+    [
+      "Username and name",
+      "Must start with a letter; the field strips leading non-letters as the user types",
+      "src/components/Users/CreateUser.jsx"
+    ],
+    [
+      "Email",
+      "Required and matched against the shared email plus regex in the yup schema",
+      "src/validations/createUserValidation.js"
+    ],
+    [
+      "Password",
+      "Required on create, optional on edit, minimum length taken from PASSWORD_MIN_LENGTH",
+      "src/validations/createUserValidation.js"
+    ],
+    [
+      "Account validity",
+      "valid-from must not be after valid-until, checked by getAccountValidityFieldErrors",
+      "src/utils/timeRestrictionUtils.js"
+    ],
+    [
+      "Time slots",
+      "Allowed and denied slots are checked for conflicts and invalid ranges before the save button is enabled",
+      "src/utils/timeRestrictionUtils.js"
+    ],
+    [
+      "Username immutability",
+      "The username field is disabled in edit mode and cannot be changed",
+      "src/components/Users/CreateUser.jsx"
+    ]
+  ],
+  "assumptions": [
+    [
+      "Item",
+      "Detail"
+    ],
+    [
+      "Duplicate modals",
+      "Users.jsx renders CreateUser and EditUser whenever isOpen is true, so both modals sit in the tree at the same time"
+    ],
+    [
+      "Fixed payload values",
+      "The create payload hard-codes lastActive 1775469955563 and timezone Indian/Antananarivo for every user"
+    ],
+    [
+      "Password handling",
+      "The password travels in the request body and the field is only sent on edit when the user re-enters it"
+    ],
+    [
+      "Unused constant",
+      "PAM_BACKEND_API.USER_SYSTEM_PERMISSIONS is not called anywhere in this module"
+    ]
+  ]
+}

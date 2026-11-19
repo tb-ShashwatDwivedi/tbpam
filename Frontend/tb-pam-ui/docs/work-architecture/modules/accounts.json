@@ -1,0 +1,69 @@
+{
+  "sheet": "Accounts",
+  "title": "tbPAM Frontend - Accounts",
+  "overview": {
+    "Module": "Accounts",
+    "Purpose": "Manage PAM accounts and run account discovery: list and create accounts bound to assets, browse discovered accounts, start discovery tasks with live logs and review execution history.",
+    "Route": "/pam/discover/accounts",
+    "Roles": "super_admin (ADMINISTER) - route guarded by ADMIN_ROLES = [tbpamadmin]",
+    "Main files": "src/components/DiscoverAccounts/Discover.jsx, src/components/DiscoverAccounts/AccountDiscovery.jsx, src/components/DiscoverAccounts/DiscoverAccounts.jsx, src/components/Accounts/Accounts.jsx",
+    "Technology": "React 18, Vite, Tailwind, @tb/cybersio-platform-shared Table/Modal/FormMultiSelect/LinearAccordion, react-hot-toast, utils/api_new.js",
+    "Advanced search": "NA - DebouncedSearchBox filters the discovery tables; the account form loads its asset options from a plain GET",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Account panel", "Paginated table of account name, username, asset, privileged and active flags", "super_admin", "src/components/Accounts/Accounts.jsx"],
+    ["Create / edit account", "Modal with name, username, privileged flag, secret, password and asset multi-select", "super_admin", "src/components/Accounts/CreateAccount.jsx"],
+    ["Discovered accounts panel", "Table of accounts found by discovery with a row delete action", "super_admin", "src/components/DiscoverAccounts/AccountDiscovery.jsx"],
+    ["Discovery tasks panel", "Table of command-eligible assets with an Execute action per row", "super_admin", "src/components/DiscoverAccounts/DiscoverAccounts.jsx"],
+    ["Live discovery logs", "Server-Sent Events stream rendered in a modal with auto scroll", "super_admin", "src/components/DiscoverAccounts/DiscoverAccounts.jsx"],
+    ["Execution history panel", "Paginated table of past discovery executions", "super_admin", "src/components/DiscoverAccounts/ExecutionHistory.jsx"],
+    ["Virtual accounts panel", "Separate table of virtual accounts on the /pam/accounts route", "super_admin", "src/components/Accounts/VirtualAccounts.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Open /pam/discover/accounts", "Discover.jsx renders a LinearAccordion with Discover Accounts, Account Discovery Tasks and Execution History", "Three discovery panels are available"],
+    ["Create an account", "Fill modal -> validateCreateAccountForm -> POST /general-account -> toast -> table refresh", "Account is listed with its asset"],
+    ["Edit an account", "Edit icon -> GET /general-account/{id} -> prefilled modal -> PATCH /general-account/{id}", "Account details are updated"],
+    ["Run a discovery", "Execute icon -> EventSource on /account-discovery/stream?asset_name= -> log, done and error events appended to the modal", "Live log lines and a completion summary are shown"],
+    ["Review history", "Execution History panel loads its table from /account-discovery/execution-history with search and pagination", "Past executions are listed"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Account list", "GET", "/v1/tbpam/general-accounts", "Account table on the accounts panel"],
+    ["Load one account", "GET", "/v1/tbpam/general-account/{id}", "Prefill the edit account modal"],
+    ["Create account", "POST", "/v1/tbpam/general-account", "Create account form submit"],
+    ["Update account", "PATCH", "/v1/tbpam/general-account/{id}", "Edit account form submit"],
+    ["Delete account", "DELETE", "/v1/tbpam/general-account", "Delete confirmation action for an account"],
+    ["Asset options", "GET", "/v1/tbpam/assets_list", "Asset multi-select options in the account form"],
+    ["Discovered accounts", "GET", "/v1/tbpam/account-discovery/accounts", "Discovered accounts table"],
+    ["Discovery task assets", "GET", "/v1/tbpam/workbench/assets", "Command eligible asset table used to start discovery"],
+    ["Execution history", "GET", "/v1/tbpam/account-discovery/execution-history", "Execution history table"],
+    ["Discovery log stream", "GET", "/v1/tbpam/account-discovery/stream?asset_name={name}", "Server-Sent Events log feed for a running discovery"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Accordion layout", "Discover.jsx composes three panels through the shared LinearAccordion component", "src/components/DiscoverAccounts/Discover.jsx"],
+    ["SSE lifecycle", "The EventSource is stored in a ref, closed on the done or error event and closed again when the modal closes", "src/components/DiscoverAccounts/DiscoverAccounts.jsx"],
+    ["Auto scroll", "A useEffect scrolls the log box to the bottom whenever a new stream line is appended", "src/components/DiscoverAccounts/DiscoverAccounts.jsx"],
+    ["Field errors", "A validation object in the error response is mapped to per-field messages and scrolled to", "src/components/Accounts/CreateAccount.jsx"],
+    ["Virtual account list", "VirtualAccounts reads a literal endpoint string instead of a constant from pam_backend_api.js", "src/components/Accounts/VirtualAccounts.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Delete endpoint without id", "PAM_BACKEND_API.DELETE_ACCOUNT is the plain string /v1/tbpam/general-account, so the selected account id is not part of the DELETE URL", "Add an id-aware delete endpoint constant"],
+    ["Dummy data in the panel", "AccountDiscovery keeps a hard-coded dummyData array and local search and delete state that the rendered Table never reads", "Delete the unused state and dummy rows"],
+    ["Literal endpoint", "The VirtualAccounts table hard-codes /v1/tbpam/virtual-accounts instead of using a constant", "Move the endpoint into pam_backend_api.js"],
+    ["Asset prefill shape", "On edit the asset multi-select is prefilled with accountDetails.asset.id, a single value", "Confirm the list shape expected by the backend"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "Discover.jsx -> LinearAccordion -> AccountDiscovery.jsx, DiscoverAccounts.jsx, ExecutionHistory.jsx"],
+    ["2", "Accounts.jsx -> CreateAccount / EditAccount -> validateCreateAccountForm -> postApiData or patchApiData on /v1/tbpam/general-account"],
+    ["3", "DiscoverAccounts.jsx -> onExecuteClick -> EventSource -> GET /v1/tbpam/account-discovery/stream -> streamData state -> log modal"]
+  ],
+  "diagram": "Discover.jsx -> AccountDiscovery / DiscoverAccounts / ExecutionHistory -> shared Table -> GET /v1/tbpam/account-discovery/* -> rows render; Execute opens EventSource on /v1/tbpam/account-discovery/stream",
+  "figure": "Figure 1 - Accounts frontend sequence: the discovery page renders three tables from the account-discovery endpoints, account creation writes to the general-account endpoints and a run streams logs over SSE."
+}

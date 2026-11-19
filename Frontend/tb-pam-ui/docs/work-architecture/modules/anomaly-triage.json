@@ -1,0 +1,62 @@
+{
+  "sheet": "Anomaly Triage",
+  "title": "tbPAM Frontend - Anomaly Triage",
+  "overview": {
+    "Module": "Anomaly Triage",
+    "Purpose": "Triage detected anomalies: per-type stat cards, severity and status filters, a paginated anomaly table and CSV/PDF export of the filtered set.",
+    "Route": "/pam/anomalies/triage",
+    "Roles": "super_admin (ADMINISTER)",
+    "Main files": "src/components/Anomalies/Triage/AnomalyTriage.jsx, src/components/Anomalies/Triage/AnomalyTriageHeaderCells.jsx",
+    "Technology": "React 18, Vite, Tailwind, @tb/cybersio-platform-shared Table/DebouncedSearchBox, lucide-react, exportLogs (src/utils/export_logs.js)",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Type stat cards", "One card per anomaly type showing total count and open count from the stats endpoint", "super_admin", "src/components/Anomalies/Triage/AnomalyStatsCards.jsx"],
+    ["Severity and status chips", "Chip groups filter the table by severity and status; each change refetches the rows", "super_admin", "src/components/Anomalies/Triage/AnomalyFilterChips.jsx"],
+    ["Anomalies table", "Shared Table lists type, user, severity, status, detected time and a per-row open action", "super_admin", "src/components/Anomalies/Triage/AnomalyTriage.jsx"],
+    ["Search box", "Debounced free-text search passed to the table as searchQuery", "super_admin", "src/components/Anomalies/Triage/AnomalyTriage.jsx"],
+    ["Time range selector", "Last 1, 7 or 30 days; default 7 days. Applied to stats, table and export", "super_admin", "src/components/Anomalies/Triage/AnomalyTriage.jsx"],
+    ["Export", "Downloads the filtered anomaly set as CSV or PDF with the filename base 'anomaly_detection'", "super_admin", "src/utils/export_logs.js"],
+    ["Open anomaly", "The row action navigates to /pam/anomalies/triage/{id} for triage", "super_admin", "src/components/Anomalies/Triage/AnomalyTriageHeaderCells.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "useEffect -> fetchStats() -> getApiData(ANOMALY_STATS, {interval}) and Table -> GET /v1/tbpam/security/anomalies", "Stat cards and anomaly rows render"],
+    ["Change a filter chip", "setStatusFilter/setSeverityFilter + setReloadKey -> Table refetch with status and severity params", "Table rows narrowed to the chosen filters"],
+    ["Change the time range", "setTimeRange + setReloadKey -> stats fetch and table refetch with the new interval", "Stats and rows cover the selected window"],
+    ["Open an anomaly", "Row action -> navigate('/pam/anomalies/triage/' + row.id)", "Anomaly detail page opens"],
+    ["Export", "handleExport -> exportLogs(EXPORT_ANOMALIES, {interval, format, status, severity, search})", "CSV or PDF file downloaded and a toast shown"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Anomaly stats", "GET", "/v1/tbpam/security/anomalies/stats", "Per-type totals and open counts on the stat cards"],
+    ["Anomaly list", "GET", "/v1/tbpam/security/anomalies", "Rows of the triage table via the shared Table component"],
+    ["Anomaly export", "GET", "/v1/tbpam/security/anomalies/export", "CSV or PDF export of the filtered anomaly set"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Table parameters", "extraParams sends status, severity, interval plus sort=detected_at and order=desc", "src/components/Anomalies/Triage/AnomalyTriage.jsx"],
+    ["Filter encoding", "The 'all' chip values are converted to empty strings so no status or severity filter is sent", "src/components/Anomalies/Triage/AnomalyTriage.jsx"],
+    ["Reload key", "One reloadKey counter re-triggers both the stats fetch and the Table refresh after any filter change", "src/components/Anomalies/Triage/AnomalyTriage.jsx"],
+    ["Open count caption", "The 'open anomalies' caption is read from stats.by_status.open", "src/components/Anomalies/Triage/AnomalyTriage.jsx"],
+    ["Column definitions", "AnomalyTriageHeaderCells returns the column list with the row click handler bound to navigate", "src/components/Anomalies/Triage/AnomalyTriageHeaderCells.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Stat cards ignore the filters", "The stats call is made with the interval only, so the type cards do not reflect the active severity or status chips", "Pass the active filters to the stats endpoint"],
+    ["Export format label", "The dropdown offering CSV and PDF sits under a 'File type' label next to the time range", "Rename the label to Export format"],
+    ["Search does not reset pagination", "The search box updates the table query but the component never resets the page to the first one", "Reset the page when the search term changes"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "AnomalyTriage.jsx -> getApiData -> GET /v1/tbpam/security/anomalies/stats -> AnomalyStatsCards"],
+    ["2", "AnomalyTriage.jsx -> shared Table -> GET /v1/tbpam/security/anomalies -> AnomalyTriageHeaderCells rows"],
+    ["3", "AnomalyTriage.jsx -> exportLogs -> GET /v1/tbpam/security/anomalies/export -> CSV/PDF download"],
+    ["4", "AnomalyTriage.jsx -> navigate(/pam/anomalies/triage/{id}) -> AnomalyDetail.jsx"]
+  ],
+  "diagram": "AnomalyTriage.jsx -> getApiData -> GET /v1/tbpam/security/anomalies/stats -> stat cards; shared Table -> GET /v1/tbpam/security/anomalies -> rows; exportLogs -> GET /v1/tbpam/security/anomalies/export",
+  "figure": "Figure 2 - Anomaly Triage frontend sequence: load stats and rows, narrow by chips, open one anomaly, export the filtered set"
+}

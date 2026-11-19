@@ -1,0 +1,56 @@
+{
+  "sheet": "Access",
+  "title": "tbPAM Frontend - Access (Authentication Methods)",
+  "overview": {
+    "Module": "Access",
+    "Purpose": "List the Vault authentication methods mounted in the vault, show each method's configuration details and disable a method.",
+    "Route": "/pam/access",
+    "Roles": "super_admin, user (ADMINISTER)",
+    "Main files": "src/components/Access/AuthenticationMethods.jsx, src/components/Access/AuthMethodDetails.jsx",
+    "Technology": "React 18, Vite, Tailwind, react-hot-toast, lucide-react, getApiData/deleteApiData (src/utils/api_new.js)",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Auth method list", "Each mounted method is shown as a row with its mount path and accessor", "super_admin, user", "src/components/Access/AuthenticationMethods.jsx"],
+    ["Row context menu", "Per-method dropdown with View and disable entries", "super_admin, user", "src/components/Access/AuthenticationMethods.jsx"],
+    ["Details view", "Shows type, path, accessor, local, seal wrap, preferred UI login and lease TTLs in days", "super_admin, user", "src/components/Access/AuthMethodDetails.jsx"],
+    ["Disable method", "Deletes the mount and then removes the method from the local list", "super_admin, user", "src/components/Access/AuthenticationMethods.jsx"],
+    ["Loading state", "'Loading authentication methods...' shown until the list call returns", "super_admin, user", "src/components/Access/AuthenticationMethods.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "useEffect -> fetchAuthMethods() -> getApiData(/v1/tbpam/vault/authentication-method) -> Object.entries(res.data.data.auth)", "methods state holds mount paths with full payloads"],
+    ["View a method", "Menu View -> selectedMethod set -> AuthMethodDetails rendered with the whole method object", "Configuration detail page shown"],
+    ["Disable a method", "Menu disable -> deleteMethod(mountPath) -> deleteApiData(/v1/tbpam/vault/authentication-method/{type})", "Method removed from the list when status is 204"],
+    ["Back from details", "AuthMethodDetails onBack -> setSelectedMethod(null)", "List view rendered again"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["List authentication methods", "GET", "/v1/tbpam/vault/authentication-method", "Rows of the auth method list"],
+    ["Method configuration source", "GET", "/v1/tbpam/vault/authentication-method", "Same GET payload is reused by AuthMethodDetails for the configuration table"],
+    ["Disable an authentication method", "DELETE", "/v1/tbpam/vault/authentication-method/{type}", "Disable entry in the row menu"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Response path", "Methods are read from res.data.data.auth and converted from an object to an array of mountPath plus the method payload", "src/components/Access/AuthenticationMethods.jsx"],
+    ["Row identity", "Rows are keyed by method.accessor and the open menu index is tracked by the same accessor", "src/components/Access/AuthenticationMethods.jsx"],
+    ["Disable confirmation", "The local list is filtered only when the delete response status equals 204", "src/components/Access/AuthenticationMethods.jsx"],
+    ["TTL formatting", "Lease TTL seconds are converted to whole days and render as '-' when the value is missing", "src/components/Access/AuthMethodDetails.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Delete status check", "deleteApiData returns the response body, so res.status is normally undefined and the disable toast reports failure", "Check the HTTP status separately or always refetch the list"],
+    ["No enable flow", "The page can only list, view and disable methods; there is no UI to mount a new auth method", "Add an enable form if the backend supports it"],
+    ["Filters are commented out", "Type and name filter inputs exist in the source but are commented out, so there is no list search", "Re-enable them with client-side filtering"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "AuthenticationMethods.jsx -> fetchAuthMethods() -> getApiData -> GET /v1/tbpam/vault/authentication-method -> method rows"],
+    ["2", "AuthenticationMethods.jsx -> AuthMethodDetails.jsx -> configuration table built from the same method payload"]
+  ],
+  "diagram": "AuthenticationMethods.jsx -> getApiData -> GET /v1/tbpam/vault/authentication-method -> list -> AuthMethodDetails (details) | DELETE /v1/tbpam/vault/authentication-method/{type} (disable)",
+  "figure": "Figure 3 - Access frontend sequence: load auth methods, open one for configuration detail, or disable a mount"
+}

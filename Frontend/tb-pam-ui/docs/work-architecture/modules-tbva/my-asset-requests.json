@@ -1,0 +1,106 @@
+{
+  "sheet": "My Asset Requests",
+  "module": "My Asset Requests",
+  "route": "/pam/asset-requests/my-requests",
+  "roles": "user, auditor (route roles WORKBENCH_REQUEST_ROLES, permissionType WORKBENCH, workbenchRequestOnly)",
+  "purpose": "Lets a requester track the asset access requests they submitted, with a status filter and a debounced search over the owner scoped list. Each row can be opened in a read only review modal with its workflow history, edited while it is still pending or cancelled through a confirmation dialog.",
+
+  "architecture_extra": [
+    ["Component", "Technology / Pattern", "Responsibility"],
+    ["Owner scope", "Owner scoped endpoint on the table", "The table reads the mine endpoint so only the own requests are listed"],
+    ["Delete flow", "deleteApiData plus a confirm dialog", "The cancel action confirms first and then deletes the request by id"],
+    ["Status display", "statusLabel and statusBadgeClass helpers", "Map the raw status to a label and a badge colour for every row"]
+  ],
+
+  "components": [
+    ["Component", "Source / Location", "Frontend Responsibility"],
+    ["MyAssetRequests", "src/components/RequestAccess/MyAssetRequests.jsx", "Page shell with the heading, refresh button, search box, table and the three modals"],
+    ["RequestListHeaderCells", "src/components/RequestAccess/RequestListHeaderCells.jsx", "Request columns and the review, edit and cancel row actions"],
+    ["AssetRequestReviewModal", "src/components/RequestAccess/AssetRequestReviewModal.jsx", "Read only detail with the workflow history, opened with canApprove false"],
+    ["EditAssetRequestModal", "src/components/RequestAccess/EditAssetRequestModal.jsx", "Edits justification, dates, priority and comment of the request"],
+    ["ConfirmDialog", "src/utils/delete_table_item.js", "Shared confirmation dialog used before a request is cancelled"]
+  ],
+
+  "shared_components": [
+    ["Shared Item", "Origin", "Usage"],
+    ["Table", "@tb/cybersio-platform-shared", "Server paginated request list, 10 rows per page, column selector hidden"],
+    ["DebouncedSearchBox", "@tb/cybersio-platform-shared", "Free text search over request ID, asset or justification"],
+    ["Modal", "@tb/cybersio-platform-shared", "Container for the review and edit dialogs"],
+    ["react-hot-toast", "npm package", "Success and error feedback for the cancel and update calls"]
+  ],
+
+  "workflow_1_title": "3.1 Own Request Lifecycle",
+  "workflow_1": [
+    ["Step", "User Action", "Frontend Processing"],
+    ["1. Open page", "User opens My Asset Requests", "useEffect runs fetchStats against GET /v1/tbpam/asset-requests/stats and the table mounts on the mine endpoint"],
+    ["2. Filter", "User selects a status value", "tableExtraParams sends status as an extra parameter and the table refetches"],
+    ["3. Review", "User clicks the review action", "The row is stored in reviewRequest and AssetRequestReviewModal opens with canApprove false and loads the request logs"],
+    ["4. Edit", "User clicks the edit action", "EditAssetRequestModal opens, validates the form and saves with PUT /v1/tbpam/asset-requests/{id}"],
+    ["5. Cancel", "User confirms the cancel dialog", "deleteApiData calls DELETE /v1/tbpam/asset-requests/{id} and the list is reloaded"],
+    ["6. Refresh", "User clicks the refresh button", "The reload key is bumped, which refetches the stats and refreshes the table"]
+  ],
+
+  "workflow_3_title": "3.3 Table Operations",
+  "workflow_3": [
+    ["Operation", "Frontend Behavior"],
+    ["Search", "Debounced free text search passed to the table as searchQuery"],
+    ["Status filter", "The selected status is sent as the status extra parameter, empty means all requests"],
+    ["Pagination", "Server side pagination with 10 rows per page (max=10)"],
+    ["Row actions", "Review, edit and cancel are wired through the RequestListHeaderCells options object"],
+    ["Manual refresh", "The refresh button increments the reload key that drives both the stats call and the table refreshTrigger"]
+  ],
+
+  "diagram": "MyAssetRequests -> shared Table -> GET /v1/tbpam/asset-requests/mine -> request rows -> review modal (GET logs) / edit modal (PUT) / confirm dialog (DELETE)",
+
+  "api_endpoints": [
+    ["Method", "API Constant", "Path Pattern"],
+    ["GET", "PAM_BACKEND_API.ASSET_REQUESTS_STATS", "/v1/tbpam/asset-requests/stats"],
+    ["GET", "PAM_BACKEND_API.ASSET_REQUESTS_MINE_ENDPOINT", "/v1/tbpam/asset-requests/mine"],
+    ["GET", "PAM_BACKEND_API.ASSET_REQUEST_LOGS", "/v1/tbpam/asset-requests/logs?page=0&limit=20&search=&request_id={requestId}&status="],
+    ["PATCH", "PAM_BACKEND_API.ASSET_REQUEST_STATUS", "/v1/tbpam/asset-requests/{id}/status"],
+    ["PUT", "PAM_BACKEND_API.ASSET_REQUEST_BY_ID", "/v1/tbpam/asset-requests/{id}"],
+    ["DELETE", "PAM_BACKEND_API.ASSET_REQUEST_BY_ID", "/v1/tbpam/asset-requests/{id}"]
+  ],
+
+  "api_flow": [
+    ["Layer", "Responsibility"],
+    ["API constants", "PAM_BACKEND_API in src/constants/pam_backend_api.js holds the stats, list, log, update and delete paths"],
+    ["HTTP helper", "getApiData, putApiData and deleteApiData in src/utils/api_new.js carry the read, edit and cancel calls"],
+    ["Shared Table", "The table requests the owner scoped mine endpoint with the search term and the status extra parameter"],
+    ["Modals", "The review modal loads the request logs and the edit modal performs the PUT for the selected request"]
+  ],
+
+  "state": [
+    ["State / Handler", "Purpose", "Used In"],
+    ["requestStats", "Holds the total, pending, approved, rejected and hold counters fetched from the stats endpoint", "MyAssetRequests.jsx"],
+    ["statusFilter", "Selected status value, the constant all means no status filter", "MyAssetRequests.jsx"],
+    ["searchQuery", "Debounced search term passed to the table", "MyAssetRequests.jsx"],
+    ["reviewRequest and reviewOpen", "Hold the request opened in the review modal and its visibility", "MyAssetRequests.jsx"],
+    ["editRequest and editOpen", "Hold the request opened in the edit modal and its visibility", "MyAssetRequests.jsx"],
+    ["deleteRequest, deleteOpen and deleteLoading", "Hold the request to cancel, the dialog visibility and the in flight delete flag", "MyAssetRequests.jsx"]
+  ],
+
+  "logic": [
+    ["Logic", "Implementation", "Result"],
+    ["Owner scope", "The table reads the mine endpoint, so only the requests of the signed in user are listed", "Other users requests never appear"],
+    ["Approve rights", "The review modal is opened with canApprove false", "Approve, hold and reject buttons stay hidden for the owner"],
+    ["Stats unused", "The stats response is stored in state but RequestStatsCards is never rendered on this page", "The counters are fetched but not shown"],
+    ["Delete result", "A delete response with success = false is turned into a thrown error and toasted", "The user sees why the cancel failed"],
+    ["Edit status", "The edit payload keeps the current status, but a rejected request is resubmitted with status pending", "A rejected request returns to the approver queue"]
+  ],
+
+  "validation": [
+    ["Area", "Rule", "Component"],
+    ["Business justification", "The description must not be empty after trimming", "EditAssetRequestModal.jsx"],
+    ["Access window", "Start and end date are required, must not be before today and the end date must not precede the start date", "requestAccessUtils.js"],
+    ["Cancel target", "The delete only runs when the selected row has an id", "MyAssetRequests.jsx"],
+    ["Dialog guard", "The cancel dialog cannot be closed while the delete request is in flight", "MyAssetRequests.jsx"]
+  ],
+
+  "assumptions": [
+    ["Item", "Detail"],
+    ["Stats scope", "The stats endpoint returns workspace wide counters while the list is owner scoped, so the two can disagree"],
+    ["Hidden counters", "The stats call happens on every load although no stat cards are rendered on this page"],
+    ["Error surface", "A stats failure is only logged with console.error, the user gets no message"]
+  ]
+}

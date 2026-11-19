@@ -1,0 +1,107 @@
+{
+  "sheet": "Anomalies Overview",
+  "module": "Anomalies Overview",
+  "route": "/pam/anomalies/overview",
+  "roles": "super_admin (ADMINISTER)",
+  "purpose": "The Security Overview page gives an administrator one dashboard of privileged access posture: KPI cards for active sessions, open and critical anomalies, average risk and MFA coverage, session volume and severity mix charts, detection coverage by detector type, a posture score panel and the latest detections, each linking into triage or configuration.",
+
+  "architecture_extra": [
+    ["Component", "Technology / Pattern", "Responsibility"],
+    ["Overview page shell", "Functional React component with a Tailwind layout", "Owns the data, loading and error state and composes the KPI, chart, coverage, posture and recent detection widgets"],
+    ["Single payload fetch", "useCallback plus getApiData against PAM_BACKEND_API.SECURITY_DASHBOARD_OVERVIEW", "One GET call backs every widget on the page"],
+    ["Payload split", "kpis, charts and recent_anomalies are read with empty defaults", "A missing section renders an empty widget instead of failing the page"],
+    ["Charting", "recharts line and pie charts fed by helper built row arrays", "The session volume and severity mix widgets"],
+    ["Refresh trigger", "A reloadKey counter in the useEffect dependency list", "The Refresh button re-runs the fetch without remounting the page"]
+  ],
+
+  "components": [
+    ["Component", "Source / Location", "Frontend Responsibility"],
+    ["SecurityDashboardOverview", "src/components/Anomalies/Overview/SecurityDashboardOverview.jsx", "Owns the data, loading, error and reloadKey state and composes every widget"],
+    ["OverviewKpiCards", "src/components/Anomalies/Overview/OverviewKpiCards.jsx", "Renders the KPI counters and the pulse loading skeleton"],
+    ["SessionVolumeChart", "src/components/Anomalies/Overview/SessionVolumeChart.jsx", "Recharts line chart of the privileged sessions started per hour"],
+    ["SeverityMixChart", "src/components/Anomalies/Overview/SeverityMixChart.jsx", "Recharts pie chart of the anomaly counts per severity"],
+    ["DetectionCoverage", "src/components/Anomalies/Overview/DetectionCoverage.jsx", "Groups the open hits by detector type and links to the configuration page"],
+    ["SecurityPosturePanel", "src/components/Anomalies/Overview/SecurityPosturePanel.jsx", "Scores the posture and renders the score bars"],
+    ["RecentAnomaliesPanel", "src/components/Anomalies/Overview/RecentAnomaliesPanel.jsx", "Lists the latest detections and opens the matching triage detail page"]
+  ],
+
+  "shared_components": [
+    ["Shared Item", "Origin", "Usage"],
+    ["Recharts", "recharts", "Line and pie chart primitives behind the session volume and severity mix widgets"],
+    ["RefreshCw icon", "lucide-react", "Icon on the Refresh button, spinning while the loading flag is true"],
+    ["Link", "react-router-dom", "Navigates from DetectionCoverage to the configuration page and from a recent detection to its detail page"],
+    ["useNavigate", "react-router-dom", "Opens the anomaly detail page when a recent detection row is clicked"]
+  ],
+
+  "workflow_1_title": "3.1 Security Overview Review",
+  "workflow_1": [
+    ["Step", "User Action", "Frontend Processing"],
+    ["1. Open page", "Administrator opens Security Overview", "The useEffect calls fetchOverview, which issues GET /v1/tbpam/security/dashboard/overview and stores the payload"],
+    ["2. Read the KPIs", "Administrator reviews the counters", "OverviewKpiCards renders the kpis object and shows pulse placeholders while loading is true"],
+    ["3. Review the charts", "Administrator checks session volume and severity mix", "SessionVolumeChart and SeverityMixChart build their rows from the charts object and render the recharts visuals"],
+    ["4. Check coverage and posture", "Administrator reviews the detector coverage and the posture score", "DetectionCoverage groups the hits by type and SecurityPosturePanel scores the KPI counters into bands"],
+    ["5. Open a detection", "Administrator clicks a recent anomaly row", "RecentAnomaliesPanel navigates to /pam/anomalies/triage/{id}"],
+    ["6. Refresh", "Administrator clicks Refresh", "The reloadKey increments, the effect re-runs fetchOverview and the Refresh icon spins while loading"]
+  ],
+
+  "workflow_3_title": "3.3 Widget and Refresh Operations",
+  "workflow_3": [
+    ["Operation", "Frontend Behavior"],
+    ["Payload fetch", "A single GET /v1/tbpam/security/dashboard/overview call feeds the KPI cards, both charts, the coverage list, the posture panel and the recent detections"],
+    ["Refresh", "The reloadKey counter is incremented so the same fetch callback runs again from the effect"],
+    ["Load failure", "The catch clears the data, stores a fixed message in error and renders a red banner; no toast is raised"],
+    ["Navigation", "A recent detection row navigates to /pam/anomalies/triage/{id} and the Configure link points at /pam/anomalies/configuration"]
+  ],
+
+  "diagram": "SecurityDashboardOverview.jsx -> getApiData -> GET /v1/tbpam/security/dashboard/overview -> kpis / charts / recent_anomalies -> KPI cards, recharts charts, coverage, posture panel, recent list -> navigate to AnomalyDetail",
+
+  "api_endpoints": [
+    ["Method", "API Constant", "Path Pattern"],
+    ["GET", "PAM_BACKEND_API.SECURITY_DASHBOARD_OVERVIEW", "/v1/tbpam/security/dashboard/overview"],
+    ["GET", "PAM_BACKEND_API.SECURITY_DASHBOARD_OVERVIEW (kpis subset)", "/v1/tbpam/security/dashboard/overview"],
+    ["GET", "PAM_BACKEND_API.SECURITY_DASHBOARD_OVERVIEW (charts subset)", "/v1/tbpam/security/dashboard/overview"],
+    ["GET", "PAM_BACKEND_API.SECURITY_DASHBOARD_OVERVIEW (recent_anomalies subset)", "/v1/tbpam/security/dashboard/overview"]
+  ],
+
+  "api_flow": [
+    ["Layer", "Responsibility"],
+    ["API constants", "src/constants/pam_backend_api.js defines SECURITY_DASHBOARD_OVERVIEW as the only endpoint this page reads"],
+    ["Request helper", "utils/api_new.js exposes getApiData, which prefixes BACKEND_URL from localStorage and sends the access_token and pam_token headers"],
+    ["Response mapping", "The payload is split into kpis, charts and recent_anomalies with empty defaults for missing keys"],
+    ["Read only page", "The page issues no POST, PUT, PATCH or DELETE call of its own"]
+  ],
+
+  "state": [
+    ["State / Handler", "Purpose", "Used In"],
+    ["data", "The overview payload, or null after a failed load", "The kpis, charts and recent_anomalies reads"],
+    ["loading", "Drives the pulse skeletons and the spinning Refresh icon", "OverviewKpiCards, the chart components and the Refresh button"],
+    ["error", "Holds the load failure message", "The red banner above the KPI cards"],
+    ["reloadKey", "Counter incremented by the Refresh button to re-run the effect", "The useEffect dependency of fetchOverview"],
+    ["fetchOverview", "useCallback that performs the GET and sets the data, error and loading state", "The effect on mount and on every reloadKey change"]
+  ],
+
+  "logic": [
+    ["Logic", "Implementation", "Result"],
+    ["Payload split", "The response is split into kpis, charts and recent_anomalies with empty defaults for missing keys", "Every widget renders even when a section of the payload is absent"],
+    ["Posture score", "Score = 100 - min(open,100)*0.15 - critical*8 - min(risk,100)*0.2 + mfa*0.1, clamped to 0-100", "A single number for the current privileged access posture"],
+    ["Posture bands", "A score of 75 or more is Healthy, 50 or more is At risk and anything lower is Critical", "The posture panel colour and label"],
+    ["Chart row building", "The session and severity rows are built by helper functions before they are handed to recharts", "Stable chart input arrays"],
+    ["Loading skeletons", "The cards and charts render pulse placeholders while the loading flag is true", "The page does not flash empty widgets while the payload loads"]
+  ],
+
+  "validation": [
+    ["Area", "Rule", "Component"],
+    ["Error banner", "The banner renders only when the error string is not empty", "SecurityDashboardOverview.jsx"],
+    ["Missing payload keys", "kpis, charts and recent_anomalies fall back to empty objects and arrays", "SecurityDashboardOverview.jsx"],
+    ["Refresh guard", "The Refresh button is disabled while the loading flag is true", "SecurityDashboardOverview.jsx"],
+    ["Navigation guard", "A recent detection is only opened when the row carries an id", "RecentAnomaliesPanel.jsx"],
+    ["Posture clamp", "The computed posture score is clamped into the 0 to 100 range", "overviewUtils.js"]
+  ],
+
+  "assumptions": [
+    ["Item", "Detail"],
+    ["Backend payload", "The endpoint is expected to return kpis, a charts object with sessions_over_time, anomalies_by_severity and anomalies_by_type, plus recent_anomalies"],
+    ["Client side scoring", "The posture score is derived in the browser from the KPI counters, so it can differ from any server side figure"],
+    ["No range control", "The page always renders the payload as returned and offers no interval or time range picker"]
+  ]
+}

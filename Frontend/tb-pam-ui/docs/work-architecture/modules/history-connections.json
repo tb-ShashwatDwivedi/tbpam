@@ -1,0 +1,58 @@
+{
+  "sheet": "History Connections",
+  "title": "tbPAM Frontend - History Connections",
+  "overview": {
+    "Module": "History Connections",
+    "Purpose": "Lists closed PAM sessions with duration, lets an operator replay the session recording, and exports the filtered history to CSV or PDF.",
+    "Route": "/pam/audit/history-connection",
+    "Roles": "super_admin, user (AUDIT permission type; sidebar link is super_admin only)",
+    "Main files": "src/components/Audits/HistoryConnection/HistoryConnection.jsx, src/components/Audits/HistoryConnection/HistoryConnectionHeaderCells.jsx",
+    "Technology": "React 18, Vite, Tailwind, lucide-react, @tb/cybersio-platform-shared, utils/export_logs.js, utils/resolveCoreUrl.js",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Closed session table", "Paginated history of finished sessions: username, connection name, remote host, start time and duration", "Shared Table, max 10 rows per page", "src/components/Audits/HistoryConnection/HistoryConnection.jsx"],
+    ["Search", "DebouncedSearchBox filters by username or host through the Table searchQuery prop", "super_admin, user", "src/components/Audits/HistoryConnection/HistoryConnection.jsx"],
+    ["Time range filter", "1 day / 7 days / 30 days select drives the interval extra param and bumps the reload counter", "super_admin, user", "src/components/Audits/HistoryConnection/HistoryConnection.jsx"],
+    ["Recording playback", "ArrowUpRight opens the recording URL for the row in a new browser tab", "Button shown only when the row carries logs", "src/components/Audits/HistoryConnection/HistoryConnectionHeaderCells.jsx"],
+    ["Export", "Export button calls exportLogs with interval, format (CSV/PDF), search and the filename base history_connections", "super_admin, user", "src/components/Audits/HistoryConnection/HistoryConnection.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "Shared Table issues GET /v1/tbpam/historyConnections with interval and search params and renders HistoryConnectionHeaderCells", "Historical session rows shown"],
+    ["Change time range", "Select onChange -> setExportDays -> setReloadKey+1 -> extraParams memo recomputes -> Table refetches", "List limited to the chosen window"],
+    ["Open recording", "handleRedirect -> resolveCoreUrl().recordingUrl + /{connectionId}/{logId}?token=<pam_token> -> window.open", "Recording opened in a new tab"],
+    ["Export", "handleExport -> exportLogs(EXPORT_HISTORY_CONNECTIONS, {interval, format, search}) -> GET export endpoint -> CSV blob or jsPDF file", "Exported file downloaded"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["History connections list", "GET", "/v1/tbpam/historyConnections", "Paginated closed-session table"],
+    ["Export history connections", "GET", "/v1/tbpam/history-connections-export", "Returns the rows used to build the CSV or PDF file"],
+    ["Resolve core URL", "GET", "/v1/tbpam/resolve-core-url", "Provides recordingUrl used to build the playback link"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Table params", "extraParams is a memo that passes interval: exportDays, while searchQuery is forwarded to the Table separately", "src/components/Audits/HistoryConnection/HistoryConnection.jsx"],
+    ["Duration format", "formatDuration computes endDate - startDate into h/m/s and returns N/A when either bound is missing or the diff is not positive", "src/components/Audits/HistoryConnection/HistoryConnectionHeaderCells.jsx"],
+    ["Recording key", "Only the first key of row.logs is used as the log id; rows without logs render N/A instead of a button", "src/components/Audits/HistoryConnection/HistoryConnectionHeaderCells.jsx"],
+    ["Token in URL", "pam_token is read from localStorage and appended as a query parameter to the recording URL", "src/components/Audits/HistoryConnection/HistoryConnectionHeaderCells.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Stray import", "The header cells file imports `object` from the yup validation library but never uses it", "Remove the import"],
+    ["First log only", "handleRedirect takes Object.keys(row.logs)[0], so extra recordings on the same session are not reachable", "Allow choosing among multiple logs"],
+    ["Silent failure", "A missing auth token or an empty logs object returns without any user-facing message", "Show a toast on failure"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "src/constants/pam_navigation.js route /pam/audit/history-connection -> HistoryConnection.jsx"],
+    ["2", "HistoryConnection.jsx -> shared Table -> GET /v1/tbpam/historyConnections (interval, search)"],
+    ["3", "HistoryConnectionHeaderCells -> resolveCoreUrl -> recordingUrl + token -> window.open recording tab"],
+    ["4", "HistoryConnection.jsx -> exportLogs -> GET /v1/tbpam/history-connections-export -> CSV/PDF download"]
+  ],
+  "diagram": "HistoryConnection.jsx -> shared Table -> GET /v1/tbpam/historyConnections -> rows; header cells -> resolveCoreUrl -> recording tab; exportLogs -> GET /v1/tbpam/history-connections-export",
+  "figure": "Figure 2 - History Connections frontend sequence: interval-filtered list, recording playback link, and CSV/PDF export."
+}

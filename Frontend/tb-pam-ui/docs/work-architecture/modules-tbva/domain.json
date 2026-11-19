@@ -1,0 +1,113 @@
+{
+  "sheet": "Domain",
+  "module": "Domain",
+  "route": "/pam/domain",
+  "roles": "super_admin (ADMINISTER)",
+  "purpose": "Manages the Active Directory integration used by tbPAM. The admin registers an LDAP host, bind credentials and the user and group search settings in a grouped modal form, lists the stored configurations in a table and can edit or delete a configuration. A banner warns that applying the AD configuration can take 15 to 30 seconds.",
+
+  "architecture_extra": [
+    ["Component", "Technology / Pattern", "Responsibility"],
+    ["Configuration table", "Shared Table fed by the fetched config array", "Lists name, LDAP host, port, encryption, user base DN and updated time with a delete action per row"],
+    ["Grouped form", "Section blocks in CreateAdConfiguration.jsx", "Splits the form into Connection, Bind Credentials, User Search and Group Search sections"],
+    ["Form validation", "yup schemas in src/validations/adConfigurationValidation.js", "Separate create and update schemas where the bind password is required only on create"],
+    ["Password masking", "MASKED_PASSWORD constant in CreateAdConfiguration.jsx", "Shows the stored bind password as asterisks and only resends it when the admin types a new value"],
+    ["Delete confirmation", "ConfirmDialog in src/utils/delete_table_item.js", "Explains that deleting removes the database record only and does not revert the applied configuration"]
+  ],
+
+  "components": [
+    ["Component", "Source / Location", "Frontend Responsibility"],
+    ["Domain", "src/components/Syslog/Domain.jsx", "Page shell that loads the configurations, renders the table and owns the add, edit and delete actions"],
+    ["CreateAdConfiguration", "src/components/Syslog/CreateAdConfiguration.jsx", "Modal form for the LDAP connection, bind credentials and the user and group search settings"],
+    ["DomainHeaderCells", "src/components/Syslog/DomainHeaderCells.jsx", "Defines the configuration table columns and wires the per-row delete action"],
+    ["adConfigurationValidation", "src/validations/adConfigurationValidation.js", "Yup schemas and the validateAdConfigurationForm helper used before each write"],
+    ["ConfirmDialog", "src/utils/delete_table_item.js", "Shared confirmation dialog that states what the delete actually removes"]
+  ],
+
+  "shared_components": [
+    ["Shared Item", "Origin", "Usage"],
+    ["Table", "@tb/cybersio-platform-shared", "Paginated configuration grid fed with the fetched rows"],
+    ["Modal", "@tb/cybersio-platform-shared", "Dialog shell that hosts the CreateAdConfiguration form"],
+    ["FormInput", "@tb/cybersio-platform-shared", "Text and password inputs for the LDAP host, bind DN, bind password and DN attributes"],
+    ["FormSelect", "@tb/cybersio-platform-shared", "Selects for the encryption method and the user search scope"],
+    ["Loader", "@tb/cybersio-platform-shared", "Spinner shown while the list is loading or the edit record is fetched"]
+  ],
+
+  "workflow_1_title": "3.1 Active Directory Configuration Lifecycle",
+  "workflow_1": [
+    ["Step", "User Action", "Frontend Processing"],
+    ["1. Open /pam/domain", "Admin opens the domain page", "Domain.jsx calls GET /v1/tbpam/ad-configuration in the mount effect and passes the rows to the shared Table"],
+    ["2. Add a domain", "Admin clicks Add Domain and fills the grouped form", "validateAdConfigurationForm checks the payload and postApiData posts {name, ad_config} to the configuration endpoint"],
+    ["3. Apply latency notice", "Admin waits while the save runs", "A blue banner states that applying the Active Directory configuration may take 15 to 30 seconds"],
+    ["4. Edit a domain", "Admin clicks Edit on the header or on a row", "openEditModal stores the id, the modal fetches the record and mapRecordToForm fills the fields from the nested ad_config"],
+    ["5. Save the edit", "Admin changes a field and saves", "The password is dropped unless a new value was typed and putApiData posts to the configuration endpoint"],
+    ["6. Delete a domain", "Admin clicks the row trash icon and confirms", "deleteApiData calls DELETE /v1/tbpam/ad-configuration/{id} and the reload counter is incremented"]
+  ],
+
+  "workflow_3_title": "3.3 Configuration Table Operations",
+  "workflow_3": [
+    ["Operation", "Frontend Behavior"],
+    ["Add or edit toggle", "When a configuration exists the Add button is replaced by Edit, which opens the first row of the list"],
+    ["Row delete", "The row trash icon opens the shared ConfirmDialog before the delete request is sent"],
+    ["Reload", "After create, edit or delete a reloadKey is incremented and the list is refetched"],
+    ["Edit record load", "In edit mode the modal fetches the record by id and shows a loader until the fields are mapped"],
+    ["Error state", "A failed list request clears the rows and shows the backend message in the error area"]
+  ],
+
+  "diagram": "Domain.jsx -> GET /v1/tbpam/ad-configuration -> shared Table; Modal -> CreateAdConfiguration.jsx -> validateAdConfigurationForm -> POST or PUT /v1/tbpam/ad-configuration -> reload",
+
+  "api_endpoints": [
+    ["Method", "API Constant", "Path Pattern"],
+    ["GET", "API.AD_CONFIGURATION", "/v1/tbpam/ad-configuration"],
+    ["POST", "API.AD_CONFIGURATION", "/v1/tbpam/ad-configuration"],
+    ["GET", "API.AD_CONFIGURATION_BY_ID", "/v1/tbpam/ad-configuration/{id}"],
+    ["PUT", "API.AD_CONFIGURATION_BY_ID", "/v1/tbpam/ad-configuration/{id}"],
+    ["DELETE", "API.AD_CONFIGURATION_BY_ID", "/v1/tbpam/ad-configuration/{id}"]
+  ],
+
+  "api_flow": [
+    ["Layer", "Responsibility"],
+    ["API constants", "src/constants/pam_backend_api.js holds the AD configuration list and per-id paths"],
+    ["API helper", "src/utils/api_new.js wraps axios in getApiData, postApiData, putApiData and deleteApiData"],
+    ["Page fetch", "fetchConfigurations in Domain.jsx owns the list request and the error message"],
+    ["Modal fetch", "CreateAdConfiguration.jsx reads one record by id and maps the nested ad_config object into the form"],
+    ["Validation", "src/validations/adConfigurationValidation.js runs the create or update schema before each write"]
+  ],
+
+  "state": [
+    ["State / Handler", "Purpose", "Used In"],
+    ["configs / loading / error", "Fetched configuration rows, the loader flag and the inline error message", "src/components/Syslog/Domain.jsx"],
+    ["reloadKey", "Counter incremented after every write so the list request runs again", "src/components/Syslog/Domain.jsx"],
+    ["isFormOpen / editId", "Modal visibility and the id of the configuration being edited", "src/components/Syslog/Domain.jsx"],
+    ["deleteDialogOpen / pendingDelete", "Visibility of the confirm dialog and the record queued for deletion", "src/components/Syslog/Domain.jsx"],
+    ["formData / errors", "All LDAP fields of the configuration plus the per-field error map", "src/components/Syslog/CreateAdConfiguration.jsx"],
+    ["fetching", "Loader shown while the edit record is fetched for the modal", "src/components/Syslog/CreateAdConfiguration.jsx"]
+  ],
+
+  "logic": [
+    ["Logic", "Implementation", "Result"],
+    ["Payload shape", "The request body is {name, ad_config} with the LDAP settings nested inside ad_config", "src/components/Syslog/CreateAdConfiguration.jsx"],
+    ["Password handling", "On edit the bind password is dropped unless the admin typed a value different from the mask", "src/components/Syslog/CreateAdConfiguration.jsx"],
+    ["Form defaults", "Defaults are port 389, encryption none, sAMAccountName, subtree scope, objectClass=user and objectClass=group, cn and member attributes", "src/components/Syslog/CreateAdConfiguration.jsx"],
+    ["Record mapping", "mapRecordToForm reads the nested ad_config object and restores the masked password placeholder", "src/components/Syslog/CreateAdConfiguration.jsx"],
+    ["Reload counter", "After create, edit or delete a reloadKey is incremented and the list is refetched", "src/components/Syslog/Domain.jsx"],
+    ["Single configuration hint", "When a configuration exists the Add button is replaced by Edit, which opens the first row", "src/components/Syslog/Domain.jsx"]
+  ],
+
+  "validation": [
+    ["Area", "Rule", "Component"],
+    ["Configuration name", "Required and trimmed", "src/validations/adConfigurationValidation.js"],
+    ["LDAP host", "Required and trimmed", "src/validations/adConfigurationValidation.js"],
+    ["LDAP port", "Required number between 1 and 65535", "src/validations/adConfigurationValidation.js"],
+    ["Encryption method", "Required and limited to none, ssl or starttls", "src/validations/adConfigurationValidation.js"],
+    ["Search scope and filters", "User search scope is limited to subtree, one or base and the DN and filter fields are all required", "src/validations/adConfigurationValidation.js"],
+    ["Bind password", "Required on create and optional on update because the stored value is masked", "src/validations/adConfigurationValidation.js"]
+  ],
+
+  "assumptions": [
+    ["Item", "Detail"],
+    ["Delete is record only", "The confirm dialog states the applied configuration is not reverted, so the backend keeps the live LDAP settings"],
+    ["No list search", "The table has pagination but no search box or filter props"],
+    ["Password travels in clear text", "ldapSearchBindPassword is posted in the JSON body and is only omitted when it was left unchanged"],
+    ["Error handling is console based", "Fetch failures are logged with console.error and only the message is shown inline"]
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "sheet": "Workflow Policies",
+  "title": "tbPAM Frontend - Workflow Policies",
+  "overview": {
+    "Module": "Workflow Policies",
+    "Purpose": "Shows the asset access request workflow audit trail with status filtering, search and a read-only log detail modal.",
+    "Route": "/pam/workbench/workflow-policies",
+    "Roles": "super_admin, user (ADMINISTER permission type)",
+    "Main files": "src/components/WorkBench/WorkflowPolicies.jsx, src/components/WorkBench/workflow/AssetRequestWorkflowLogsHeaderCells.jsx, src/components/WorkBench/workflow/WorkflowLogDetailModal.jsx",
+    "Technology": "React 18, Vite, Tailwind, @tb/cybersio-platform-shared (Table, DebouncedSearchBox), lucide-react",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Workflow log table", "Lists request ID, asset, action, status, timestamp and a view action per audit row", "Admin nav item 'Workflow Policies'", "src/components/WorkBench/WorkflowPolicies.jsx"],
+    ["Status filter", "Dropdown of All, Pending, Approved, Rejected and On Hold passed to the table as the status param", "Filter change also bumps the refresh key", "src/components/WorkBench/WorkflowPolicies.jsx"],
+    ["Debounced search", "Search over request ID, asset, user or comments through the shared search box", "Free text", "src/components/WorkBench/WorkflowPolicies.jsx"],
+    ["Log detail modal", "Opens the selected log row in a modal for full inspection", "No extra request, uses the already loaded row", "src/components/WorkBench/workflow/WorkflowLogDetailModal.jsx"],
+    ["Manual refresh", "Refresh button increments the refresh key so the table reloads", "Page level action", "src/components/WorkBench/WorkflowPolicies.jsx"],
+    ["Empty state", "Table emptyMessage reads 'No workflow logs found'", "Shared Table prop", "src/components/WorkBench/WorkflowPolicies.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "Table mounts with apiEndpoint PAM_BACKEND_API.ASSET_REQUEST_LOGS_ENDPOINT -> GET /v1/tbpam/asset-requests/logs", "Workflow audit rows rendered"],
+    ["Search", "DebouncedSearchBox -> setLogsSearchQuery -> table refetch with the search term", "Filtered audit rows"],
+    ["Status filter", "select onChange -> setLogsStatusFilter + refresh key bump -> extraParams {status} sent", "Rows filtered by status"],
+    ["View log", "View action -> setSelectedLog + open modal -> WorkflowLogDetailModal renders the row", "Detail modal shown"],
+    ["Refresh", "Refresh button -> refresh key increment -> table refetch", "Audit rows reloaded"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Workflow log list", "GET", "/v1/tbpam/asset-requests/logs", "Asset request workflow audit rows"],
+    ["Filtered log query", "GET", "/v1/tbpam/asset-requests/logs?page=&limit=&search=&status=", "Same endpoint with pagination, search and status filter"],
+    ["Log detail view", "NA (client side)", "NA", "WorkflowLogDetailModal renders the already fetched row, no extra call"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Extra params", "extraParams is memoised from logsStatusFilter and sent to the shared Table", "src/components/WorkBench/WorkflowPolicies.jsx"],
+    ["Refresh strategy", "A numeric refresh key is used instead of a refetch call to reload the table", "src/components/WorkBench/WorkflowPolicies.jsx"],
+    ["Column memoisation", "Column definitions are memoised on the stable handleViewLog callback", "src/components/WorkBench/WorkflowPolicies.jsx"],
+    ["Modal state", "Closing the modal clears selectedLog so stale rows are not shown", "src/components/WorkBench/WorkflowPolicies.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Page vs content", "The page is titled 'Workflow Policies' but only renders workflow activity logs, no policy configuration", "Align the title or add the policy screen"],
+    ["No detail fetch", "The detail modal only shows the columns already loaded in the list row", "Fetch full log detail if deeper fields are needed"],
+    ["No error surface", "Request failures are handled by the shared Table, no local error toast exists", "Add toast on fetch failure"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "WorkflowPolicies.jsx -> shared Table -> apiClient -> GET /v1/tbpam/asset-requests/logs -> audit rows"],
+    ["2", "WorkflowPolicies.jsx -> AssetRequestWorkflowLogsHeaderCells -> columns -> View action"],
+    ["3", "View action -> WorkflowLogDetailModal -> renders the selected log row"]
+  ],
+  "diagram": "WorkflowPolicies -> Table -> apiClient -> GET /v1/tbpam/asset-requests/logs -> rows -> view action -> WorkflowLogDetailModal",
+  "figure": "Figure 1 - Workflow Policies frontend flow: audit trail listing, filtering and log detail modal"
+}

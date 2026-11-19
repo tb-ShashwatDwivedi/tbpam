@@ -1,0 +1,61 @@
+{
+  "sheet": "Anomaly Detail",
+  "title": "tbPAM Frontend - Anomaly Detail",
+  "overview": {
+    "Module": "Anomaly Detail",
+    "Purpose": "Show one anomaly in full: description, detection method, metadata, recommended action and context, with acknowledge, resolve and reopen actions.",
+    "Route": "/pam/anomalies/triage/:id",
+    "Roles": "super_admin (ADMINISTER)",
+    "Main files": "src/components/Anomalies/Triage/AnomalyDetail.jsx, src/components/Anomalies/Triage/anomalyTriageUtils.js",
+    "Technology": "React 18, Vite, Tailwind, react-hot-toast, @tb/cybersio-platform-shared Loader, getApiData/patchApiData (src/utils/api_new.js)",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Anomaly header", "Formatted anomaly type with severity and status badges and the detected-at time", "super_admin", "src/components/Anomalies/Triage/AnomalyDetail.jsx"],
+    ["Description and detection", "Description text, the detection method for the type and the observed event", "super_admin", "src/components/Anomalies/Triage/AnomalyDetail.jsx"],
+    ["Detection metadata", "Cards for threshold, observed value, time window in minutes and connection ID", "super_admin", "src/components/Anomalies/Triage/AnomalyDetail.jsx"],
+    ["Recommended action", "The backend recommended action rendered in a highlighted box", "super_admin", "src/components/Anomalies/Triage/AnomalyDetail.jsx"],
+    ["Take Action panel", "Acknowledge, Mark resolved and Reopen buttons that patch the anomaly status", "super_admin", "src/components/Anomalies/Triage/AnomalyDetail.jsx"],
+    ["Context panel", "Privileged user, user ID, session, connection ID, auto action, resolved at and fingerprint", "super_admin", "src/components/Anomalies/Triage/AnomalyDetail.jsx"],
+    ["Loading and error states", "Shared Loader while fetching; a red error banner with a Back to anomalies link on failure", "super_admin", "src/components/Anomalies/Triage/AnomalyDetail.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "useParams id -> useEffect -> fetchAnomaly() -> getApiData(ANOMALY_BY_ID(id)) -> setAnomaly", "Full anomaly record rendered"],
+    ["Acknowledge", "updateStatus('acknowledged') -> patchApiData(ANOMALY_BY_ID(id), {status}) -> toast -> fetchAnomaly()", "Status badge changes to acknowledged"],
+    ["Mark resolved", "updateStatus('resolved') -> patchApiData -> toast -> fetchAnomaly()", "Status badge changes to resolved"],
+    ["Reopen", "updateStatus('open') -> patchApiData -> toast -> fetchAnomaly()", "Status badge changes back to open"],
+    ["Back to anomalies", "ArrowLeft button -> navigate('/pam/anomalies/triage')", "Triage list page opens"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Anomaly detail", "GET", "/v1/tbpam/security/anomalies/{id}", "Full anomaly record rendered by the page"],
+    ["Detection metadata source", "GET", "/v1/tbpam/security/anomalies/{id}", "metadata object -> threshold, observed, window and connection ID cards"],
+    ["Update anomaly status", "PATCH", "/v1/tbpam/security/anomalies/{id}", "Acknowledge, resolve or reopen the anomaly"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Guarded status update", "updateStatus ignores calls while actionLoading is true and refetches the record after a successful PATCH", "src/components/Anomalies/Triage/AnomalyDetail.jsx"],
+    ["Connection ID visibility", "The connection ID is hidden for type unusual_session_volume because that detector aggregates sessions per user", "src/components/Anomalies/Triage/AnomalyDetail.jsx"],
+    ["Detection method map", "DETECTION_METHOD_BY_TYPE maps an anomaly type to explanatory text with a generic rule-based fallback", "src/components/Anomalies/Triage/anomalyTriageUtils.js"],
+    ["Active action state", "The action button matching the current status is highlighted and disabled", "src/components/Anomalies/Triage/AnomalyDetail.jsx"],
+    ["Error message source", "The banner prefers err.response.data.message and falls back to a fixed sentence", "src/components/Anomalies/Triage/AnomalyDetail.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Action-taken button is commented out", "The disabled 'Action already taken' control exists in the source but is commented out", "Restore it if the action_taken status is emitted"],
+    ["Observed event repeats the description", "The 'Observed event' section renders anomaly.description a second time", "Render the dedicated observed-event field"],
+    ["Status changes carry no comment", "The PATCH body holds only the status and the page shows no history of earlier decisions", "Add an optional comment field and a decision history"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "AnomalyDetail.jsx -> useParams -> getApiData -> GET /v1/tbpam/security/anomalies/{id} -> header, metadata and context panels"],
+    ["2", "AnomalyDetail.jsx -> patchApiData -> PATCH /v1/tbpam/security/anomalies/{id} -> toast -> fetchAnomaly() re-read"],
+    ["3", "AnomalyDetail.jsx -> navigate('/pam/anomalies/triage') -> AnomalyTriage.jsx"]
+  ],
+  "diagram": "AnomalyDetail.jsx -> getApiData -> GET /v1/tbpam/security/anomalies/{id} -> detail panels; updateStatus -> PATCH /v1/tbpam/security/anomalies/{id} -> toast -> refetch",
+  "figure": "Figure 3 - Anomaly Detail frontend sequence: read one anomaly, patch its status, then return to the triage list"
+}

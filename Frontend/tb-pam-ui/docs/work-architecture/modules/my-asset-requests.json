@@ -1,0 +1,64 @@
+{
+  "sheet": "My Asset Requests",
+  "title": "tbPAM Frontend - My Asset Requests",
+  "overview": {
+    "Module": "My Asset Requests",
+    "Purpose": "Lets a requester track, review, edit and cancel their own submitted asset access requests.",
+    "Route": "/pam/asset-requests/my-requests",
+    "Roles": "user, auditor (workbench request roles, WORKBENCH permission type)",
+    "Main files": "src/components/RequestAccess/MyAssetRequests.jsx, src/components/RequestAccess/RequestListHeaderCells.jsx, src/components/RequestAccess/AssetRequestReviewModal.jsx, src/components/RequestAccess/EditAssetRequestModal.jsx",
+    "Technology": "React 18, Vite, Tailwind, @tb/cybersio-platform-shared (Table, DebouncedSearchBox), react-hot-toast, lucide-react, utils/api_new.js, utils/delete_table_item.js",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Request list", "Shows request ID, asset, user, justification, access period, priority, status and actions", "Owner scoped endpoint", "src/components/RequestAccess/RequestListHeaderCells.jsx"],
+    ["Debounced search", "Search over request ID, asset or justification", "Free text", "src/components/RequestAccess/MyAssetRequests.jsx"],
+    ["Status filter", "Status is sent to the endpoint as an extra param, empty for all", "Filter state only, no stat cards rendered", "src/components/RequestAccess/MyAssetRequests.jsx"],
+    ["Review modal", "Opens the selected request in read only mode, canApprove is false", "Owner sees no approve buttons", "src/components/RequestAccess/AssetRequestReviewModal.jsx"],
+    ["Edit request", "Edit modal updates justification, dates, priority and comment of a pending request", "Owner action", "src/components/RequestAccess/EditAssetRequestModal.jsx"],
+    ["Cancel request", "Confirm dialog then DELETE on the request id", "Owner action", "src/components/RequestAccess/MyAssetRequests.jsx"],
+    ["Status badges", "statusLabel and statusBadgeClass map pending, approved, rejected, hold and expired", "Shared helpers from requestAccessUtils", "src/utils/requestAccessUtils.js"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "useEffect -> fetchStats -> GET asset-requests/stats; Table mounts -> GET asset-requests/mine", "Stats stored and request rows rendered"],
+    ["Status filter", "Status card value mapped to extraParams {status} -> table refetch", "Rows filtered by status"],
+    ["Review", "Action -> setReviewRequest + open AssetRequestReviewModal -> GET request logs for that request id", "Request detail shown"],
+    ["Edit", "Action -> EditAssetRequestModal -> PUT asset-requests/{id}", "Request updated and list refreshed"],
+    ["Cancel", "ConfirmDialog -> DELETE asset-requests/{id} -> toast -> refresh", "Request removed from the list"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Request stats", "GET", "/v1/tbpam/asset-requests/stats", "Total, pending, approved, rejected and hold counters"],
+    ["My requests", "GET", "/v1/tbpam/asset-requests/mine", "Request list rows with search, status and pagination"],
+    ["Request logs", "GET", "/v1/tbpam/asset-requests/logs?request_id={requestId}", "History shown inside the review modal"],
+    ["Update status", "PATCH", "/v1/tbpam/asset-requests/{id}/status", "Status change with comment from the review modal"],
+    ["Edit request", "PUT", "/v1/tbpam/asset-requests/{id}", "Save edited request fields"],
+    ["Cancel request", "DELETE", "/v1/tbpam/asset-requests/{id}", "Cancel the request"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Owner scope", "The table reads the mine endpoint so only the signed-in user requests are listed", "src/components/RequestAccess/MyAssetRequests.jsx"],
+    ["Approve rights", "The review modal is opened with canApprove false, so status actions stay hidden", "src/components/RequestAccess/MyAssetRequests.jsx"],
+    ["Stats unused", "Stats are fetched into state but RequestStatsCards is never rendered on this page", "src/components/RequestAccess/MyAssetRequests.jsx"],
+    ["Error handling", "deleteApiData results with success false are converted into thrown errors and toasted", "src/components/RequestAccess/MyAssetRequests.jsx"],
+    ["Refresh", "A reloadKey drives both the stats refetch and the table refreshTrigger", "src/components/RequestAccess/MyAssetRequests.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Stats hidden", "The request stats endpoint is called on every load but the stat cards are not rendered", "Render the cards or drop the call"],
+    ["Shared counters", "The stats endpoint is global, so counters may not match this user list", "Confirm backend scoping for the stats endpoint"],
+    ["No error toast on stats", "Stats failures are only logged with console.error", "Add a toast for observability"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "MyAssetRequests.jsx -> getApiData -> GET asset-requests/stats -> requestStats state"],
+    ["2", "MyAssetRequests.jsx -> shared Table -> GET /v1/tbpam/asset-requests/mine -> request rows"],
+    ["3", "Row actions -> AssetRequestReviewModal (GET logs, PATCH status) / EditAssetRequestModal (PUT) / ConfirmDialog (DELETE)"]
+  ],
+  "diagram": "MyAssetRequests -> Table -> GET /v1/tbpam/asset-requests/mine -> rows -> review/edit/cancel modals -> GET logs, PATCH status, PUT, DELETE",
+  "figure": "Figure 1 - My Asset Requests frontend flow: owner scoped list, review, edit and cancel"
+}

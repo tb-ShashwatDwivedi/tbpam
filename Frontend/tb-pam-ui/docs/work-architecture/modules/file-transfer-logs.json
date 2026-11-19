@@ -1,0 +1,59 @@
+{
+  "sheet": "File Transfer Logs",
+  "title": "tbPAM Frontend - File Transfer Logs",
+  "overview": {
+    "Module": "File Transfer Logs",
+    "Purpose": "Tracks SFTP file transfers with summary counters for uploads, downloads, success and failure, plus action filtering and CSV/PDF export.",
+    "Route": "/pam/sftp-file-transfer-audit-logs",
+    "Roles": "super_admin (AUDIT permission type)",
+    "Main files": "src/components/Syslog/SftpFileTransferAuditLogs/SftpFileTransferAuditLogs.jsx, src/components/Syslog/SftpFileTransferAuditLogs/SftpFileTransferHeaderCells.jsx",
+    "Technology": "React 18, Vite, Tailwind, react-hot-toast, lucide-react, @tb/cybersio-platform-shared, utils/api_new.js, utils/export_logs.js",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Transfer summary strip", "Inline counters for total transfers, uploads, downloads, completed, failed and total bytes transferred", "Counters refetched on range change and refresh", "src/components/Syslog/SftpFileTransferAuditLogs/SftpFileTransferAuditLogs.jsx"],
+    ["Transfer log table", "User, asset with remote host, action badge, file name, size, status and timestamp columns", "Shared Table, 10 rows per page", "src/components/Syslog/SftpFileTransferAuditLogs/SftpFileTransferAuditLogs.jsx"],
+    ["Action filter", "All / Upload / Download select maps onto the transfer_type extra param of the table query", "super_admin", "src/components/Syslog/SftpFileTransferAuditLogs/SftpFileTransferAuditLogs.jsx"],
+    ["Search", "Debounced search across username, asset or file name", "super_admin", "src/components/Syslog/SftpFileTransferAuditLogs/SftpFileTransferAuditLogs.jsx"],
+    ["Export", "Export calls exportLogs against the sftp-export endpoint with interval, format, status and search", "CSV or PDF output", "src/components/Syslog/SftpFileTransferAuditLogs/SftpFileTransferAuditLogs.jsx"],
+    ["Refresh", "Refresh button increments the reload counter, which re-fetches both the stats and the table", "super_admin", "src/components/Syslog/SftpFileTransferAuditLogs/SftpFileTransferAuditLogs.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "useEffect -> GET /v1/tbpam/sftp-file-logs/stats with interval -> counters; shared Table -> GET /v1/tbpam/sftp-file-logs -> rows", "Stats strip and transfer rows shown"],
+    ["Change range or action", "Select onChange -> setExportDays / setActionFilter + reload counter -> extraParams memo recomputes -> table and stats refetch", "Filtered list and matching counters"],
+    ["Export", "handleExport -> exportLogs(EXPORT_SFTP, {interval, format, status: actionFilter, search}) -> GET -> CSV blob or jsPDF file", "Exported file downloaded"],
+    ["Stats failure", "Catch reads error.response.data.message, shows a toast and leaves the previous counter values in place", "Error toast with stale counters"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["SFTP transfer logs", "GET", "/v1/tbpam/sftp-file-logs", "Paginated file transfer rows"],
+    ["SFTP transfer stats", "GET", "/v1/tbpam/sftp-file-logs/stats", "Summary counters for the selected interval"],
+    ["Export SFTP logs", "GET", "/v1/tbpam/sftp-export", "Returns the rows used to build the CSV or PDF export"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Filter key mapping", "The action filter is sent as transfer_type for the table query but as status for the export query", "src/components/Syslog/SftpFileTransferAuditLogs/SftpFileTransferAuditLogs.jsx"],
+    ["Stats shape", "The stats response is stored verbatim, so the counter labels match the backend field names such as total_transfers and total_bytes_transferred", "src/components/Syslog/SftpFileTransferAuditLogs/SftpFileTransferAuditLogs.jsx"],
+    ["Byte formatting", "Column sizes use a 1024 based unit ladder with one decimal, while the summary strip shows the raw byte count with a B suffix", "src/components/Syslog/SftpFileTransferAuditLogs/SftpFileTransferHeaderCells.jsx"],
+    ["Action badge", "transfer_type is lowercased and anything other than upload is rendered as Download", "src/components/Syslog/SftpFileTransferAuditLogs/SftpFileTransferHeaderCells.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Filter key mismatch", "The table query uses transfer_type while the export sends the same value as status, so the export filter may not apply", "Align both to transfer_type"],
+    ["Action badge fallback", "Any transfer_type other than upload is displayed as Download, so unknown values look like downloads", "Render an explicit unknown label"],
+    ["Default range differs", "This page defaults to the 7 day window while the other log pages default to 1 day", "Harmless but inconsistent across pages"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "src/constants/pam_navigation.js route /pam/sftp-file-transfer-audit-logs -> SftpFileTransferAuditLogs.jsx"],
+    ["2", "SftpFileTransferAuditLogs.jsx -> getApiData -> GET /v1/tbpam/sftp-file-logs/stats -> summary counters"],
+    ["3", "SftpFileTransferAuditLogs.jsx -> shared Table -> GET /v1/tbpam/sftp-file-logs (interval, transfer_type, search)"],
+    ["4", "SftpFileTransferAuditLogs.jsx -> exportLogs -> GET /v1/tbpam/sftp-export -> CSV/PDF download"]
+  ],
+  "diagram": "SftpFileTransferAuditLogs.jsx -> getApiData -> GET /v1/tbpam/sftp-file-logs/stats -> counters; shared Table -> GET /v1/tbpam/sftp-file-logs -> rows; exportLogs -> GET /v1/tbpam/sftp-export",
+  "figure": "Figure 5 - File Transfer Logs frontend sequence: stats and list fetches sharing the interval filter, plus CSV/PDF export."
+}

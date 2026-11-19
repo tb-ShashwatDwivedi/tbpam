@@ -1,0 +1,107 @@
+{
+  "sheet": "Active Sessions",
+  "module": "Active Sessions",
+  "route": "/pam/anomalies/sessions",
+  "roles": "super_admin (ADMINISTER)",
+  "purpose": "The Active Sessions page monitors the privileged sessions live across the jump servers. Stat cards show the active and high risk session counts, the average risk score and the protocols in use, a status chip narrows the table to active or ended sessions, and a search box filters by user and server. Each row carries a risk gauge and a power action that terminates the session after a confirmation.",
+
+  "architecture_extra": [
+    ["Component", "Technology / Pattern", "Responsibility"],
+    ["Page shell", "Functional React component with a Tailwind layout", "Owns the stats, filter, search and terminate state and composes the cards, chips and table"],
+    ["Stats fetch", "useCallback plus getApiData against PAM_BACKEND_API.SECURITY_SESSION_STATS", "Fetches the counters and the high risk threshold"],
+    ["List fetch", "Shared Table with apiEndpoint PAM_BACKEND_API.SECURITY_SESSIONS_LIST", "Owns the GET for the rows and the pagination"],
+    ["Risk threshold", "stats.high_risk_threshold with a fallback of 50", "Drives the risk badge and ring colour of every row"],
+    ["Termination", "ConfirmDialog plus patchApiData with a JSON Patch body", "Kills the connection behind the selected session"],
+    ["Reload key", "A single counter drives the stats effect and the Table refreshTrigger", "One filter change refreshes the cards and the rows together"]
+  ],
+
+  "components": [
+    ["Component", "Source / Location", "Frontend Responsibility"],
+    ["ActiveSessions", "src/components/Anomalies/ActiveSessions/ActiveSessions.jsx", "Owns the page state, the stats fetch and the terminate handler"],
+    ["SessionStatsCards", "src/components/Anomalies/ActiveSessions/SessionStatsCards.jsx", "Active, high risk, average risk and protocol counters"],
+    ["SessionFilterChips", "src/components/Anomalies/ActiveSessions/SessionFilterChips.jsx", "All, active and ended chips that filter the table by status"],
+    ["ActiveSessionsHeaderCells", "src/components/Anomalies/ActiveSessions/ActiveSessionsHeaderCells.jsx", "Column factory with the risk gauge and the terminate action"],
+    ["sessionUtils", "src/components/Anomalies/ActiveSessions/sessionUtils.js", "Risk level classification and the session status filter constants"]
+  ],
+
+  "shared_components": [
+    ["Shared Item", "Origin", "Usage"],
+    ["Table", "@tb/cybersio-platform-shared", "Fetches SECURITY_SESSIONS_LIST, paginates with max={10} and renders the session rows"],
+    ["DebouncedSearchBox", "@tb/cybersio-platform-shared", "Debounced search over the user and the server fields"],
+    ["ConfirmDialog", "src/utils/delete_table_item.js", "Confirmation dialog for the terminate action"],
+    ["toast", "react-hot-toast", "Success and error feedback for the terminate call"]
+  ],
+
+  "workflow_1_title": "3.1 Live Session Monitoring Workflow",
+  "workflow_1": [
+    ["Step", "User Action", "Frontend Processing"],
+    ["1. Open page", "Administrator opens Active Sessions", "The effect calls fetchStats, which issues GET /v1/tbpam/security/sessions/stats, and the Table issues GET /v1/tbpam/security/sessions"],
+    ["2. Read the counters", "Administrator reviews the stat cards", "SessionStatsCards renders the counters and the risk threshold is read from stats.high_risk_threshold with a fallback of 50"],
+    ["3. Narrow the list", "Administrator clicks a status chip", "The filter state changes, the reloadKey increments and the Table refetches with the status param"],
+    ["4. Search", "Administrator types in the search box", "DebouncedSearchBox writes searchQuery, which the Table forwards as a query parameter"],
+    ["5. Terminate a session", "Administrator clicks the power action on a row", "The column handler stores the row and opens the ConfirmDialog with the user and the server name"],
+    ["6. Confirm", "Administrator confirms the termination", "handleConfirmTerminate patches the kill connection endpoint with a JSON Patch remove body and refreshes the table"]
+  ],
+
+  "workflow_3_title": "3.3 Table and Termination Operations",
+  "workflow_3": [
+    ["Operation", "Frontend Behavior"],
+    ["Kill payload", "Termination sends the JSON Patch document [{op:'remove', path:'/{session id}'}] to the kill connection endpoint"],
+    ["Risk threshold", "The high risk threshold comes from stats.high_risk_threshold and falls back to 50"],
+    ["Risk level", "getRiskLevel compares the row risk_score with the threshold to pick the badge and the ring colour"],
+    ["Terminate guard", "handleConfirmTerminate returns early when pendingSession has no id and the cancel action is blocked while the call runs"],
+    ["Row identity", "The reconnect count is shown under the user name only when it is greater than zero"]
+  ],
+
+  "diagram": "ActiveSessions.jsx -> getApiData -> GET /v1/tbpam/security/sessions/stats -> stat cards; shared Table -> GET /v1/tbpam/security/sessions -> rows; ConfirmDialog -> PATCH /v1/tbpam/kill-connection",
+
+  "api_endpoints": [
+    ["Method", "API Constant", "Path Pattern"],
+    ["GET", "PAM_BACKEND_API.SECURITY_SESSION_STATS", "/v1/tbpam/security/sessions/stats"],
+    ["GET", "PAM_BACKEND_API.SECURITY_SESSIONS_LIST", "/v1/tbpam/security/sessions"],
+    ["PATCH", "PAM_BACKEND_API.DELETE_CONNECTION", "/v1/tbpam/kill-connection"]
+  ],
+
+  "api_flow": [
+    ["Layer", "Responsibility"],
+    ["API constants", "src/constants/pam_backend_api.js defines SECURITY_SESSION_STATS, SECURITY_SESSIONS_LIST and the shared DELETE_CONNECTION kill endpoint"],
+    ["Request helper", "utils/api_new.js exposes getApiData and patchApiData, which prefix BACKEND_URL from localStorage and send the access_token and pam_token headers"],
+    ["Shared Table client", "@tb/cybersio-platform-shared api (axios) performs the list GET and returns response.data"],
+    ["Termination body", "The kill endpoint expects a JSON Patch array, and the page sends a single remove operation for the session id"]
+  ],
+
+  "state": [
+    ["State / Handler", "Purpose", "Used In"],
+    ["stats", "The session stats payload, or null after a failed load", "SessionStatsCards and the risk threshold"],
+    ["searchQuery", "Debounced search term over the user and the server fields", "The Table searchQuery prop"],
+    ["statusFilter", "Selected status chip, all by default", "tableExtraParams"],
+    ["reloadKey", "Counter that re-triggers the stats effect and the table refresh", "The useEffect dependency and the Table refreshTrigger"],
+    ["terminateOpen and pendingSession", "Whether the confirmation dialog is open and the session row it applies to", "The ConfirmDialog open and message props and the kill payload"],
+    ["terminateLoading", "Blocks a second call and disables the cancel action while the kill runs", "handleConfirmTerminate and the cancel handler"]
+  ],
+
+  "logic": [
+    ["Logic", "Implementation", "Result"],
+    ["Kill payload", "Termination sends a JSON Patch document [{op:'remove', path:'/{session id}'}] to the kill endpoint", "The backend removes the connection behind the session"],
+    ["Risk threshold", "The high risk threshold comes from stats.high_risk_threshold and falls back to 50", "The risk level of every row is scored against the same limit"],
+    ["Risk level", "getRiskLevel compares the row risk_score with the threshold to pick the badge and the ring colour", "Rows are colour coded by risk"],
+    ["Terminate guard", "handleConfirmTerminate returns early when pendingSession has no id and cancel is blocked while the call runs", "No request is sent for an incomplete selection"],
+    ["Row identity", "The reconnect count is shown under the user name only when it is greater than zero", "Clean user cells without a meaningless zero"]
+  ],
+
+  "validation": [
+    ["Area", "Rule", "Component"],
+    ["Filter values", "The all chip maps to an empty status parameter so no status filter is sent", "ActiveSessions.jsx"],
+    ["Terminate precondition", "handleConfirmTerminate returns early when the pending session has no id", "ActiveSessions.jsx"],
+    ["Cancel guard", "The cancel handler does nothing while terminateLoading is true", "ActiveSessions.jsx ConfirmDialog onCancel"],
+    ["Success check", "The success toast is raised only when the response carries status 200, which patchApiData does not return", "ActiveSessions.jsx"],
+    ["Empty list", "The table shows the empty message No active sessions found when no row matches", "ActiveSessions.jsx Table emptyMessage"]
+  ],
+
+  "assumptions": [
+    ["Item", "Detail"],
+    ["Backend payload", "Stats are expected to expose the session counters and high_risk_threshold, and rows to expose id, username, server_name, risk_score, protocol, duration and status"],
+    ["Manual monitoring", "The list only refreshes on demand or after a filter change; there is no polling interval unlike the file pages"],
+    ["Silent stats failure", "A failed stats call is only logged and clears the cards, while the table keeps its own error handling"]
+  ]
+}

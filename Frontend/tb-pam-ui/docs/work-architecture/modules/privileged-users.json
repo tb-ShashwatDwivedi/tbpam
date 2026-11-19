@@ -1,0 +1,60 @@
+{
+  "sheet": "Privileged Users",
+  "title": "tbPAM Frontend - Privileged Users",
+  "overview": {
+    "Module": "Privileged Users",
+    "Purpose": "List privileged accounts with their live sessions and open anomaly badges, and show the selected user's servers, sessions and anomalies in a detail pane.",
+    "Route": "/pam/anomalies/privileged-users",
+    "Roles": "super_admin (ADMINISTER)",
+    "Main files": "src/components/Anomalies/PrivilegedUsers/PrivilegedUsers.jsx, src/components/Anomalies/PrivilegedUsers/PrivilegedUserList.jsx",
+    "Technology": "React 18, Vite, Tailwind, react-router-dom, getApiData (src/utils/api_new.js), Promise.allSettled for per-user counts",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["User stat cards", "Summary counters for privileged accounts such as totals, active and suspended users", "super_admin", "src/components/Anomalies/PrivilegedUsers/PrivilegedUserStatsCards.jsx"],
+    ["User list pane", "Scrollable list of privileged accounts with initials avatar, role, status and badges", "super_admin", "src/components/Anomalies/PrivilegedUsers/PrivilegedUserList.jsx"],
+    ["Badge counts", "Red badge with the open anomaly count and a live session counter per user", "super_admin", "src/components/Anomalies/PrivilegedUsers/PrivilegedUserList.jsx"],
+    ["User detail pane", "Clearance, status, assigned servers, sessions and anomalies for the selected account", "super_admin", "src/components/Anomalies/PrivilegedUsers/PrivilegedUserDetail.jsx"],
+    ["Search", "Text search on the user list; the term is debounced by 350 ms before the list is refetched", "super_admin", "src/components/Anomalies/PrivilegedUsers/PrivilegedUsers.jsx"],
+    ["Pagination", "Server-side page and limit parameters with total record and total page counts", "super_admin", "src/components/Anomalies/PrivilegedUsers/PrivilegedUsers.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "useEffect -> fetchStats() -> GET /v1/tbpam/security/users/stats; fetchUsers() -> GET /v1/tbpam/security/users?page&limit", "Stat cards and the user list render"],
+    ["Auto-select", "After the list loads, selectedId keeps the current selection or falls back to the first row", "Detail pane shows the first user by default"],
+    ["Select a user", "List item click -> setSelectedId(user.id) -> fetchUserDetail(id) -> GET /v1/tbpam/security/users/{id}", "Detail pane shows that user"],
+    ["Search", "Typing -> 350 ms debounce -> setSearchQuery + setPage(0) -> list refetch with search param", "List narrowed to the search term"],
+    ["Change page", "handlePageChange -> setPage -> list refetch with the new page number", "Next slice of users loaded"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Privileged user stats", "GET", "/v1/tbpam/security/users/stats", "Summary counters on the stat cards"],
+    ["Privileged user list", "GET", "/v1/tbpam/security/users", "Paginated user list with optional search parameter"],
+    ["Privileged user detail", "GET", "/v1/tbpam/security/users/{id}", "Detail pane and the fallback badge counts"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["List query", "page and limit come from URLSearchParams and search is added only when the trimmed term is not empty", "src/components/Anomalies/PrivilegedUsers/PrivilegedUsers.jsx"],
+    ["Count enrichment", "Counts come from the list payload when open_anomalies and live_sessions are present, otherwise one detail call per missing user", "src/components/Anomalies/PrivilegedUsers/PrivilegedUsers.jsx"],
+    ["Stale response guard", "A requestId counter discards count results from a superseded page load", "src/components/Anomalies/PrivilegedUsers/PrivilegedUsers.jsx"],
+    ["Partial failure handling", "Promise.allSettled keeps one failing detail call from breaking the badge counts for the rest of the page", "src/components/Anomalies/PrivilegedUsers/PrivilegedUsers.jsx"],
+    ["Counting rules", "countOpenAnomalies counts status open; countLiveSessions counts status active", "src/components/Anomalies/PrivilegedUsers/privilegedUserUtils.js"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["N plus one detail calls", "When the list payload omits the counts, one detail request is fired for each of the listed users", "Return the counts in the list response"],
+    ["Selection resets on filter change", "After a search or page change the selection falls back to the first row of the new result set", "Keep the selection if the user is still present"],
+    ["Stats failure is silent", "A failed stats call is only logged and nulls the cards", "Show a toast when the stats call fails"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "PrivilegedUsers.jsx -> getApiData -> GET /v1/tbpam/security/users/stats -> PrivilegedUserStatsCards"],
+    ["2", "PrivilegedUsers.jsx -> getApiData -> GET /v1/tbpam/security/users?page&limit&search -> PrivilegedUserList"],
+    ["3", "PrivilegedUsers.jsx -> getApiData -> GET /v1/tbpam/security/users/{id} -> PrivilegedUserDetail and badge counts"]
+  ],
+  "diagram": "PrivilegedUsers.jsx -> getApiData -> GET /v1/tbpam/security/users/stats and /v1/tbpam/security/users -> PrivilegedUserList -> selectedId -> GET /v1/tbpam/security/users/{id} -> PrivilegedUserDetail",
+  "figure": "Figure 5 - Privileged Users frontend sequence: load stats and the paginated list, pick a user, then load that user's detail"
+}

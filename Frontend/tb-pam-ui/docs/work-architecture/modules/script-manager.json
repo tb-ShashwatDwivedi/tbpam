@@ -1,0 +1,66 @@
+{
+  "sheet": "Script Manager",
+  "title": "tbPAM Frontend - Script Manager",
+  "overview": {
+    "Module": "Script Manager",
+    "Purpose": "Create, edit, run and delete automation scripts across assigned assets and review script execution history with success and failure counters.",
+    "Route": "/pam/script-manager",
+    "Roles": "super_admin (ADMINISTER)",
+    "Main files": "src/components/ScriptManager/ScriptManager.jsx, src/components/ScriptManager/CreateScriptModal.jsx, src/components/ScriptManager/ExecutionDetailsModal.jsx",
+    "Technology": "React 18, Vite, Tailwind, @tb/cybersio-platform-shared (Table, DebouncedSearchBox), react-hot-toast, src/utils/api_new.js",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Stats cards", "Total scripts, total executions, total failed and total success from the script dashboard", "super_admin", "src/components/ScriptManager/ScriptManager.jsx"],
+    ["Two tabs", "Scripts and Execution History, each with its own searchable paginated table", "super_admin", "src/components/ScriptManager/ScriptManager.jsx"],
+    ["Date range filter", "1d, 7d and 30d select sent as the interval extraParam to the dashboard and both tables", "super_admin", "src/components/ScriptManager/ScriptManager.jsx"],
+    ["New Script modal", "Creates or edits a script with its content and the target asset selection", "super_admin", "src/components/ScriptManager/CreateScriptModal.jsx"],
+    ["Run script", "Row action posts the script asset ids to the run endpoint and reports the outcome with a toast", "super_admin", "src/components/ScriptManager/ScriptManager.jsx"],
+    ["Delete script", "Confirm dialog then DELETE on the script, followed by a table refresh", "super_admin", "src/components/ScriptManager/ScriptManager.jsx"],
+    ["Execution details", "Modal showing the stored details of a selected execution history record", "super_admin", "src/components/ScriptManager/ExecutionDetailsModal.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "useEffect -> scriptDashboard() -> getApiData(/v1/tbpam/script/dashboard, {interval}) -> setScriptDash", "Four stat cards rendered"],
+    ["List scripts", "Table apiEndpoint /v1/tbpam/script with searchQuery and extraParams {interval}", "Script rows rendered"],
+    ["Create script", "CreateScriptModal -> postApiData(/v1/tbpam/script/create) or putApiData(/v1/tbpam/script/update/{id}) -> onSuccess -> refreshKey", "Script table refreshed"],
+    ["Run script", "handleRunClick -> postApiData(/v1/tbpam/script/run/{id}, {asset_ids}) -> status 200 toast -> refreshKey", "Run result toast shown"],
+    ["Delete script", "ConfirmDeleteModal -> deleteApiData(/v1/tbpam/script/delete/{id}) -> status 200 -> refreshKey", "Script removed from the list"],
+    ["Review history", "Execution History tab -> Table apiEndpoint /v1/tbpam/script/history -> row click -> ExecutionDetailsModal", "Execution details shown"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Script dashboard counters", "GET", "/v1/tbpam/script/dashboard", "The four stat cards"],
+    ["List scripts", "GET", "/v1/tbpam/script", "Scripts tab table"],
+    ["List script executions", "GET", "/v1/tbpam/script/history", "Execution History tab table"],
+    ["Create a script", "POST", "/v1/tbpam/script/create", "New Script modal"],
+    ["Update a script", "PUT", "/v1/tbpam/script/update/{id}", "Editing an existing script in the modal"],
+    ["Run a script", "POST", "/v1/tbpam/script/run/{id}", "Run action with the asset_ids body"],
+    ["Delete a script", "DELETE", "/v1/tbpam/script/delete/{id}", "Delete confirm dialog"],
+    ["List selectable assets", "GET", "/v1/tbpam/workbench/assets?page=0&limit=5000", "Asset picker in the Create Script modal"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Refresh key", "A single refreshKey counter re-fetches the dashboard and re-triggers both tables", "src/components/ScriptManager/ScriptManager.jsx"],
+    ["Run precondition", "Run is blocked with a toast when the script has no assets, so asset_ids is never sent empty", "src/components/ScriptManager/ScriptManager.jsx"],
+    ["Interval parameter", "timeRange is sent as interval to the dashboard and passed as extraParams to both tables", "src/components/ScriptManager/ScriptManager.jsx"],
+    ["Asset selection", "Assets are loaded from the workbench endpoint with limit 5000 and narrowed by the SSH workbench params", "src/components/ScriptManager/CreateScriptModal.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Unused seed data", "The scripts state is initialised with DUMMY_SCRIPTS from ./data but the table always renders from the API", "Remove the seed data or use it as a loading placeholder"],
+    ["Unused run modal", "RunScriptModal.jsx is not imported anywhere; running is done directly from the table row action", "Remove it or wire it in as the run flow"],
+    ["Failed run styling", "The Total Failed card always renders its icon in red even though its color map entry is emerald", "Drive the icon colour from the failure count"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "ScriptManager.jsx -> scriptDashboard() -> getApiData -> GET /v1/tbpam/script/dashboard -> stat cards"],
+    ["2", "ScriptManager.jsx -> Table (apiEndpoint /v1/tbpam/script) -> shared Table fetch -> script rows -> row actions"],
+    ["3", "ScriptManager.jsx -> CreateScriptModal.jsx -> postApiData / putApiData -> /v1/tbpam/script/create | /v1/tbpam/script/update/{id}"]
+  ],
+  "diagram": "ScriptManager.jsx -> getApiData -> GET /v1/tbpam/script/dashboard -> stat cards; Table -> GET /v1/tbpam/script | /v1/tbpam/script/history -> rows; row actions -> POST run | DELETE script",
+  "figure": "Figure 6 - Script Manager frontend sequence: load the counters, browse scripts, then create, run and delete them"
+}

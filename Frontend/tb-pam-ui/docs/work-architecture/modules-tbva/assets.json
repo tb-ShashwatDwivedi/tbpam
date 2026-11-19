@@ -1,0 +1,385 @@
+{
+  "sheet": "Assets",
+  "module": "Assets",
+  "route": "/pam/assets",
+  "roles": "super_admin (ADMINISTER) - route guarded by ADMIN_ROLES = [tbpamadmin]",
+  "purpose": "Register PAM assets as connections. The page loads the connection catalogue, filters it into platform categories and shares it through a React context. The Host panel lists assets in a paginated table with edit and delete actions.",
+  "architecture_extra": [
+    [
+      "Component",
+      "Technology / Pattern",
+      "Responsibility"
+    ],
+    [
+      "Catalogue sharing",
+      "React context (HostPlatformsContext)",
+      "Publishes the platform lists and the node list to the host panel and the asset form"
+    ],
+    [
+      "List rendering",
+      "Shared Table from @tb/cybersio-platform-shared",
+      "Paginated asset grid fed by the ASSET_PLATFORM endpoint with search and refresh support"
+    ],
+    [
+      "Validation",
+      "yup schemas in src/validations",
+      "Asset name and connection parameter rules run before each write"
+    ],
+    [
+      "Attribute encoding",
+      "src/utils/timeRestrictionUtils.js",
+      "Serialises time slots and host lists into guac-restrict-* attributes"
+    ],
+    [
+      "Notifications",
+      "react-hot-toast",
+      "Reports create, update and delete outcomes"
+    ]
+  ],
+  "components": [
+    [
+      "Component",
+      "Source / Location",
+      "Frontend Responsibility"
+    ],
+    [
+      "Assets",
+      "src/components/Assets/Assets.jsx",
+      "Loads the connection catalogue and node list, splits them by category and publishes them through HostPlatformsContext"
+    ],
+    [
+      "Host",
+      "src/components/Assets/Host/Host.jsx",
+      "Renders the host asset table with the search box, the create button and the row actions"
+    ],
+    [
+      "AssetsForm",
+      "src/components/Assets/AssetsForm.jsx",
+      "Modal form for create and edit that builds the connection payload with protocol parameters and restrictions"
+    ],
+    [
+      "EditHost",
+      "src/components/Assets/Host/EditHost.jsx",
+      "Loads one connection record and reuses the AssetsForm modal in edit mode"
+    ],
+    [
+      "AssetsBulkUpload",
+      "src/components/Assets/AssetsBulkUpload.jsx",
+      "Parses a CSV of connections, validates each row and posts it with a per-row progress report"
+    ],
+    [
+      "HostHeaderCells",
+      "src/components/Assets/Host/HostHeaderCells.jsx",
+      "Defines the asset list columns and wires the per-row edit and delete icon handlers"
+    ],
+    [
+      "HostPlatformsContext",
+      "src/components/Assets/Assets.jsx",
+      "Carries the platform lists and the node list down to the Host panel and the asset form"
+    ]
+  ],
+  "shared_components": [
+    [
+      "Shared Item",
+      "Origin",
+      "Usage"
+    ],
+    [
+      "LinearAccordion",
+      "@tb/cybersio-platform-shared",
+      "Accordion shell that hosts the asset category panels; only the host entry is enabled"
+    ],
+    [
+      "Table",
+      "@tb/cybersio-platform-shared",
+      "Paginated asset grid with pagination, refreshTrigger and searchQuery support"
+    ],
+    [
+      "DebouncedSearchBox",
+      "@tb/cybersio-platform-shared",
+      "Debounced filter for the asset list"
+    ],
+    [
+      "Modal",
+      "@tb/cybersio-platform-shared",
+      "Dialog shell for the asset form and the bulk uploader"
+    ],
+    [
+      "FormInput / FormSelect / FormRadio",
+      "@tb/cybersio-platform-shared",
+      "Name, hostname, port and credential inputs plus the protocol picker"
+    ],
+    [
+      "Loader",
+      "@tb/cybersio-platform-shared",
+      "Spinner shown while the catalogue or a single record is loading"
+    ]
+  ],
+  "workflow_1_title": "3.1 Asset Lifecycle",
+  "workflow_1": [
+    [
+      "Step",
+      "User Action",
+      "Frontend Processing"
+    ],
+    [
+      "1. Open /pam/assets",
+      "User navigates to the asset page",
+      "Assets.jsx fetches the connection catalogue and the node list and LinearAccordion renders the host asset panel"
+    ],
+    [
+      "2. Open the create form",
+      "User clicks Create",
+      "AssetsForm opens with type host and receives the host platform and node options from the context"
+    ],
+    [
+      "3. Create an asset",
+      "User fills the form and saves",
+      "validateAssetForm runs, postApiData posts to /v1/tbpam/connections and a success toast is shown"
+    ],
+    [
+      "4. Edit an asset",
+      "User clicks the row edit icon",
+      "EditHost loads GET /connections/{id} and the AssetsForm modal is rendered prefilled"
+    ],
+    [
+      "5. Bulk import",
+      "User picks a CSV file",
+      "parseCSV splits the rows, validateAssetForm checks each row and every valid row is posted to /v1/tbpam/connections"
+    ],
+    [
+      "6. Delete an asset",
+      "User clicks the row trash icon",
+      "ConfirmDialog opens and handleDeleteRow issues DELETE /connections/{uuid} then the refresh trigger is toggled"
+    ]
+  ],
+  "workflow_3_title": "3.3 Asset Table Operations",
+  "workflow_3": [
+    [
+      "Operation",
+      "Frontend Behavior"
+    ],
+    [
+      "Search",
+      "DebouncedSearchBox updates searchQuery and the shared Table applies it to the connection list request"
+    ],
+    [
+      "Edit",
+      "The row edit icon loads the connection record and opens the prefilled AssetsForm modal"
+    ],
+    [
+      "Delete",
+      "A ConfirmDialog collects the connection uuid and handleDeleteRow wraps the DELETE call with toasts"
+    ],
+    [
+      "Refresh",
+      "setReload toggles the boolean that is handed to the Table as refreshTrigger after a write"
+    ],
+    [
+      "Platform filter",
+      "One GET of /connections is filtered client side into host, web, database, device and cloud platform lists"
+    ]
+  ],
+  "diagram": "Host.jsx -> AssetsForm -> validateAssetForm -> postApiData -> POST /v1/tbpam/connections or PUT /v1/tbpam/connections/{id} -> shared Table refreshes from GET /v1/tbpam/connections",
+  "api_endpoints": [
+    [
+      "Method",
+      "API Constant",
+      "Path Pattern"
+    ],
+    [
+      "GET",
+      "API.ASSET_PLATFORM",
+      "/v1/tbpam/connections"
+    ],
+    [
+      "GET",
+      "API.NODES",
+      "/v1/tbpam/nodes"
+    ],
+    [
+      "GET",
+      "API.EDIT_HOST",
+      "/v1/tbpam/connections/{id}"
+    ],
+    [
+      "POST",
+      "API.CREATE_CONNECTION",
+      "/v1/tbpam/connections"
+    ],
+    [
+      "PUT",
+      "API.EDIT_HOST",
+      "/v1/tbpam/connections/{id}"
+    ],
+    [
+      "DELETE",
+      "API.DELETE_HOST",
+      "/v1/tbpam/connections/{uuid}"
+    ],
+    [
+      "GET",
+      "API.SEARCH_CONNECTIONS",
+      "/v1/tbpam/connections?page={page}&limit={limit}&search={search}"
+    ]
+  ],
+  "api_flow": [
+    [
+      "Layer",
+      "Responsibility"
+    ],
+    [
+      "API constants",
+      "src/constants/pam_backend_api.js holds the connections and nodes paths"
+    ],
+    [
+      "API helper",
+      "utils/api_new.js wraps axios in getApiData, postApiData and putApiData"
+    ],
+    [
+      "Validation",
+      "validateAssetForm in src/validations/assetValidation.js runs before each write"
+    ],
+    [
+      "Parameter builder",
+      "src/utils/timeRestrictionUtils.js serialises the time slots and host lists into guac-restrict-* attributes"
+    ],
+    [
+      "Context",
+      "Assets.jsx owns the platform split and publishes it through HostPlatformsContext"
+    ]
+  ],
+  "state": [
+    [
+      "State / Handler",
+      "Purpose",
+      "Used In"
+    ],
+    [
+      "hostPlatforms / webPlatforms / databasePlatforms",
+      "Connection catalogue split by category value",
+      "src/components/Assets/Assets.jsx"
+    ],
+    [
+      "devicePlatforms / cloudPlatforms",
+      "Remaining category splits of the same catalogue payload",
+      "src/components/Assets/Assets.jsx"
+    ],
+    [
+      "nodes",
+      "Node options offered in the asset form",
+      "src/components/Assets/Assets.jsx"
+    ],
+    [
+      "processing",
+      "Toggles the loader while the node list request is in flight",
+      "src/components/Assets/Assets.jsx"
+    ],
+    [
+      "formValues",
+      "Name, protocol, hostname, port, username, password and the SFTP flag of the asset",
+      "src/components/Assets/AssetsForm.jsx"
+    ],
+    [
+      "loginRestrictions",
+      "Allowed and denied time slots and hosts that are written as attributes",
+      "src/components/Assets/AssetsForm.jsx"
+    ],
+    [
+      "isOpen / isEdit / hostId / reload",
+      "Modal visibility, edit target and refresh trigger for the Host panel",
+      "src/components/Assets/Host/Host.jsx"
+    ]
+  ],
+  "logic": [
+    [
+      "Logic",
+      "Implementation",
+      "Result"
+    ],
+    [
+      "Platform split",
+      "One GET of /connections is filtered client side into host, web, database, device and cloud platform lists",
+      "src/components/Assets/Assets.jsx"
+    ],
+    [
+      "Context sharing",
+      "HostPlatformsContext carries the platform lists and the node list down to the Host panel",
+      "src/components/Assets/Assets.jsx"
+    ],
+    [
+      "Parameter building",
+      "DB-shell connections get a db-type and read-only parameter set and RDP adds ignore-cert",
+      "src/components/Assets/AssetsForm.jsx"
+    ],
+    [
+      "Restriction encoding",
+      "Time slots are serialised and host lists joined by comma into guac-restrict-* attributes",
+      "src/utils/timeRestrictionUtils.js"
+    ],
+    [
+      "Bulk validation",
+      "Each CSV row is validated with validateAssetForm before it is posted",
+      "src/components/Assets/AssetsBulkUpload.jsx"
+    ],
+    [
+      "Delete helper",
+      "handleDeleteRow wraps the DELETE call with success and error toasts and a refresh callback",
+      "src/utils/delete_table_item.js"
+    ]
+  ],
+  "validation": [
+    [
+      "Area",
+      "Rule",
+      "Component"
+    ],
+    [
+      "Asset name",
+      "Required and trimmed",
+      "src/validations/assetValidation.js"
+    ],
+    [
+      "Protocol",
+      "Optional; the form offers ssh, rdp, vnc, telnet, kubernetes and dbshell",
+      "src/components/Assets/AssetsForm.jsx"
+    ],
+    [
+      "Connection parameters",
+      "Hostname, port, username, password and enable-sftp are all optional in the schema",
+      "src/validations/assetValidation.js"
+    ],
+    [
+      "CSV protocol list",
+      "The bulk uploader accepts only kubernetes, vnc, ssh, telnet and rdp, so a dbshell row is rejected",
+      "src/components/Assets/AssetsBulkUpload.jsx"
+    ],
+    [
+      "Silent validation failure",
+      "When validateAssetForm fails the asset form only console.logs the errors instead of showing a toast",
+      "src/components/Assets/AssetsForm.jsx"
+    ]
+  ],
+  "assumptions": [
+    [
+      "Item",
+      "Detail"
+    ],
+    [
+      "Only the host panel is enabled",
+      "The Device, Database, Cloud and Web entries of the accordion are commented out in Assets.jsx"
+    ],
+    [
+      "Protocol mismatch",
+      "The form offers dbshell but the CSV bulk uploader accepts only kubernetes, vnc, ssh, telnet and rdp"
+    ],
+    [
+      "Silent validation failure",
+      "When validateAssetForm fails the asset form only console.logs the errors, unlike the toast used for request failures"
+    ],
+    [
+      "Ip column",
+      "HostHeaderCells renders row.ip but the create and edit payload only sends parameters.hostname"
+    ]
+  ]
+}
