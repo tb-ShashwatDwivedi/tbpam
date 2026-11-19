@@ -1,0 +1,104 @@
+{
+  "sheet": "Command Request",
+  "module": "Command Request",
+  "route": "/pam/command-request",
+  "roles": "user, auditor (route roles WORKBENCH_REQUEST_ROLES, permissionType WORKBENCH, workbenchRequestOnly)",
+  "purpose": "Lets a user pick an SSH asset they already have access to and submit a command access request. While the command is typed, a debounced restriction check asks the backend whether the command is restricted for the asset and whether it is already approved, and the submit button stays disabled until the command qualifies.",
+
+  "architecture_extra": [
+    ["Component", "Technology / Pattern", "Responsibility"],
+    ["Asset scope", "Table extraParams protocol=ssh and user_scoped=true", "Lists only SSH connections the signed in user may already read"],
+    ["Restriction check", "Debounced GET on every command change", "Runs 400 ms after the last keystroke and reports restricted and already_approved flags"],
+    ["Request submission", "Modal with local form state", "Re-runs the restriction check, then posts the command request payload"]
+  ],
+
+  "components": [
+    ["Component", "Source / Location", "Frontend Responsibility"],
+    ["CommandRequest", "src/components/AssetPolicies/CommandRequest/CommandRequest.jsx", "Page shell with the heading, refresh button, search box and the asset table"],
+    ["CommandRequestHeaderCells", "src/components/AssetPolicies/CommandRequest/CommandRequestHeaderCells.jsx", "Asset columns and the row action that opens the command form"],
+    ["CommandRequestModal", "src/components/AssetPolicies/CommandRequest/CommandRequestModal.jsx", "Command form with justification, command text, priority and comment"],
+    ["requestAccessUtils", "src/utils/requestAccessUtils.js", "COMMAND_REQUEST_WORKBENCH_PARAMS with protocol ssh and user_scoped true"],
+    ["PAM_BACKEND_API", "src/constants/pam_backend_api.js", "Holds the workbench assets, restriction check and command request paths"]
+  ],
+
+  "shared_components": [
+    ["Shared Item", "Origin", "Usage"],
+    ["Table", "@tb/cybersio-platform-shared", "Server paginated asset list, 10 rows per page, column selector hidden"],
+    ["DebouncedSearchBox", "@tb/cybersio-platform-shared", "Free text search over asset name, id or protocol"],
+    ["Modal, FormInput, FormSelect, FormTextarea", "@tb/cybersio-platform-shared", "Command form container and the typed form fields with error messages"],
+    ["react-hot-toast", "npm package", "Error and success feedback for the submission and the restriction check"]
+  ],
+
+  "workflow_1_title": "3.1 Command Request Submission",
+  "workflow_1": [
+    ["Step", "User Action", "Frontend Processing"],
+    ["1. Open page", "User opens Command Request", "Table mounts with apiEndpoint PAM_BACKEND_API.WORKBENCH and extraParams protocol=ssh, user_scoped=true"],
+    ["2. Search", "User types an asset name", "DebouncedSearchBox updates searchQuery and the table refetches with the term"],
+    ["3. Open form", "User clicks the row action", "The asset is stored in selectedAsset and CommandRequestModal opens, the form is reset to empty values"],
+    ["4. Type a command", "User types the command text", "A 400 ms debounce triggers GET /v1/tbpam/command-requests/restriction/check with asset_id and command"],
+    ["5. Read the verdict", "Frontend stores the check result", "commandRestricted and commandAlreadyApproved are set and the restriction message is displayed"],
+    ["6. Submit", "User submits the form", "The restriction check runs again, POST /v1/tbpam/command-requests/ stores the request with type Command and the list reloads"]
+  ],
+
+  "workflow_3_title": "3.3 Table Operations",
+  "workflow_3": [
+    ["Operation", "Frontend Behavior"],
+    ["Search", "Debounced free text search passed to the table as searchQuery"],
+    ["Pagination", "Server side pagination with 10 rows per page (max=10)"],
+    ["Row action", "Opens the command request form for the selected asset"],
+    ["Manual refresh", "The refresh button increments the reload key that drives the table refreshTrigger"],
+    ["Column selector", "showColumnSelector is false, so the asset columns are fixed"]
+  ],
+
+  "diagram": "CommandRequest -> shared Table -> GET /v1/tbpam/workbench/assets (protocol=ssh) -> asset rows -> CommandRequestModal -> restriction check -> POST /v1/tbpam/command-requests/",
+
+  "api_endpoints": [
+    ["Method", "API Constant", "Path Pattern"],
+    ["GET", "PAM_BACKEND_API.WORKBENCH", "/v1/tbpam/workbench/assets?protocol=ssh&user_scoped=true"],
+    ["GET", "PAM_BACKEND_API.COMMAND_REQUEST_RESTRICTION_CHECK", "/v1/tbpam/command-requests/restriction/check?asset_id={assetId}&command={command}"],
+    ["POST", "PAM_BACKEND_API.CREATE_ASSET_REQUESTS_COMMAND", "/v1/tbpam/command-requests/"]
+  ],
+
+  "api_flow": [
+    ["Layer", "Responsibility"],
+    ["API constants", "PAM_BACKEND_API in src/constants/pam_backend_api.js holds the asset, restriction and create command paths"],
+    ["HTTP helper", "getApiData and postApiData in src/utils/api_new.js send the restriction check and the submission"],
+    ["Shared Table", "The table requests the workbench assets with the protocol and user_scoped extra parameters"],
+    ["Modal state", "The modal owns the form fields, the debounce timer and the two restriction flags"]
+  ],
+
+  "state": [
+    ["State / Handler", "Purpose", "Used In"],
+    ["searchQuery", "Debounced search term passed to the table", "CommandRequest.jsx"],
+    ["reloadKey", "Bumped by the refresh button to reload the asset table", "CommandRequest.jsx"],
+    ["selectedAsset and modalOpen", "Hold the asset for the command form and the modal visibility", "CommandRequest.jsx"],
+    ["formData", "Holds description, priority, command and comment of the command form", "CommandRequestModal.jsx"],
+    ["commandRestricted and commandAlreadyApproved", "Flags returned by the restriction check that gate the submit button", "CommandRequestModal.jsx"],
+    ["restrictionLoading and restrictionMessage", "Track the pending restriction check and the message shown to the user", "CommandRequestModal.jsx"]
+  ],
+
+  "logic": [
+    ["Logic", "Implementation", "Result"],
+    ["Command scope", "Only a command that the backend reports as restricted can be requested", "Unrestricted commands are rejected with the backend message"],
+    ["Debounce", "The restriction check runs 400 ms after the last keystroke and the timer is cleared on unmount", "No request is fired for every single character"],
+    ["Double check", "The restriction endpoint is called again right before the POST", "The submitted command is verified against the current ACL state"],
+    ["Payload", "The request is sent with type Command, status pending, asset id, name, description, priority and command", "The approver receives a pending command request"],
+    ["Submit gate", "Submit stays disabled while the check is loading, when the command is unrestricted or already approved", "An invalid command cannot be submitted"]
+  ],
+
+  "validation": [
+    ["Area", "Rule", "Component"],
+    ["Business justification", "The description must not be empty after trimming", "CommandRequestModal.jsx"],
+    ["Command text", "The command field must not be empty after trimming", "CommandRequestModal.jsx"],
+    ["Restriction state", "The command must be reported as restricted for the asset by the check endpoint", "CommandRequestModal.jsx"],
+    ["Already approved", "A command the backend reports as already approved cannot be requested again", "CommandRequestModal.jsx"],
+    ["Asset selection", "The submit is refused with a toast when no asset identifier is present", "CommandRequestModal.jsx"]
+  ],
+
+  "assumptions": [
+    ["Item", "Detail"],
+    ["Asset scope", "The table uses protocol=ssh with user_scoped=true, so only SSH assets the user already reads are offered"],
+    ["Check failure", "A failed restriction check leaves the flags null, which does not block typing"],
+    ["Dead code", "The AssetStatsCards block is commented out in the page component, so no counters are rendered"]
+  ]
+}

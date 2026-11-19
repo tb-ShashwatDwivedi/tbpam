@@ -1,0 +1,107 @@
+{
+  "sheet": "Privileged Users",
+  "module": "Privileged Users",
+  "route": "/pam/anomalies/privileged-users",
+  "roles": "super_admin (ADMINISTER)",
+  "purpose": "The Privileged Users page lists the privileged accounts with their live session count and open anomaly badge. Selecting an account loads a detail pane showing the clearance, the status, the assigned servers, the sessions and the anomalies of that user. The list is paginated on the server and the search field is debounced before the list is refetched with the search parameter.",
+
+  "architecture_extra": [
+    ["Component", "Technology / Pattern", "Responsibility"],
+    ["Page shell", "Functional React component with a Tailwind layout", "Owns the stats, list, search, paging and selection state"],
+    ["Split pane layout", "A fixed width list pane beside a flexible detail pane", "Shows the user list and the selected user at the same time"],
+    ["Stats fetch", "useCallback plus getApiData against PAM_BACKEND_API.SECURITY_USER_STATS", "Fetches the summary counters for the stat cards"],
+    ["List fetch", "getApiData with URLSearchParams for page, limit and search", "Loads one page of privileged users and its pagination metadata"],
+    ["Count enrichment", "Promise.allSettled over one detail call per user missing counts", "Fills the badge counts when the list payload omits them"],
+    ["Debounced search", "useEffect with a 350 ms timeout and a useRef timer", "Commits the search term and resets the page"]
+  ],
+
+  "components": [
+    ["Component", "Source / Location", "Frontend Responsibility"],
+    ["PrivilegedUsers", "src/components/Anomalies/PrivilegedUsers/PrivilegedUsers.jsx", "Owns the stats, list, selection and detail state"],
+    ["PrivilegedUserStatsCards", "src/components/Anomalies/PrivilegedUsers/PrivilegedUserStatsCards.jsx", "Summary counters for the privileged accounts"],
+    ["PrivilegedUserList", "src/components/Anomalies/PrivilegedUsers/PrivilegedUserList.jsx", "Scrollable list with the avatar, role, status, badges and the pager"],
+    ["PrivilegedUserDetail", "src/components/Anomalies/PrivilegedUsers/PrivilegedUserDetail.jsx", "Clearance, status, assigned servers, sessions and anomalies of the selected user"],
+    ["privilegedUserUtils", "src/components/Anomalies/PrivilegedUsers/privilegedUserUtils.js", "Page size and the open anomaly and live session counters"]
+  ],
+
+  "shared_components": [
+    ["Shared Item", "Origin", "Usage"],
+    ["getApiData", "src/utils/api_new.js", "Performs the stats, the list and the detail GET requests"],
+    ["RefreshCw icon", "lucide-react", "Icon on the Refresh button, spinning while the stats or the list load"],
+    ["React timers", "React useEffect and useRef", "Implement the 350 ms search debounce and clear the timer on unmount"],
+    ["Tailwind alert blocks", "Local layout classes", "The list and the detail panes render their own error messages"]
+  ],
+
+  "workflow_1_title": "3.1 Privileged User Review Workflow",
+  "workflow_1": [
+    ["Step", "User Action", "Frontend Processing"],
+    ["1. Open page", "Administrator opens Privileged Users", "One effect fetches GET /v1/tbpam/security/users/stats and another fetches GET /v1/tbpam/security/users with the page and limit params"],
+    ["2. Read the counters", "Administrator reviews the stat cards", "PrivilegedUserStatsCards renders the stats payload and shows placeholders while the load runs"],
+    ["3. Auto select", "Administrator arrives at the page", "After the list loads the selection keeps the current user when it is still present and otherwise falls back to the first row"],
+    ["4. Select a user", "Administrator clicks a user in the list", "handleSelect stores the user id and the effect issues GET /v1/tbpam/security/users/{id} for the detail pane"],
+    ["5. Search", "Administrator types in the search field", "A 350 ms timer commits the term, resets the page to 0 and refetches the list with the search parameter"],
+    ["6. Change page", "Administrator moves to the next page", "handlePageChange stores the page number and the list is refetched with it"]
+  ],
+
+  "workflow_3_title": "3.3 List, Count and Selection Operations",
+  "workflow_3": [
+    ["Operation", "Frontend Behavior"],
+    ["List query", "page and limit come from URLSearchParams and search is added only when the trimmed term is not empty"],
+    ["Count enrichment", "Counts come from the list payload when open_anomalies and live_sessions are present, otherwise one detail call is fired per missing user"],
+    ["Stale response guard", "A requestId counter discards count results from a superseded page load"],
+    ["Partial failure handling", "Promise.allSettled keeps one failing detail call from breaking the badge counts for the rest of the page"],
+    ["Counting rules", "countOpenAnomalies counts status open and countLiveSessions counts status active"]
+  ],
+
+  "diagram": "PrivilegedUsers.jsx -> getApiData -> GET /v1/tbpam/security/users/stats and /v1/tbpam/security/users -> PrivilegedUserList -> selectedId -> GET /v1/tbpam/security/users/{id} -> PrivilegedUserDetail",
+
+  "api_endpoints": [
+    ["Method", "API Constant", "Path Pattern"],
+    ["GET", "PAM_BACKEND_API.SECURITY_USER_STATS", "/v1/tbpam/security/users/stats"],
+    ["GET", "PAM_BACKEND_API.SECURITY_USERS_LIST", "/v1/tbpam/security/users"],
+    ["GET", "PAM_BACKEND_API.SECURITY_USER_BY_ID(id)", "/v1/tbpam/security/users/{id}"]
+  ],
+
+  "api_flow": [
+    ["Layer", "Responsibility"],
+    ["API constants", "src/constants/pam_backend_api.js defines SECURITY_USER_STATS, SECURITY_USERS_LIST and SECURITY_USER_BY_ID"],
+    ["Request helper", "utils/api_new.js exposes getApiData, which prefixes BACKEND_URL from localStorage and sends the access_token and pam_token headers"],
+    ["Query assembly", "The list URL is built with URLSearchParams carrying page, limit and the optional trimmed search term"],
+    ["Pagination metadata", "The list response pagination block supplies totalRecords and totalPages, which fall back to the row count and to 1"]
+  ],
+
+  "state": [
+    ["State / Handler", "Purpose", "Used In"],
+    ["stats", "The privileged user counters, or null", "PrivilegedUserStatsCards"],
+    ["users", "The current page of privileged user rows", "PrivilegedUserList"],
+    ["searchInput and searchQuery", "The live search field value and the debounced term that drives the request", "PrivilegedUserList and the list query"],
+    ["page", "Zero based page index of the list", "The list query and the pager"],
+    ["selectedId and userDetail", "The id of the user shown in the detail pane and the loaded detail record for that user", "The detail fetch and PrivilegedUserDetail"],
+    ["anomalyCounts and liveCounts", "Per user badge counts keyed by the user id", "The badges in PrivilegedUserList"]
+  ],
+
+  "logic": [
+    ["Logic", "Implementation", "Result"],
+    ["List query", "page and limit come from URLSearchParams and search is added only when the trimmed term is not empty", "No empty search parameter is sent"],
+    ["Count enrichment", "Counts come from the list payload when open_anomalies and live_sessions are present, otherwise one detail call per missing user", "Badges appear even when the list omits the counts"],
+    ["Stale response guard", "A requestId counter discards count results from a superseded page load", "A slow earlier page cannot overwrite the newer badges"],
+    ["Partial failure handling", "Promise.allSettled keeps one failing detail call from breaking the badge counts for the rest of the page", "The page still renders with partial counts"],
+    ["Selection fallback", "After a load the selection keeps the current user when it is still in the list and otherwise falls back to the first row", "The detail pane is never left empty after a successful load"]
+  ],
+
+  "validation": [
+    ["Area", "Rule", "Component"],
+    ["Search trimming", "The search parameter is sent only when the trimmed term is not empty", "PrivilegedUsers.jsx fetchUsers"],
+    ["List payload guard", "The response data is accepted as a list only when Array.isArray passes, otherwise an empty array is used", "PrivilegedUsers.jsx fetchUsers"],
+    ["Selection guard", "handleSelect does nothing when the user has no id", "PrivilegedUsers.jsx"],
+    ["Debounce", "The search term is committed only after 350 ms and the timer is cleared on unmount", "PrivilegedUsers.jsx useEffect"],
+    ["Count fallback", "A user with no id is skipped when the badge counts are collected", "PrivilegedUsers.jsx fetchCountsForListedUsers"]
+  ],
+
+  "assumptions": [
+    ["Item", "Detail"],
+    ["Backend payload", "Users are expected to expose id, name, role, status and clearance, and the detail record to carry the assigned servers, sessions and anomalies"],
+    ["Counting semantics", "The badge counts are computed in the browser from the detail arrays, so they need not match a server side counter"],
+    ["Selection reset", "After a search or a page change the selection falls back to the first row of the new result set"]
+  ]
+}

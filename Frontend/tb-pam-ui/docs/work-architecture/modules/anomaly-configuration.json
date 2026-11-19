@@ -1,0 +1,62 @@
+{
+  "sheet": "Anomaly Configuration",
+  "title": "tbPAM Frontend - Anomaly Configuration",
+  "overview": {
+    "Module": "Anomaly Configuration",
+    "Purpose": "Configure per anomaly type the enable switch, detection threshold, time window and severity, and reset a type back to its server defaults.",
+    "Route": "/pam/anomalies/configuration",
+    "Roles": "super_admin (ADMINISTER)",
+    "Main files": "src/components/Anomalies/Configuration/AnomalyConfiguration.jsx, src/components/Anomalies/Configuration/useAnomalyConfig.js",
+    "Technology": "React 18, Vite, Tailwind, react-hot-toast, @tb/cybersio-platform-shared FormInput/Loader, getApiData/patchApiData/postApiData (src/utils/api_new.js)",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Config cards", "One card per anomaly type with icon, title, label and description", "super_admin", "src/components/Anomalies/Configuration/AnomalyConfigCard.jsx"],
+    ["Enable switch", "Toggle switches the detection rule on or off for that type", "super_admin", "src/components/Anomalies/Configuration/AnomalyConfigCard.jsx"],
+    ["Threshold and window", "Numeric threshold input plus a time window in minutes shown only when the rule uses a window", "super_admin", "src/components/Anomalies/Configuration/AnomalyConfigCard.jsx"],
+    ["Severity choice", "Option buttons pick low, medium, high or critical as the default severity", "super_admin", "src/components/Anomalies/Configuration/AnomalyConfigCard.jsx"],
+    ["Save", "Validates the draft and PATCHes the changed values for that anomaly type", "super_admin", "src/components/Anomalies/Configuration/useAnomalyConfig.js"],
+    ["Reset to defaults", "Posts the reset endpoint for the type and reloads the saved configuration", "super_admin", "src/components/Anomalies/Configuration/useAnomalyConfig.js"],
+    ["Refresh and empty state", "Refresh button re-fetches all configs; an empty state appears when none exist", "super_admin", "src/components/Anomalies/Configuration/AnomalyConfiguration.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "useEffect -> fetchAllConfigs() -> getApiData(ANOMALY_CONFIG_LIST) -> configs normalised -> cards", "One card per anomaly type renders"],
+    ["Edit a rule", "Card inputs update a local draft; the draft is not sent until Save is pressed", "Card shows the pending values"],
+    ["Save a rule", "onSave(draft) -> validateAnomalyDraft -> PATCH /v1/tbpam/security/anomaly-config/{type} -> toast -> list updated", "Saved values replace the card state"],
+    ["Reset a rule", "onReset -> POST /v1/tbpam/security/anomaly-config/{type}/reset -> GET the same type -> list updated", "Type restored to its server defaults"],
+    ["Load failure", "catch -> getApiErrorMessage -> setError(message) and configs cleared", "Red error banner shown above the cards"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Anomaly config list", "GET", "/v1/tbpam/security/anomaly-config", "All anomaly type configurations rendered as cards"],
+    ["Anomaly config by type", "GET", "/v1/tbpam/security/anomaly-config/{type}", "Re-read a single type after a reset"],
+    ["Update anomaly config", "PATCH", "/v1/tbpam/security/anomaly-config/{type}", "Save enabled, severity, threshold and time window"],
+    ["Reset anomaly config", "POST", "/v1/tbpam/security/anomaly-config/{type}/reset", "Restore the default values for one anomaly type"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Config normalisation", "normalizeAnomalyConfig coerces every field and defaults severity to medium and action to alert_only", "src/components/Anomalies/Configuration/anomalyConfigUtils.js"],
+    ["Patch payload", "buildAnomalyPatchPayload sends enabled, severity, threshold_value and auto_action, adding the window only when used", "src/components/Anomalies/Configuration/anomalyConfigUtils.js"],
+    ["Draft validation", "The threshold must be a number of 0 or more; the time window must be 1 or more when a window is used", "src/components/Anomalies/Configuration/anomalyConfigUtils.js"],
+    ["Numeric input guard", "Threshold and window inputs strip every character that is not a digit", "src/components/Anomalies/Configuration/AnomalyConfigCard.jsx"],
+    ["Draft lifecycle", "The card holds a local draft that is reset from the config whenever the config prop changes", "src/components/Anomalies/Configuration/AnomalyConfigCard.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Automated action is hidden", "The auto_action option group is commented out in the card although the payload still sends auto_action", "Restore the control or drop the field from the payload"],
+    ["No unsaved-changes warning", "Editing a card and navigating away silently discards the local draft", "Warn on navigation when a draft differs from the saved config"],
+    ["Type key is URL encoded", "The type is passed through encodeURIComponent before being placed in the path", "None needed unless new types add special characters"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "AnomalyConfiguration.jsx -> useAnomalyConfig -> getApiData -> GET /v1/tbpam/security/anomaly-config -> AnomalyConfigCard list"],
+    ["2", "AnomalyConfigCard.jsx -> onSave(draft) -> patchApiData -> PATCH /v1/tbpam/security/anomaly-config/{type} -> toast -> list updated"],
+    ["3", "AnomalyConfigCard.jsx -> onReset -> postApiData -> POST /v1/tbpam/security/anomaly-config/{type}/reset -> GET same type -> list updated"]
+  ],
+  "diagram": "AnomalyConfiguration.jsx -> useAnomalyConfig -> GET /v1/tbpam/security/anomaly-config -> AnomalyConfigCard -> PATCH /v1/tbpam/security/anomaly-config/{type} (save) | POST .../{type}/reset (reset)",
+  "figure": "Figure 6 - Anomaly Configuration frontend sequence: load the rule set, save a threshold or severity, then reset a type to defaults"
+}

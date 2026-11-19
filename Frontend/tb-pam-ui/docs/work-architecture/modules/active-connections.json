@@ -1,0 +1,60 @@
+{
+  "sheet": "Active Connections",
+  "title": "tbPAM Frontend - Active Connections",
+  "overview": {
+    "Module": "Active Connections",
+    "Purpose": "Lists live PAM sessions, lets an operator join an active session through a Guacamole popup, and terminates a running connection.",
+    "Route": "/pam/audit/active-connection",
+    "Roles": "super_admin, user (AUDIT permission type; sidebar link is super_admin only)",
+    "Main files": "src/components/Audits/ActiveConnection/ActiveConnection.jsx, src/components/Audits/ActiveConnection/ActiveConnectionHeaderCells.jsx",
+    "Technology": "React 18, Vite, Tailwind, react-hot-toast, lucide-react, @tb/cybersio-platform-shared, utils/api_new.js, utils/resolveCoreUrl.js",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Active session table", "Paginated list of live sessions: username, connection name, remote host, start date and a connectable flag", "Shared Table component, max 10 rows per page", "src/components/Audits/ActiveConnection/ActiveConnection.jsx"],
+    ["Join active session", "ArrowUpRight action opens a popup that embeds the live Guacamole session using the session monitoring key", "super_admin, user", "src/components/Audits/ActiveConnection/ActiveConnectionHeaderCells.jsx"],
+    ["Terminate connection", "Trash icon opens a ConfirmDialog, then PATCHes kill-connection with a JSON Patch remove op on the session identifier", "super_admin, user", "src/components/Audits/ActiveConnection/ActiveConnection.jsx"],
+    ["Manual refresh", "Refresh button increments a reload counter that is passed to the Table as refreshTrigger", "super_admin, user", "src/components/Audits/ActiveConnection/ActiveConnection.jsx"],
+    ["Guacamole token cleanup", "Clears GUAC_AUTH_TOKEN from popup storage and from same-origin iframe storage once the Guacamole frame loads", "Best effort; cross-origin iframe storage stays blocked", "src/components/Audits/ActiveConnection/ActiveConnectionHeaderCells.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "Shared Table issues GET /v1/tbpam/activeConnections with pagination and renders ActiveConnectionHeaderCells columns", "Active session rows shown"],
+    ["Join session", "handleRedirect -> GET /v1/tbpam/monitoring-key/{id} -> resolveCoreUrl() -> window.open popup -> iframe src with ?key=<monitoring_key>", "Live Guacamole session displayed in the popup"],
+    ["Terminate connection", "Trash click -> ConfirmDialog -> confirmDelete -> patchApiData(kill-connection, [{op:'remove',path:'/{id}'}]) -> toast -> reload counter", "Session terminated and table reloaded"],
+    ["Refresh", "handleRefresh -> setReload(prev+1) -> Table refreshTrigger prop changes -> refetch", "Fresh list of active connections"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Active connections list", "GET", "/v1/tbpam/activeConnections", "Paginated live session table"],
+    ["Terminate connection", "PATCH", "/v1/tbpam/kill-connection", "JSON Patch remove op on the session identifier"],
+    ["Live monitoring key", "GET", "/v1/tbpam/monitoring-key/{sessionId}", "Builds the Guacamole join URL for an active session"],
+    ["Resolve core URL", "GET", "/v1/tbpam/resolve-core-url", "Provides coreUrl used as the popup iframe source"],
+    ["Auth pre-check", "GET", "/v1/tbpam/users?page=0&limit=1", "Middleware-style check performed before the popup is opened"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Data ownership", "The page owns no fetch logic; the shared Table calls apiEndpoint and the page only passes columns and refreshTrigger", "src/components/Audits/ActiveConnection/ActiveConnection.jsx"],
+    ["Popup timing", "window.open is called synchronously before the async key lookup so the browser popup blocker does not stop the join", "src/components/Audits/ActiveConnection/ActiveConnectionHeaderCells.jsx"],
+    ["Join guard", "The row identifier is the session UUID, so connection/vault is deliberately not called; only the monitoring key is used", "src/components/Audits/ActiveConnection/ActiveConnectionHeaderCells.jsx"],
+    ["Local storage cleanup", "GUAC_AUTH_TOKEN removal is attempted on popup storage and iframe storage, catching the cross-origin access error", "src/components/Audits/ActiveConnection/ActiveConnectionHeaderCells.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Pre-check condition never fires", "handleRedirect tests `if (!response?.status === 200)`, which is always false, so a failing users call does not abort the join", "Change to `response?.status !== 200`"],
+    ["Dead code", "encodeGuacamoleIdentifierCompatible is defined in the header cells file but never used", "Remove it or use it"],
+    ["Console noise", "liveKey and redirectUrl are written to the console on every join attempt", "Gate the logs behind a dev flag"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "src/constants/pam_navigation.js route /pam/audit/active-connection -> ActiveConnection.jsx"],
+    ["2", "ActiveConnection.jsx -> shared Table -> GET /v1/tbpam/activeConnections -> ActiveConnectionHeaderCells columns"],
+    ["3", "ActiveConnectionHeaderCells -> getApiData(monitoring-key) + resolveCoreUrl -> popup window -> Guacamole iframe"],
+    ["4", "ActiveConnection.jsx -> patchApiData(kill-connection) -> JSON Patch remove -> toast + refreshTrigger"]
+  ],
+  "diagram": "ActiveConnection.jsx -> shared Table -> GET /v1/tbpam/activeConnections -> rows; row actions -> GET /v1/tbpam/monitoring-key/{id} -> popup iframe, PATCH /v1/tbpam/kill-connection",
+  "figure": "Figure 1 - Active Connections frontend sequence: table fetch, popup join via monitoring key, and PATCH terminate with JSON Patch."
+}

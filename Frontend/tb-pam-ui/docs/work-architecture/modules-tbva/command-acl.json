@@ -1,0 +1,357 @@
+{
+  "sheet": "Command ACL",
+  "module": "Command ACL",
+  "route": "/pam/command-acl",
+  "roles": "super_admin (ADMINISTER)",
+  "purpose": "Command ACL console combining three admin panels on one page: clickable counters for command groups, command ACL policies and command logs, a searchable command group table with create, edit and delete, a command ACL policy table whose modal covers users, devices, command groups, priority and action, and an audit log table with a time range filter and CSV or PDF export.",
+  "architecture_extra": [
+    [
+      "Component",
+      "Technology / Pattern",
+      "Responsibility"
+    ],
+    [
+      "Shared data grid",
+      "@tb/cybersio-platform-shared Table",
+      "Fetches each panel list endpoint through the apiEndpoint prop and renders rows, search and pagination"
+    ],
+    [
+      "Panel layout",
+      "@tb/cybersio-platform-shared LinearAccordion",
+      "Hosts the Command Group, ACL Policies and Command Audit Logs panels in collapsible sections"
+    ],
+    [
+      "Data fetching",
+      "getApiData, postApiData, putApiData and deleteApiData (src/utils/api_new.js)",
+      "Loads the counters and performs the group, policy and log mutations"
+    ],
+    [
+      "API constants",
+      "PAM_BACKEND_API (src/constants/pam_backend_api.js)",
+      "COMMAND_DASHBOARD_DATA, COMMAND_GROUPS, COMMAND_ACL_POLICIES, COMMAND_AUDIT_LOGS and the group and policy mutators"
+    ],
+    [
+      "Background sync",
+      "useCommandLogSync hook (src/hooks/useCommandLogSync.js)",
+      "Posts to the log sync endpoint on mount and every 30 seconds and triggers the table refresh"
+    ]
+  ],
+  "components": [
+    [
+      "Component",
+      "Source / Location",
+      "Frontend Responsibility"
+    ],
+    [
+      "Command",
+      "src/components/AssetPolicies/Command.jsx",
+      "Page container that loads the dashboard counters and hosts the LinearAccordion with the three panels"
+    ],
+    [
+      "CommandGroup",
+      "src/components/AssetPolicies/CommandACL/CommandGroup.jsx",
+      "Searchable paginated table of command groups with create, edit and delete"
+    ],
+    [
+      "CreateCommandGroup",
+      "src/components/AssetPolicies/CommandACL/CreateCommandGroup.jsx",
+      "Modal that creates a command group or posts the edit update for an existing one"
+    ],
+    [
+      "AclPolicies",
+      "src/components/AssetPolicies/AclPolicies.jsx",
+      "Command ACL policy table with a create and edit modal covering users, devices, command groups, priority and action"
+    ],
+    [
+      "CommandAuditLogs",
+      "src/components/AssetPolicies/CommandACL/CommandAuditLogs.jsx",
+      "Searchable paginated log table with a time range filter and CSV or PDF export"
+    ],
+    [
+      "useCommandLogSync",
+      "src/hooks/useCommandLogSync.js",
+      "Posts to the log sync endpoint on mount and every 30 seconds and triggers the table refresh"
+    ]
+  ],
+  "shared_components": [
+    [
+      "Shared Item",
+      "Origin",
+      "Usage"
+    ],
+    [
+      "Table",
+      "@tb/cybersio-platform-shared",
+      "Fetches each list endpoint through apiEndpoint and renders rows, search and pagination"
+    ],
+    [
+      "LinearAccordion",
+      "@tb/cybersio-platform-shared",
+      "Collapsible panels for Command Group, ACL Policies and Command Audit Logs"
+    ],
+    [
+      "DebouncedSearchBox",
+      "@tb/cybersio-platform-shared",
+      "Search input for the group, policy and log tables"
+    ],
+    [
+      "react-hot-toast",
+      "npm package react-hot-toast 2.5.2",
+      "Toasts for the create, update and delete results"
+    ]
+  ],
+  "workflow_1_title": "3.1 Command ACL Console Flow",
+  "workflow_1": [
+    [
+      "Step",
+      "User Action",
+      "Frontend Processing"
+    ],
+    [
+      "1. Open page",
+      "A super admin opens /pam/command-acl",
+      "Command mounts and calls the dashboard endpoint from a useEffect"
+    ],
+    [
+      "2. Load counters",
+      "The dashboard response arrives",
+      "res.data.data ?? res.data ?? res is unwrapped and mapped to commandgroup, commandacl and commandlog"
+    ],
+    [
+      "3. Open a section",
+      "The operator clicks one of the three counter cards",
+      "openSection finds the accordion button whose label matches, clicks it and scrolls the panel into view"
+    ],
+    [
+      "4. Manage groups",
+      "The operator creates, edits or deletes a command group",
+      "The modal posts or puts to the command group endpoints and the group table reloads"
+    ],
+    [
+      "5. Review logs",
+      "The operator sets a time range in the audit log panel",
+      "extraParams with type audit and the interval is set, the reload key is bumped and the log table refetches"
+    ]
+  ],
+  "workflow_3_title": "3.3 Table and Panel Operations",
+  "workflow_3": [
+    [
+      "Operation",
+      "Frontend Behavior"
+    ],
+    [
+      "Table fetch",
+      "Each panel passes its endpoint to the shared Table; Rows, search text and pagination are handled by the shared component"
+    ],
+    [
+      "Policy edit mapping",
+      "The operator opens a policy for editing; A boolean status is normalised to enabled or disabled and the device ids are filtered against the loaded options"
+    ],
+    [
+      "User and group search",
+      "The operator types in the user or command group picker; The request is debounced by 400 ms and paged from pagination.totalPages"
+    ],
+    [
+      "Log export",
+      "The operator exports the audit logs; exportLogs sends the interval and the format to the monitoring export endpoint and the file is downloaded"
+    ],
+    [
+      "Log sync",
+      "The audit log panel mounts; useCommandLogSync posts to the sync endpoint immediately and every 30 seconds and refreshes the table"
+    ]
+  ],
+  "diagram": "Command.jsx -> GET /v1/tbpam/command-acl-dashboard-data -> counters; accordion panels -> shared Table -> GET /v1/tbpam/command-groups | /v1/tbpam/acl-policies | /v1/tbpam/command-logs",
+  "api_endpoints": [
+    [
+      "Method",
+      "API Constant",
+      "Path Pattern"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.COMMAND_DASHBOARD_DATA",
+      "/v1/tbpam/command-acl-dashboard-data"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.COMMAND_GROUPS",
+      "/v1/tbpam/command-groups"
+    ],
+    [
+      "POST",
+      "PAM_BACKEND_API.CREATE_COMMAND_GROUP",
+      "/v1/tbpam/command-groups"
+    ],
+    [
+      "PUT",
+      "PAM_BACKEND_API.EDIT_COMMAND_GROUP",
+      "/v1/tbpam/command-groups/{id}"
+    ],
+    [
+      "DELETE",
+      "PAM_BACKEND_API.DELETE_COMMAND_GROUP",
+      "/v1/tbpam/command-groups/{id}"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.COMMAND_ACL_POLICIES",
+      "/v1/tbpam/acl-policies"
+    ],
+    [
+      "POST",
+      "PAM_BACKEND_API.CREATE_ACL_POLICY",
+      "/v1/tbpam/acl-policies"
+    ],
+    [
+      "PUT",
+      "PAM_BACKEND_API.UPDATE_ACL_POLICY",
+      "/v1/tbpam/acl-policies/{policy_name}"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.COMMAND_AUDIT_LOGS",
+      "/v1/tbpam/command-logs?type=audit&interval={1d|7d|30d}"
+    ]
+  ],
+  "api_flow": [
+    [
+      "Layer",
+      "Responsibility"
+    ],
+    [
+      "API constants",
+      "PAM_BACKEND_API in src/constants/pam_backend_api.js defines the dashboard, group, policy and log paths"
+    ],
+    [
+      "HTTP client",
+      "getApiData, postApiData, putApiData and deleteApiData from src/utils/api_new.js send the REST calls"
+    ],
+    [
+      "Shared Table layer",
+      "The shared Table component fetches each list endpoint through its apiEndpoint prop"
+    ],
+    [
+      "Sync and export layer",
+      "useCommandLogSync posts to the log sync endpoint and exportLogs calls the monitoring export endpoint"
+    ]
+  ],
+  "state": [
+    [
+      "State / Handler",
+      "Purpose",
+      "Used In"
+    ],
+    [
+      "dashboardData",
+      "The three counter values for command groups, command ACL policies and command logs",
+      "Command.jsx counter cards"
+    ],
+    [
+      "openSection",
+      "Callback that locates the accordion button for a section and clicks it",
+      "Command.jsx counter card click"
+    ],
+    [
+      "reload and reloadKey",
+      "Refresh triggers for the group, policy and log tables",
+      "CommandGroup.jsx, AssetPolicies/AclPolicies.jsx and CommandAuditLogs.jsx"
+    ],
+    [
+      "searchQuery",
+      "Search text for the shared tables and the pickers",
+      "CommandGroup.jsx, AclPolicies.jsx and CommandAuditLogs.jsx"
+    ],
+    [
+      "formValues and errors",
+      "Policy form values and their validation messages",
+      "src/components/AssetPolicies/AclPolicies.jsx"
+    ],
+    [
+      "exportDays and exportFormat",
+      "Time range and file format chosen for the audit log export",
+      "src/components/AssetPolicies/CommandACL/CommandAuditLogs.jsx"
+    ]
+  ],
+  "logic": [
+    [
+      "Logic",
+      "Implementation",
+      "Result"
+    ],
+    [
+      "Dashboard payload",
+      "The response is unwrapped with res.data.data ?? res.data ?? res and mapped to commandgroup, commandacl and commandlog",
+      "The three counters always render"
+    ],
+    [
+      "Card to section jump",
+      "openSection locates an accordion button by its label text and clicks it instead of controlling the accordion state",
+      "The matching panel opens and scrolls into view"
+    ],
+    [
+      "Policy edit mapping",
+      "The edit form normalises a boolean status into enabled or disabled and filters the device ids against the loaded options",
+      "The edit modal shows the stored values"
+    ],
+    [
+      "User and group search",
+      "Users and command groups are fetched with a 400 ms debounce and paged from pagination.totalPages",
+      "The pickers stay responsive while typing"
+    ],
+    [
+      "Device options",
+      "Devices come from the workbench tree with limit 5000 and are filtered and sliced on the client",
+      "The device picker works on a capped local list"
+    ]
+  ],
+  "validation": [
+    [
+      "Area",
+      "Rule",
+      "Component"
+    ],
+    [
+      "Command group name",
+      "The name field is required and the submit is blocked with the 'Command group name is required' message",
+      "src/components/AssetPolicies/CommandACL/CreateCommandGroup.jsx"
+    ],
+    [
+      "Policy field trimming",
+      "The policy name, description and custom deny message are trimmed before the payload is built",
+      "src/components/AssetPolicies/AclPolicies.jsx"
+    ],
+    [
+      "Device selection",
+      "The selected device ids are filtered against the loaded device options before the policy is saved",
+      "src/components/AssetPolicies/AclPolicies.jsx"
+    ],
+    [
+      "Status normalisation",
+      "A boolean status field is mapped to the enabled or disabled label when the edit form is filled",
+      "src/components/AssetPolicies/AclPolicies.jsx"
+    ],
+    [
+      "Delete confirmation",
+      "A delete is only sent after the pending delete confirm dialog is accepted",
+      "src/components/AssetPolicies/CommandACL/CommandGroup.jsx"
+    ]
+  ],
+  "assumptions": [
+    [
+      "Item",
+      "Detail"
+    ],
+    [
+      "Unreachable command filter code",
+      "CommandACL/CommandFilter.jsx and CreateCommandFilter.jsx are not rendered by this route, so the command_filter endpoints are unused; Remove them or add a Command Filter panel to the accordion"
+    ],
+    [
+      "Export and sync endpoints",
+      "The export uses the command monitoring export endpoint and the sync posts to the command log sync endpoint; Both calls are real but fall outside the endpoint table"
+    ],
+    [
+      "Duplicate constant",
+      "CREATE_COMMAND_GROUP is defined twice in pam_backend_api.js, so the later command-groups path is the one actually used; Remove the first definition so the create path is unambiguous"
+    ]
+  ]
+}

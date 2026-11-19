@@ -1,0 +1,65 @@
+{
+  "sheet": "Users",
+  "title": "tbPAM Frontend - Users",
+  "overview": {
+    "Module": "Users",
+    "Purpose": "Manage PAM user accounts: list and search users, create or edit a user with system role and login restrictions, bulk import from CSV and delete users.",
+    "Route": "/pam/users",
+    "Roles": "super_admin (ADMINISTER) - route guarded by ADMIN_ROLES = [tbpamadmin]",
+    "Main files": "src/components/Users/Users.jsx, src/components/Users/CreateUser.jsx, src/components/Users/EditUser.jsx, src/components/Users/UsersBulkUpload.jsx, src/components/Users/AdditionalLogRestriction.jsx",
+    "Technology": "React 18, Vite, Tailwind, @tb/cybersio-platform-shared Table/Modal/FormInput/DebouncedSearchBox, react-hot-toast, utils/api_new.js",
+    "Advanced search": "NA - DebouncedSearchBox searchQuery is handed to the shared Table list query; no advanced-search hook is used",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["User list", "Paginated table of username, email, full name and role with edit and delete icons", "super_admin", "src/components/Users/Users.jsx"],
+    ["List search", "Debounced search box filters the user list", "super_admin", "src/components/Users/Users.jsx"],
+    ["Create / edit user", "Modal form for name, username, email, password and organization", "super_admin", "src/components/Users/CreateUser.jsx"],
+    ["System role", "ADMINISTER or AUDIT system permission granted to the user through a JSON patch", "super_admin", "src/components/Users/CreateUser.jsx"],
+    ["Login restrictions", "Access window, valid-from/until, allowed and denied time slots and hosts saved as guac attributes", "super_admin", "src/components/Users/AdditionalLogRestriction.jsx"],
+    ["Bulk CSV import", "Parses a CSV, validates every row and creates users one by one with a per-row progress report", "super_admin", "src/components/Users/UsersBulkUpload.jsx"],
+    ["Delete user", "Confirmation dialog then DELETE on the user record and a table refresh", "super_admin", "src/components/Users/Users.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Open /pam/users", "Users.jsx mounts the shared Table with apiEndpoint USERS and the header action buttons", "Paginated user list is shown"],
+    ["Create a user", "Fill modal -> validateCreateUserForm -> POST /users -> patch system permissions -> toast -> reload trigger", "New user appears with the assigned role"],
+    ["Edit a user", "Edit icon -> GET /users/{username} -> prefilled CreateUser modal -> PUT /users/{username} -> optional permission patch", "Updated row is shown"],
+    ["Bulk import", "Pick CSV -> parseCSV -> per-row validation and POST -> permission patch per role -> progress panel", "Success and failure counters with row errors"],
+    ["Delete a user", "Trash icon -> ConfirmDialog -> handleDeleteRow -> DELETE /users/{username} -> refreshTrigger toggled", "Row disappears from the list"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["User list", "GET", "/v1/tbpam/users", "Paginated user table with search"],
+    ["Load one user", "GET", "/v1/tbpam/users/{username}", "Prefill the edit modal with user_detail and attributes"],
+    ["Create user", "POST", "/v1/tbpam/users", "Create form submit and each bulk CSV row"],
+    ["Update user", "PUT", "/v1/tbpam/users/{username}", "Edit form submit"],
+    ["Delete user", "DELETE", "/v1/tbpam/users/{username}", "Delete confirmation action"],
+    ["System permissions", "PATCH", "/v1/tbpam/users/permission/{username}", "Add or remove ADMINISTER / AUDIT system permissions"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Validation", "validateCreateUserForm runs before any write and scrollToFirstError focuses the first invalid field", "src/validations/createUserValidation.js, src/utils/scroll_to_error.js"],
+    ["Attribute mapping", "Form fields become guac-* attributes; timezone is hard-coded to Indian/Antananarivo", "src/components/Users/CreateUser.jsx"],
+    ["Permission diff", "buildSystemPermissionPatch compares original and selected permissions and only sends a patch when it differs", "src/utils/userSystemPermissions.js"],
+    ["Bulk loop", "Rows are awaited one by one so each result is counted; a single failure does not abort the batch", "src/components/Users/UsersBulkUpload.jsx"],
+    ["Delete helper", "handleDeleteRow wraps the DELETE call with success and error toasts and a refresh callback", "src/utils/delete_table_item.js"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Duplicate modals", "Users.jsx renders CreateUser and EditUser whenever isOpen is true, so both modals sit in the tree at once", "Render each modal under its own condition"],
+    ["Fixed payload values", "The create payload hard-codes lastActive 1775469955563 and timezone Indian/Antananarivo for every user", "Send real values or drop the fields"],
+    ["Password handling", "The password travels in the request body and the field is only sent on edit when re-entered", "Clear the password state after a successful save"],
+    ["Unused constant", "PAM_BACKEND_API.USER_SYSTEM_PERMISSIONS is not called anywhere in this module", "Remove it or wire it to the permission read path"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "Users.jsx -> shared Table (apiEndpoint USERS) and UsersHeaderCells for row actions"],
+    ["2", "Users.jsx -> CreateUser -> validateCreateUserForm -> postApiData/putApiData -> patchApiData for system permissions"],
+    ["3", "Users.jsx -> EditUser -> getApiData(EDIT_USER) -> CreateUser in edit mode; Users.jsx -> UsersBulkUpload -> parseCSV -> postApiData per row"]
+  ],
+  "diagram": "Users.jsx -> CreateUser/UsersBulkUpload -> validateCreateUserForm -> postApiData/putApiData -> POST or PUT /v1/tbpam/users -> patchApiData -> PATCH /v1/tbpam/users/permission/{username} -> table refresh",
+  "figure": "Figure 1 - Users frontend sequence: the list table loads from GET /v1/tbpam/users, create and edit reuse one modal form, and each save is followed by a system-permission patch before the table is refreshed."
+}

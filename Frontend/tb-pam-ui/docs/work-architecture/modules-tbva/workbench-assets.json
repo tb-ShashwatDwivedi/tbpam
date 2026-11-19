@@ -1,0 +1,101 @@
+{
+  "sheet": "Asset Connections",
+  "module": "Asset Connections",
+  "route": "/pam/workbench/assets",
+  "roles": "super_admin, user, auditor (route permissionType WORKBENCH; the admin nav item 'Assets Connections' is listed for admin roles)",
+  "purpose": "Lists the assets the signed-in user is permitted to access in a paginated table and launches a secure Guacamole session for a chosen asset. The row action first verifies access with the backend, then resolves the Guacamole core URL and opens the session in a new browser tab.",
+
+  "architecture_extra": [
+    ["Component", "Technology / Pattern", "Responsibility"],
+    ["Data fetching", "Shared Table apiEndpoint prop", "Fetches the asset tree with server pagination, the search term and the column definitions"],
+    ["Session launch", "getApiData + resolveCoreUrl + window.open", "Runs the access check, loads the vault entry and opens the Guacamole core URL"],
+    ["Auth context", "localStorage 'pam_token' and 'user_info'", "Supplies the token that is passed to the column builder and appended to the redirect URL"]
+  ],
+
+  "components": [
+    ["Component", "Source / Location", "Frontend Responsibility"],
+    ["WorkBenchAssets", "src/components/WorkBench/WorkBenchAssets.jsx", "Page shell with the heading, the debounced asset search box and the shared Table"],
+    ["WorkBenchAssetsHeaderCells", "src/components/WorkBench/WorkBenchAssetsHeaderCells.jsx", "Column definitions for Name, Identifier, Parent, Protocol and the session action"],
+    ["resolveCoreUrl", "src/utils/resolveCoreUrl.js", "Resolves the Guacamole core base URL before the redirect URL is built"],
+    ["api_new helpers", "src/utils/api_new.js", "getApiData is used for the access check and the connection vault fetch"],
+    ["PAM_BACKEND_API", "src/constants/pam_backend_api.js", "Holds the tree, access check, connection vault and core URL endpoint constants"]
+  ],
+
+  "shared_components": [
+    ["Shared Item", "Origin", "Usage"],
+    ["Table", "@tb/cybersio-platform-shared", "Server paginated asset list, 10 rows per page, column selector hidden"],
+    ["DebouncedSearchBox", "@tb/cybersio-platform-shared", "Free text asset name filter that feeds the table searchQuery prop"],
+    ["react-hot-toast", "npm package", "Loading, success and error feedback during the session launch"],
+    ["lucide-react icons", "npm package", "ArrowUpRight icon renders the row action button"]
+  ],
+
+  "workflow_1_title": "3.1 Secure Session Launch",
+  "workflow_1": [
+    ["Step", "User Action", "Frontend Processing"],
+    ["1. Open page", "User opens Asset Connections", "Table mounts with apiEndpoint PAM_BACKEND_API.WORKBENCHASSET and calls GET /v1/tbpam/tree"],
+    ["2. Search", "User types an asset name", "DebouncedSearchBox updates searchQuery and the table refetches with the search term"],
+    ["3. Click action", "User clicks the row action icon", "handleRedirect reads user_info from localStorage and aborts with an error toast when it is missing"],
+    ["4. Access check", "Frontend verifies the permission before connecting", "GET /v1/tbpam/asset-requests/access/check; when allowed is false the backend message is shown and the flow stops"],
+    ["5. Vault fetch", "Frontend loads the connection vault entry", "GET /v1/tbpam/connection/vault/{id}?protocol={protocol}; success=false shows 'Unable to establish connection'"],
+    ["6. Redirect", "Frontend opens the Guacamole session", "resolveCoreUrl returns coreUrl, the identifier is base64 encoded and window.open opens a new tab with the token"]
+  ],
+
+  "workflow_3_title": "3.3 Table Operations",
+  "workflow_3": [
+    ["Operation", "Frontend Behavior"],
+    ["Search", "Free text filter on the asset name through the table searchQuery prop"],
+    ["Pagination", "Server side pagination with 10 rows per page (max=10)"],
+    ["Column selector", "showColumnSelector is false, so the five columns are fixed for every user"],
+    ["Row action", "Runs the access check and opens the Guacamole session in a new tab"],
+    ["Manual refresh", "No refresh control on this page, the table reloads when the component remounts"]
+  ],
+
+  "diagram": "WorkBenchAssets -> shared Table -> GET /v1/tbpam/tree -> asset rows -> row action -> access check -> connection vault -> resolveCoreUrl -> Guacamole tab",
+
+  "api_endpoints": [
+    ["Method", "API Constant", "Path Pattern"],
+    ["GET", "PAM_BACKEND_API.WORKBENCHASSET", "/v1/tbpam/tree"],
+    ["GET", "PAM_BACKEND_API.ASSET_REQUEST_ACCESS_CHECK", "/v1/tbpam/asset-requests/access/check?asset_id={assetId}"],
+    ["GET", "PAM_BACKEND_API.CONNECTION_VAULT", "/v1/tbpam/connection/vault/{id}?protocol={protocol}"],
+    ["GET", "PAM_BACKEND_API.RESOLVE_CORE_URL", "/v1/tbpam/resolve-core-url"]
+  ],
+
+  "api_flow": [
+    ["Layer", "Responsibility"],
+    ["API constants", "PAM_BACKEND_API in src/constants/pam_backend_api.js holds every path used on this page"],
+    ["HTTP helper", "getApiData in src/utils/api_new.js calls the PAM backend and returns the parsed response"],
+    ["Shared Table", "The Table component requests the asset tree and reads the rows from the childConnections key"],
+    ["Client redirect", "resolveCoreUrl plus the base64 identifier builds the URL that is opened with window.open"]
+  ],
+
+  "state": [
+    ["State / Handler", "Purpose", "Used In"],
+    ["searchQuery", "Holds the debounced asset name filter passed to the table", "WorkBenchAssets.jsx"],
+    ["accessToken", "Read from localStorage 'pam_token' and passed into the column builder", "WorkBenchAssets.jsx"],
+    ["handleRedirect", "Row action handler that runs the access check, the vault fetch and the redirect", "WorkBenchAssetsHeaderCells.jsx"],
+    ["encodeGuacamoleIdentifierCompatible", "Joins identifier, type 'c' and provider 'postgresql' with a NUL char and base64 encodes it", "WorkBenchAssetsHeaderCells.jsx"]
+  ],
+
+  "logic": [
+    ["Logic", "Implementation", "Result"],
+    ["Identifier encoding", "identifier, 'c' and 'postgresql' are joined with a NUL character and btoa encoded with the padding removed", "The redirect URL carries a Guacamole compatible connection id"],
+    ["Redirect guard", "A missing user_info entry or a missing token aborts the flow with an error toast before any fetch", "No session tab is opened"],
+    ["Failure handling", "Any thrown error dismisses the loading toast and shows 'This session is not active anymore, Please refresh the table!'", "The technical reason is only written with console.error"],
+    ["Column rendering", "Cells read row.row.<field> and the protocol is uppercased, a missing protocol renders as a dash", "The table shows Name, Identifier, Parent, Protocol and Action"]
+  ],
+
+  "validation": [
+    ["Area", "Rule", "Component"],
+    ["User context", "user_info must be present in localStorage before a session is launched", "WorkBenchAssetsHeaderCells.jsx"],
+    ["Auth token", "pam_token must be present in localStorage, otherwise the flow stops", "WorkBenchAssetsHeaderCells.jsx"],
+    ["Access permission", "The access check response must carry data.allowed = true", "WorkBenchAssetsHeaderCells.jsx"],
+    ["Vault response", "The connection vault response must carry success = true", "WorkBenchAssetsHeaderCells.jsx"]
+  ],
+
+  "assumptions": [
+    ["Item", "Detail"],
+    ["Route access", "The route is registered with permissionType WORKBENCH and no role list, so every role holding the WORKBENCH permission can open it"],
+    ["Table data key", "The asset tree rows are read from the childConnections key of the response"],
+    ["Session security", "The pam_token value is appended as a query parameter to the Guacamole core URL"]
+  ]
+}

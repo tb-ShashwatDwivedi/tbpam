@@ -1,0 +1,332 @@
+{
+  "sheet": "Command Monitoring",
+  "module": "Command Monitoring",
+  "route": "/pam/command-monitoring",
+  "roles": "super_admin, user (AUDIT permission type; sidebar entry is super_admin only)",
+  "purpose": "The Command Monitoring page lists normal command executions captured from PAM sessions. A background hook pulls new command logs from the PAM core every 30 seconds and refreshes the table, while the operator can search, narrow the window to 1, 7 or 30 days and export the filtered rows to CSV or PDF.",
+  "architecture_extra": [
+    [
+      "Component",
+      "Technology / Pattern",
+      "Responsibility"
+    ],
+    [
+      "Page shell",
+      "Functional React component, Tailwind layout",
+      "Renders the page header, the filter card and the shared Table"
+    ],
+    [
+      "Background sync hook",
+      "Custom hook with setInterval",
+      "useCommandLogSync posts the sync endpoint on mount and every 30 seconds, then calls the refresh callback"
+    ],
+    [
+      "Memoised query params",
+      "useMemo on exportDays",
+      "Builds the extraParams object that always carries type=normal alongside the interval"
+    ],
+    [
+      "Column factory",
+      "Column-array factory pattern",
+      "CommandMonitoringHeaderCells() returns the columns and the status badge helper"
+    ],
+    [
+      "Stable refresh callback",
+      "useCallback with an empty dependency array",
+      "Keeps the sync effect from restarting when unrelated state changes"
+    ]
+  ],
+  "components": [
+    [
+      "Component",
+      "Source / Location",
+      "Frontend Responsibility"
+    ],
+    [
+      "CommandMonitoring page",
+      "src/components/CommandMonitoring/CommandMonitoring.jsx",
+      "Owns searchQuery, exportDays, exportFormat and reloadKey; renders the filter card and the Table"
+    ],
+    [
+      "useCommandLogSync",
+      "src/hooks/useCommandLogSync.js",
+      "Posts SYNC_COMMAND_LOGS on mount and on a 30 second timer and refreshes the table in the finally block"
+    ],
+    [
+      "CommandMonitoringHeaderCells",
+      "src/components/CommandMonitoring/CommandMonitoringHeaderCells.jsx",
+      "Defines time, user, asset/IP, command, status, execution path and created at columns"
+    ],
+    [
+      "exportLogs",
+      "src/utils/export_logs.js",
+      "Fetches the export endpoint and writes the CSV blob or jsPDF file"
+    ],
+    [
+      "api_new helper",
+      "src/utils/api_new.js",
+      "Supplies postApiData for the sync call"
+    ]
+  ],
+  "shared_components": [
+    [
+      "Shared Item",
+      "Origin",
+      "Usage"
+    ],
+    [
+      "Table",
+      "@tb/cybersio-platform-shared",
+      "Fetches apiEndpoint with extraParams and searchQuery, reads rows from the logs key and paginates with max={10}"
+    ],
+    [
+      "DebouncedSearchBox",
+      "@tb/cybersio-platform-shared",
+      "Debounced search input for command text, asset/IP or device"
+    ],
+    [
+      "Card",
+      "@tb/cybersio-platform-shared",
+      "Surface that groups the search box, the selects and the Export button"
+    ],
+    [
+      "Download icon",
+      "lucide-react",
+      "Icon on the Export button"
+    ],
+    [
+      "jsPDF / autoTable",
+      "jspdf, jspdf-autotable",
+      "Renders the PDF export as a landscape A4 auto table"
+    ]
+  ],
+  "workflow_1_title": "3.1 Command Log Monitoring and Export",
+  "workflow_1": [
+    [
+      "Step",
+      "User Action",
+      "Frontend Processing"
+    ],
+    [
+      "1. Open page",
+      "Operator opens Command Monitoring",
+      "useCommandLogSync fires immediately, posting the sync endpoint and then bumping reloadKey so the Table refetches"
+    ],
+    [
+      "2. Read the table",
+      "Operator reviews the command rows",
+      "The Table issues GET /v1/tbpam/command-logs with the interval and type=normal and reads the rows from the logs key of the response"
+    ],
+    [
+      "3. Automatic refresh",
+      "The 30 second timer elapses",
+      "runSync posts the sync endpoint again and the finally block calls the refresh callback, so new core events appear without user action"
+    ],
+    [
+      "4. Search",
+      "Operator types in the search box",
+      "DebouncedSearchBox writes searchQuery, which the Table forwards to the list endpoint"
+    ],
+    [
+      "5. Change the time range",
+      "Operator picks 1 day, 7 days or 30 days",
+      "setExportDays updates the state and bumps reloadKey, so extraParams recomputes and the Table refetches"
+    ],
+    [
+      "6. Export",
+      "Operator clicks the Export button",
+      "handleExport calls exportLogs with the interval, format, type=normal, the search term and the command_audit_logs filename base"
+    ]
+  ],
+  "workflow_3_title": "3.3 Table Operations",
+  "workflow_3": [
+    [
+      "Operation",
+      "Frontend Behavior"
+    ],
+    [
+      "List fetch",
+      "The Table owns the GET call to /v1/tbpam/command-logs and receives the interval and the fixed type=normal through extraParams"
+    ],
+    [
+      "Response shape",
+      "responseDataKey=\"logs\" tells the Table to read the rows from the logs array of the response payload"
+    ],
+    [
+      "Pagination",
+      "Pagination is enabled with max={10}, showColumnSelector={false} and hover; the page keeps no row or page state"
+    ],
+    [
+      "Status badge",
+      "Executed is green, allowed is emerald, denied or blocked is red and any other value is grey"
+    ],
+    [
+      "Execution path",
+      "An empty or unknown execution_path renders \"-\", otherwise the path is shown in a monospace cell with the full value in the title attribute"
+    ]
+  ],
+  "diagram": "useCommandLogSync -> POST /v1/tbpam/command-logs/sync -> reloadKey; CommandMonitoring.jsx -> shared Table -> GET /v1/tbpam/command-logs (interval, type=normal, search) -> rows; exportLogs -> GET /v1/tbpam/command-monitoring-export",
+  "api_endpoints": [
+    [
+      "Method",
+      "API Constant",
+      "Path Pattern"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.COMMAND_AUDIT_LOGS",
+      "/v1/tbpam/command-logs"
+    ],
+    [
+      "POST",
+      "PAM_BACKEND_API.SYNC_COMMAND_LOGS",
+      "/v1/tbpam/command-logs/sync"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.EXPORT_COMMAND_AUDIT_LOGS",
+      "/v1/tbpam/command-monitoring-export"
+    ]
+  ],
+  "api_flow": [
+    [
+      "Layer",
+      "Responsibility"
+    ],
+    [
+      "API constants",
+      "src/constants/pam_backend_api.js defines COMMAND_AUDIT_LOGS, SYNC_COMMAND_LOGS and EXPORT_COMMAND_AUDIT_LOGS for this page"
+    ],
+    [
+      "Request helper",
+      "utils/api_new.js exposes getApiData and postApiData; each call prefixes BACKEND_URL from localStorage and sends access_token and pam_token headers"
+    ],
+    [
+      "Shared HTTP client",
+      "@tb/cybersio-platform-shared api (axios) performs the GET and POST requests and returns response.data"
+    ],
+    [
+      "Sync contract",
+      "The sync endpoint pulls core-side command logs into the command_logs table; guacd may also insert rows directly, and the refresh picks both up"
+    ]
+  ],
+  "state": [
+    [
+      "State / Handler",
+      "Purpose",
+      "Used In"
+    ],
+    [
+      "searchQuery",
+      "Debounced search term for command, asset/IP or device",
+      "Table searchQuery prop and the export call"
+    ],
+    [
+      "exportDays",
+      "Selected window, one of 1d, 7d or 30d",
+      "tableExtraParams interval and the export interval"
+    ],
+    [
+      "exportFormat",
+      "Selected export format, CSV or PDF",
+      "handleExport format argument"
+    ],
+    [
+      "reloadKey",
+      "Counter that forces the Table to refetch",
+      "Passed to the Table as refreshTrigger"
+    ],
+    [
+      "refreshLogs",
+      "useCallback that increments reloadKey",
+      "Passed to useCommandLogSync as the refresh callback"
+    ],
+    [
+      "tableExtraParams",
+      "Memoised object holding interval and type=normal",
+      "Passed to the Table as extraParams"
+    ]
+  ],
+  "logic": [
+    [
+      "Logic",
+      "Implementation",
+      "Result"
+    ],
+    [
+      "Sync loop",
+      "runSync posts on mount and then on a 30 second interval, and the cleanup clears the timer and sets a cancelled flag",
+      "No sync call is issued after the page unmounts"
+    ],
+    [
+      "Failure tolerance",
+      "Sync errors are swallowed by an empty catch, but the refresh callback still runs in the finally block",
+      "The table still refreshes when the sync fails"
+    ],
+    [
+      "Fixed log type",
+      "extraParams always sends type: normal, so only standard command events are listed",
+      "The page shows one command log family only"
+    ],
+    [
+      "Response shape",
+      "The Table receives responseDataKey=logs so rows are read from the logs array of the response payload",
+      "Rows render even when the payload nests them under logs"
+    ],
+    [
+      "Stable callback",
+      "refreshLogs is wrapped in useCallback with an empty dependency array",
+      "The sync effect is not torn down and restarted on every render"
+    ]
+  ],
+  "validation": [
+    [
+      "Area",
+      "Rule",
+      "Component"
+    ],
+    [
+      "Sync cleanup",
+      "On unmount the interval is cleared and the cancelled flag prevents the pending finally block from refreshing",
+      "src/hooks/useCommandLogSync.js useEffect cleanup"
+    ],
+    [
+      "Export payload",
+      "The export call always carries the interval, the format, type=normal and the current search term",
+      "CommandMonitoring.jsx handleExport"
+    ],
+    [
+      "Status mapping",
+      "Only executed, allowed, denied and blocked have a defined colour; every other status renders in the default grey",
+      "CommandMonitoringHeaderCells.jsx getStatusBadge"
+    ],
+    [
+      "Empty values",
+      "Missing timestamp, username, asset_ip, command, execution_path and created_at render as \"-\"",
+      "CommandMonitoringHeaderCells.jsx column cells"
+    ],
+    [
+      "Unknown path",
+      "An execution_path of \"unknown\" is treated as empty and renders \"-\"",
+      "CommandMonitoringHeaderCells.jsx execution path cell"
+    ]
+  ],
+  "assumptions": [
+    [
+      "Item",
+      "Detail"
+    ],
+    [
+      "Backend payload",
+      "Command log rows are expected to expose timestamp, username, asset_ip, command, command_status, execution_path and created_at, with the rows nested under a logs key"
+    ],
+    [
+      "Open follow-up",
+      "The sync POST catch block is empty, so backend sync failures are invisible to the operator, and the page offers no control to change the fixed type=normal filter"
+    ],
+    [
+      "Shared export",
+      "EXPORT_COMMAND_AUDIT_LOGS is also used by the separate CommandACL CommandAuditLogs page, so the shared export service should be confirmed"
+    ]
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "sheet": "Command ACL",
+  "title": "tbPAM Frontend - Command ACL",
+  "overview": {
+    "Module": "Command ACL",
+    "Purpose": "Command ACL console combining command group management, command ACL policy CRUD and command audit log review on one accordion page.",
+    "Route": "/pam/command-acl",
+    "Roles": "super_admin (ADMINISTER)",
+    "Main files": "src/components/AssetPolicies/Command.jsx, src/components/AssetPolicies/CommandACL/CommandGroup.jsx, src/components/AssetPolicies/AclPolicies.jsx, src/components/AssetPolicies/CommandACL/CommandAuditLogs.jsx",
+    "Technology": "React 18, Vite, Tailwind, @tb/cybersio-platform-shared (Table, LinearAccordion, DebouncedSearchBox), react-hot-toast, src/utils/api_new.js",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Dashboard counters", "Three clickable cards showing command group, command ACL and command log counts", "super_admin", "src/components/AssetPolicies/Command.jsx"],
+    ["Accordion sections", "LinearAccordion with Command Group, ACL Policies and Command Audit Logs panels", "super_admin", "src/components/AssetPolicies/Command.jsx"],
+    ["Command groups", "Searchable paginated table of command groups with create, edit and delete", "super_admin", "src/components/AssetPolicies/CommandACL/CommandGroup.jsx"],
+    ["Command ACL policies", "Policy table with a create and edit modal covering users, devices, command groups, priority and action", "super_admin", "src/components/AssetPolicies/AclPolicies.jsx"],
+    ["Command audit logs", "Searchable paginated log table with a time-range filter and CSV or PDF export", "super_admin", "src/components/AssetPolicies/CommandACL/CommandAuditLogs.jsx"],
+    ["Log sync", "useCommandLogSync posts to the sync endpoint and bumps the table refresh key", "super_admin", "src/hooks/useCommandLogSync.js"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "useEffect -> getApiData(/v1/tbpam/command-acl-dashboard-data) -> setDashboardData for the three counters", "Counter cards rendered"],
+    ["Open a section", "Card click -> openSection(sectionKey) -> finds the accordion button whose text contains the label and clicks it", "Matching accordion panel opens and is scrolled into view"],
+    ["Manage command groups", "Create modal -> postApiData(/v1/tbpam/command_group); edit -> putApiData(/v1/tbpam/command-groups/{id}); delete -> DELETE same path", "Group table refreshed"],
+    ["Manage ACL policies", "Create -> postApiData(/v1/tbpam/acl-policies); edit -> putApiData(/v1/tbpam/acl-policies/{name}); delete -> DELETE same path", "Policy table refreshed"],
+    ["Review audit logs", "Time range select sets extraParams {type:'audit', interval} and bumps reloadKey; Export calls the export endpoint", "Log table and CSV or PDF export refreshed"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Command ACL dashboard counters", "GET", "/v1/tbpam/command-acl-dashboard-data", "The three summary cards"],
+    ["List command groups", "GET", "/v1/tbpam/command-groups", "Command group table"],
+    ["Create command group", "POST", "/v1/tbpam/command_group", "Create Command Group modal"],
+    ["Update command group", "PUT", "/v1/tbpam/command-groups/{id}", "Edit Command Group modal"],
+    ["Delete command group", "DELETE", "/v1/tbpam/command-groups/{id}", "Delete in the group row menu"],
+    ["List command ACL policies", "GET", "/v1/tbpam/acl-policies", "ACL policy table"],
+    ["Create command ACL policy", "POST", "/v1/tbpam/acl-policies", "Create ACL policy modal"],
+    ["Update command ACL policy", "PUT", "/v1/tbpam/acl-policies/{policy_name}", "Edit ACL policy modal"],
+    ["Delete command ACL policy", "DELETE", "/v1/tbpam/acl-policies/{policy_name}", "Delete confirm dialog"],
+    ["Command audit logs", "GET", "/v1/tbpam/command-logs?type=audit&interval={1d|7d|30d}", "Command Audit Logs table"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Dashboard payload", "The response is unwrapped with res.data.data ?? res.data ?? res and mapped to commandgroup, commandacl and commandlog", "src/components/AssetPolicies/Command.jsx"],
+    ["Card to section jump", "openSection locates an accordion button by its label text and clicks it instead of controlling accordion state", "src/components/AssetPolicies/Command.jsx"],
+    ["Policy edit mapping", "Edit form normalizes a boolean status into enabled or disabled and filters device ids against the loaded options", "src/components/AssetPolicies/AclPolicies.jsx"],
+    ["User and group search", "Users and command groups are fetched with a 400 ms debounce and paged from pagination.totalPages", "src/components/AssetPolicies/AclPolicies.jsx"],
+    ["Device options", "Devices come from the workbench tree with limit 5000 and are filtered and sliced on the client", "src/components/AssetPolicies/AclPolicies.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Unreachable command filter code", "CommandACL/CommandFilter.jsx and CreateCommandFilter.jsx are not rendered by this route, so the command_filter endpoints are unused", "Remove them or add a Command Filter panel to the accordion"],
+    ["Export and sync endpoints", "Export uses exportLogs against /v1/tbpam/command-monitoring-export and sync posts to /v1/tbpam/command-logs/sync", "Add both to the documented endpoint list"],
+    ["Shared Table component", "List endpoints are fetched by the shared Table component from @tb/cybersio-platform-shared", "Search text and pagination are passed in as props"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "Command.jsx -> getApiData(COMMAND_DASHBOARD_DATA) -> GET /v1/tbpam/command-acl-dashboard-data -> counter cards"],
+    ["2", "Command.jsx -> LinearAccordion -> CommandGroup.jsx / AclPolicies.jsx / CommandAuditLogs.jsx -> Table with apiEndpoint"],
+    ["3", "CommandAuditLogs.jsx -> useCommandLogSync -> POST /v1/tbpam/command-logs/sync -> reloadKey -> Table refresh"]
+  ],
+  "diagram": "Command.jsx -> GET /v1/tbpam/command-acl-dashboard-data -> counters; accordion panels -> Table -> GET /v1/tbpam/command-groups | /v1/tbpam/acl-policies | /v1/tbpam/command-logs",
+  "figure": "Figure 5 - Command ACL frontend sequence: dashboard counters plus accordion panels for command groups, ACL policies and command audit logs"
+}

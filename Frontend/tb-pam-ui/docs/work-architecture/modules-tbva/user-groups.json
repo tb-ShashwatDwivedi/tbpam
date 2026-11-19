@@ -1,0 +1,399 @@
+{
+  "sheet": "User Groups",
+  "module": "User Groups",
+  "route": "/pam/groups",
+  "roles": "super_admin (ADMINISTER) - route guarded by ADMIN_ROLES = [tbpamadmin]",
+  "purpose": "Manage PAM user groups. A shared Table lists group identifier, system permissions and row actions. The group modal offers three paginated pickers for member users, nested groups and asset connections, then writes the group with patch calls.",
+  "architecture_extra": [
+    [
+      "Component",
+      "Technology / Pattern",
+      "Responsibility"
+    ],
+    [
+      "List rendering",
+      "Shared Table from @tb/cybersio-platform-shared",
+      "Paginated group grid fed by the GROUPS endpoint with search and refresh support"
+    ],
+    [
+      "Option pickers",
+      "Shared FormMultiSelect with infinite scroll",
+      "Three paged pickers for member users, member groups and connection permissions"
+    ],
+    [
+      "Validation",
+      "yup schemas in src/validations",
+      "Group name and member array rules run before the group is written"
+    ],
+    [
+      "Permission writing",
+      "JSON patch via patchApiData",
+      "Adds or removes system permissions, connection permissions and membership entries"
+    ],
+    [
+      "Notifications",
+      "react-hot-toast",
+      "Reports create, update and delete outcomes"
+    ]
+  ],
+  "components": [
+    [
+      "Component",
+      "Source / Location",
+      "Frontend Responsibility"
+    ],
+    [
+      "Groups",
+      "src/components/Groups/Groups.jsx",
+      "Mounts the shared Table on the GROUPS endpoint with the Create button and the row actions"
+    ],
+    [
+      "GroupHeaderCells",
+      "src/components/Groups/GroupHeaderCells.jsx",
+      "Defines the group list columns and wires the per-row edit and delete icon handlers"
+    ],
+    [
+      "CreateGroup",
+      "src/components/Groups/CreateGroup.jsx",
+      "Modal that loads the three pickers, validates the name and writes the group with its permissions and members"
+    ],
+    [
+      "EditGroup",
+      "src/components/Groups/EditGroup.jsx",
+      "Loads one group record and reuses the CreateGroup modal in edit mode"
+    ],
+    [
+      "SystemActionsSelector",
+      "src/components/Groups/SystemActionsSelector.jsx",
+      "Checkbox group for the system actions granted to the group"
+    ],
+    [
+      "Member pickers",
+      "src/components/Groups/CreateGroup.jsx",
+      "Paginated and debounced user, group and connection selectors that feed the form state"
+    ]
+  ],
+  "shared_components": [
+    [
+      "Shared Item",
+      "Origin",
+      "Usage"
+    ],
+    [
+      "Table",
+      "@tb/cybersio-platform-shared",
+      "Paginated group grid with pagination, refreshTrigger and searchQuery support"
+    ],
+    [
+      "DebouncedSearchBox",
+      "@tb/cybersio-platform-shared",
+      "Debounced filter for the group list"
+    ],
+    [
+      "Modal",
+      "@tb/cybersio-platform-shared",
+      "Dialog shell for the create and edit group form"
+    ],
+    [
+      "FormInput",
+      "@tb/cybersio-platform-shared",
+      "Group name and comment inputs"
+    ],
+    [
+      "FormMultiSelect",
+      "@tb/cybersio-platform-shared",
+      "Multi-select picker used for member users, member groups and connection permissions"
+    ],
+    [
+      "Loader",
+      "@tb/cybersio-platform-shared",
+      "Spinner shown while picker options are loading"
+    ]
+  ],
+  "workflow_1_title": "3.1 Group Lifecycle",
+  "workflow_1": [
+    [
+      "Step",
+      "User Action",
+      "Frontend Processing"
+    ],
+    [
+      "1. Open /pam/groups",
+      "User navigates to the group list",
+      "Groups.jsx mounts the shared Table on API.GROUPS with pagination, a search box and the Create button"
+    ],
+    [
+      "2. Open the create modal",
+      "User clicks Create",
+      "CreateGroup fetches page 0 of the connection, group and user options and enables the debounced search on each picker"
+    ],
+    [
+      "3. Create a group",
+      "User fills the name and saves",
+      "validateCreateGroupForm runs, then POST /groups is followed by patches for permissions, member groups and member users"
+    ],
+    [
+      "4. Edit a group",
+      "User clicks the row edit icon",
+      "EditGroup loads GET /groups/{id}, the form is prefilled and the diff against the loaded permissions is computed"
+    ],
+    [
+      "5. Save an edit",
+      "User changes members or permissions",
+      "The diff is issued as separate JSON patch batches: the remove operations first, then the add operations"
+    ],
+    [
+      "6. Delete a group",
+      "User clicks the row trash icon",
+      "ConfirmDialog opens and handleDeleteRow issues DELETE /groups/{id} then the list Table is remounted"
+    ]
+  ],
+  "workflow_3_title": "3.3 Group Table and Picker Operations",
+  "workflow_3": [
+    [
+      "Operation",
+      "Frontend Behavior"
+    ],
+    [
+      "Search",
+      "DebouncedSearchBox updates searchQuery and the shared Table applies it to the group list request"
+    ],
+    [
+      "Picker pagination",
+      "Each picker keeps its own page and totalPages and appends the next page on infinite scroll"
+    ],
+    [
+      "Picker search",
+      "A 400 ms timer re-queries page 0 of the matching picker when the search text changes"
+    ],
+    [
+      "Self-reference guard",
+      "The current group identifier is filtered out of the member group options"
+    ],
+    [
+      "Delete",
+      "A ConfirmDialog collects the group id and handleDeleteRow wraps the DELETE call with success and error toasts"
+    ],
+    [
+      "Table remount",
+      "The list Table uses key={reload}, so every refresh recreates the component and loses its page state"
+    ]
+  ],
+  "diagram": "Groups.jsx -> CreateGroup / EditGroup -> paginated search pickers -> GET /v1/tbpam/users, /groups, /connections -> POST or PATCH /v1/tbpam/groups* -> group list refresh",
+  "api_endpoints": [
+    [
+      "Method",
+      "API Constant",
+      "Path Pattern"
+    ],
+    [
+      "GET",
+      "API.GROUPS",
+      "/v1/tbpam/groups"
+    ],
+    [
+      "GET",
+      "API.EDIT_GROUP",
+      "/v1/tbpam/groups/{id}"
+    ],
+    [
+      "POST",
+      "API.CREATE_GROUP",
+      "/v1/tbpam/groups"
+    ],
+    [
+      "DELETE",
+      "API.DELETE_GROUP",
+      "/v1/tbpam/groups/{id}"
+    ],
+    [
+      "PATCH",
+      "API.GROUPS_SYSTEM_PERMISSIONS",
+      "/v1/tbpam/groups/permissions/{id}"
+    ],
+    [
+      "PATCH",
+      "API.ADD_MEMBER_GROUPS",
+      "/v1/tbpam/groups/userGroups/{id}"
+    ],
+    [
+      "PATCH",
+      "API.ADD_MEMBER_USERS",
+      "/v1/tbpam/groups/memberUsers/{id}"
+    ],
+    [
+      "GET",
+      "API.SEARCH_USERS",
+      "/v1/tbpam/users?page={page}&limit={limit}&search={search}"
+    ],
+    [
+      "GET",
+      "API.SEARCH_GROUPS",
+      "/v1/tbpam/groups?page={page}&limit={limit}&search={search}"
+    ],
+    [
+      "GET",
+      "API.SEARCH_CONNECTIONS",
+      "/v1/tbpam/connections?page={page}&limit={limit}&search={search}"
+    ]
+  ],
+  "api_flow": [
+    [
+      "Layer",
+      "Responsibility"
+    ],
+    [
+      "API constants",
+      "src/constants/pam_backend_api.js holds the group CRUD, permission and membership patch paths plus the three search helpers"
+    ],
+    [
+      "API helper",
+      "utils/api_new.js wraps axios in getApiData, postApiData and patchApiData"
+    ],
+    [
+      "Validation",
+      "validateCreateGroupForm in src/validations/createGroupValidation.js checks the group name and the user array"
+    ],
+    [
+      "Patch builder",
+      "CreateGroup computes the add and remove sets and issues them as separate JSON patch batches"
+    ],
+    [
+      "Delete helper",
+      "src/utils/delete_table_item.js wraps the DELETE call with toasts and a refresh callback"
+    ]
+  ],
+  "state": [
+    [
+      "State / Handler",
+      "Purpose",
+      "Used In"
+    ],
+    [
+      "formValues",
+      "Group name, system actions, connection permissions and selected members",
+      "src/components/Groups/CreateGroup.jsx"
+    ],
+    [
+      "connectionOptions / connectionPage / connectionTotalPages",
+      "Paged options for the connection permission picker",
+      "src/components/Groups/CreateGroup.jsx"
+    ],
+    [
+      "groupOptions / groupPage / groupTotalPages",
+      "Paged options for the nested member group picker",
+      "src/components/Groups/CreateGroup.jsx"
+    ],
+    [
+      "userOptions / userPage / userTotalPages",
+      "Paged options for the member user picker",
+      "src/components/Groups/CreateGroup.jsx"
+    ],
+    [
+      "connectionSearch / groupSearch / userSearch",
+      "Debounced search terms for the three pickers",
+      "src/components/Groups/CreateGroup.jsx"
+    ],
+    [
+      "errors",
+      "Field-level validation messages returned by the group schema",
+      "src/components/Groups/CreateGroup.jsx"
+    ],
+    [
+      "processing",
+      "Disables the save button while the sequential writes are running",
+      "src/components/Groups/CreateGroup.jsx"
+    ]
+  ],
+  "logic": [
+    [
+      "Logic",
+      "Implementation",
+      "Result"
+    ],
+    [
+      "Picker pagination",
+      "Each picker keeps its own page and totalPages and appends the next page on infinite scroll",
+      "src/components/Groups/CreateGroup.jsx"
+    ],
+    [
+      "Debounced search",
+      "A 400 ms timer re-queries page 0 of the matching picker when the search text changes",
+      "src/components/Groups/CreateGroup.jsx"
+    ],
+    [
+      "Self-reference guard",
+      "The current group identifier is filtered out of the member group options",
+      "src/components/Groups/CreateGroup.jsx"
+    ],
+    [
+      "Permission diff",
+      "Edit mode computes the add and remove sets and issues them as separate JSON patch batches",
+      "src/components/Groups/CreateGroup.jsx"
+    ],
+    [
+      "Patch shape",
+      "Every permission change uses op add or remove with path /systemPermissions or /connectionPermissions/{id}",
+      "src/components/Groups/CreateGroup.jsx"
+    ],
+    [
+      "Sequential writes",
+      "Group creation performs up to four requests in sequence without a backend transaction",
+      "src/components/Groups/CreateGroup.jsx"
+    ]
+  ],
+  "validation": [
+    [
+      "Area",
+      "Rule",
+      "Component"
+    ],
+    [
+      "Group name",
+      "Required, trimmed and must start with a letter",
+      "src/validations/createGroupValidation.js"
+    ],
+    [
+      "Member users",
+      "The selected user array is checked by the shared usersArrayField rule",
+      "src/validations/fieldSchemas.js"
+    ],
+    [
+      "Comment",
+      "Optional free-text field validated by the shared commentField rule",
+      "src/validations/fieldSchemas.js"
+    ],
+    [
+      "Connection permissions",
+      "Every selected connection is written with the hard-coded permission value READ",
+      "src/components/Groups/CreateGroup.jsx"
+    ],
+    [
+      "Picker search errors",
+      "Picker fetch failures are caught with an empty catch block that only resets the option list",
+      "src/components/Groups/CreateGroup.jsx"
+    ]
+  ],
+  "assumptions": [
+    [
+      "Item",
+      "Detail"
+    ],
+    [
+      "Connection permissions are READ only",
+      "Every connection permission is written with the hard-coded value READ, so no other verb can be granted"
+    ],
+    [
+      "Sequential writes",
+      "Group creation performs up to four sequential requests without a backend transaction or rollback"
+    ],
+    [
+      "Search errors are silent",
+      "Picker fetch failures are caught with an empty catch block that only resets the option list"
+    ],
+    [
+      "Table remount",
+      "The list Table uses key={reload}, so every refresh recreates the component and loses its page state"
+    ]
+  ]
+}

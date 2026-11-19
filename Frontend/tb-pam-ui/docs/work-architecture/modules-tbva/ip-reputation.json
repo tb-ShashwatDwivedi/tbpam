@@ -1,0 +1,114 @@
+{
+  "sheet": "IP Reputation",
+  "module": "IP Reputation",
+  "route": "/pam/ip-reputation",
+  "roles": "super_admin, user (ADMINISTER)",
+  "purpose": "Lists and edits the monitored IP addresses with their reputation, score, source and last seen time, and offers a second tab with threat and login activity logs that can be exported. The admin searches the entries, creates or updates a record in a modal and reviews the threat logs for a one, seven or thirty day window.",
+
+  "architecture_extra": [
+    ["Component", "Technology / Pattern", "Responsibility"],
+    ["Tabbed page", "Two local tabs driven by activeTab state", "Switches between the IP Reputation table and the Threat Logs table without a route change"],
+    ["Row mapping", "mapApiRow helper in IpMonitoring.jsx", "Maps the API ip field to ip_address and reduces the location object to a city, country or Private string"],
+    ["Create and edit modal", "Shared CreateEditIpMonitoring component", "Collects the IP address, location, reputation and score and posts or puts the payload"],
+    ["Threat log export", "src/utils/export_logs.js with jspdf", "Exports the threat logs for the selected interval as a CSV or PDF blob"],
+    ["Delete helper", "handleDeleteRow in src/utils/delete_table_item.js", "Issues the delete request with success and error toasts and reloads the list afterwards"]
+  ],
+
+  "components": [
+    ["Component", "Source / Location", "Frontend Responsibility"],
+    ["IpMonitoring", "src/components/IpMonitoring/IpMonitoring.jsx", "Page shell that owns the tabs, the two lists, the filters and the create, edit and delete actions"],
+    ["CreateEditIpMonitoring", "src/components/IpMonitoring/CreateEditIpMonitoring.jsx", "Modal form for the IP address, location, reputation and score used for create and edit"],
+    ["IpMonitoringHeaderCells", "src/components/IpMonitoring/IpMonitoringHeaderCells.jsx", "Defines the IP reputation columns and wires the per-row edit and delete actions"],
+    ["ThreatLogsHeaderCells", "src/components/IpMonitoring/ThreatLogsHeaderCells.jsx", "Defines the threat log columns for username, login time, status and private IP"],
+    ["ConfirmDialog", "src/utils/delete_table_item.js", "Shared confirmation dialog shown before an IP entry is deleted"]
+  ],
+
+  "shared_components": [
+    ["Shared Item", "Origin", "Usage"],
+    ["Table", "@tb/cybersio-platform-shared", "Externally paginated grids for both the IP reputation rows and the threat log rows"],
+    ["Card", "@tb/cybersio-platform-shared", "Panel that wraps the filter row and each list"],
+    ["DebouncedSearchBox", "@tb/cybersio-platform-shared", "Debounced search for both tabs that resets the page to 0 on every change"],
+    ["Modal", "@tb/cybersio-platform-shared", "Dialog shell for the create and edit IP entry form"],
+    ["FormInput / FormSelect", "@tb/cybersio-platform-shared", "IP address input plus the reputation select in the entry form"],
+    ["RefreshCw / Download icons", "lucide-react 0.539.0", "Refresh and export icons in the tab filter rows"]
+  ],
+
+  "workflow_1_title": "3.1 IP Reputation Monitoring",
+  "workflow_1": [
+    ["Step", "User Action", "Frontend Processing"],
+    ["1. Open /pam/ip-reputation", "Admin opens the IP reputation page", "The mount effect calls fetchTableData which requests the IP reputation list and maps every row"],
+    ["2. Search the entries", "Admin types into the search box", "The debounced value resets the page to 0 and the list is refetched with the search parameter"],
+    ["3. Create an entry", "Admin clicks Create and fills the form", "The local validate function runs and postApiData posts the entry to the ip-reputation endpoint"],
+    ["4. Edit an entry", "Admin clicks the row edit icon", "The modal is prefilled from the selected row and putApiData posts the update to the entry endpoint"],
+    ["5. Delete an entry", "Admin clicks the row delete icon and confirms", "handleDeleteRow issues DELETE /v1/tbpam/ip-reputation/{id} and the reload counter is incremented"],
+    ["6. Review the threat logs", "Admin switches to the Threat Logs tab", "fetchThreatLogs is called for the tab and the rows are listed for the selected interval"]
+  ],
+
+  "workflow_3_title": "3.3 List and Export Operations",
+  "workflow_3": [
+    ["Operation", "Frontend Behavior"],
+    ["Tab switch", "The threat logs are only fetched when the Threat Logs tab is active"],
+    ["Search", "The debounced search value is sent to both list endpoints and resets the page to 0 on every change"],
+    ["Refresh", "The reload counter is incremented and the Table is remounted with a new key so the rows are refetched"],
+    ["Pagination", "Both tables use external pagination with a page size of 10 and the page index is sent as given"],
+    ["Threat log export", "Export requests the threat log export endpoint with the interval and saves a CSV or PDF blob"]
+  ],
+
+  "diagram": "IpMonitoring.jsx -> GET /v1/tbpam/ip-reputation -> IP table; tab switch -> GET /v1/tbpam/threat/logs -> threat table; modal -> POST or PUT /v1/tbpam/ip-reputation",
+
+  "api_endpoints": [
+    ["Method", "API Constant", "Path Pattern"],
+    ["GET", "API.IP_REPUTATION_LIST", "/v1/tbpam/ip-reputation?page=&limit=&search=&reputation=&source="],
+    ["POST", "API.IP_MONITORING_CREATE", "/v1/tbpam/ip-reputation"],
+    ["PUT", "API.IP_MONITORING_EDIT", "/v1/tbpam/ip-reputation/{id}"],
+    ["DELETE", "API.IP_MONITORING_DELETE", "/v1/tbpam/ip-reputation/{id}"],
+    ["GET", "API.THREAT_LOGS", "/v1/tbpam/threat/logs?page=&limit=&search=&interval="],
+    ["GET", "API.THREAT_LOGS_EXPORT", "/v1/tbpam/threat/logs/export"]
+  ],
+
+  "api_flow": [
+    ["Layer", "Responsibility"],
+    ["API constants", "src/constants/pam_backend_api.js holds the ip-reputation and threat log paths"],
+    ["API helper", "src/utils/api_new.js wraps axios in getApiData, postApiData and putApiData"],
+    ["List fetch", "fetchTableData and fetchThreatLogs in IpMonitoring.jsx own the two list requests"],
+    ["Row mapping", "mapApiRow converts the API ip and location fields into the display fields of the table"],
+    ["Export helper", "src/utils/export_logs.js requests the export endpoint and renders the CSV or PDF blob"]
+  ],
+
+  "state": [
+    ["State / Handler", "Purpose", "Used In"],
+    ["activeTab", "Selected tab, either ip-reputation or threat-logs", "src/components/IpMonitoring/IpMonitoring.jsx"],
+    ["rows / totalRecords / page", "IP reputation rows, the pagination total and the current page index", "src/components/IpMonitoring/IpMonitoring.jsx"],
+    ["searchQuery / reputationFilter / sourceFilter", "Search text and the two filter values that are sent with the list request", "src/components/IpMonitoring/IpMonitoring.jsx"],
+    ["reloadKey", "Counter incremented after a write and also used as the Table key to remount it", "src/components/IpMonitoring/IpMonitoring.jsx"],
+    ["isOpen / isEdit / editingId", "Modal visibility, create or edit mode and the id of the entry being edited", "src/components/IpMonitoring/IpMonitoring.jsx"],
+    ["threatLogsRows / threatLogsInterval", "Threat log rows, their page and the selected 1, 7 or 30 day window", "src/components/IpMonitoring/IpMonitoring.jsx"]
+  ],
+
+  "logic": [
+    ["Logic", "Implementation", "Result"],
+    ["Row mapping", "The API ip field is mapped to ip_address and the location object is reduced to a city or country string, or Private", "src/components/IpMonitoring/IpMonitoring.jsx"],
+    ["Page index", "The page state starts at 0 and is passed straight into the endpoint query string", "src/components/IpMonitoring/IpMonitoring.jsx"],
+    ["Payload shape", "The create and edit body is {ip, reputation, score, source} with the source fixed to threat-intelligence", "src/components/IpMonitoring/CreateEditIpMonitoring.jsx"],
+    ["Tab scoped fetching", "The threat logs are only fetched when the Threat Logs tab is active", "src/components/IpMonitoring/IpMonitoring.jsx"],
+    ["Location display", "A location object of type private is rendered as Private, otherwise the city or country is used", "src/components/IpMonitoring/IpMonitoring.jsx"],
+    ["Edit prefill", "The editing row is looked up by id in the current rows so the modal opens with the stored values", "src/components/IpMonitoring/IpMonitoring.jsx"]
+  ],
+
+  "validation": [
+    ["Area", "Rule", "Component"],
+    ["IP address", "Required and trimmed before the payload is built", "src/components/IpMonitoring/CreateEditIpMonitoring.jsx"],
+    ["Reputation", "Required and limited to malicious or clean", "src/components/IpMonitoring/CreateEditIpMonitoring.jsx"],
+    ["Score", "Required numeric value between 0 and 100", "src/components/IpMonitoring/CreateEditIpMonitoring.jsx"],
+    ["Location", "The location field is collected but its required check is commented out and it is not sent in the payload", "src/components/IpMonitoring/CreateEditIpMonitoring.jsx"],
+    ["Delete confirmation", "The ConfirmDialog must be accepted before the delete request is issued", "src/components/IpMonitoring/IpMonitoring.jsx"]
+  ],
+
+  "assumptions": [
+    ["Item", "Detail"],
+    ["Filters hidden", "The reputation and source selects are commented out in the UI while their query parameters are still sent as empty strings"],
+    ["Location is not saved", "The create form collects a location but the payload only carries ip, reputation, score and source"],
+    ["No error feedback", "Fetch failures are only logged with console.error and the table is left empty"],
+    ["Role mismatch", "The navigation entry uses ADMIN_ROLES while the route uses USER_ROLES, so the page is also reachable by a user account"]
+  ]
+}

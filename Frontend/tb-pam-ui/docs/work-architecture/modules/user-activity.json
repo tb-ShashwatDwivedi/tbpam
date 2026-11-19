@@ -1,0 +1,175 @@
+{
+ "sheet": "User Activity",
+ "title": "tbPAM Frontend - User Activity",
+ "overview": {
+  "Module": "User Activity",
+  "Purpose": "Lists admin activity events with performer, action and target, and opens a detail modal showing field level before and after changes.",
+  "Route": "/pam/activity/logs",
+  "Roles": "super_admin, auditor (AUDIT permission type)",
+  "Main files": "src/components/PrevUserActivity/UserActivity.jsx, src/components/PrevUserActivity/UserActivityHeaderCells.jsx, src/components/PrevUserActivity/UserActivityDetailModal.jsx",
+  "Technology": "React 18, Vite, Tailwind, lucide-react, @tb/cybersio-platform-shared, shared Modal component",
+  "Advanced search": "NA",
+  "Backend architecture": "NA",
+  "Database / persistence": "NA"
+ },
+ "features": [
+  [
+   "Area",
+   "What it does",
+   "Access / Notes",
+   "Main files"
+  ],
+  [
+   "Admin activity table",
+   "Lists admin activity events with performed by, action, target and created at columns",
+   "Shared Table, 8 rows per page",
+   "src/components/PrevUserActivity/UserActivity.jsx"
+  ],
+  [
+   "Action badges",
+   "CREATE is green, UPDATE blue, DELETE red and any other action grey; underscores become spaces",
+   "components/PrevUserActivity/UserActivityHeaderCells.jsx",
+   "NA"
+  ],
+  [
+   "Search",
+   "Debounced search across user, action and target text",
+   "super_admin, auditor",
+   "src/components/PrevUserActivity/UserActivity.jsx"
+  ],
+  [
+   "Detail modal",
+   "Eye action opens a modal with overview fields and a before/after changes table",
+   "Rendered only when a row is selected",
+   "src/components/PrevUserActivity/UserActivityDetailModal.jsx"
+  ],
+  [
+   "Field level changes",
+   "Entries of context.changes are listed as Field / Previous / New with a humanised field label",
+   "Section hidden when the changes array is empty",
+   "src/components/PrevUserActivity/UserActivityDetailModal.jsx"
+  ]
+ ],
+ "workflows": [
+  [
+   "Action",
+   "Frontend flow",
+   "Result"
+  ],
+  [
+   "Page load",
+   "Shared Table issues GET /v1/tbpam/notifications/events/admin_activity with pagination and search",
+   "Activity rows rendered"
+  ],
+  [
+   "Search",
+   "DebouncedSearchBox updates searchQuery, which the Table forwards to the list endpoint",
+   "Filtered activity list"
+  ],
+  [
+   "View details",
+   "Eye click -> setSelectedRow(row) -> modal opens with context fields and the changes table",
+   "Field level detail shown"
+  ],
+  [
+   "Close modal",
+   "Close button or modal close -> handleClose -> setSelectedRow(null) -> modal unmounts",
+   "Return to the activity list"
+  ]
+ ],
+ "apis": [
+  [
+   "Purpose",
+   "Method",
+   "Endpoint",
+   "Used for"
+  ],
+  [
+   "Admin activity events",
+   "GET",
+   "/v1/tbpam/notifications/events/admin_activity",
+   "Paginated admin activity list feeding the table"
+  ],
+  [
+   "Admin activity events with search",
+   "GET",
+   "/v1/tbpam/notifications/events/admin_activity",
+   "Same endpoint requested with the search term once the search box changes"
+  ],
+  [
+   "Admin activity events by page",
+   "GET",
+   "/v1/tbpam/notifications/events/admin_activity",
+   "Same endpoint requested with the next page index when paginating"
+  ]
+ ],
+ "logic": [
+  [
+   "Area",
+   "Key detail",
+   "File / component"
+  ],
+  [
+   "Row shape",
+   "The columns read context.performed_by, context.action and context.target, while created_at is taken from the top level of the row",
+   "src/components/PrevUserActivity/UserActivityHeaderCells.jsx"
+  ],
+  [
+   "Detail fields",
+   "The modal shows performed_by, source_ip, event_type, action, target, protocol, detail and performed_at",
+   "src/components/PrevUserActivity/UserActivityDetailModal.jsx"
+  ],
+  [
+   "Change labels",
+   "formatFieldLabel takes the last dot segment of the field path, strips a guac- prefix and title cases the remaining words",
+   "src/components/PrevUserActivity/UserActivityDetailModal.jsx"
+  ],
+  [
+   "Value formatting",
+   "Null, undefined and empty values render as a dash, booleans become Yes or No, and other values are stringified",
+   "src/components/PrevUserActivity/UserActivityDetailModal.jsx"
+  ]
+ ],
+ "notes": [
+  [
+   "Observation",
+   "Current behaviour",
+   "Follow-up"
+  ],
+  [
+   "Source IP truncation",
+   "context.source_ip is shortened with .slice(7), which assumes a fixed prefix length and can cut the address itself",
+   "Strip the prefix by parsing instead"
+  ],
+  [
+   "No date filter",
+   "The page has no time range or date control, unlike the other log pages",
+   "Add a DateRangeFilter for parity"
+  ],
+  [
+   "Search depends on the backend",
+   "The search box is only forwarded to the shared Table, so filtering relies on endpoint support for a search term",
+   "Confirm the endpoint honours the search param"
+  ]
+ ],
+ "hierarchy": [
+  [
+   "#",
+   "Hierarchy / data flow"
+  ],
+  [
+   "1",
+   "src/constants/pam_navigation.js route /pam/activity/logs -> UserActivity.jsx"
+  ],
+  [
+   "2",
+   "UserActivity.jsx -> shared Table -> GET /v1/tbpam/notifications/events/admin_activity -> rows"
+  ],
+  [
+   "3",
+   "UserActivityHeaderCells -> onView(row) -> setSelectedRow -> UserActivityDetailModal -> context fields and changes table"
+  ]
+ ],
+ "diagram": "UserActivity.jsx -> shared Table -> GET /v1/tbpam/notifications/events/admin_activity -> rows -> UserActivityHeaderCells -> UserActivityDetailModal",
+ "figure": "Figure 6 - User Activity frontend sequence: admin activity list fetch and the field level change detail modal."
+}

@@ -1,0 +1,110 @@
+{
+  "sheet": "Scanners Integration",
+  "module": "Scanners Integration",
+  "route": "/pam/scanner/scanners",
+  "roles": "super_admin (ADMINISTER)",
+  "purpose": "The Scanners Integration page manages the antimalware and sandbox scanner connections. The scanners can be viewed as cards or as a paginated table, each showing the endpoint, the TLS flag, the timeouts and the last health check. An administrator can register a scanner, edit its settings, switch it between active and inactive, run a health check and delete a scanner after a confirmation.",
+
+  "architecture_extra": [
+    ["Component", "Technology / Pattern", "Responsibility"],
+    ["Page shell", "Functional React component with a Tailwind layout", "Owns the scanner list, the view mode, the paging and the dialog state"],
+    ["Dual view", "A card grid and the shared Table over the same in memory list", "Switches between the card and the table presentation without a refetch"],
+    ["List read", "getApiData against PAM_BACKEND_API.SCANNERS", "Loads the registered scanners"],
+    ["Health probe", "postApiData against SCANNER_HEALTH_CHECK for every scanner", "Checks the reachability of each scanner in parallel"],
+    ["Client side paging", "paginatedScanners slices the list with the page index and PAGE_SIZE", "Keeps the card view paginated without a server request"],
+    ["Write calls", "postApiData, putApiData and deleteApiData against the scanner endpoints", "Creates, updates, toggles and removes a scanner"]
+  ],
+
+  "components": [
+    ["Component", "Source / Location", "Frontend Responsibility"],
+    ["ScannerIntegration", "src/components/ScannerIntegration/ScannerIntegration.jsx", "Owns the scanner list, the view mode, the health checks and the write actions"],
+    ["ScannerCard", "src/components/ScannerIntegration/ScannerCard.jsx", "Card for one scanner with its health badge, endpoint, TLS and timeouts"],
+    ["ScannerHeaderCells", "src/components/ScannerIntegration/ScannerHeaderCells.jsx", "Column factory for the table view with the edit, delete and status actions"],
+    ["AddScannerModal", "src/components/ScannerIntegration/AddScannerModal.jsx", "Create and edit form for the scanner settings"],
+    ["scannerConstants", "src/components/ScannerIntegration/scannerConstants.js", "Type and action options, form defaults, endpoint validation and health metadata"]
+  ],
+
+  "shared_components": [
+    ["Shared Item", "Origin", "Usage"],
+    ["Table", "@tb/cybersio-platform-shared", "Renders the scanner rows in the table view with external pagination"],
+    ["Loader", "@tb/cybersio-platform-shared", "Full page spinner while the scanner list loads"],
+    ["ConfirmDialog", "src/utils/delete_table_item.js", "Confirmation dialog for the delete action"],
+    ["toast", "react-hot-toast", "Success and error feedback for the add, edit, toggle, delete and health actions"],
+    ["Modal and FormInput", "@tb/cybersio-platform-shared", "Container and form controls of the add and edit modal"]
+  ],
+
+  "workflow_1_title": "3.1 Scanner Registration and Health Workflow",
+  "workflow_1": [
+    ["Step", "User Action", "Frontend Processing"],
+    ["1. Open page", "Administrator opens Scanner Integration", "fetchScanners issues GET /v1/tbpam/scanners and then runs a health probe for every scanner that was returned"],
+    ["2. Add a scanner", "Administrator clicks Add Scanner and submits the form", "The modal posts the form to /v1/tbpam/scanners and the list is reloaded without a health check"],
+    ["3. Edit a scanner", "Administrator clicks the pencil on a card", "The modal opens prefilled and submits a PUT to /v1/tbpam/scanners/{id}"],
+    ["4. Toggle the status", "Administrator switches the scanner on or off", "handleToggleStatus sends a PUT with the next status and reloads the list"],
+    ["5. Check the health", "Administrator clicks Check Health", "A probe is posted for every scanner and the results are merged into the list, then a toast reports any failure"],
+    ["6. Delete a scanner", "Administrator clicks the trash action and confirms", "The record is deleted and the list is reloaded"]
+  ],
+
+  "workflow_3_title": "3.3 Scanner CRUD and Health Operations",
+  "workflow_3": [
+    ["Operation", "Frontend Behavior"],
+    ["Health merge", "Probe results are matched to the scanners by id and overwrite healthStatus, healthDetails and lastHealthCheckAt"],
+    ["Probe isolation", "Each health check is wrapped so that a single failure becomes a result object instead of rejecting the batch"],
+    ["Unhealthy classification", "A scanner counts as unhealthy when the probe failed or its status is unhealthy or degraded"],
+    ["Type limit", "The Add Scanner button is hidden once both scanner types are in use, so only one antimalware and one sandbox can exist"],
+    ["Refetch policy", "A create, an edit, a toggle or a delete reloads the list with skipHealthCheck, so no probe is issued"]
+  ],
+
+  "diagram": "ScannerIntegration.jsx -> GET /v1/tbpam/scanners -> ScannerCard / Table; POST /v1/tbpam/scanners/{id}/health-check -> health badges; AddScannerModal -> POST|PUT /v1/tbpam/scanners",
+
+  "api_endpoints": [
+    ["Method", "API Constant", "Path Pattern"],
+    ["GET", "PAM_BACKEND_API.SCANNERS", "/v1/tbpam/scanners"],
+    ["POST", "PAM_BACKEND_API.SCANNERS", "/v1/tbpam/scanners"],
+    ["PUT", "PAM_BACKEND_API.SCANNER_BY_ID(id)", "/v1/tbpam/scanners/{id}"],
+    ["DELETE", "PAM_BACKEND_API.SCANNER_BY_ID(id)", "/v1/tbpam/scanners/{id}"],
+    ["POST", "PAM_BACKEND_API.SCANNER_HEALTH_CHECK(id)", "/v1/tbpam/scanners/{id}/health-check"]
+  ],
+
+  "api_flow": [
+    ["Layer", "Responsibility"],
+    ["API constants", "src/constants/pam_backend_api.js defines SCANNERS, SCANNER_BY_ID and SCANNER_HEALTH_CHECK"],
+    ["Request helper", "utils/api_new.js exposes getApiData, postApiData, putApiData and deleteApiData, which prefix BACKEND_URL from localStorage and send the access_token and pam_token headers"],
+    ["Parallel probing", "Promise.all issues one health probe per scanner and each promise converts a failure into a result object"],
+    ["Health merge", "The probe result is matched by scanner id and overwrites healthStatus, healthDetails and lastHealthCheckAt on the re-read list"]
+  ],
+
+  "state": [
+    ["State / Handler", "Purpose", "Used In"],
+    ["scanners", "The loaded scanner records with their merged health state", "The card grid, the table and the summary chips"],
+    ["loading", "Drives the shared Loader while the list is fetched", "The early return at the top of the page"],
+    ["healthChecking", "Disables the Check Health button and shows the running state", "The health button and its spinning icon"],
+    ["viewMode", "Whether the cards or the table are shown", "The conditional rendering of the list"],
+    ["page", "Zero based page index used by the client side slice", "paginatedScanners and the table pager"],
+    ["modalOpen, editingScanner, deleteDialogOpen and pendingDelete", "Whether the form modal and the delete confirmation are open and which scanner each one targets", "The AddScannerModal and the ConfirmDialog props"]
+  ],
+
+  "logic": [
+    ["Logic", "Implementation", "Result"],
+    ["Health merge", "Probe results are matched to the scanners by id and overwrite healthStatus, healthDetails and lastHealthCheckAt", "The badges show the freshest probe result"],
+    ["Probe isolation", "Each health check is wrapped so a single failure becomes a result object instead of rejecting the batch", "One unreachable scanner does not abort the whole probe"],
+    ["Unhealthy classification", "A scanner counts as unhealthy when the probe failed or its status is unhealthy or degraded", "The summary chips count the failed scanners"],
+    ["Type limit", "The Add Scanner button is hidden once both scanner types are in use", "Only one antimalware and one sandbox scanner can be registered"],
+    ["Endpoint validation", "The endpoint field accepts an http or https base URL or a host:port and rejects paths and embedded credentials", "A malformed scanner endpoint is rejected in the form"]
+  ],
+
+  "validation": [
+    ["Area", "Rule", "Component"],
+    ["Endpoint format", "The endpoint must be an http or https base URL or a host:port, and paths and embedded credentials are rejected", "scannerConstants.js validateServerEndpoint"],
+    ["Scanner type limit", "Add Scanner is only offered while fewer than two distinct scanner types are registered", "ScannerIntegration.jsx canAddScanner"],
+    ["Status toggle", "The next status is the opposite of the current one, so active becomes inactive and inactive becomes active", "ScannerIntegration.jsx handleToggleStatus"],
+    ["Delete precondition", "confirmDelete returns early when the pending scanner has no id", "ScannerIntegration.jsx"],
+    ["Health notification", "A failure toast is raised only when the notify flag is set, which is the case for the manual Check Health action", "ScannerIntegration.jsx refreshHealthForScanners"]
+  ],
+
+  "assumptions": [
+    ["Item", "Detail"],
+    ["Backend payload", "A scanner is expected to expose id, name, scannerType, endpoint, status, timeouts, max file size, failure and malware actions and healthStatus"],
+    ["Search disabled", "The DebouncedSearchBox is commented out, so the scanners cannot be searched"],
+    ["Health on every load", "Opening the page posts a health probe for every scanner and then re-reads the list"]
+  ]
+}

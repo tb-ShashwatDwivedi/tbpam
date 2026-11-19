@@ -1,0 +1,108 @@
+{
+  "sheet": "File Activity Log",
+  "module": "File Activity Log",
+  "route": "/pam/scanner/file-activity",
+  "roles": "super_admin (ADMINISTER)",
+  "purpose": "The File Activity Log audits the scan decisions and the transfer outcomes of the SFTP traffic. It lists the scan events with their timestamp, file, user, source, destination and outcome, and shows counters for the malicious, blocked and allowed files. Four filters narrow the table by scan result, status, direction and action taken, and the filtered log can be exported.",
+
+  "architecture_extra": [
+    ["Component", "Technology / Pattern", "Responsibility"],
+    ["Page shell", "Functional React component with a Tailwind layout", "Owns the rows, the counters, the filters, the paging and the export state"],
+    ["Parallel fetch", "Promise.all of the event list and the stats call", "The rows and the counters arrive together in one load"],
+    ["Polling", "window.setInterval of 10 s with a clear on unmount", "Keeps the log current without a manual reload"],
+    ["Query assembly", "listParams adds search, scanResult, direction, action and status only when each filter is set", "Unset filters are not sent to the backend"],
+    ["Client side fallback", "aggregateStatsFromRows derives the counters from the loaded rows", "The counters stay populated when the stats payload is empty"],
+    ["Export", "exportLogs with the fixed export column set", "Downloads the filtered log as CSV or PDF"]
+  ],
+
+  "components": [
+    ["Component", "Source / Location", "Frontend Responsibility"],
+    ["FileActivityLog", "src/components/ScannerIntegration/FileActivityLog.jsx", "Owns the rows, the counters, the filters, the timer and the export handler"],
+    ["FileActivityLogHeaderCells", "src/components/ScannerIntegration/FileActivityLogHeaderCells.jsx", "Column factory for the scan event table"],
+    ["fileActivityLogConstants", "src/components/ScannerIntegration/fileActivityLogConstants.js", "Filter option lists, the export column set and the export row transform"],
+    ["StatCard", "src/components/ScannerIntegration/FileActivityLog.jsx", "Local presentational card for one counter"],
+    ["FilterSelect", "src/components/ScannerIntegration/FileActivityLog.jsx", "Local presentational select bound to one filter"]
+  ],
+
+  "shared_components": [
+    ["Shared Item", "Origin", "Usage"],
+    ["Table", "@tb/cybersio-platform-shared", "Renders the scan event rows with external pagination and a fixed page size of 10"],
+    ["DebouncedSearchBox", "@tb/cybersio-platform-shared", "Debounced search over the file name, user, source and destination"],
+    ["Loader", "@tb/cybersio-platform-shared", "Full page spinner while the first page loads"],
+    ["toast", "react-hot-toast", "Error feedback when the load fails"],
+    ["exportLogs", "src/utils/export_logs.js", "Builds the export request and downloads the CSV or PDF file"]
+  ],
+
+  "workflow_1_title": "3.1 File Activity Audit Workflow",
+  "workflow_1": [
+    ["Step", "User Action", "Frontend Processing"],
+    ["1. Open page", "Administrator opens File Activity Log", "fetchData issues GET /v1/tbpam/file-scan-events and GET /v1/tbpam/file-scan-events/stats in parallel through a Promise.all"],
+    ["2. Read the counters", "Administrator reviews the outcome counters", "The malicious, blocked and allowed values come from the stats payload, or from the loaded rows when the payload is empty"],
+    ["3. Automatic refresh", "The ten second timer fires", "fetchData runs with the silent flag, so the rows and the counters are replaced without a loader and without a toast"],
+    ["4. Filter the log", "Administrator picks a scan result, status, direction or action", "The filter state changes, the page is reset to 0 and the list is refetched with the new query parameters"],
+    ["5. Search", "Administrator types in the search box", "DebouncedSearchBox writes searchQuery, the page is reset and the search parameter is added to the request"],
+    ["6. Export", "Administrator clicks Export", "exportLogs is called with the active filters and the format, producing a file named from file_activity_log"]
+  ],
+
+  "workflow_3_title": "3.3 Filter, Counter and Export Operations",
+  "workflow_3": [
+    ["Operation", "Frontend Behavior"],
+    ["Query assembly", "listParams adds search, scanResult, direction, action and status only when each filter is set"],
+    ["Parallel fetch", "The event list and the stats call are issued together in a single Promise.all"],
+    ["Client side fallback", "If the stats payload is empty the counters are derived from the loaded rows instead"],
+    ["Row aggregation", "Counts are matched on scanResult, scanStatus and action, so a single row can raise more than one counter"],
+    ["Export column set", "FILE_SCAN_EXPORT_COLUMNS fixes the exported fields, with the file size currently excluded"]
+  ],
+
+  "diagram": "FileActivityLog.jsx -> Promise.all -> GET /v1/tbpam/file-scan-events + GET /v1/tbpam/file-scan-events/stats -> table rows and stat cards; exportLogs -> GET /v1/tbpam/file-scan-events/export",
+
+  "api_endpoints": [
+    ["Method", "API Constant", "Path Pattern"],
+    ["GET", "PAM_BACKEND_API.FILE_SCAN_EVENTS(page, limit, params)", "/v1/tbpam/file-scan-events"],
+    ["GET", "PAM_BACKEND_API.FILE_SCAN_EVENT_STATS", "/v1/tbpam/file-scan-events/stats"],
+    ["GET", "PAM_BACKEND_API.FILE_SCAN_EVENTS_EXPORT", "/v1/tbpam/file-scan-events/export"]
+  ],
+
+  "api_flow": [
+    ["Layer", "Responsibility"],
+    ["API constants", "src/constants/pam_backend_api.js defines FILE_SCAN_EVENTS, FILE_SCAN_EVENT_STATS and FILE_SCAN_EVENTS_EXPORT"],
+    ["Request helper", "utils/api_new.js exposes getApiData, which prefixes BACKEND_URL from localStorage and sends the access_token and pam_token headers"],
+    ["Query assembly", "FILE_SCAN_EVENTS builds the URL with the page, the limit and the interval, search, scanResult, direction, action and status parameters"],
+    ["Stats fallback", "The stats payload is used as it stands, and the counters are recomputed from the rows when the payload is empty"]
+  ],
+
+  "state": [
+    ["State / Handler", "Purpose", "Used In"],
+    ["rows and loading", "The scan event rows of the current page and the flag that drives the Loader and the table loading props", "The Table data and loading props"],
+    ["stats", "The malicious, pendingReview, allowed and blocked counters", "The three stat cards"],
+    ["scanResultFilter, statusFilter, directionFilter and actionFilter", "The four active filter values", "The list parameters and the filter selects"],
+    ["page", "Zero based page index of the log", "The list request and the table pager"],
+    ["lastUpdatedAt", "The time of the last successful fetch, shown under the title", "The last updated caption"],
+    ["searchQuery, exportDays and exportFormat", "The debounced search term, the selected window and the export format", "The list parameters and the export payload"]
+  ],
+
+  "logic": [
+    ["Logic", "Implementation", "Result"],
+    ["Query assembly", "listParams adds search, scanResult, direction, action and status only when each filter is set", "Unset filters never reach the backend"],
+    ["Parallel fetch", "The event list and the stats call are issued together in a single Promise.all", "The rows and the counters are loaded in one round trip"],
+    ["Client side fallback", "If the stats payload is empty the counters are derived from the loaded rows instead", "The cards never show a blank value"],
+    ["Row aggregation", "Counts are matched on scanResult, scanStatus and action, so a single row can raise more than one counter", "The fallback counters can exceed the row count"],
+    ["Export column set", "FILE_SCAN_EXPORT_COLUMNS fixes the exported fields, with the file size currently excluded", "The exported file has a fixed column layout"]
+  ],
+
+  "validation": [
+    ["Area", "Rule", "Component"],
+    ["Filter reset", "Every filter change and every search change sets the page back to 0", "FileActivityLog.jsx resetPage"],
+    ["Optional parameters", "A filter is added to the request only when its value is not empty", "FileActivityLog.jsx listParams"],
+    ["Page number parsing", "resolvePageNumber accepts a number, an object with selected, page or currentPage, and falls back to 0", "FileActivityLog.jsx"],
+    ["Empty list", "The table shows the empty message about scan events when no row matches", "FileActivityLog.jsx Table emptyMessage"],
+    ["Silent failure", "A background refresh that fails is only logged and does not clear the rows", "FileActivityLog.jsx fetchData"]
+  ],
+
+  "assumptions": [
+    ["Item", "Detail"],
+    ["Backend payload", "A scan event is expected to expose the timestamp, file name, user, source, destination, scanResult, scanStatus, action and the malware verdict"],
+    ["Hardcoded stats window", "The stats call always requests the 30 day interval, whatever window the table is filtered to"],
+    ["Shared failure handling", "The event list and the stats call sit in one Promise.all, so a stats failure also clears the rows and shows an error toast"]
+  ]
+}

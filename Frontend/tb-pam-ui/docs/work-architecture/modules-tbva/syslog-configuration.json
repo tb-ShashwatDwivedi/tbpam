@@ -1,0 +1,111 @@
+{
+  "sheet": "Syslog Configuration",
+  "module": "Syslog Configuration",
+  "route": "/pam/syslog",
+  "roles": "super_admin (ADMINISTER)",
+  "purpose": "Creates, lists, edits and removes the syslog forwarding configuration used to send PAM audit logs to an external collector. The admin sets a name, protocol, host, port and message format in a modal, reviews the resulting row in the configuration table and reads the backend sync status that reports whether the collector is in sync with the server file.",
+
+  "architecture_extra": [
+    ["Component", "Technology / Pattern", "Responsibility"],
+    ["Configuration table", "Hand-rolled table in SyslogConfiguration.jsx", "Lists name, host, port, protocol, format and updated time with Edit and Remove row actions"],
+    ["Create and edit form", "Shared CreateSyslog component in a Modal", "Collects the collector fields for both create and edit and posts them to the configure endpoint"],
+    ["Form validation", "yup schema in src/validations/sysLogValidation.js", "Validates the name, protocol, host, port and format before the payload is sent"],
+    ["Sync status mapping", "syncStatusLabel lookup in SyslogConfiguration.jsx", "Maps the backend syncStatus to In sync, Synced from server file, Disabled or Applied to file only"],
+    ["Response normalisation", "Array-or-object handling in SyslogConfiguration.jsx", "Keeps a non-empty array or wraps a single object so the table always receives a list"]
+  ],
+
+  "components": [
+    ["Component", "Source / Location", "Frontend Responsibility"],
+    ["Syslog", "src/components/Syslog/Syslog.jsx", "Page shell that renders the configuration panel; the accordion tabs for Email and SFTP file transfer are commented out"],
+    ["SyslogConfiguration", "src/components/Syslog/SyslogConfiguration.jsx", "Fetches the configuration, renders the table and the row actions and owns the create, edit and remove modals"],
+    ["CreateSyslog", "src/components/Syslog/CreateSyslog.jsx", "Form for the name, protocol, host, port and format fields that posts the syslog configuration"],
+    ["sysLogValidation", "src/validations/sysLogValidation.js", "Yup schema and the validateCreateSyslogForm helper used before every save"],
+    ["Loader", "@tb/cybersio-platform-shared", "Spinner shown while the configuration request is in flight"]
+  ],
+
+  "shared_components": [
+    ["Shared Item", "Origin", "Usage"],
+    ["Modal", "@tb/cybersio-platform-shared", "Dialog shell for the create and edit form and for the remove confirmation"],
+    ["FormInput", "@tb/cybersio-platform-shared", "Text and number inputs for the name, host and port fields"],
+    ["FormSelect", "@tb/cybersio-platform-shared", "Selects for the protocol and the message format"],
+    ["Loader", "@tb/cybersio-platform-shared", "Spinner rendered while the configuration list is loading"],
+    ["Pencil icon", "lucide-react 0.539.0", "Edit icon in the row actions of the configuration table"]
+  ],
+
+  "workflow_1_title": "3.1 Syslog Collector Lifecycle",
+  "workflow_1": [
+    ["Step", "User Action", "Frontend Processing"],
+    ["1. Open /pam/syslog", "Admin opens the syslog configuration page", "Syslog.jsx renders SyslogConfiguration and the mount effect calls GET /v1/tbpam/syslog/configuration"],
+    ["2. Create a collector", "Admin clicks Create and fills the form", "validateCreateSyslogForm checks the payload and postApiData posts it to the syslog configure endpoint"],
+    ["3. Save confirmation", "Admin sees the result toast", "A backend warning is shown with toast.error next to the success toast and the list is refetched"],
+    ["4. Edit a collector", "Admin clicks Edit on a table row", "The modal opens prefilled from the row and the same submit path posts the updated values"],
+    ["5. Remove a collector", "Admin clicks Remove and confirms in the modal", "deleteApiData calls DELETE /v1/tbpam/syslog/configuration and the list is cleared with the sync status set to cleared"],
+    ["6. Not configured", "Admin opens a deployment with no collector", "A 404 response leaves an empty list without an error banner and the empty state is shown"]
+  ],
+
+  "workflow_3_title": "3.3 Configuration Table Operations",
+  "workflow_3": [
+    ["Operation", "Frontend Behavior"],
+    ["Create", "The Create button is disabled once a configuration exists so only one collector can be registered from the page"],
+    ["Edit", "The row edit action loads the row into the shared CreateSyslog form and the modal title switches to Edit"],
+    ["Remove", "The row Remove action opens a confirmation modal that states removing the configuration disables it"],
+    ["Refresh", "After a save or a delete the list is refetched with fetchSyslogConfigurations"],
+    ["Sync status", "The status line maps the backend syncStatus to In sync, Synced from server file, Disabled or Applied to file only"]
+  ],
+
+  "diagram": "Syslog.jsx -> SyslogConfiguration.jsx -> GET /v1/tbpam/syslog/configuration -> table; Modal -> CreateSyslog.jsx -> validateCreateSyslogForm -> postApiData -> POST /v1/tbpam/syslog/configure -> refetch",
+
+  "api_endpoints": [
+    ["Method", "API Constant", "Path Pattern"],
+    ["GET", "API.SYSLOG_CONFIGURATION", "/v1/tbpam/syslog/configuration"],
+    ["POST", "API.SYSLOG_CONFIGURE", "/v1/tbpam/syslog/configure"],
+    ["DELETE", "API.SYSLOG_CONFIGURATION", "/v1/tbpam/syslog/configuration"]
+  ],
+
+  "api_flow": [
+    ["Layer", "Responsibility"],
+    ["API constants", "src/constants/pam_backend_api.js holds the syslog configuration and configure paths"],
+    ["API helper", "src/utils/api_new.js wraps axios in getApiData, postApiData and deleteApiData"],
+    ["Component fetch", "fetchSyslogConfigurations in SyslogConfiguration.jsx owns the list request and the 404 handling"],
+    ["Form submit", "CreateSyslog.jsx validates the payload and posts it to the configure endpoint"],
+    ["Validation", "src/validations/sysLogValidation.js runs the yup schema before the request is sent"]
+  ],
+
+  "state": [
+    ["State / Handler", "Purpose", "Used In"],
+    ["configs", "Normalised list of syslog configurations rendered in the table", "src/components/Syslog/SyslogConfiguration.jsx"],
+    ["loading / error", "Loader visibility and the inline fetch error message", "src/components/Syslog/SyslogConfiguration.jsx"],
+    ["isFormOpen / editConfig", "Modal visibility and the row that is being edited", "src/components/Syslog/SyslogConfiguration.jsx"],
+    ["deleteConfig / isDeleting", "Pending removal target and the disabled state of the confirm buttons", "src/components/Syslog/SyslogConfiguration.jsx"],
+    ["syncStatus", "Backend sync status rendered in the status line under the panel title", "src/components/Syslog/SyslogConfiguration.jsx"],
+    ["formData / errors", "Syslog name, protocol, host, port and format values plus the field error map", "src/components/Syslog/CreateSyslog.jsx"]
+  ],
+
+  "logic": [
+    ["Logic", "Implementation", "Result"],
+    ["Response normalisation", "The endpoint may return an array or a single object; non-empty arrays are kept and a bare object is wrapped", "src/components/Syslog/SyslogConfiguration.jsx"],
+    ["404 handling", "A 404 is treated as no configuration rather than an error, so no red message is shown", "src/components/Syslog/SyslogConfiguration.jsx"],
+    ["Shared save endpoint", "Create and edit both POST the same body to the configure endpoint because there is no per-id update path", "src/components/Syslog/CreateSyslog.jsx"],
+    ["Option mapping", "Stored protocol and format values are matched back to option objects so the selects can show the current value", "src/components/Syslog/CreateSyslog.jsx"],
+    ["Warning surfacing", "A response warning from the backend is displayed with toast.error next to the success toast", "src/components/Syslog/CreateSyslog.jsx"],
+    ["Reconciled file notice", "A syncStatus of reconciled_from_file triggers a success toast that the settings were read from guacamole.properties", "src/components/Syslog/SyslogConfiguration.jsx"]
+  ],
+
+  "validation": [
+    ["Area", "Rule", "Component"],
+    ["Syslog name", "Required and trimmed before the payload is built", "src/validations/sysLogValidation.js"],
+    ["Protocol", "Required and limited to tcp or udp", "src/validations/sysLogValidation.js"],
+    ["Host", "Required and must match a hostname or an IPv4 address pattern", "src/validations/sysLogValidation.js"],
+    ["Port", "Required numeric value between 1 and 65535", "src/validations/sysLogValidation.js"],
+    ["Format", "Required and limited to the RFC5424, JSON and CEF options", "src/validations/sysLogValidation.js"],
+    ["Create guard", "The Create button is disabled when a configuration already exists", "src/components/Syslog/SyslogConfiguration.jsx"]
+  ],
+
+  "assumptions": [
+    ["Item", "Detail"],
+    ["One configuration only", "The Create button is disabled once a configuration exists and Remove deletes the whole configuration"],
+    ["No per-id update", "Editing reuses the create endpoint, so the saved row is replaced rather than patched"],
+    ["Commented page tabs", "Syslog.jsx keeps the Email and SFTP file transfer panels commented out; both live on separate routes"],
+    ["Console only logging", "Fetch and save failures are logged with console.error and surfaced only as a toast or an inline message"]
+  ]
+}

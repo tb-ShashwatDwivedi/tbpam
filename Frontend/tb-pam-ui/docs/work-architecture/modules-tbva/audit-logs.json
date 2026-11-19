@@ -1,0 +1,332 @@
+{
+  "sheet": "Audit Logs",
+  "module": "Audit Logs",
+  "route": "/pam/audit/logs",
+  "roles": "super_admin, user (AUDIT permission type; sidebar entry is super_admin only)",
+  "purpose": "The Audit Logs page shows PAM login and logout monitoring. Four stat cards report total, successful, failed and blocked events, and a table lists each login with status, username, IP address and login and logout times. The operator can search, change the 1, 7 or 30 day window, page through the rows and export them to CSV or PDF.",
+  "architecture_extra": [
+    [
+      "Component",
+      "Technology / Pattern",
+      "Responsibility"
+    ],
+    [
+      "Page shell",
+      "Functional React component, Tailwind grid layout",
+      "Renders the page header, the four stat cards, the control card and the shared Table"
+    ],
+    [
+      "Stat cards",
+      "Static config array plus Card component",
+      "initialStats defines the label, description and colour of each counter, and the card shows a dash while stats are loading"
+    ],
+    [
+      "External pagination",
+      "Page-owned rows, page and totalRecords",
+      "The page fetches the rows itself and passes them to the Table with externalPagination"
+    ],
+    [
+      "Table remount",
+      "reloadKey used as the React key",
+      "A refresh rebuilds the table instead of refetching in place"
+    ],
+    [
+      "Page resolver",
+      "Small helper function",
+      "resolvePageNumber accepts the (page) and the (event, page) call shapes and clamps the result to a zero based index"
+    ]
+  ],
+  "components": [
+    [
+      "Component",
+      "Source / Location",
+      "Frontend Responsibility"
+    ],
+    [
+      "AuditLogs page",
+      "src/components/AuditLogs/AuditLogs.jsx",
+      "Owns searchQuery, timeRange, stats, rows, page, totalRecords and reloadKey; runs fetchStats and fetchTableData"
+    ],
+    [
+      "AuditLogsHeaderCells",
+      "src/components/AuditLogs/AuditLogsHeaderCells.jsx",
+      "Defines status, username, IP address, login time, logout time and session duration columns"
+    ],
+    [
+      "exportLogs",
+      "src/utils/export_logs.js",
+      "Fetches the export endpoint and writes the CSV blob or jsPDF file"
+    ],
+    [
+      "api_new helper",
+      "src/utils/api_new.js",
+      "Supplies getApiData used for both the stats call and the table call"
+    ],
+    [
+      "format_date helper",
+      "src/utils/format_date.js",
+      "Formats the login and logout timestamps shown in the table"
+    ]
+  ],
+  "shared_components": [
+    [
+      "Shared Item",
+      "Origin",
+      "Usage"
+    ],
+    [
+      "Table",
+      "@tb/cybersio-platform-shared",
+      "Renders the supplied rows with externalPagination, max={10} and the onPageChange callback"
+    ],
+    [
+      "DebouncedSearchBox",
+      "@tb/cybersio-platform-shared",
+      "Debounced search input that resets the page index and stores the search term"
+    ],
+    [
+      "Card",
+      "@tb/cybersio-platform-shared",
+      "Surface used for the stat cards and the control card"
+    ],
+    [
+      "RefreshCw / Download icons",
+      "lucide-react",
+      "Icons on the Refresh and Export buttons"
+    ],
+    [
+      "toast",
+      "react-hot-toast",
+      "Used by the shared export helper to report success or failure of the download"
+    ]
+  ],
+  "workflow_1_title": "3.1 Login Monitoring Review",
+  "workflow_1": [
+    [
+      "Step",
+      "User Action",
+      "Frontend Processing"
+    ],
+    [
+      "1. Open page",
+      "Operator opens Audit Logs",
+      "A useEffect runs fetchStats and fetchTableData, so the four counters and the first page of rows appear together"
+    ],
+    [
+      "3. Search",
+      "Operator types a username or IP",
+      "The search handler resets the page to 0 and stores the term, which re-runs the effect and refetches stats and rows"
+    ],
+    [
+      "4. Change the range",
+      "Operator picks last 1, 7 or 30 days",
+      "setTimeRange updates the interval, resets the page and refetches both the counters and the table"
+    ],
+    [
+      "5. Page through the rows",
+      "Operator clicks a page number",
+      "handlePageChange calls resolvePageNumber(event, page), stores the clamped index and the effect fetches the next page"
+    ],
+    [
+      "6. Refresh",
+      "Operator clicks the Refresh button",
+      "handleRefresh refetches the stats and increments reloadKey, which is the Table key so the table is rebuilt"
+    ],
+    [
+      "7. Export",
+      "Operator clicks the Export button",
+      "exportLogs is called against the login-logs-by-interval endpoint with the interval, format and search, and the file is downloaded"
+    ]
+  ],
+  "workflow_3_title": "3.3 Table Operations",
+  "workflow_3": [
+    [
+      "Operation",
+      "Frontend Behavior"
+    ],
+    [
+      "List fetch",
+      "The page fetches the rows itself with getApiData(AUDIT_LOGS(search, limit, page, timeRange)) and passes them to the Table as data"
+    ],
+    [
+      "Pagination",
+      "externalPagination is set, so the Table never fetches on its own; rows, page and totalRecords live in the page state"
+    ],
+    [
+      "Status pill",
+      "The pill colour is chosen by matching success, fail or block inside the status label text, with a neutral grey default"
+    ],
+    [
+      "IP fallback chain",
+      "The IP cell falls back through ip_address, private_ip, public_ip and remote_addr before showing \"-\""
+    ],
+    [
+      "Session duration",
+      "The duration is shown only when status is logged_out and both timestamps exist, otherwise the cell shows \"-\""
+    ]
+  ],
+  "diagram": "AuditLogs.jsx -> getApiData -> GET /v1/tbpam/login-logs-stats -> stat cards; getApiData -> GET /v1/tbpam/login-logs -> rows -> shared Table with externalPagination; exportLogs -> GET /v1/tbpam/login-logs-by-interval",
+  "api_endpoints": [
+    [
+      "Method",
+      "API Constant",
+      "Path Pattern"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.AUDIT_LOGS(search, limit, page, timeRange)",
+      "/v1/tbpam/login-logs?search=&limit=&page=&interval="
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.LOGIN_LOGS_DATA",
+      "/v1/tbpam/login-logs-stats"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.LOGIN_LOGS_INTERVAL",
+      "/v1/tbpam/login-logs-by-interval"
+    ]
+  ],
+  "api_flow": [
+    [
+      "Layer",
+      "Responsibility"
+    ],
+    [
+      "API constants",
+      "src/constants/pam_backend_api.js provides AUDIT_LOGS, LOGIN_LOGS_DATA and LOGIN_LOGS_INTERVAL for this page"
+    ],
+    [
+      "Request helper",
+      "utils/api_new.js exposes getApiData; the call prefixes BACKEND_URL from localStorage and sends access_token and pam_token headers"
+    ],
+    [
+      "Shared HTTP client",
+      "@tb/cybersio-platform-shared api (axios) performs the GET requests and returns response.data, including the pagination block"
+    ],
+    [
+      "Export helper",
+      "utils/export_logs.js fetches the export endpoint and writes a CSV blob or a jsPDF document built with autoTable"
+    ]
+  ],
+  "state": [
+    [
+      "State / Handler",
+      "Purpose",
+      "Used In"
+    ],
+    [
+      "searchQuery",
+      "Debounced search term for username or IP address",
+      "Table request params and the export call"
+    ],
+    [
+      "timeRange",
+      "Selected window, one of 1d, 7d or 30d",
+      "Stats request, list request and export interval"
+    ],
+    [
+      "stats",
+      "Counter values for total, success, failed and blocked",
+      "The four stat cards"
+    ],
+    [
+      "loadingStats",
+      "Flag that shows a dash in the cards while the stats request is in flight",
+      "Stat card value rendering"
+    ],
+    [
+      "rows / page / totalRecords",
+      "Rows, zero based page index and total row count",
+      "Table data, pagination props and the list request"
+    ],
+    [
+      "reloadKey",
+      "Counter incremented on refresh and used as the Table key",
+      "Table key prop and the effect dependency list"
+    ]
+  ],
+  "logic": [
+    [
+      "Logic",
+      "Implementation",
+      "Result"
+    ],
+    [
+      "Stats mapping",
+      "Each card falls back through payload key aliases such as successful_logins, success_logs and success before defaulting to 0",
+      "Counters stay populated across payload variations"
+    ],
+    [
+      "Pagination parsing",
+      "resolvePageNumber accepts both the (page) and the (event, page) shapes and clamps the result to a zero based index",
+      "Paging never requests a negative page"
+    ],
+    [
+      "External pagination",
+      "The page owns rows, page and totalRecords and passes them with externalPagination, so the Table does not fetch on its own",
+      "One request per page change instead of a second fetch inside the Table"
+    ],
+    [
+      "Table remount",
+      "reloadKey is used as the Table key, so a refresh rebuilds the table instead of refetching in place",
+      "Refresh clears any stale row state in the Table"
+    ],
+    [
+      "Page reset on filter",
+      "Both the search handler and the range handler set the page back to 0 before storing the new value",
+      "A new filter always starts from the first page"
+    ]
+  ],
+  "validation": [
+    [
+      "Area",
+      "Rule",
+      "Component"
+    ],
+    [
+      "Page index",
+      "resolvePageNumber returns 0 for a non numeric or empty input, so the request always carries a valid page",
+      "AuditLogs.jsx resolvePageNumber"
+    ],
+    [
+      "Stats defaults",
+      "Every counter falls back to 0 when no payload key matches, so a card never renders undefined",
+      "AuditLogs.jsx fetchStats"
+    ],
+    [
+      "Duration cell",
+      "The session duration is rendered only for logged_out rows with both timestamps present and a positive difference",
+      "AuditLogsHeaderCells.jsx duration cell"
+    ],
+    [
+      "Value fallbacks",
+      "The IP column falls through ip_address, private_ip, public_ip and remote_addr and shows \"-\" when none is present",
+      "AuditLogsHeaderCells.jsx IP cell"
+    ],
+    [
+      "Export payload",
+      "The export call always carries the interval, the selected format and the current search term",
+      "AuditLogs.jsx Export button"
+    ]
+  ],
+  "assumptions": [
+    [
+      "Item",
+      "Detail"
+    ],
+    [
+      "Backend payload",
+      "The stats response is expected to expose total, successful, failed and blocked counters, and list rows to expose status, username, IP address, login_time and logout_time"
+    ],
+    [
+      "Open follow-up",
+      "The export button calls /v1/tbpam/login-logs-by-interval rather than the /v1/tbpam/login-logs/download endpoint defined as EXPORT_LOGIN_LOGS in the constants; confirm which export service is intended"
+    ],
+    [
+      "Error handling",
+      "Stats and table failures are caught and written to console.error only, with no toast and no empty state message"
+    ]
+  ]
+}

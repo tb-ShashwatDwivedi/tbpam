@@ -1,0 +1,66 @@
+{
+  "sheet": "Session Audit Logs",
+  "title": "tbPAM Frontend - Session Audit Logs",
+  "overview": {
+    "Module": "Session Audit Logs",
+    "Purpose": "Six auditor facing log pages covering online and historical sessions, session commands, session file transfers, login, operation and password update logs.",
+    "Route": "/pam/session-list, /pam/audit-command, /pam/file-transfer, /pam/login-logs, /pam/operation-logs, /pam/password-update-logs",
+    "Roles": "super_admin, auditor (AUDIT permission type)",
+    "Main files": "src/components/Audits/SessionAudit/SessionList.jsx, src/components/Audits/SessionAudit/OnlineSessions.jsx, src/components/Audits/SessionAudit/HistoricalSessions.jsx, src/components/Audits/LogsAudit/LoginLogs.jsx",
+    "Technology": "React 18, Vite, Tailwind, react-hot-toast, lucide-react, @tb/cybersio-platform-shared, utils/api_new.js, utils/export_logs.js",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Session list accordion", "LinearAccordion switches between the Online Sessions and Historical Sessions panes", "super_admin, auditor", "src/components/Audits/SessionAudit/SessionList.jsx"],
+    ["Online session controls", "Terminate session, pause or resume via lock_session / unlock_session, and open the live monitor in a new tab", "super_admin, auditor", "src/components/Audits/SessionAudit/OnlineSessions.jsx"],
+    ["Historical sessions table", "Session id, user, asset, account, protocols, start and end dates, duration, command count and replay or join flags", "super_admin, auditor", "src/components/Audits/SessionAudit/HistoricalSessions.jsx"],
+    ["Command audit table", "Command, risk level, user, asset, account, session and date time columns for session commands", "super_admin, auditor", "src/components/Audits/SessionAudit/AuditCommand.jsx"],
+    ["File transfer audit table", "File name, date start and success columns for session file transfers, with the shared export button", "super_admin, auditor", "src/components/Audits/SessionAudit/FileTransfer.jsx"],
+    ["Login, operation and password logs", "Three separate log tables, each with a search box and a date range filter; login and operation logs also expose export", "super_admin, auditor", "src/components/Audits/LogsAudit/LoginLogs.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Open session list", "SessionList renders LinearAccordion with the OnlineSessions and HistoricalSessions components", "Online sessions pane shown first"],
+    ["Terminate session", "X icon -> ConfirmDialog -> confirmDelete -> postApiData(kill-session, [sessionId]) -> toast -> reload flag toggled", "Session terminated and list refreshed"],
+    ["Pause or resume", "Pause or Play icon -> onPauseClick -> postApiData(toggle-lock-session, {session_id, task_name}) -> toast", "Session suspended or resumed"],
+    ["Filter a log table", "DebouncedSearchBox and DateRangeFilter update searchQuery and dateRange, which the shared Table sends as query params", "Filtered log rows"],
+    ["Export log table", "Table export button -> onExport -> exportLogs(download endpoint) -> GET -> CSV blob or jsPDF file", "Exported file downloaded"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Online sessions", "GET", "/v1/tbpam/online-sessions/", "Live session rows for the online sessions table"],
+    ["Historical sessions", "GET", "/v1/tbpam/historical-sessions", "Closed session rows for the historical sessions table"],
+    ["Kill session", "POST", "/v1/tbpam/terminal/tasks/kill-session/", "Terminates a running session by id"],
+    ["Toggle lock session", "POST", "/v1/tbpam/terminal/tasks/toggle-lock-session/", "Pauses or resumes a session"],
+    ["Session commands", "GET", "/v1/tbpam/session-commands", "Command audit rows for audited sessions"],
+    ["Session file transfers", "GET", "/v1/tbpam/file-transfers", "File transfer audit rows for audited sessions"],
+    ["Login, operation and password logs", "GET", "/v1/tbpam/login-logs, /v1/tbpam/audits/operate-logs, /v1/tbpam/password-change-logs", "Rows for the three LogsAudit tables"],
+    ["Log export downloads", "GET", "/v1/tbpam/file-transfers/download, /v1/tbpam/login-logs/download, /v1/tbpam/audits/operate-logs/download", "Rows used to build the CSV or PDF exports"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Table ownership", "Every log page lets the shared Table fetch its own apiEndpoint with searchQuery and startDate / endDate", "src/components/Audits/SessionAudit/OnlineSessions.jsx"],
+    ["Date range gating", "AuditCommand, FileTransfer and the LogsAudit pages only send a date bound when the opposite end of the range is also set", "src/components/Audits/LogsAudit/LoginLogs.jsx"],
+    ["Terminate flow", "confirmDelete posts the session id as a single element array to the kill-session endpoint and toggles the reload flag", "src/components/Audits/SessionAudit/OnlineSessions.jsx"],
+    ["Pause state", "The ActionsCell keeps a local isPaused flag and flips it after the toggle-lock call resolves; onPauseClick swallows the error so the flag still flips", "src/components/Audits/SessionAudit/OnlineSessionsHeaderCells.jsx"],
+    ["Monitor link", "The monitor icon opens PAM_TOOL_LUNA_URL plus /luna/monitor/{sessionId} in a new browser tab", "src/components/Audits/SessionAudit/OnlineSessionsHeaderCells.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Endpoints hardcoded", "AuditCommand, FileTransfer and the LogsAudit pages inline their endpoint strings instead of using pam_backend_api.js", "Move them into the constants file"],
+    ["Export ignores the filters", "exportLogs is called with no params, so exports always use the default 1d interval and ignore the on-screen search and date range", "Pass the active filters into the export call"],
+    ["Pause indicator can lie", "onPauseClick catches API errors without rethrowing, so the local isPaused flag flips even when the pause request failed", "Only toggle the flag after a confirmed 200"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "src/constants/pam_navigation.js routes /pam/session-list, /pam/audit-command, /pam/file-transfer, /pam/login-logs, /pam/operation-logs, /pam/password-update-logs"],
+    ["2", "SessionList.jsx -> LinearAccordion -> OnlineSessions.jsx / HistoricalSessions.jsx -> shared Table -> session endpoints"],
+    ["3", "OnlineSessions.jsx -> postApiData(kill-session, toggle-lock-session) -> toast -> table reload flag"],
+    ["4", "AuditCommand, FileTransfer, LoginLogs, OperationLogs -> shared Table -> log endpoints; onExport -> exportLogs -> download endpoints"]
+  ],
+  "diagram": "pam_navigation.js -> SessionList / AuditCommand / FileTransfer / LoginLogs / OperationLogs / PasswordUpdateLogs -> shared Table -> GET log endpoints; OnlineSessions -> POST kill-session and toggle-lock-session",
+  "figure": "Figure 7 - Session Audit Logs frontend sequence: accordion session panes with terminate and pause actions, and the shared log tables with export."
+}

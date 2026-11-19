@@ -1,0 +1,322 @@
+{
+  "sheet": "User Activity",
+  "module": "User Activity",
+  "route": "/pam/activity/logs",
+  "roles": "super_admin, auditor (AUDIT permission type)",
+  "purpose": "The User Activity page lists administrative activity events with the performer, the action and the target. Clicking the eye action opens a detail modal that shows the event overview fields and a field level table of previous and new values for every recorded change, so an auditor can review what exactly an administrator modified.",
+  "architecture_extra": [
+    [
+      "Component",
+      "Technology / Pattern",
+      "Responsibility"
+    ],
+    [
+      "Page shell",
+      "Functional React component, Tailwind layout",
+      "Renders the page header, the search box and the shared Table"
+    ],
+    [
+      "Row selection state",
+      "Single selected row object",
+      "selectedRow holds the row whose detail modal is open, and the modal renders only when it is set"
+    ],
+    [
+      "Column factory",
+      "Column-array factory pattern",
+      "UserActivityHeaderCells(handleView) returns the columns and the eye action that selects a row"
+    ],
+    [
+      "Detail modal",
+      "Shared Modal component",
+      "Renders the overview definition list and the before/after changes table"
+    ],
+    [
+      "Field label formatting",
+      "Local helper functions",
+      "formatFieldLabel and formatValue turn raw change entries into readable labels and cell values"
+    ]
+  ],
+  "components": [
+    [
+      "Component",
+      "Source / Location",
+      "Frontend Responsibility"
+    ],
+    [
+      "UserActivity page",
+      "src/components/PrevUserActivity/UserActivity.jsx",
+      "Owns selectedRow and searchQuery; renders the Table and the detail modal"
+    ],
+    [
+      "UserActivityHeaderCells",
+      "src/components/PrevUserActivity/UserActivityHeaderCells.jsx",
+      "Defines user, action, target, created at and details columns and the action badge helper"
+    ],
+    [
+      "UserActivityDetailModal",
+      "src/components/PrevUserActivity/UserActivityDetailModal.jsx",
+      "Shows the overview fields and the field level changes table for the selected event"
+    ],
+    [
+      "DetailRow helper",
+      "src/components/PrevUserActivity/UserActivityDetailModal.jsx",
+      "Renders one label and value pair of the overview list"
+    ],
+    [
+      "formatFieldLabel / formatValue",
+      "src/components/PrevUserActivity/UserActivityDetailModal.jsx",
+      "Humanise the change field path and render null, boolean and plain values"
+    ]
+  ],
+  "shared_components": [
+    [
+      "Shared Item",
+      "Origin",
+      "Usage"
+    ],
+    [
+      "Table",
+      "@tb/cybersio-platform-shared",
+      "Fetches apiEndpoint with the search term, paginates with max={8} and renders the activity rows"
+    ],
+    [
+      "DebouncedSearchBox",
+      "@tb/cybersio-platform-shared",
+      "Debounced search input for user, action or target"
+    ],
+    [
+      "Modal",
+      "@tb/cybersio-platform-shared",
+      "Dialog container for the detail view, with isOpen, onClose, title and size props"
+    ],
+    [
+      "Eye icon",
+      "lucide-react",
+      "Icon on the details action of each row"
+    ],
+    [
+      "format_date helper",
+      "src/utils/format_date.js",
+      "Available helper for date formatting used elsewhere in the audit pages"
+    ]
+  ],
+  "workflow_1_title": "3.1 Administrative Activity Review",
+  "workflow_1": [
+    [
+      "Step",
+      "User Action",
+      "Frontend Processing"
+    ],
+    [
+      "1. Open page",
+      "Auditor opens User Activity",
+      "The shared Table issues GET /v1/tbpam/notifications/events/admin_activity with pagination and renders the activity rows"
+    ],
+    [
+      "2. Search",
+      "Auditor types in the search box",
+      "DebouncedSearchBox writes searchQuery, which the Table forwards to the list endpoint as a query parameter"
+    ],
+    [
+      "3. Open the detail",
+      "Auditor clicks the eye action of a row",
+      "handleView calls setSelectedRow(row), which makes the modal render the event overview and the changes table"
+    ],
+    [
+      "4. Read the overview",
+      "Auditor reviews the event fields",
+      "The modal shows performed_by, source_ip, event_type, action, target, protocol, detail and performed_at"
+    ],
+    [
+      "5. Review the changes",
+      "Auditor inspects the field level table",
+      "Each entry of context.changes is listed as Field, Previous and New, and the section is hidden when the array is empty"
+    ],
+    [
+      "6. Close the modal",
+      "Auditor clicks Close or the modal close control",
+      "handleClose calls setSelectedRow(null), so the modal unmounts and the list is shown again"
+    ]
+  ],
+  "workflow_3_title": "3.3 Table Operations",
+  "workflow_3": [
+    [
+      "Operation",
+      "Frontend Behavior"
+    ],
+    [
+      "List fetch",
+      "The Table owns the GET call to /v1/tbpam/notifications/events/admin_activity and receives the term through searchQuery"
+    ],
+    [
+      "Pagination",
+      "Pagination is enabled with max={8} and showColumnSelector={false}; the page keeps no row or page state"
+    ],
+    [
+      "Row shape",
+      "The columns read context.performed_by, context.action and context.target, while created_at is taken from the top level of the row"
+    ],
+    [
+      "Action badge",
+      "CREATE renders green, UPDATE blue, DELETE red and any other action grey, and underscores in the action become spaces"
+    ],
+    [
+      "Details action",
+      "The eye button calls onView with the full row object, which is what the detail modal receives as its activity prop"
+    ]
+  ],
+  "diagram": "UserActivity.jsx -> shared Table -> GET /v1/tbpam/notifications/events/admin_activity -> rows -> UserActivityHeaderCells eye action -> setSelectedRow -> UserActivityDetailModal -> context fields and changes table",
+  "api_endpoints": [
+    [
+      "Method",
+      "API Constant",
+      "Path Pattern"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.NOTIFICATION_ADMIN_EVENTS",
+      "/v1/tbpam/notifications/events/admin_activity"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.NOTIFICATION_ADMIN_EVENTS (with search term)",
+      "/v1/tbpam/notifications/events/admin_activity?search="
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.NOTIFICATION_ADMIN_EVENTS (page index)",
+      "/v1/tbpam/notifications/events/admin_activity?page="
+    ]
+  ],
+  "api_flow": [
+    [
+      "Layer",
+      "Responsibility"
+    ],
+    [
+      "API constants",
+      "src/constants/pam_backend_api.js defines NOTIFICATION_ADMIN_EVENTS as the single endpoint this page reads"
+    ],
+    [
+      "Request helper",
+      "utils/api_new.js exposes getApiData, which the shared Table uses; the call prefixes BACKEND_URL and sends access_token and pam_token headers"
+    ],
+    [
+      "Shared HTTP client",
+      "@tb/cybersio-platform-shared api (axios) performs the GET request and returns response.data"
+    ],
+    [
+      "Response mapping",
+      "Rows expose context.performed_by, context.action, context.target, context.changes and a top level created_at"
+    ]
+  ],
+  "state": [
+    [
+      "State / Handler",
+      "Purpose",
+      "Used In"
+    ],
+    [
+      "selectedRow",
+      "The activity row whose detail modal is open, null when closed",
+      "UserActivityDetailModal activity prop and isOpen flag"
+    ],
+    [
+      "searchQuery",
+      "Debounced search term for user, action or target",
+      "Table searchQuery prop"
+    ],
+    [
+      "handleView",
+      "Sets the selected row from the details action",
+      "Details action cell in the column factory"
+    ],
+    [
+      "handleClose",
+      "Clears the selected row",
+      "Modal onClose prop and the Close button"
+    ]
+  ],
+  "logic": [
+    [
+      "Logic",
+      "Implementation",
+      "Result"
+    ],
+    [
+      "Row shape",
+      "The columns read context.performed_by, context.action and context.target, while created_at is taken from the top level of the row",
+      "The table matches the nested event payload"
+    ],
+    [
+      "Detail fields",
+      "The modal shows performed_by, source_ip, event_type, action, target, protocol, detail and performed_at",
+      "The operator sees the full event context"
+    ],
+    [
+      "Change labels",
+      "formatFieldLabel takes the last dot segment of the field path, strips a guac- prefix, replaces dashes with spaces and title cases the result",
+      "Field names read as labels instead of raw paths"
+    ],
+    [
+      "Value formatting",
+      "Null, undefined and empty values render as a dash, booleans become Yes or No, and other values are stringified",
+      "The changes table never shows a blank cell"
+    ],
+    [
+      "Empty changes",
+      "The changes section is rendered only when context.changes is a non empty array, otherwise a placeholder line is shown",
+      "Events without changes stay readable"
+    ]
+  ],
+  "validation": [
+    [
+      "Area",
+      "Rule",
+      "Component"
+    ],
+    [
+      "Modal visibility",
+      "The modal returns null when no activity is selected and is opened only through the isOpen flag",
+      "UserActivityDetailModal.jsx"
+    ],
+    [
+      "Changes array",
+      "context.changes is only treated as a list when it passes an Array.isArray check",
+      "UserActivityDetailModal.jsx"
+    ],
+    [
+      "Value display",
+      "Null, undefined and empty string values are replaced by a dash and booleans by Yes or No",
+      "UserActivityDetailModal.jsx formatValue"
+    ],
+    [
+      "Date display",
+      "An unparsable performed_at value renders as a dash instead of an invalid date",
+      "UserActivityDetailModal.jsx formatDateTime"
+    ],
+    [
+      "Source IP",
+      "context.source_ip is shortened with slice(7), which assumes a fixed prefix length and can cut the address itself",
+      "UserActivityDetailModal.jsx DetailRow for Source IP"
+    ]
+  ],
+  "assumptions": [
+    [
+      "Item",
+      "Detail"
+    ],
+    [
+      "Backend payload",
+      "Activity rows are expected to expose id, event_type, message, created_at and a context object with performed_by, source_ip, action, target, protocol, detail, performed_at and changes"
+    ],
+    [
+      "Open follow-up",
+      "The source IP truncation with slice(7) should be replaced by parsing the prefix, and the page has no date range control unlike the other log pages"
+    ],
+    [
+      "Search support",
+      "The search box is only forwarded to the shared Table, so filtering relies on the endpoint honouring the search parameter"
+    ]
+  ]
+}

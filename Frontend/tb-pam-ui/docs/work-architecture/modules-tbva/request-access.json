@@ -1,0 +1,106 @@
+{
+  "sheet": "Request Access",
+  "module": "Request Access",
+  "route": "/pam/request-access",
+  "roles": "user, auditor (route roles WORKBENCH_REQUEST_ROLES, permissionType WORKBENCH, workbenchRequestOnly)",
+  "purpose": "Lets a user browse the assets they are eligible for, see the current access status of each one and submit an asset access request with a business justification, an access window, a priority and an optional comment. Stat cards act as status filters and the request is submitted through a modal that re-checks access before posting.",
+
+  "architecture_extra": [
+    ["Component", "Technology / Pattern", "Responsibility"],
+    ["Supporting data", "Promise.all of two getApiData calls", "Loads the own requests and the eligible asset list used for the stat cards"],
+    ["Dual table mode", "Server table and client table switch", "The All filter uses the apiEndpoint table, other filters use the filtered row set"],
+    ["Request submission", "Modal with local form state", "Validates the form, re-checks access and posts the request payload"]
+  ],
+
+  "components": [
+    ["Component", "Source / Location", "Frontend Responsibility"],
+    ["RequestAccess", "src/components/RequestAccess/RequestAccess.jsx", "Page shell with the stat cards, the search box, the asset table and the request modal"],
+    ["RequestStatsCards", "src/components/RequestAccess/RequestStatsCards.jsx", "AssetStatsCards block that shows total, available, pending and approved counts as filters"],
+    ["RequestAccessHeaderCells", "src/components/RequestAccess/RequestAccessHeaderCells.jsx", "Asset columns and the row action that starts a request"],
+    ["RequestAccessModal", "src/components/RequestAccess/RequestAccessModal.jsx", "Request form with justification, dates, priority and comment"],
+    ["requestAccessUtils", "src/utils/requestAccessUtils.js", "Request map, blocking status, eligibility parameters and date validation helpers"]
+  ],
+
+  "shared_components": [
+    ["Shared Item", "Origin", "Usage"],
+    ["Table", "@tb/cybersio-platform-shared", "Paginated asset list with 10 rows per page and column selector hidden"],
+    ["DebouncedSearchBox", "@tb/cybersio-platform-shared", "Free text search over asset name, id or protocol"],
+    ["Modal, FormInput, FormSelect, FormTextarea", "@tb/cybersio-platform-shared", "Request form container and the typed form fields with error messages"],
+    ["react-hot-toast", "npm package", "Error and success feedback for the access check and the request submission"]
+  ],
+
+  "workflow_1_title": "3.1 Access Request Submission",
+  "workflow_1": [
+    ["Step", "User Action", "Frontend Processing"],
+    ["1. Open page", "User opens Request Access", "useEffect runs fetchSupportingData and loads own requests plus the eligible assets in one Promise.all"],
+    ["2. Stats", "Frontend derives the counters", "buildRequestMapByAssetId and getBlockingRequestStatus classify each asset as available, pending or approved"],
+    ["3. Filter", "User clicks a stat card", "statusFilter changes, the All filter keeps the server table and the other filters switch to the client row set"],
+    ["4. Request access", "User clicks the row action", "The blocking status is checked, then GET /v1/tbpam/asset-requests/access/check runs before the modal opens"],
+    ["5. Fill the form", "User enters justification, dates, priority and comment", "The modal validates the justification and the date window and shows inline field errors"],
+    ["6. Submit", "User submits the request", "Access is re-checked, POST /v1/tbpam/asset-requests stores the request with status pending and the list reloads"]
+  ],
+
+  "workflow_3_title": "3.3 Table Operations",
+  "workflow_3": [
+    ["Operation", "Frontend Behavior"],
+    ["Search", "Debounced free text search passed to the table as searchQuery"],
+    ["Status filter", "The All filter uses the server table, the other filters filter the already fetched asset list on the client"],
+    ["Pagination", "Server pagination with 10 rows per page in All mode, client side rows are paged by the shared Table"],
+    ["Row action", "Starts a request for the asset, blocked when a request is pending, on hold or access already exists"],
+    ["Manual refresh", "The refresh button increments the reload key and refetches the supporting data"]
+  ],
+
+  "diagram": "RequestAccess -> getApiData -> GET asset-requests/mine + GET workbench/assets -> stat cards and asset table -> access check -> RequestAccessModal -> POST /v1/tbpam/asset-requests",
+
+  "api_endpoints": [
+    ["Method", "API Constant", "Path Pattern"],
+    ["GET", "PAM_BACKEND_API.ASSET_REQUESTS_MINE", "/v1/tbpam/asset-requests/mine?page=0&limit=500&search=&status=&priority="],
+    ["GET", "PAM_BACKEND_API.WORKBENCH_ASSETS", "/v1/tbpam/workbench/assets?page=0&limit=5000&search=&eligibility=ssh_or_vault"],
+    ["GET", "PAM_BACKEND_API.WORKBENCH", "/v1/tbpam/workbench/assets"],
+    ["GET", "PAM_BACKEND_API.ASSET_REQUEST_ACCESS_CHECK", "/v1/tbpam/asset-requests/access/check?asset_id={assetId}"],
+    ["POST", "PAM_BACKEND_API.ASSET_REQUESTS", "/v1/tbpam/asset-requests"]
+  ],
+
+  "api_flow": [
+    ["Layer", "Responsibility"],
+    ["API constants", "PAM_BACKEND_API in src/constants/pam_backend_api.js holds the request, asset and access check paths"],
+    ["HTTP helper", "getApiData and postApiData in src/utils/api_new.js send the reads and the request submission"],
+    ["Supporting data", "fetchSupportingData loads the own requests and the eligible assets in parallel and stores them in state"],
+    ["Shared Table", "The table requests the asset list itself in All mode and renders the client filtered rows otherwise"]
+  ],
+
+  "state": [
+    ["State / Handler", "Purpose", "Used In"],
+    ["requestByAssetId", "Map of the newest own request per asset id used to derive the access status", "RequestAccess.jsx"],
+    ["allAssets", "Eligible assets fetched for the counters and the client side filter", "RequestAccess.jsx"],
+    ["statusFilter", "Selected stat card filter, all, available, pending, approved, rejected or hold", "RequestAccess.jsx"],
+    ["searchQuery", "Debounced search term passed to the table", "RequestAccess.jsx"],
+    ["reloadKey and statsLoading", "Drive the manual refresh of the supporting data and the spinner on the refresh button", "RequestAccess.jsx"],
+    ["selectedAsset and modalOpen", "Hold the asset for the request modal and its visibility", "RequestAccess.jsx"]
+  ],
+
+  "logic": [
+    ["Logic", "Implementation", "Result"],
+    ["Blocking status", "Rejected, expired and approved requests whose end date passed do not block a new request", "An asset can be requested again after a rejection or after the access window ended"],
+    ["Latest request wins", "buildRequestMapByAssetId keeps the request with the newest created_at per asset id", "Only the most recent request drives the status"],
+    ["Eligibility filter", "Assets are fetched with eligibility=ssh_or_vault, so SSH or Vault auth mode assets qualify", "Only requestable devices are listed"],
+    ["Dual table mode", "useServerPagination is true only for the all filter and switches between the apiEndpoint table and the data table", "One of the two table variants is rendered"],
+    ["Date validation", "validateRequestAccessDates rejects a missing date, a date before today and an end date before the start date", "Invalid access windows are reported inline"]
+  ],
+
+  "validation": [
+    ["Area", "Rule", "Component"],
+    ["Business justification", "The description field must not be empty after trimming", "RequestAccessModal.jsx"],
+    ["Access window", "Start and end date are required, must not be before today and the end date must not precede the start date", "requestAccessUtils.js"],
+    ["Existing access", "The access check response must not carry data.allowed, otherwise the request is refused", "RequestAccess.jsx and RequestAccessModal.jsx"],
+    ["Blocking request", "A pending, on hold or approved request on the same asset blocks a new request", "requestAccessUtils.js"],
+    ["Payload shape", "The request is posted with type Asset, status pending and the comment as null when empty", "RequestAccessModal.jsx"]
+  ],
+
+  "assumptions": [
+    ["Item", "Detail"],
+    ["Data volume", "Supporting data pulls up to 5000 assets and 500 requests in one call on every reload"],
+    ["Filter and error state", "With a non all filter the client side list replaces the base list, and supporting data failures only log to the console and clear the lists"],
+    ["Access window", "Dates are sent as UTC day boundaries, start at 00:00:00.000Z and end at 23:59:59.999Z"]
+  ]
+}

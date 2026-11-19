@@ -1,0 +1,69 @@
+{
+  "sheet": "User Groups",
+  "title": "tbPAM Frontend - User Groups",
+  "overview": {
+    "Module": "User Groups",
+    "Purpose": "Manage PAM user groups: list and search groups, create or edit a group with system roles, connection permissions and nested member users and member groups.",
+    "Route": "/pam/groups",
+    "Roles": "super_admin (ADMINISTER) - route guarded by ADMIN_ROLES = [tbpamadmin]",
+    "Main files": "src/components/Groups/Groups.jsx, src/components/Groups/CreateGroup.jsx, src/components/Groups/EditGroup.jsx, src/components/Groups/GroupHeaderCells.jsx, src/components/Groups/SystemActionsSelector.jsx",
+    "Technology": "React 18, Vite, Tailwind, @tb/cybersio-platform-shared Table/Modal/DebouncedSearchBox, react-hot-toast, utils/api_new.js",
+    "Advanced search": "NA - plain DebouncedSearchBox list filter; the member pickers use paginated search endpoints (SEARCH_USERS, SEARCH_GROUPS, SEARCH_CONNECTIONS)",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Group list", "Paginated table of group identifier, system permissions and row actions", "super_admin", "src/components/Groups/Groups.jsx"],
+    ["List search", "Debounced search box filters the group list", "super_admin", "src/components/Groups/Groups.jsx"],
+    ["Create / edit group", "Modal with group name, system actions and connection permissions", "super_admin", "src/components/Groups/CreateGroup.jsx"],
+    ["Member users", "Multi-select of users loaded with a paginated, debounced search", "super_admin", "src/components/Groups/CreateGroup.jsx"],
+    ["Member groups", "Multi-select of nested groups with the current group excluded from its own options", "super_admin", "src/components/Groups/CreateGroup.jsx"],
+    ["Connection permissions", "Searchable paginated picker over asset connections, stored as READ permissions", "super_admin", "src/components/Groups/CreateGroup.jsx"],
+    ["Delete group", "Confirmation dialog then DELETE on the group record", "super_admin", "src/components/Groups/Groups.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Open /pam/groups", "Groups.jsx mounts the shared Table with apiEndpoint GROUPS and the Create button", "Paginated group list is shown"],
+    ["Open the create modal", "CreateGroup fetches page 0 of connections, groups and users, then enables debounced search on each picker", "Three searchable pickers are populated"],
+    ["Create a group", "Validate name -> POST /groups -> PATCH group permissions -> PATCH member groups -> PATCH member users", "New group is listed with its permissions"],
+    ["Edit a group", "Edit icon -> GET /groups/{id} -> diff against the loaded permissions -> PATCH remove ops then add ops", "Group permissions and members are updated"],
+    ["Delete a group", "Trash icon -> ConfirmDialog -> handleDeleteRow -> DELETE /groups/{id} -> table key remount", "Group is removed from the list"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Group list", "GET", "/v1/tbpam/groups", "Paginated group table"],
+    ["Load one group", "GET", "/v1/tbpam/groups/{id}", "Prefill the edit modal"],
+    ["Create group", "POST", "/v1/tbpam/groups", "Create form submit with identifier and attributes"],
+    ["Delete group", "DELETE", "/v1/tbpam/groups/{id}", "Delete confirmation action"],
+    ["Group permissions", "PATCH", "/v1/tbpam/groups/permissions/{id}", "Add or remove systemPermissions and connectionPermissions entries"],
+    ["Member groups", "PATCH", "/v1/tbpam/groups/userGroups/{id}", "Add or remove nested member groups"],
+    ["Member users", "PATCH", "/v1/tbpam/groups/memberUsers/{id}", "Add or remove member users"],
+    ["User picker search", "GET", "/v1/tbpam/users?page={page}&limit={limit}&search={search}", "Paginated user options in the member picker"],
+    ["Group picker search", "GET", "/v1/tbpam/groups?page={page}&limit={limit}&search={search}", "Paginated group options in the member group picker"],
+    ["Connection picker search", "GET", "/v1/tbpam/connections?page={page}&limit={limit}&search={search}", "Paginated connection options in the permissions picker"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Pagination", "Each picker keeps its own page and totalPages and appends the next page on infinite scroll", "src/components/Groups/CreateGroup.jsx"],
+    ["Debounced search", "A 400ms timer re-queries page 0 of the matching picker when the search text changes", "src/components/Groups/CreateGroup.jsx"],
+    ["Self-reference guard", "The current group identifier is filtered out of the member group options", "src/components/Groups/CreateGroup.jsx"],
+    ["Permission diff", "Edit mode computes add and remove sets and issues them as separate JSON patch batches", "src/components/Groups/CreateGroup.jsx"],
+    ["Patch shape", "Every permission change uses op add or remove with path /systemPermissions or /connectionPermissions/{id}", "src/components/Groups/CreateGroup.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Connection permissions are READ only", "Every connection permission is written with the hard-coded value READ", "Support other verbs if the backend supports them"],
+    ["Sequential writes", "Group creation performs up to four sequential requests without a transaction", "Add a backend transaction or rollback"],
+    ["Search errors are silent", "Picker fetch failures are caught with an empty catch block that only resets the option list", "Log or surface the failure"],
+    ["Table remount", "The list Table uses key={reload} so every refresh recreates the component and loses its page state", "Prefer the refreshTrigger prop used elsewhere"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "Groups.jsx -> shared Table (apiEndpoint GROUPS) and GroupHeaderCells for row actions"],
+    ["2", "Groups.jsx -> CreateGroup -> member pickers (users, groups, connections) -> postApiData /groups then patchApiData permissions and members"],
+    ["3", "Groups.jsx -> EditGroup -> getApiData(EDIT_GROUP) -> CreateGroup in edit mode -> diff -> patchApiData remove then add"]
+  ],
+  "diagram": "Groups.jsx -> CreateGroup/EditGroup -> paginated search pickers -> GET /v1/tbpam/users|groups|connections -> POST or PATCH /v1/tbpam/groups* -> group list refresh",
+  "figure": "Figure 1 - User Groups frontend sequence: the list loads from GET /v1/tbpam/groups, the modal loads its pickers through paginated search endpoints and writes permissions and memberships with JSON patch requests."
+}

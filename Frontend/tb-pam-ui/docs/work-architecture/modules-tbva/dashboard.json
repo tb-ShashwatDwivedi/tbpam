@@ -1,0 +1,396 @@
+{
+  "sheet": "Dashboard",
+  "module": "Dashboard",
+  "route": "/pam",
+  "roles": "super_admin (ADMINISTER) - route guarded by ADMIN_ROLES = [tbpamadmin]",
+  "purpose": "The PAM landing page. DashboardProvider and a LinearAccordion host an Audit Dashboard and an HSM Dashboard tab. The audit tab shows KPI cards, activity charts and recent tables; the HSM tab shows credential, rotation and escrow values.",
+  "architecture_extra": [
+    [
+      "Component",
+      "Technology / Pattern",
+      "Responsibility"
+    ],
+    [
+      "Data fetching",
+      "getApiData from utils/api_new.js",
+      "Fetches every dashboard KPI, chart and HSM endpoint"
+    ],
+    [
+      "Context state",
+      "DashboardProvider / useDashboard",
+      "Holds one state slice per widget and republishes it every 30 seconds"
+    ],
+    [
+      "Charting",
+      "recharts through local chart components",
+      "Renders doughnut, area, bar and line charts for the audit widgets"
+    ],
+    [
+      "Navigation",
+      "useNavigate from react-router-dom",
+      "Metric cards navigate to the related PAM module"
+    ],
+    [
+      "Partial failure",
+      "Promise.allSettled in AuditDashboard",
+      "One failing chart does not blank the whole audit page"
+    ]
+  ],
+  "components": [
+    [
+      "Component",
+      "Source / Location",
+      "Frontend Responsibility"
+    ],
+    [
+      "Dashboard",
+      "src/components/Dashboard.jsx",
+      "Mounts DashboardProvider and renders the Audit Dashboard and HSM Dashboard tabs in a LinearAccordion"
+    ],
+    [
+      "DashboardProvider",
+      "src/context/DashboardContext.jsx",
+      "Fetches ten dashboard endpoints in parallel and republishes the widget slices every 30 seconds"
+    ],
+    [
+      "AuditDashboard",
+      "src/components/AuditDashboard/AuditDashboard.jsx",
+      "Builds KPI cards, activity charts and recent-activity tables and hosts TopUsersList and TopHistoryConnectionsTable"
+    ],
+    [
+      "DashboardCard",
+      "src/components/AuditDashboard/DashboardCard.jsx",
+      "Renders a KPI value with an up, down or flat trend badge and an optional navigate target"
+    ],
+    [
+      "HsmDashboard",
+      "src/components/AuditDashboard/HsmDashboard/HsmDashboard.jsx",
+      "Loads HSM credential, rotation, escrow and break-glass metrics with a per-part endpoint fallback"
+    ],
+    [
+      "HsmActivitiesCard",
+      "src/components/AuditDashboard/HsmDashboard/HsmActivitiesCard.jsx",
+      "Renders the HSM notification event feed in the shared activities card"
+    ],
+    [
+      "Chart widgets",
+      "src/components/AuditDashboard/SessionActivityChart.jsx",
+      "Chart components for command risk, session activity, weekly logins and connections by protocol"
+    ]
+  ],
+  "shared_components": [
+    [
+      "Shared Item",
+      "Origin",
+      "Usage"
+    ],
+    [
+      "LinearAccordion",
+      "@tb/cybersio-platform-shared",
+      "Tabbed shell that renders the Audit Dashboard and HSM Dashboard panels"
+    ],
+    [
+      "Table",
+      "@tb/cybersio-platform-shared",
+      "Paginated grid used by the recent-activity and history-connection lists"
+    ],
+    [
+      "Loader",
+      "@tb/cybersio-platform-shared",
+      "Spinner shown while the HSM metrics request is in flight"
+    ],
+    [
+      "Modal",
+      "@tb/cybersio-platform-shared",
+      "Dialog shell used by the dashboard overlay panels"
+    ],
+    [
+      "Icons",
+      "lucide-react",
+      "ArrowUpRight, ArrowDownRight, Minus, Activity, Users, Network, Terminal, Command and ShieldAlert"
+    ],
+    [
+      "Charts",
+      "recharts",
+      "Pie, area, bar and line primitives behind the audit chart components"
+    ]
+  ],
+  "workflow_1_title": "3.1 Dashboard Load and Refresh",
+  "workflow_1": [
+    [
+      "Step",
+      "User Action",
+      "Frontend Processing"
+    ],
+    [
+      "1. Open /pam",
+      "User navigates to the PAM dashboard",
+      "Dashboard.jsx mounts DashboardProvider; LinearAccordion renders the Audit Dashboard tab active with the HSM tab beside it"
+    ],
+    [
+      "2. Load audit data",
+      "Audit tab mounts",
+      "AuditDashboard fires three getApiData calls through Promise.allSettled for dashboard-cards, login-attempts-weekly and connection-trends-by-protocol"
+    ],
+    [
+      "3. Load HSM data",
+      "HSM tab renders",
+      "HsmDashboard calls GET /vault/hsm-dashboard-metrics and falls back to four per-part endpoints on 404 or route-entry error"
+    ],
+    [
+      "4. Poll for updates",
+      "Dashboard stays open",
+      "DashboardContext repeats the same ten-endpoint Promise.all every 30 seconds and clears the interval on unmount"
+    ],
+    [
+      "5. Click a metric card",
+      "User clicks a KPI card",
+      "MetricCard onClick calls navigate() to users, active-connection, audit logs, workbench, command-monitoring or ip-reputation"
+    ],
+    [
+      "6. Filter history rows",
+      "User types in the history-connections search box",
+      "TopHistoryConnectionsTable filters the six already loaded history rows client side; no request is sent"
+    ]
+  ],
+  "workflow_3_title": "3.3 Widget Interactions",
+  "workflow_3": [
+    [
+      "Operation",
+      "Frontend Behavior"
+    ],
+    [
+      "Metric card click",
+      "Navigates to the related module through react-router-dom navigate(); the dashboard issues no request of its own"
+    ],
+    [
+      "Chart rendering",
+      "Backend series are reshaped into {date, count} or {key, doc_count} arrays so the shared chart components can plot them"
+    ],
+    [
+      "Table refresh",
+      "Recent-activity and history tables reload from the same dashboard-cards payload on the next 30 second poll"
+    ],
+    [
+      "Search",
+      "DebouncedSearchBox filters the loaded history-connection rows only; the backend is never queried for the filter term"
+    ],
+    [
+      "Error surface",
+      "A failed fetch reaches console.error only and the audit panel shows a plain inline error string"
+    ]
+  ],
+  "diagram": "Dashboard.jsx -> DashboardProvider -> getApiData -> GET /v1/tbpam/dashboard-cards, /v1/tbpam/dashboard/login-attempts-weekly, /v1/tbpam/dashboard/connection-trends-by-protocol -> metric cards, charts and recent-activity tables render",
+  "api_endpoints": [
+    [
+      "Method",
+      "API Constant",
+      "Path Pattern"
+    ],
+    [
+      "GET",
+      "API.CHART_DATA",
+      "/v1/tbpam/dashboard-cards"
+    ],
+    [
+      "GET",
+      "API.LOGIN_ATTEMPTS_WEEKLY",
+      "/v1/tbpam/dashboard/login-attempts-weekly"
+    ],
+    [
+      "GET",
+      "API.CONNECTION_TRENDS_BY_PROTOCOL",
+      "/v1/tbpam/dashboard/connection-trends-by-protocol"
+    ],
+    [
+      "GET",
+      "API.REAL_TIME_COUNT",
+      "/v1/tbpam/real-time-count"
+    ],
+    [
+      "GET",
+      "API.ASSET_TYPE_PROPORTION",
+      "/v1/tbpam/asset-type-proportion"
+    ],
+    [
+      "GET",
+      "API.USERS_ASSET_ACTIVITY",
+      "/v1/tbpam/users-asset-activity"
+    ],
+    [
+      "GET",
+      "API.LOGIN_USER_RANKING",
+      "/v1/tbpam/login-user-ranking"
+    ],
+    [
+      "GET",
+      "API.LOGIN_ASSET_RANKING",
+      "/v1/tbpam/login-asset-ranking"
+    ],
+    [
+      "GET",
+      "API.HSM_DASHBOARD_METRICS",
+      "/v1/tbpam/vault/hsm-dashboard-metrics"
+    ],
+    [
+      "GET",
+      "API.NOTIFICATION_HSM_EVENTS",
+      "/v1/tbpam/notifications/events/hsm_events"
+    ]
+  ],
+  "api_flow": [
+    [
+      "Layer",
+      "Responsibility"
+    ],
+    [
+      "API constants",
+      "src/constants/pam_backend_api.js holds every dashboard path as a PAM_BACKEND_API entry"
+    ],
+    [
+      "API helper",
+      "utils/api_new.js wraps the shared axios client in getApiData, postApiData and patchApiData"
+    ],
+    [
+      "Context",
+      "DashboardContext.jsx owns the Promise.all fan-out, the response reshaping and the 30 second interval"
+    ],
+    [
+      "Components",
+      "AuditDashboard and HsmDashboard read the context values and render the cards, charts and tables"
+    ]
+  ],
+  "state": [
+    [
+      "State / Handler",
+      "Purpose",
+      "Used In"
+    ],
+    [
+      "realtimeData",
+      "Holds the real-time counter payload for the console stat cards",
+      "src/context/DashboardContext.jsx"
+    ],
+    [
+      "assetTypeProportionData",
+      "Asset type split reshaped to {key, doc_count} for the doughnut chart",
+      "src/context/DashboardContext.jsx"
+    ],
+    [
+      "statusData / donutData",
+      "Log, command and execution counters used by the status widgets",
+      "src/context/DashboardContext.jsx"
+    ],
+    [
+      "loading",
+      "Toggles the dashboard spinner while the parallel fetch is in flight",
+      "src/context/DashboardContext.jsx"
+    ],
+    [
+      "data / loginAttempts / connectionTrends",
+      "Local state for the three AuditDashboard payloads",
+      "src/components/AuditDashboard/AuditDashboard.jsx"
+    ],
+    [
+      "searchQuery",
+      "Filters the already loaded history-connection rows",
+      "src/components/AuditDashboard/AuditDashboard.jsx"
+    ],
+    [
+      "metrics / error",
+      "HSM metric bag and the HSM load-failure message",
+      "src/components/AuditDashboard/HsmDashboard/HsmDashboard.jsx"
+    ]
+  ],
+  "logic": [
+    [
+      "Logic",
+      "Implementation",
+      "Result"
+    ],
+    [
+      "Parallel fan-out",
+      "Promise.all over ten getApiData calls in DashboardContext",
+      "All widget slices refresh in one tick; a single rejection fails the whole batch"
+    ],
+    [
+      "Partial-failure isolation",
+      "Promise.allSettled over the three audit endpoints",
+      "One failing chart does not blank the whole audit page"
+    ],
+    [
+      "Response reshaping",
+      "Backend arrays are mapped to {date, count} or {key, doc_count}",
+      "Shared chart components receive a uniform series shape"
+    ],
+    [
+      "Polling",
+      "setInterval(fetchDashboardData, 30000) cleared on unmount",
+      "Widgets refresh every 30 seconds without leaking the timer"
+    ],
+    [
+      "Metric derivation",
+      "buildDashboardMetrics computes the login success rate and accepts several alternative KPI field names",
+      "Cards render even when the backend uses a different field spelling"
+    ],
+    [
+      "HSM fallback",
+      "A 404 or route entry not found on hsm-dashboard-metrics falls back to four per-part endpoints",
+      "HSM cards still populate on deployments without the aggregate route"
+    ]
+  ],
+  "validation": [
+    [
+      "Area",
+      "Rule",
+      "Component"
+    ],
+    [
+      "No client-side form",
+      "This module has no input form; all values are read-only KPI output",
+      "src/components/Dashboard.jsx"
+    ],
+    [
+      "API response shape",
+      "Series are guarded with optional chaining and fall back to empty arrays",
+      "src/context/DashboardContext.jsx"
+    ],
+    [
+      "HSM payload",
+      "Absent fields fall back to the defaultMetrics object so cards keep their zero values",
+      "src/components/AuditDashboard/HsmDashboard/HsmDashboard.jsx"
+    ],
+    [
+      "Backend base URL",
+      "getBackendAPI() must return a non-empty base URL or the HSM panel raises an error",
+      "src/components/AuditDashboard/HsmDashboard/HsmDashboard.jsx"
+    ],
+    [
+      "Route RBAC",
+      "The /pam route is guarded by ADMIN_ROLES = [tbpamadmin]",
+      "src/constants/pam_navigation.js"
+    ]
+  ],
+  "assumptions": [
+    [
+      "Item",
+      "Detail"
+    ],
+    [
+      "Console dashboard not mounted",
+      "No file imports src/components/ConsoleDashboard, so its counters, doughnut, activity chart and rankings never render on /pam"
+    ],
+    [
+      "Undefined HSM constants",
+      "PAM_BACKEND_API has no HSM_TOTAL_MANAGED_CREDENTIALS, HSM_ROTATION_TODAY, HSM_ESCROW_ENTRIES or HSM_BREAK_GLASS_READINESS key, so the fallback path cannot resolve"
+    ],
+    [
+      "Wider poll list",
+      "The context also polls log-count, command-count, execution-count, historical-sessions and users-file-transfer every 30 seconds"
+    ],
+    [
+      "Error UX",
+      "Context failures only reach console.error and the audit panel shows a plain inline error string"
+    ]
+  ]
+}

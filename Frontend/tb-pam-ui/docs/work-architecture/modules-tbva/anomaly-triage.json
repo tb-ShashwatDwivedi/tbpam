@@ -1,0 +1,107 @@
+{
+  "sheet": "Anomaly Triage",
+  "module": "Anomaly Triage",
+  "route": "/pam/anomalies/triage",
+  "roles": "super_admin (ADMINISTER)",
+  "purpose": "The Anomaly Detection page is the working list of detected anomalies. It shows one stat card per anomaly type, chips that narrow the table by severity and status, a time range selector, a debounced search box and a paginated table of type, user, severity, status and detected time. A row action opens the triage detail page and the filtered set can be exported as CSV or PDF.",
+
+  "architecture_extra": [
+    ["Component", "Technology / Pattern", "Responsibility"],
+    ["Page shell", "Functional React component with a Tailwind layout", "Owns the stats, filter, search, range and export state and composes the stat cards, chips and table"],
+    ["Stats fetch", "useCallback plus getApiData against PAM_BACKEND_API.ANOMALY_STATS", "Fetches the per type totals and open counts behind the stat cards"],
+    ["List fetch", "Shared Table with apiEndpoint PAM_BACKEND_API.ANOMALIES_LIST", "Owns the GET for the rows, the pagination and the sort order"],
+    ["Extra params", "useMemo over the status, severity and interval filters plus sort=detected_at and order=desc", "Builds the query sent with every table request"],
+    ["Export", "exportLogs helper from src/utils/export_logs.js", "Downloads the filtered set as CSV or PDF"],
+    ["Reload key", "A single counter drives the stats effect and the Table refreshTrigger", "One filter change refreshes the cards and the rows together"]
+  ],
+
+  "components": [
+    ["Component", "Source / Location", "Frontend Responsibility"],
+    ["AnomalyTriage", "src/components/Anomalies/Triage/AnomalyTriage.jsx", "Owns the page state, the stats fetch and the export handler"],
+    ["AnomalyStatsCards", "src/components/Anomalies/Triage/AnomalyStatsCards.jsx", "One card per anomaly type with the total and the open count"],
+    ["AnomalyFilterChips", "src/components/Anomalies/Triage/AnomalyFilterChips.jsx", "Severity and status chip groups that drive the table filters"],
+    ["AnomalyTriageHeaderCells", "src/components/Anomalies/Triage/AnomalyTriageHeaderCells.jsx", "Column factory for the anomaly table and the row open action"],
+    ["anomalyTriageUtils", "src/components/Anomalies/Triage/anomalyTriageUtils.js", "Filter constants, type and severity formatting and the detection method map"]
+  ],
+
+  "shared_components": [
+    ["Shared Item", "Origin", "Usage"],
+    ["Table", "@tb/cybersio-platform-shared", "Fetches ANOMALIES_LIST, paginates with max={10} and renders the anomaly rows"],
+    ["DebouncedSearchBox", "@tb/cybersio-platform-shared", "Debounced free text search passed to the table as searchQuery"],
+    ["Download and RefreshCw icons", "lucide-react", "Icons on the Export and Refresh buttons"],
+    ["exportLogs", "src/utils/export_logs.js", "Builds the export request and downloads the CSV or PDF file"]
+  ],
+
+  "workflow_1_title": "3.1 Anomaly Triage Workflow",
+  "workflow_1": [
+    ["Step", "User Action", "Frontend Processing"],
+    ["1. Open page", "Administrator opens Anomaly Detection", "The useEffect calls fetchStats, which issues GET /v1/tbpam/security/anomalies/stats with the interval, and the Table issues GET /v1/tbpam/security/anomalies"],
+    ["2. Narrow the list", "Administrator clicks a severity or status chip", "The filter state changes, the reloadKey increments and the Table refetches with the new status and severity params"],
+    ["3. Change the window", "Administrator picks 1, 7 or 30 days", "The time range updates the interval, the stats fetch re-runs and the table refetches with the new interval"],
+    ["4. Search", "Administrator types in the search box", "DebouncedSearchBox writes searchQuery, which the Table forwards as a query parameter"],
+    ["5. Open an anomaly", "Administrator clicks a row", "The column factory handler navigates to /pam/anomalies/triage/{id}"],
+    ["6. Export", "Administrator clicks Export", "exportLogs is called with the interval, format, status, severity and search, producing a file named from anomaly_detection"]
+  ],
+
+  "workflow_3_title": "3.3 Table and Export Operations",
+  "workflow_3": [
+    ["Operation", "Frontend Behavior"],
+    ["Table parameters", "extraParams sends status, severity and interval plus sort=detected_at and order=desc"],
+    ["Filter encoding", "The all chip values are converted to empty strings so no status or severity filter is sent"],
+    ["Open count caption", "The open anomalies caption is read from stats.by_status.open and falls back to a loading label"],
+    ["Export payload", "exportLogs receives the interval, format, status, severity and search with the filename base anomaly_detection"],
+    ["Row navigation", "The column factory binds a row click to navigate to /pam/anomalies/triage/{id} when the row carries an id"]
+  ],
+
+  "diagram": "AnomalyTriage.jsx -> getApiData -> GET /v1/tbpam/security/anomalies/stats -> stat cards; shared Table -> GET /v1/tbpam/security/anomalies -> rows; exportLogs -> GET /v1/tbpam/security/anomalies/export",
+
+  "api_endpoints": [
+    ["Method", "API Constant", "Path Pattern"],
+    ["GET", "PAM_BACKEND_API.ANOMALY_STATS", "/v1/tbpam/security/anomalies/stats"],
+    ["GET", "PAM_BACKEND_API.ANOMALIES_LIST", "/v1/tbpam/security/anomalies"],
+    ["GET", "PAM_BACKEND_API.EXPORT_ANOMALIES", "/v1/tbpam/security/anomalies/export"]
+  ],
+
+  "api_flow": [
+    ["Layer", "Responsibility"],
+    ["API constants", "src/constants/pam_backend_api.js defines ANOMALY_STATS, ANOMALIES_LIST and EXPORT_ANOMALIES"],
+    ["Request helper", "utils/api_new.js exposes getApiData, which prefixes BACKEND_URL from localStorage and sends the access_token and pam_token headers"],
+    ["Shared Table client", "@tb/cybersio-platform-shared api (axios) performs the list GET and returns response.data"],
+    ["Export helper", "exportLogs appends the format, interval, status, severity and search parameters and triggers the file download"]
+  ],
+
+  "state": [
+    ["State / Handler", "Purpose", "Used In"],
+    ["stats", "The stats payload behind the type cards", "AnomalyStatsCards"],
+    ["searchQuery", "Debounced search term for the anomaly rows", "The Table searchQuery prop and the export payload"],
+    ["statusFilter", "Selected status chip, all by default", "tableExtraParams and the export payload"],
+    ["severityFilter", "Selected severity chip, all by default", "tableExtraParams and the export payload"],
+    ["timeRange", "Selected window of 1d, 7d or 30d, default 7d", "The stats interval, tableExtraParams and the export payload"],
+    ["reloadKey", "Counter that re-triggers the stats effect and the table refresh", "The useEffect dependency and the Table refreshTrigger"]
+  ],
+
+  "logic": [
+    ["Logic", "Implementation", "Result"],
+    ["Table parameters", "extraParams sends status, severity and interval plus sort=detected_at and order=desc", "Rows arrive newest first with the active filters applied"],
+    ["Filter encoding", "The all chip values are converted to empty strings", "No status or severity parameter is sent when no chip is selected"],
+    ["Reload key", "One reloadKey counter re-triggers both the stats fetch and the Table refresh", "The cards and the rows stay in step after a filter change"],
+    ["Open count caption", "The open anomalies caption is read from stats.by_status.open", "The header states how many anomalies are still open"],
+    ["Column definitions", "AnomalyTriageHeaderCells returns the column list with the row click handler bound to navigate", "Each row can be opened for triage"]
+  ],
+
+  "validation": [
+    ["Area", "Rule", "Component"],
+    ["Filter values", "Only the chip values are accepted and the all value maps to an empty parameter", "AnomalyTriage.jsx"],
+    ["Time range", "The selector offers only 1d, 7d and 30d and 7d is the initial value", "AnomalyTriage.jsx DAY_OPTIONS"],
+    ["Export format", "The dropdown offers only CSV and PDF", "AnomalyTriage.jsx EXPORT_FORMATS"],
+    ["Row open", "The navigation handler runs only when the row carries an id", "AnomalyTriage.jsx columns useMemo"],
+    ["Empty list", "The table shows the empty message No anomalies found when no row matches", "AnomalyTriage.jsx Table emptyMessage"]
+  ],
+
+  "assumptions": [
+    ["Item", "Detail"],
+    ["Backend payload", "Stats are expected to expose by_status.open and the per type totals, and rows to expose id, type, user, severity, status and detected_at"],
+    ["Stats ignore the filters", "The stats call sends the interval only, so the type cards do not reflect the active severity or status chips"],
+    ["Search and paging", "The search term is forwarded to the shared Table and the page is not reset to the first one when the term changes"]
+  ]
+}

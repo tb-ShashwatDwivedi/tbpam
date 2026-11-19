@@ -1,0 +1,64 @@
+{
+  "sheet": "Command Asset Requests",
+  "title": "tbPAM Frontend - Command Asset Requests",
+  "overview": {
+    "Module": "Command Asset Requests",
+    "Purpose": "Lets a requester track, review, edit and cancel their own submitted command access requests.",
+    "Route": "/pam/command-asset-requests",
+    "Roles": "user, auditor (workbench request roles, WORKBENCH permission type)",
+    "Main files": "src/components/AssetPolicies/CommandRequest/CommandAssetRequest.jsx, .../CommandAssetRequestHeaderCells.jsx, .../CommandRequestReviewModal.jsx, .../EditCommandRequestModal.jsx",
+    "Technology": "React 18, Vite, Tailwind, @tb/cybersio-platform-shared (Table, DebouncedSearchBox), react-hot-toast, lucide-react, utils/api_new.js, utils/delete_table_item.js",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Command request list", "Shows request ID, asset, user, justification, priority, status and actions for the own command requests", "Owner scoped endpoint", "src/components/AssetPolicies/CommandRequest/CommandAssetRequestHeaderCells.jsx"],
+    ["Debounced search", "Search by request ID, asset or justification", "Free text", "src/components/AssetPolicies/CommandRequest/CommandAssetRequest.jsx"],
+    ["Status filter", "Status is sent as an extra param, empty for all", "Filter state only", "src/components/AssetPolicies/CommandRequest/CommandAssetRequest.jsx"],
+    ["Review modal", "Opens the selected command request, canApprove is false so no decision buttons are shown", "Owner sees no approve buttons", "src/components/AssetPolicies/CommandRequest/CommandRequestReviewModal.jsx"],
+    ["Edit request", "Edit modal revalidates the command with the restriction check and saves changes", "Owner action", "src/components/AssetPolicies/CommandRequest/EditCommandRequestModal.jsx"],
+    ["Cancel request", "Confirm dialog then DELETE on the command request id", "Owner action", "src/components/AssetPolicies/CommandRequest/CommandAssetRequest.jsx"],
+    ["Stats fetch", "Request counters are loaded from the shared stats endpoint", "Counters are stored but no cards are rendered", "src/components/AssetPolicies/CommandRequest/CommandAssetRequest.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "useEffect -> fetchStats -> GET asset-requests/stats; Table mounts -> GET my-command-requests", "Counters stored and command request rows rendered"],
+    ["Status filter", "Status value mapped to extraParams {status} -> table refetch", "Rows filtered by status"],
+    ["Review", "Action -> review modal with canApprove false", "Request detail shown"],
+    ["Edit", "Action -> EditCommandRequestModal -> restriction check -> PUT edit/command-requests/{id}", "Request updated and list refreshed"],
+    ["Cancel", "ConfirmDialog -> DELETE command-requests/{id} -> toast -> refresh", "Request removed from the list"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Request stats", "GET", "/v1/tbpam/asset-requests/stats", "Request counters fetched on load"],
+    ["My command requests", "GET", "/v1/tbpam/my-command-requests", "Command request list rows with search, status and pagination"],
+    ["Restriction check", "GET", "/v1/tbpam/command-requests/restriction/check?asset_id={assetId}&command={command}", "Validate the command while editing"],
+    ["Update status", "PATCH", "/v1/tbpam/command-requests/{id}/status", "Status change with comment from the review modal"],
+    ["Edit request", "PUT", "/v1/tbpam/edit/command-requests/{id}", "Save edited command request"],
+    ["Cancel request", "DELETE", "/v1/tbpam/command-requests/{id}", "Cancel the command request"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Owner scope", "The list reads the my-command-requests endpoint", "src/components/AssetPolicies/CommandRequest/CommandAssetRequest.jsx"],
+    ["Approve rights", "The review modal is opened with canApprove false", "src/components/AssetPolicies/CommandRequest/CommandAssetRequest.jsx"],
+    ["Edit validation", "The edit modal blocks saving when the command is unrestricted or already approved", "src/components/AssetPolicies/CommandRequest/EditCommandRequestModal.jsx"],
+    ["Status payload", "PATCH sends status plus the same text in both comment and comments fields", "src/components/AssetPolicies/CommandRequest/CommandRequestReviewModal.jsx"],
+    ["Refresh", "One reloadKey drives the stats refetch and the table refreshTrigger", "src/components/AssetPolicies/CommandRequest/CommandAssetRequest.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Stats scope mismatch", "Command requests load counters from the asset request stats endpoint", "Expose a command specific stats endpoint"],
+    ["Stats hidden", "The counters are stored in state but no stat cards are rendered on this page", "Render the cards or drop the call"],
+    ["Duplicated status body", "The status PATCH sends the comment under both comment and comments keys", "Check which key the backend expects"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "CommandAssetRequest.jsx -> shared Table -> GET /v1/tbpam/my-command-requests -> command request rows"],
+    ["2", "Row actions -> CommandRequestReviewModal (PATCH status) / EditCommandRequestModal (restriction check, PUT)"],
+    ["3", "ConfirmDialog -> DELETE /v1/tbpam/command-requests/{id} -> toast and refresh"]
+  ],
+  "diagram": "CommandAssetRequest -> Table -> GET /v1/tbpam/my-command-requests -> rows -> review, edit (PUT) or cancel (DELETE) modals",
+  "figure": "Figure 1 - Command Asset Requests frontend flow: owner scoped list, edit with restriction check and cancel"
+}

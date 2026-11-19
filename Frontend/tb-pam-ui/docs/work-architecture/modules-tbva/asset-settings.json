@@ -1,0 +1,341 @@
+{
+  "sheet": "Asset Settings",
+  "module": "Asset Settings",
+  "route": "/pam/asset-settings",
+  "roles": "super_admin (ADMINISTER) - route guarded by ADMIN_ROLES = [tbpamadmin]",
+  "purpose": "Switch the authentication mode of PAM connections. The page lists connections in a paginated table with per-row checkboxes and a mode bar offering Static, Vault or Domain. Apply posts the mode with the selected ids and reloads the table.",
+  "architecture_extra": [
+    [
+      "Component",
+      "Technology / Pattern",
+      "Responsibility"
+    ],
+    [
+      "List rendering",
+      "Shared Table from @tb/cybersio-platform-shared",
+      "Paginated connection grid with refreshTrigger, searchQuery and a setRowsData callback"
+    ],
+    [
+      "Selection model",
+      "JavaScript Set held in component state",
+      "Collects the checked connection ids for the apply request"
+    ],
+    [
+      "Mode input",
+      "Three button elements driven by the AUTH_MODES constant",
+      "Chooses the target authentication mode before the apply"
+    ],
+    [
+      "API helper",
+      "postApiData from utils/api_new.js",
+      "Sends the auth_mode and connection_id payload to the switching endpoint"
+    ],
+    [
+      "Notifications",
+      "react-hot-toast",
+      "Reports the missing mode, the missing selection and the apply result"
+    ]
+  ],
+  "components": [
+    [
+      "Component",
+      "Source / Location",
+      "Frontend Responsibility"
+    ],
+    [
+      "Settings",
+      "src/components/Settings/Settings.jsx",
+      "Page component that renders the mode bar and the shared Table and owns the selection and mode state"
+    ],
+    [
+      "SettingsHeaderCells",
+      "src/components/Settings/SettingsHeaderCells.jsx",
+      "Defines the connection name, type badge and checkbox columns and wires the select-all handler"
+    ],
+    [
+      "Mode selector bar",
+      "src/components/Settings/Settings.jsx",
+      "Three buttons for Static, Vault and Domain that set the selected auth mode and highlight the active one"
+    ],
+    [
+      "Apply action",
+      "src/components/Settings/Settings.jsx",
+      "handleApply validates the mode and the selection, posts both and reloads the table"
+    ],
+    [
+      "Selection set",
+      "src/components/Settings/Settings.jsx",
+      "Set of selected connection ids updated immutably by the row and select-all handlers"
+    ]
+  ],
+  "shared_components": [
+    [
+      "Shared Item",
+      "Origin",
+      "Usage"
+    ],
+    [
+      "Table",
+      "@tb/cybersio-platform-shared",
+      "Paginated connection grid with pagination, refreshTrigger, searchQuery and setRowsData"
+    ],
+    [
+      "DebouncedSearchBox",
+      "@tb/cybersio-platform-shared",
+      "Debounced filter that searches the connections by name"
+    ],
+    [
+      "Checkbox input",
+      "Native input element",
+      "Row checkbox and the select-all checkbox rendered in the header cell"
+    ],
+    [
+      "Toast notifications",
+      "react-hot-toast",
+      "Reports the missing mode, the missing selection and the apply result"
+    ],
+    [
+      "Styling",
+      "Tailwind CSS",
+      "Page heading, mode bar, card layout and the disabled state of the Apply button"
+    ]
+  ],
+  "workflow_1_title": "3.1 Authentication Mode Switch",
+  "workflow_1": [
+    [
+      "Step",
+      "User Action",
+      "Frontend Processing"
+    ],
+    [
+      "1. Open /pam/asset-settings",
+      "User navigates to the page",
+      "Settings.jsx renders the mode bar and the shared Table with the AUDIT_SETTINGS endpoint and the checkbox columns"
+    ],
+    [
+      "2. Select connections",
+      "User ticks rows or the select-all checkbox",
+      "The ids are toggled in the selectedConnectionIds Set and the counter shows the number of selected connections"
+    ],
+    [
+      "3. Choose a mode",
+      "User clicks Static, Vault or Domain",
+      "setSelectedAuthMode stores the mode and the active button is highlighted"
+    ],
+    [
+      "4. Apply",
+      "User clicks Apply",
+      "handleApply checks that a mode and at least one connection exist, then posts auth_mode and the connection_id array"
+    ],
+    [
+      "5. Failed apply",
+      "The backend rejects the request",
+      "The response message is shown in a toast, otherwise a generic failure toast appears and the selection is kept for a retry"
+    ]
+  ],
+  "workflow_3_title": "3.3 Connection Table Operations",
+  "workflow_3": [
+    [
+      "Operation",
+      "Frontend Behavior"
+    ],
+    [
+      "Search",
+      "DebouncedSearchBox updates searchQuery and the shared Table applies it to the connection list request"
+    ],
+    [
+      "Row selection",
+      "onToggleSelection adds or removes a single connection id in an immutable copy of the Set"
+    ],
+    [
+      "Select all",
+      "onSelectAll toggles only the rows of the current page, captured through the setRowsData callback"
+    ],
+    [
+      "Indeterminate state",
+      "The select-all checkbox shows an indeterminate state when only part of the current page is selected"
+    ],
+    [
+      "Refresh",
+      "setReload increments the counter that is handed to the Table as refreshTrigger after a successful apply"
+    ]
+  ],
+  "diagram": "Settings.jsx -> shared Table -> GET /v1/tbpam/auth-mode-switching -> checkbox selection and mode button -> postApiData -> POST /v1/tbpam/auth-mode-switching -> table refresh",
+  "api_endpoints": [
+    [
+      "Method",
+      "API Constant",
+      "Path Pattern"
+    ],
+    [
+      "GET",
+      "API.AUDIT_SETTINGS",
+      "/v1/tbpam/auth-mode-switching"
+    ],
+    [
+      "GET",
+      "API.AUDIT_SETTINGS",
+      "/v1/tbpam/auth-mode-switching?search={search}"
+    ],
+    [
+      "POST",
+      "API.AUDIT_MODE_SWITCHING",
+      "/v1/tbpam/auth-mode-switching"
+    ]
+  ],
+  "api_flow": [
+    [
+      "Layer",
+      "Responsibility"
+    ],
+    [
+      "API constants",
+      "src/constants/pam_backend_api.js defines AUDIT_SETTINGS for the list read and AUDIT_MODE_SWITCHING for the apply post"
+    ],
+    [
+      "API helper",
+      "utils/api_new.js wraps axios in getApiData and postApiData"
+    ],
+    [
+      "Table data flow",
+      "The shared Table reads the endpoint, applies pagination and search and hands the current page rows back through setRowsData"
+    ],
+    [
+      "Apply handler",
+      "handleApply builds the {auth_mode, connection_id} body, posts it, then clears the selection and bumps the reload counter"
+    ]
+  ],
+  "state": [
+    [
+      "State / Handler",
+      "Purpose",
+      "Used In"
+    ],
+    [
+      "searchQuery",
+      "Debounced search term applied to the connection list",
+      "src/components/Settings/Settings.jsx"
+    ],
+    [
+      "selectedAuthMode",
+      "The chosen target mode: static, vault or domain",
+      "src/components/Settings/Settings.jsx"
+    ],
+    [
+      "selectedConnectionIds",
+      "Set of the selected connection ids",
+      "src/components/Settings/Settings.jsx"
+    ],
+    [
+      "currentPageRows",
+      "Rows of the current page captured through the setRowsData callback",
+      "src/components/Settings/Settings.jsx"
+    ],
+    [
+      "reload",
+      "Counter handed to the Table as refreshTrigger after a successful apply",
+      "src/components/Settings/Settings.jsx"
+    ],
+    [
+      "submitting",
+      "Disables the Apply button while the request is in flight",
+      "src/components/Settings/Settings.jsx"
+    ],
+    [
+      "onToggleSelection / onSelectAll",
+      "Immutable handlers that update the selection set",
+      "src/components/Settings/Settings.jsx"
+    ]
+  ],
+  "logic": [
+    [
+      "Logic",
+      "Implementation",
+      "Result"
+    ],
+    [
+      "Selection state",
+      "Selected connection ids are kept in a Set and toggled immutably",
+      "src/components/Settings/Settings.jsx"
+    ],
+    [
+      "Page scope",
+      "Select-all only affects the rows of the current page, captured through the setRowsData callback",
+      "src/components/Settings/Settings.jsx"
+    ],
+    [
+      "Indeterminate state",
+      "The select-all checkbox shows an indeterminate state when only part of the page is selected",
+      "src/components/Settings/SettingsHeaderCells.jsx"
+    ],
+    [
+      "Submit guards",
+      "Apply refuses to send when no mode or no connection is selected and shows a toast",
+      "src/components/Settings/Settings.jsx"
+    ],
+    [
+      "Post payload",
+      "The request body carries auth_mode as a string and connection_id as an array of ids",
+      "src/components/Settings/Settings.jsx"
+    ],
+    [
+      "Error surface",
+      "The response message is used for the failure toast when it is a string, otherwise a generic message is shown",
+      "src/components/Settings/Settings.jsx"
+    ]
+  ],
+  "validation": [
+    [
+      "Area",
+      "Rule",
+      "Component"
+    ],
+    [
+      "Auth mode required",
+      "Apply refuses to send when no mode is selected and shows a toast",
+      "src/components/Settings/Settings.jsx"
+    ],
+    [
+      "At least one connection",
+      "Apply refuses to send when the selection is empty and shows a toast",
+      "src/components/Settings/Settings.jsx"
+    ],
+    [
+      "Mode values",
+      "Only the three values static, vault and domain can be sent",
+      "src/components/Settings/Settings.jsx"
+    ],
+    [
+      "Per-page select all",
+      "Select-all toggles only the rows currently loaded, so pages must be selected one by one",
+      "src/components/Settings/Settings.jsx"
+    ],
+    [
+      "No per-row mode display",
+      "The table shows the connection type but not the current authentication mode of each connection",
+      "src/components/Settings/SettingsHeaderCells.jsx"
+    ]
+  ],
+  "assumptions": [
+    [
+      "Item",
+      "Detail"
+    ],
+    [
+      "Single endpoint for both roles",
+      "The list GET and the apply POST use the same /v1/tbpam/auth-mode-switching path; the list read carries the Table pagination and search parameters"
+    ],
+    [
+      "Per-page select all",
+      "Select-all toggles only the rows currently loaded, so pages must be selected one by one"
+    ],
+    [
+      "Selection survives failures",
+      "When the apply call fails the selected ids are kept so the user can retry without reselecting"
+    ],
+    [
+      "No per-row mode",
+      "The table shows the connection type but not the current authentication mode of each connection"
+    ]
+  ]
+}

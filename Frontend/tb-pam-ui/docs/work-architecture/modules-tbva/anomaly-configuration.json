@@ -1,0 +1,108 @@
+{
+  "sheet": "Anomaly Configuration",
+  "module": "Anomaly Configuration",
+  "route": "/pam/anomalies/configuration",
+  "roles": "super_admin (ADMINISTER)",
+  "purpose": "The Anomaly Configuration page lists one card per anomaly type so that an administrator can tune the detection rule. Each card carries an enable switch, a numeric detection threshold, a time window in minutes when the rule uses one, and a severity choice of low, medium, high or critical. A card saves the changed values for its type and can be reset to the server defaults for that type.",
+
+  "architecture_extra": [
+    ["Component", "Technology / Pattern", "Responsibility"],
+    ["Page shell", "Functional React component with a Tailwind layout", "Composes the header banner, the error banner and the config cards"],
+    ["Config hook", "useAnomalyConfig custom hook", "Owns the configs, the loading and error state and the save and reset actions"],
+    ["Config list read", "getApiData against PAM_BACKEND_API.ANOMALY_CONFIG_LIST", "Loads the configuration of every anomaly type"],
+    ["Per type write", "patchApiData against ANOMALY_CONFIG_BY_TYPE", "Saves the enabled, severity, threshold and window values of one type"],
+    ["Reset", "postApiData against ANOMALY_CONFIG_RESET followed by a per type read", "Restores the default values of one type"],
+    ["Draft state", "A local draft per card that is reset from the config prop", "Keeps the unsaved edits separate from the saved values"]
+  ],
+
+  "components": [
+    ["Component", "Source / Location", "Frontend Responsibility"],
+    ["AnomalyConfiguration", "src/components/Anomalies/Configuration/AnomalyConfiguration.jsx", "Maps the configs to cards and renders the banners and the empty state"],
+    ["useAnomalyConfig", "src/components/Anomalies/Configuration/useAnomalyConfig.js", "Owns the configs, loading, error, savingType and resettingType state and the API actions"],
+    ["AnomalyConfigCard", "src/components/Anomalies/Configuration/AnomalyConfigCard.jsx", "Renders the switch, threshold, window, severity and the Save and Reset controls for one type"],
+    ["anomalyConfigUtils", "src/components/Anomalies/Configuration/anomalyConfigUtils.js", "Normalisation, patch payload building, draft validation and the error message helper"],
+    ["anomalyConfigConstants", "src/components/Anomalies/Configuration/anomalyConfigConstants.js", "Per type metadata and the icon key used on the card"]
+  ],
+
+  "shared_components": [
+    ["Shared Item", "Origin", "Usage"],
+    ["Loader", "@tb/cybersio-platform-shared", "Full page spinner while the configuration list loads"],
+    ["FormInput", "@tb/cybersio-platform-shared", "Numeric inputs for the threshold and the time window"],
+    ["toast", "react-hot-toast", "Success and error feedback for the save and the reset calls"],
+    ["RefreshCw and ShieldCheck icons", "lucide-react", "Refresh button and the header banner icon"]
+  ],
+
+  "workflow_1_title": "3.1 Anomaly Rule Configuration Workflow",
+  "workflow_1": [
+    ["Step", "User Action", "Frontend Processing"],
+    ["1. Open page", "Administrator opens Anomaly Configuration", "The hook effect calls fetchAllConfigs, which issues GET /v1/tbpam/security/anomaly-config and normalises every entry"],
+    ["2. Review a rule", "Administrator reads a card", "The card shows the type icon, title, description, enable switch, threshold, window and severity"],
+    ["3. Edit a rule", "Administrator changes the switch, threshold, window or severity", "The card updates its local draft and nothing is sent until Save is pressed"],
+    ["4. Save a rule", "Administrator clicks Save", "saveConfig validates the draft, patches ANOMALY_CONFIG_BY_TYPE with the payload and updates the card from the response"],
+    ["5. Reset a rule", "Administrator clicks Reset to defaults", "resetConfig posts ANOMALY_CONFIG_RESET and then re-reads that type to update the card"],
+    ["6. Refresh", "Administrator clicks Refresh", "fetchAllConfigs runs again and the cards are rebuilt from the response"]
+  ],
+
+  "workflow_3_title": "3.3 Card Save and Reset Operations",
+  "workflow_3": [
+    ["Operation", "Frontend Behavior"],
+    ["Config normalisation", "normalizeAnomalyConfig coerces every field and defaults the severity to medium and the action to alert_only"],
+    ["Patch payload", "buildAnomalyPatchPayload sends enabled, severity, threshold_value and auto_action, adding the window only when the rule uses one"],
+    ["Draft validation", "The threshold must be a number of 0 or more, and the time window must be 1 or more when a window is used"],
+    ["Numeric input guard", "The threshold and the window inputs strip every character that is not a digit"],
+    ["Draft lifecycle", "The card holds a local draft that is reset from the config whenever the config prop changes"]
+  ],
+
+  "diagram": "AnomalyConfiguration.jsx -> useAnomalyConfig -> GET /v1/tbpam/security/anomaly-config -> AnomalyConfigCard -> PATCH /v1/tbpam/security/anomaly-config/{type} (save) | POST .../{type}/reset (reset)",
+
+  "api_endpoints": [
+    ["Method", "API Constant", "Path Pattern"],
+    ["GET", "PAM_BACKEND_API.ANOMALY_CONFIG_LIST", "/v1/tbpam/security/anomaly-config"],
+    ["GET", "PAM_BACKEND_API.ANOMALY_CONFIG_BY_TYPE(type)", "/v1/tbpam/security/anomaly-config/{type}"],
+    ["PATCH", "PAM_BACKEND_API.ANOMALY_CONFIG_BY_TYPE(type)", "/v1/tbpam/security/anomaly-config/{type}"],
+    ["POST", "PAM_BACKEND_API.ANOMALY_CONFIG_RESET(type)", "/v1/tbpam/security/anomaly-config/{type}/reset"]
+  ],
+
+  "api_flow": [
+    ["Layer", "Responsibility"],
+    ["API constants", "src/constants/pam_backend_api.js defines ANOMALY_CONFIG_LIST, ANOMALY_CONFIG_BY_TYPE and ANOMALY_CONFIG_RESET"],
+    ["Request helper", "utils/api_new.js exposes getApiData, patchApiData and postApiData, which prefix BACKEND_URL from localStorage and send the access_token and pam_token headers"],
+    ["Response normalisation", "extractConfigList and extractConfigItem read response.data or the response itself and pass every entry through normalizeAnomalyConfig"],
+    ["Write path", "The patch body carries the enabled flag, the severity, the numeric threshold and the auto action, and the reset posts an empty body"]
+  ],
+
+  "state": [
+    ["State / Handler", "Purpose", "Used In"],
+    ["configs", "The normalised configuration of every anomaly type", "The card list and the icon mapping"],
+    ["loading", "Drives the shared Loader while the list is fetched", "The early return at the top of the page"],
+    ["error", "Holds the load failure message", "The red error banner above the cards"],
+    ["savingType and resettingType", "The type currently being saved or reset, empty when idle", "The saving and resetting props of the matching card"],
+    ["fetchAllConfigs", "Reads the whole configuration list and normalises every entry", "The effect on mount and the Refresh button"],
+    ["saveConfig and resetConfig", "Validate and patch the draft of one type, or post the reset and re-read that type", "The Save and the Reset buttons of each card"]
+  ],
+
+  "logic": [
+    ["Logic", "Implementation", "Result"],
+    ["Config normalisation", "normalizeAnomalyConfig coerces every field and defaults the severity to medium and the action to alert_only", "The cards always render a complete set of fields"],
+    ["Patch payload", "buildAnomalyPatchPayload sends enabled, severity, threshold_value and auto_action, adding the window only when the rule uses one", "The backend receives only the fields that apply to the rule"],
+    ["Draft validation", "The threshold must be a number of 0 or more and the time window must be 1 or more when a window is used", "An invalid draft is rejected with a toast and no request is sent"],
+    ["Numeric input guard", "The threshold and the window inputs strip every character that is not a digit", "Only numeric values can be entered"],
+    ["Draft lifecycle", "The card holds a local draft that is reset from the config whenever the config prop changes", "The saved values and the draft never drift apart"]
+  ],
+
+  "validation": [
+    ["Area", "Rule", "Component"],
+    ["Threshold", "The threshold must be present, finite and 0 or more", "anomalyConfigUtils.js validateAnomalyDraft"],
+    ["Time window", "When the rule uses a window it must be present, finite and 1 or more", "anomalyConfigUtils.js validateAnomalyDraft"],
+    ["Numeric entry", "The threshold and the window inputs keep digits only", "AnomalyConfigCard.jsx digitsOnly"],
+    ["Type encoding", "The anomaly type is passed through encodeURIComponent before it is placed in the path", "src/constants/pam_backend_api.js"],
+    ["Empty state", "When there is no error and no config the page shows the No anomaly configuration found message", "AnomalyConfiguration.jsx"]
+  ],
+
+  "assumptions": [
+    ["Item", "Detail"],
+    ["Backend payload", "Each config is expected to expose type, enabled, severity, threshold_value, threshold_unit, time_window_minutes, uses_time_window and auto_action"],
+    ["Hidden auto action", "The auto_action option group is commented out in the card although the patch payload still sends auto_action"],
+    ["No unsaved warning", "Editing a card and navigating away discards the local draft without a warning"]
+  ]
+}

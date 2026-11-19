@@ -1,0 +1,56 @@
+{
+  "sheet": "Vault Dashboard",
+  "title": "tbPAM Frontend - Vault Dashboard",
+  "overview": {
+    "Module": "Vault Dashboard",
+    "Purpose": "Read-only overview of vault health, HA mode and object counts (secret engines, auth methods, ACL policies, active tokens).",
+    "Route": "/pam/vault/dashboard",
+    "Roles": "super_admin (ADMINISTER)",
+    "Main files": "src/components/SecretsVault/AllSecrets.jsx, src/constants/pam_backend_api.js",
+    "Technology": "React 18, Vite, Tailwind, lucide-react, getApiData (src/utils/api_new.js) on the @tb/cybersio-platform-shared api client",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Vault status panel", "Shows sealed/unsealed state, initialized flag and a lock/unlock icon", "super_admin only", "src/components/SecretsVault/AllSecrets.jsx"],
+    ["Unlock Vault button", "Rendered only when vaultStatus.sealed is true; no onClick handler is attached", "super_admin only", "src/components/SecretsVault/AllSecrets.jsx"],
+    ["HA Status card", "Shows Enabled when the ha-status call returns a truthy value, otherwise Disabled", "super_admin only", "src/components/SecretsVault/AllSecrets.jsx"],
+    ["Stat cards", "Secrets Engines, Auth Methods, Policies and Active Tokens counters from get-dashboard-data", "super_admin only", "src/components/SecretsVault/AllSecrets.jsx"],
+    ["Loading state", "Full page 'Loading vault status...' text until the three GET calls settle", "super_admin only", "src/components/SecretsVault/AllSecrets.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "useEffect -> fetchVaultData() -> Promise.all([health-status, ha-status, get-dashboard-data])", "vaultStatus, haStatus and hasStats state set"],
+    ["Render status", "vaultStatus.sealed drives the icon, Status, Sealed and Initialized cards", "Vault Status panel rendered"],
+    ["Render HA", "Truthiness of haStatus selects Enabled or Disabled", "HA Status card rendered"],
+    ["Render counters", "hasStats.data.sec_engines_count - 2, auth_methods_count, acl_policies_count, vaultStatus.active_tokens", "Four stat cards rendered"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Vault health and seal state", "GET", "/v1/tbpam/vault/health-status", "Vault Status card, initialized flag, active tokens"],
+    ["High availability mode", "GET", "/v1/tbpam/vault/ha-status", "HA Status card"],
+    ["Vault object counters", "GET", "/v1/tbpam/vault/get-dashboard-data", "Secrets Engines, Auth Methods and Policies stat cards"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Single fetch effect", "All three vault endpoints are awaited in one Promise.all inside a single useEffect", "src/components/SecretsVault/AllSecrets.jsx"],
+    ["Response unwrapping", "getApiData returns the body, so health is read from healthRes.data and counters from hasStats.data.*", "src/components/SecretsVault/AllSecrets.jsx"],
+    ["Engine count adjustment", "The Secrets Engines card subtracts a hardcoded 2 from sec_engines_count", "src/components/SecretsVault/AllSecrets.jsx"],
+    ["Error handling", "try/catch only console.error; loading is cleared in finally and no error state is rendered", "src/components/SecretsVault/AllSecrets.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Unlock Vault button", "The button appears when the vault is sealed but has no onClick, so it cannot unseal the vault", "Wire it to an unseal endpoint or remove the button"],
+    ["Secrets Engines counter", "Displayed value is sec_engines_count minus a hardcoded 2, so the number can drift from reality", "Return a usable count from the backend"],
+    ["Error visibility", "Failed vault calls are only console.error'd; the page silently shows empty or zero values", "Add a toast or error banner per call"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "AllSecrets.jsx -> useEffect -> getApiData (src/utils/api_new.js) -> GET /v1/tbpam/vault/health-status | ha-status | get-dashboard-data"],
+    ["2", "AllSecrets.jsx -> StatusCard (vault status, sealed, initialized) and StatCard (engines, auth methods, policies, active tokens)"]
+  ],
+  "diagram": "AllSecrets -> getApiData -> GET /v1/tbpam/vault/health-status | /v1/tbpam/vault/ha-status | /v1/tbpam/vault/get-dashboard-data -> status cards",
+  "figure": "Figure 1 - Vault Dashboard frontend sequence: three parallel vault GETs fill the status panel, HA card and the four stat cards"
+}

@@ -1,0 +1,63 @@
+{
+  "sheet": "All Asset Requests",
+  "title": "tbPAM Frontend - All Asset Requests",
+  "overview": {
+    "Module": "All Asset Requests",
+    "Purpose": "Review queue for asset access requests from all users, with status filtering, approval actions and cancellation.",
+    "Route": "/pam/asset-requests/all",
+    "Roles": "super_admin, user (ADMINISTER permission type)",
+    "Main files": "src/components/RequestAccess/AllAssetRequests.jsx, src/components/RequestAccess/RequestListHeaderCells.jsx, src/components/RequestAccess/AssetRequestReviewModal.jsx, src/components/RequestAccess/RequestStatsCards.jsx",
+    "Technology": "React 18, Vite, Tailwind, @tb/cybersio-platform-shared (Table, DebouncedSearchBox), react-hot-toast, lucide-react, utils/api_new.js, utils/delete_table_item.js",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Request list", "Shows request ID, asset, user, justification, access period, priority, status and actions for every request", "Admin nav item 'All Asset Requests'", "src/components/RequestAccess/RequestListHeaderCells.jsx"],
+    ["Stat cards", "Total, pending, approved, rejected and on hold counters double as status filters", "Clickable cards", "src/components/RequestAccess/RequestStatsCards.jsx"],
+    ["Debounced search", "Search across all requests", "Free text", "src/components/RequestAccess/AllAssetRequests.jsx"],
+    ["Review and approve", "Review modal is opened with canApprove true so approve, reject and hold actions are shown", "Approver role", "src/components/RequestAccess/AssetRequestReviewModal.jsx"],
+    ["Reject guard", "A comment is mandatory before a request can be rejected", "Client side check plus toast", "src/components/RequestAccess/AssetRequestReviewModal.jsx"],
+    ["Cancel request", "Confirm dialog then DELETE on the request id, allowed for every status", "deleteAllStatuses flag", "src/components/RequestAccess/AllAssetRequests.jsx"],
+    ["Manual refresh", "Refresh button reloads stats and the table", "Reload key", "src/components/RequestAccess/AllAssetRequests.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "useEffect -> fetchStats -> GET asset-requests/stats; Table mounts -> GET asset-requests", "Counters and request rows rendered"],
+    ["Status filter", "Stat card click sets statusFilter -> extraParams {status} -> table refetch", "Rows filtered by status"],
+    ["Review", "Action -> review modal -> GET asset-requests/logs for the request id", "Request detail and its log entries"],
+    ["Decision", "Approve, reject or hold -> PATCH asset-requests/{id}/status with status and comment -> toast -> refresh", "Request status updated"],
+    ["Cancel", "ConfirmDialog -> DELETE asset-requests/{id}", "Request removed and list refreshed"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Request stats", "GET", "/v1/tbpam/asset-requests/stats", "Stat card counters"],
+    ["All requests", "GET", "/v1/tbpam/asset-requests", "Request list rows with search, status and pagination"],
+    ["Request logs", "GET", "/v1/tbpam/asset-requests/logs?request_id={requestId}", "History shown inside the review modal"],
+    ["Update status", "PATCH", "/v1/tbpam/asset-requests/{id}/status", "Approve, reject or hold a request"],
+    ["Cancel request", "DELETE", "/v1/tbpam/asset-requests/{id}", "Cancel a request in any status"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Approval gate", "Approve controls only appear for pending, hold or rejected requests", "src/components/RequestAccess/AssetRequestReviewModal.jsx"],
+    ["Reject comment", "Rejection is blocked until a non empty comment is provided", "src/components/RequestAccess/AssetRequestReviewModal.jsx"],
+    ["Status payload", "PATCH sends status plus a trimmed comment or null", "src/components/RequestAccess/AssetRequestReviewModal.jsx"],
+    ["Delete result", "A response with success false is thrown and shown as an error toast", "src/components/RequestAccess/AllAssetRequests.jsx"],
+    ["Refresh", "One reloadKey drives the stats refetch and the table refreshTrigger", "src/components/RequestAccess/AllAssetRequests.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Delete all statuses", "The cancel action is offered for every request status, including approved ones", "Restrict cancel to pending or hold"],
+    ["Global stats", "The stats endpoint returns workspace wide counters used for the filter cards", "Confirm the endpoint scope matches the admin view"],
+    ["No error toast on stats", "Stats request failures are only logged", "Add a toast for observability"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "AllAssetRequests.jsx -> getApiData -> GET asset-requests/stats -> stat cards"],
+    ["2", "AllAssetRequests.jsx -> shared Table -> GET /v1/tbpam/asset-requests -> request rows"],
+    ["3", "Row actions -> AssetRequestReviewModal (GET logs, PATCH status) / ConfirmDialog (DELETE)"]
+  ],
+  "diagram": "AllAssetRequests -> Table -> GET /v1/tbpam/asset-requests -> rows -> review modal -> PATCH status / DELETE request",
+  "figure": "Figure 1 - All Asset Requests frontend flow: admin review queue, status decisions and cancellation"
+}

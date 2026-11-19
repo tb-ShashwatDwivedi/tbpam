@@ -1,0 +1,61 @@
+{
+  "sheet": "Asset Connections",
+  "title": "tbPAM Frontend - Asset Connections",
+  "overview": {
+    "Module": "Asset Connections",
+    "Purpose": "Lists the assets the signed-in user may access and launches a secure Guacamole session for a selected asset.",
+    "Route": "/pam/workbench/assets",
+    "Roles": "super_admin, user, auditor (route needs WORKBENCH permission type; nav item is listed under admin roles)",
+    "Main files": "src/components/WorkBench/WorkBenchAssets.jsx, src/components/WorkBench/WorkBenchAssetsHeaderCells.jsx, src/constants/pam_backend_api.js",
+    "Technology": "React 18, Vite, Tailwind, @tb/cybersio-platform-shared (Table, DebouncedSearchBox), react-hot-toast, lucide-react, utils/api_new.js",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Asset tree table", "Shows Name, Identifier, Parent, Protocol and Action columns for permitted assets", "Admin nav item 'Assets Connections'", "src/components/WorkBench/WorkBenchAssets.jsx"],
+    ["Debounced search", "Filters the asset list by asset name through the shared Table search prop", "Single free-text field", "src/components/WorkBench/WorkBenchAssets.jsx"],
+    ["Launch session", "Action button opens the Guacamole core URL for the row in a new tab", "Row level action", "src/components/WorkBench/WorkBenchAssetsHeaderCells.jsx"],
+    ["Access pre-check", "Calls the access check endpoint before opening a session and blocks users without access", "Per click", "src/components/WorkBench/WorkBenchAssetsHeaderCells.jsx"],
+    ["Vault credential fetch", "Fetches the connection vault entry for the asset id and protocol", "Per click", "src/components/WorkBench/WorkBenchAssetsHeaderCells.jsx"],
+    ["Core URL resolution", "Resolves the Guacamole core base URL before building the redirect link", "Per click", "src/utils/resolveCoreUrl.js"],
+    ["Pagination", "Server-side table pagination with 10 rows per page and column selector hidden", "Table props max=10", "src/components/WorkBench/WorkBenchAssets.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "Table mounts with apiEndpoint PAM_BACKEND_API.WORKBENCHASSET -> GET /v1/tbpam/tree", "Asset rows rendered"],
+    ["Search", "DebouncedSearchBox -> setSearchQuery -> Table refetches with the search term", "Filtered asset rows"],
+    ["Open session", "Action click -> GET access check -> GET connection vault -> resolveCoreUrl -> window.open(coreUrl + encoded id + token)", "Secure session tab opened"],
+    ["Denied access", "Access check returns allowed=false -> toast.error with backend message", "No redirect happens"],
+    ["Missing context", "No user_info in localStorage or no pam_token -> error toast and abort", "Redirect skipped"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Asset tree", "GET", "/v1/tbpam/tree", "Asset Connections table rows"],
+    ["Access check", "GET", "/v1/tbpam/asset-requests/access/check?asset_id={assetId}", "Verify the user may use the asset"],
+    ["Connection vault", "GET", "/v1/tbpam/connection/vault/{id}?protocol={protocol}", "Fetch vault session data for the redirect"],
+    ["Core URL", "GET", "/v1/tbpam/resolve-core-url", "Resolve the Guacamole core base URL"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Auth token", "accessToken is read from localStorage 'pam_token' and passed into the column builder", "src/components/WorkBench/WorkBenchAssets.jsx"],
+    ["Identifier encoding", "identifier, type 'c' and auth provider 'postgresql' are joined with a NUL char and btoa encoded without padding", "src/components/WorkBench/WorkBenchAssetsHeaderCells.jsx"],
+    ["Redirect guard", "Missing user_info or missing token aborts the flow with an error toast before any fetch", "src/components/WorkBench/WorkBenchAssetsHeaderCells.jsx"],
+    ["Failure handling", "Any thrown error dismisses the loading toast and shows 'session is not active anymore'", "src/components/WorkBench/WorkBenchAssetsHeaderCells.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Token in URL", "The pam_token value is appended as a query parameter to the Guacamole redirect URL", "Confirm token lifetime and URL logging policy"],
+    ["Empty state", "No emptyMessage prop is passed to the Table on this page", "Add a message like other modules"],
+    ["Error detail", "Failures are reported as toasts while the technical reason is only console.error", "Consider surfacing the backend message"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "WorkBenchAssets.jsx -> shared Table -> apiClient -> GET /v1/tbpam/tree -> asset rows"],
+    ["2", "WorkBenchAssets.jsx -> WorkBenchAssetsHeaderCells -> access check -> connection vault -> resolveCoreUrl -> window.open"],
+    ["3", "Shared Table -> utils/api_new.js apiClient -> PAM backend /v1/tbpam"]
+  ],
+  "diagram": "WorkBenchAssets -> Table -> apiClient -> GET /v1/tbpam/tree -> render; Action -> access check -> connection vault -> resolveCoreUrl -> Guacamole redirect",
+  "figure": "Figure 1 - Asset Connections frontend flow: asset tree load and secure session launch"
+}

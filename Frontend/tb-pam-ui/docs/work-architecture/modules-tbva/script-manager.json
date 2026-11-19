@@ -1,0 +1,347 @@
+{
+  "sheet": "Script Manager",
+  "module": "Script Manager",
+  "route": "/pam/script-manager",
+  "roles": "super_admin (ADMINISTER)",
+  "purpose": "Create, edit, run and delete automation scripts across assigned assets, and review the script execution history with success and failure counters. The page shows four dashboard tiles for total scripts, executions, failed runs and successful runs, a date range selector, a Scripts tab and an Execution History tab, both backed by searchable paginated tables.",
+  "architecture_extra": [
+    [
+      "Component",
+      "Technology / Pattern",
+      "Responsibility"
+    ],
+    [
+      "Shared data grid",
+      "@tb/cybersio-platform-shared Table",
+      "Fetches the script and execution lists through the apiEndpoint prop and renders rows, search and pagination"
+    ],
+    [
+      "Tabbed layout",
+      "Local TABS constant with activeTab state",
+      "Switches between the Scripts tab and the Execution History tab"
+    ],
+    [
+      "Data fetching",
+      "getApiData, postApiData, putApiData and deleteApiData (src/utils/api_new.js)",
+      "Loads the dashboard counters and performs the create, update, run and delete calls"
+    ],
+    [
+      "API constants",
+      "PAM_BACKEND_API (src/constants/pam_backend_api.js)",
+      "SCRIPT_DASH, GET_SCRIPT, SCRIPT_HISTORY, CREATE_SCRIPT, UPDATE_SCRIPT, RUN_SCRIPT and DELETE_SCRIPT"
+    ],
+    [
+      "Refresh strategy",
+      "A single refreshKey counter",
+      "Any mutation bumps the key so the dashboard and both tables reload"
+    ]
+  ],
+  "components": [
+    [
+      "Component",
+      "Source / Location",
+      "Frontend Responsibility"
+    ],
+    [
+      "ScriptManager",
+      "src/components/ScriptManager/ScriptManager.jsx",
+      "Page container with the tab bar, the stat cards, the date range filter and the two tables"
+    ],
+    [
+      "CreateScriptModal",
+      "src/components/ScriptManager/CreateScriptModal.jsx",
+      "Creates or edits a script with its content and the target asset selection"
+    ],
+    [
+      "ExecutionDetailsModal",
+      "src/components/ScriptManager/ExecutionDetailsModal.jsx",
+      "Shows the stored details of a selected execution history record"
+    ],
+    [
+      "ConfirmDeleteModal",
+      "src/components/ScriptManager/ScriptManager.jsx (local component)",
+      "Asks for confirmation and reports the script name before the delete request"
+    ],
+    [
+      "Scripts tab table",
+      "src/components/ScriptManager/ScriptManager.jsx",
+      "Searchable paginated table of scripts with the run and delete row actions"
+    ],
+    [
+      "Execution History tab table",
+      "src/components/ScriptManager/ScriptManager.jsx",
+      "Searchable paginated table of executions where a row click opens the details modal"
+    ]
+  ],
+  "shared_components": [
+    [
+      "Shared Item",
+      "Origin",
+      "Usage"
+    ],
+    [
+      "Table",
+      "@tb/cybersio-platform-shared",
+      "Fetches the script and execution history endpoints and renders the rows and pagination"
+    ],
+    [
+      "DebouncedSearchBox",
+      "@tb/cybersio-platform-shared",
+      "Search input above both tabs"
+    ],
+    [
+      "react-hot-toast",
+      "npm package react-hot-toast 2.5.2",
+      "Loading, success and error toasts for the run, create, update and delete actions"
+    ],
+    [
+      "getApiData, postApiData, putApiData and deleteApiData",
+      "src/utils/api_new.js (platform API client)",
+      "Send the dashboard, create, update, run and delete calls"
+    ]
+  ],
+  "workflow_1_title": "3.1 Script Lifecycle",
+  "workflow_1": [
+    [
+      "Step",
+      "User Action",
+      "Frontend Processing"
+    ],
+    [
+      "1. Open page",
+      "A super admin opens /pam/script-manager",
+      "ScriptManager mounts, timeRange defaults to 1d and scriptDashboard() runs from a useEffect"
+    ],
+    [
+      "2. Load counters",
+      "The dashboard endpoint is called",
+      "getApiData is called with the interval and setScriptDash stores the four counters"
+    ],
+    [
+      "3. Browse scripts",
+      "The operator works on the Scripts tab",
+      "The shared Table fetches the script list with the search text and the interval extra param"
+    ],
+    [
+      "4. Create or edit",
+      "The operator saves from the New Script modal",
+      "The modal posts to the create endpoint or puts to the update endpoint and the refresh key is bumped"
+    ],
+    [
+      "5. Run or delete",
+      "The operator runs or deletes a script from the row menu",
+      "Run posts the asset ids and delete removes the script, and both refresh the page data"
+    ]
+  ],
+  "workflow_3_title": "3.3 Table and Tab Operations",
+  "workflow_3": [
+    [
+      "Operation",
+      "Frontend Behavior"
+    ],
+    [
+      "Refresh key",
+      "A single refreshKey counter drives the dashboard and both tables; Any create, update, run or delete bumps the key and the data reloads"
+    ],
+    [
+      "Date range filter",
+      "The operator selects the last 1, 7 or 30 days; timeRange is sent as the interval to the dashboard and passed as extraParams to both tables"
+    ],
+    [
+      "Run precondition",
+      "The operator triggers Run on a script without assets; The action is blocked with a toast so asset_ids is never sent empty"
+    ],
+    [
+      "Execution detail",
+      "The operator clicks a row in the Execution History tab; The selected record is set and ExecutionDetailsModal opens with its stored details"
+    ],
+    [
+      "Tab switch",
+      "The operator moves between the Scripts and Execution History tabs; activeTab switches and the matching table is rendered with its own search state"
+    ]
+  ],
+  "diagram": "ScriptManager.jsx -> getApiData -> GET /v1/tbpam/script/dashboard -> stat cards; shared Table -> GET /v1/tbpam/script | /v1/tbpam/script/history -> rows -> run or delete",
+  "api_endpoints": [
+    [
+      "Method",
+      "API Constant",
+      "Path Pattern"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.SCRIPT_DASH",
+      "/v1/tbpam/script/dashboard"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.GET_SCRIPT",
+      "/v1/tbpam/script"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.SCRIPT_HISTORY",
+      "/v1/tbpam/script/history"
+    ],
+    [
+      "POST",
+      "PAM_BACKEND_API.CREATE_SCRIPT",
+      "/v1/tbpam/script/create"
+    ],
+    [
+      "PUT",
+      "PAM_BACKEND_API.UPDATE_SCRIPT",
+      "/v1/tbpam/script/update/{id}"
+    ],
+    [
+      "POST",
+      "PAM_BACKEND_API.RUN_SCRIPT",
+      "/v1/tbpam/script/run/{id}"
+    ],
+    [
+      "DELETE",
+      "PAM_BACKEND_API.DELETE_SCRIPT",
+      "/v1/tbpam/script/delete/{id}"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.WORKBENCH_ASSETS",
+      "/v1/tbpam/workbench/assets?page=0&limit=5000"
+    ]
+  ],
+  "api_flow": [
+    [
+      "Layer",
+      "Responsibility"
+    ],
+    [
+      "API constants",
+      "PAM_BACKEND_API in src/constants/pam_backend_api.js defines the script dashboard, list and action paths"
+    ],
+    [
+      "HTTP client",
+      "getApiData, postApiData, putApiData and deleteApiData from src/utils/api_new.js send the REST calls"
+    ],
+    [
+      "Shared Table layer",
+      "The shared Table component fetches the script and execution history lists through apiEndpoint"
+    ],
+    [
+      "Modal layer",
+      "CreateScriptModal and ExecutionDetailsModal read the workbench asset list and post the script payload"
+    ]
+  ],
+  "state": [
+    [
+      "State / Handler",
+      "Purpose",
+      "Used In"
+    ],
+    [
+      "activeTab",
+      "Selected tab between Scripts and Execution History",
+      "ScriptManager.jsx tab bar"
+    ],
+    [
+      "search",
+      "Search text passed to the shared Table",
+      "ScriptManager.jsx search boxes"
+    ],
+    [
+      "createModal and editScript",
+      "Controls the create or edit modal and holds the script being edited",
+      "ScriptManager.jsx -> CreateScriptModal"
+    ],
+    [
+      "deleteScript and deleting",
+      "The script pending deletion and the in-flight delete flag",
+      "ScriptManager.jsx -> ConfirmDeleteModal"
+    ],
+    [
+      "execDetail",
+      "The execution record opened in the details modal",
+      "ScriptManager.jsx -> ExecutionDetailsModal"
+    ],
+    [
+      "scriptDash, refreshKey and timeRange",
+      "Dashboard counters, the refresh counter for all reads and the selected interval",
+      "ScriptManager.jsx stats cards and tables"
+    ]
+  ],
+  "logic": [
+    [
+      "Logic",
+      "Implementation",
+      "Result"
+    ],
+    [
+      "Refresh key",
+      "A single refreshKey counter re-fetches the dashboard and re-triggers both tables",
+      "Any mutation reloads the page data"
+    ],
+    [
+      "Run precondition",
+      "Run is blocked with a toast when the script has no assets, so asset_ids is never sent empty",
+      "The run request always carries asset ids"
+    ],
+    [
+      "Interval parameter",
+      "timeRange is sent as the interval to the dashboard and passed as extraParams to both tables",
+      "All three reads share the same time window"
+    ],
+    [
+      "Asset selection",
+      "Assets are loaded from the workbench endpoint with limit 5000 and narrowed by the SSH workbench params",
+      "The picker only offers SSH workbench assets"
+    ],
+    [
+      "Seed data",
+      "The scripts state is initialised with DUMMY_SCRIPTS from the local data module",
+      "The table still renders from the API response"
+    ]
+  ],
+  "validation": [
+    [
+      "Area",
+      "Rule",
+      "Component"
+    ],
+    [
+      "Run precondition",
+      "A script without assets cannot be run and the action raises a toast instead",
+      "src/components/ScriptManager/ScriptManager.jsx"
+    ],
+    [
+      "Create or update routing",
+      "The modal posts to the create endpoint for a new script and puts to the update endpoint for an existing one",
+      "src/components/ScriptManager/CreateScriptModal.jsx"
+    ],
+    [
+      "Delete confirmation",
+      "The delete request is only sent from the confirm dialog for the selected script",
+      "src/components/ScriptManager/ScriptManager.jsx"
+    ],
+    [
+      "Date range values",
+      "The interval select offers only the last 1, 7 and 30 day options and the choice is sent as interval",
+      "src/components/ScriptManager/ScriptManager.jsx"
+    ]
+  ],
+  "assumptions": [
+    [
+      "Item",
+      "Detail"
+    ],
+    [
+      "Unused seed data",
+      "The scripts state is initialised with DUMMY_SCRIPTS from the local data module but the table always renders from the API; Remove the seed data or use it as a loading placeholder"
+    ],
+    [
+      "Unused run modal",
+      "RunScriptModal.jsx is not imported anywhere and running is done directly from the table row action; Remove it or wire it in as the run flow"
+    ],
+    [
+      "Failed run styling",
+      "The Total Failed card always renders its icon in red even though its colour map entry is emerald; Drive the icon colour from the failure count"
+    ]
+  ]
+}

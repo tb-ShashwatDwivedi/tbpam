@@ -1,0 +1,61 @@
+{
+  "sheet": "Asset Settings",
+  "title": "tbPAM Frontend - Asset Settings",
+  "overview": {
+    "Module": "Asset Settings",
+    "Purpose": "Switch the authentication mode of PAM connections: pick a mode (Static, Vault or Domain), select one or more connections and apply the change to them.",
+    "Route": "/pam/asset-settings",
+    "Roles": "super_admin (ADMINISTER) - route guarded by ADMIN_ROLES = [tbpamadmin]",
+    "Main files": "src/components/Settings/Settings.jsx, src/components/Settings/SettingsHeaderCells.jsx",
+    "Technology": "React 18, Vite, Tailwind, @tb/cybersio-platform-shared Table/DebouncedSearchBox, react-hot-toast, utils/api_new.js",
+    "Advanced search": "NA - DebouncedSearchBox searchQuery is passed to the shared Table list query",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Connection list", "Paginated table of connection name and connection type with checkboxes", "super_admin", "src/components/Settings/Settings.jsx"],
+    ["List search", "Debounced search box filters connections by name", "super_admin", "src/components/Settings/Settings.jsx"],
+    ["Row selection", "Per-row checkbox plus a select-all checkbox for the current page", "super_admin", "src/components/Settings/SettingsHeaderCells.jsx"],
+    ["Mode selector", "Three buttons choose Static, Vault or Domain as the target auth mode", "super_admin", "src/components/Settings/Settings.jsx"],
+    ["Type badge", "Connection type is shown as a coloured badge for domain, vault and other values", "super_admin", "src/components/Settings/SettingsHeaderCells.jsx"],
+    ["Apply action", "Posts the chosen mode with the selected connection ids and reloads the table", "super_admin", "src/components/Settings/Settings.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Open /pam/asset-settings", "Settings.jsx renders the mode bar and the shared Table with apiEndpoint AUDIT_SETTINGS", "Connection list with checkboxes is shown"],
+    ["Select connections", "Row checkbox or select-all checkbox updates the selectedConnectionIds set", "Counter shows how many connections are selected"],
+    ["Choose a mode", "Clicking Static, Vault or Domain sets selectedAuthMode", "The chosen mode is highlighted"],
+    ["Apply", "handleApply validates the mode and the selection, then POSTs auth_mode and connection_id array", "Success toast, selection cleared, table refreshed"],
+    ["Failed apply", "The error response message is shown in a toast, otherwise a generic failure toast", "Selection is kept so the user can retry"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Connection list", "GET", "/v1/tbpam/auth-mode-switching", "Paginated connections table"],
+    ["Connection search", "GET", "/v1/tbpam/auth-mode-switching?search={search}", "Search filter the shared Table applies to the connection list"],
+    ["Apply auth mode", "POST", "/v1/tbpam/auth-mode-switching", "Send auth_mode plus the array of selected connection ids"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Selection state", "Selected connection ids are kept in a Set and toggled immutably", "src/components/Settings/Settings.jsx"],
+    ["Page scope", "Select-all only affects the rows of the current page, captured through the setRowsData callback", "src/components/Settings/Settings.jsx"],
+    ["Indeterminate state", "The select-all checkbox shows an indeterminate state when only part of the page is selected", "src/components/Settings/SettingsHeaderCells.jsx"],
+    ["Submit guards", "Apply refuses to send when no mode or no connection is selected and shows a toast", "src/components/Settings/Settings.jsx"],
+    ["Post payload", "The request body carries auth_mode as a string and connection_id as an array of ids", "src/components/Settings/Settings.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Single endpoint for both roles", "The list GET and the apply POST use the same /v1/tbpam/auth-mode-switching path, the list read carrying the Table pagination and search parameters", "Confirm with the backend that the verb and query disambiguate them"],
+    ["Per-page select all", "Select-all toggles only the rows currently loaded, so pages must be selected one by one", "Add a cross-page selection option"],
+    ["Selection survives failures", "When the apply call fails the selected ids are kept, so the user can retry without reselecting", "Keep as is, but confirm the ids are still valid"],
+    ["No per-row mode", "The table shows the connection type but not the current authentication mode of each connection", "Return and display the effective mode per row"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "Settings.jsx -> mode bar (Static, Vault, Domain) + shared Table (apiEndpoint AUDIT_SETTINGS) -> SettingsHeaderCells columns"],
+    ["2", "Settings.jsx -> setRowsData -> currentPageRows -> onSelectAll / onToggleSelection -> selectedConnectionIds Set"],
+    ["3", "Settings.jsx -> handleApply -> postApiData(AUDIT_MODE_SWITCHING) -> POST /v1/tbpam/auth-mode-switching -> reload trigger"]
+  ],
+  "diagram": "Settings.jsx -> shared Table -> GET /v1/tbpam/auth-mode-switching -> checkbox selection + mode button -> postApiData -> POST /v1/tbpam/auth-mode-switching -> table refresh",
+  "figure": "Figure 1 - Asset Settings frontend sequence: the page lists connections from the auth-mode-switching endpoint, collects a mode and a set of connection ids in the browser and posts both together to apply the new mode."
+}

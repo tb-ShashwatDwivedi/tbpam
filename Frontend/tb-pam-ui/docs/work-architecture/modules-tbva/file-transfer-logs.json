@@ -1,0 +1,332 @@
+{
+  "sheet": "File Transfer Logs",
+  "module": "File Transfer Logs",
+  "route": "/pam/sftp-file-transfer-audit-logs",
+  "roles": "super_admin (AUDIT permission type)",
+  "purpose": "The File Transfer Logs page tracks SFTP transfers carried out through tbPAM. A summary strip reports total transfers, uploads, downloads, completed and failed counts and the bytes moved, and a table lists each transfer with user, asset, action, file name, size, status and time. The operator can filter by action, search, refresh and export to CSV or PDF.",
+  "architecture_extra": [
+    [
+      "Component",
+      "Technology / Pattern",
+      "Responsibility"
+    ],
+    [
+      "Page shell",
+      "Functional React component, Tailwind layout",
+      "Renders the page header, the summary strip, the filter card and the table container"
+    ],
+    [
+      "Summary strip",
+      "Inline counter row, not cards",
+      "Reads the stats object field by field and shows the raw byte count with a B suffix"
+    ],
+    [
+      "Memoised query params",
+      "useMemo on exportDays and actionFilter",
+      "Builds extraParams with the interval and, only when an action is selected, the transfer_type filter"
+    ],
+    [
+      "Stats effect",
+      "useEffect on reloadKey and exportDays",
+      "Refetches the counters whenever the range changes or the page is refreshed"
+    ],
+    [
+      "Column factory",
+      "Column-array factory pattern",
+      "SftpFileTransferHeaderCells() returns the columns, the byte formatter and the action and status badges"
+    ]
+  ],
+  "components": [
+    [
+      "Component",
+      "Source / Location",
+      "Frontend Responsibility"
+    ],
+    [
+      "SftpFileTransferAuditLogs page",
+      "src/components/Syslog/SftpFileTransferAuditLogs/SftpFileTransferAuditLogs.jsx",
+      "Owns searchQuery, actionFilter, exportDays, exportFormat, reloadKey and stats; renders the summary strip and the Table"
+    ],
+    [
+      "SftpFileTransferHeaderCells",
+      "src/components/Syslog/SftpFileTransferAuditLogs/SftpFileTransferHeaderCells.jsx",
+      "Defines user, asset, action, file name, size, status and time columns with the badge rendering"
+    ],
+    [
+      "exportLogs",
+      "src/utils/export_logs.js",
+      "Fetches the export endpoint and writes the CSV blob or jsPDF file"
+    ],
+    [
+      "api_new helper",
+      "src/utils/api_new.js",
+      "Supplies getApiData for the stats request"
+    ],
+    [
+      "formatBytes",
+      "SftpFileTransferHeaderCells.jsx (local helper)",
+      "Formats the file size with a 1024 based unit ladder and one decimal"
+    ]
+  ],
+  "shared_components": [
+    [
+      "Shared Item",
+      "Origin",
+      "Usage"
+    ],
+    [
+      "Table",
+      "@tb/cybersio-platform-shared",
+      "Fetches apiEndpoint with extraParams and searchQuery, paginates with max={10} and refetches on refreshTrigger"
+    ],
+    [
+      "DebouncedSearchBox",
+      "@tb/cybersio-platform-shared",
+      "Debounced search input for username, asset or file name"
+    ],
+    [
+      "Card",
+      "@tb/cybersio-platform-shared",
+      "Surface that groups the search box, the selects and the action buttons"
+    ],
+    [
+      "toast",
+      "react-hot-toast",
+      "Reports the stats failure message taken from the API error payload"
+    ],
+    [
+      "lucide-react icons",
+      "lucide-react",
+      "Database, ArrowUpFromLine, ArrowDownToLine, Check, X, HardDrive, Filter, RefreshCw and Download icons"
+    ]
+  ],
+  "workflow_1_title": "3.1 Transfer Audit Review",
+  "workflow_1": [
+    [
+      "Step",
+      "User Action",
+      "Frontend Processing"
+    ],
+    [
+      "1. Open page",
+      "Operator opens File Transfer Logs",
+      "A useEffect fetches the stats for the default 7 day window and the shared Table fetches the transfer rows in parallel"
+    ],
+    [
+      "3. Search",
+      "Operator types in the search box",
+      "DebouncedSearchBox writes searchQuery, which the Table forwards to the list endpoint"
+    ],
+    [
+      "4. Filter by action",
+      "Operator picks All, Upload or Download",
+      "setActionFilter stores the value, bumps the reload counter and extraParams adds transfer_type only when the filter is not empty"
+    ],
+    [
+      "5. Change the range",
+      "Operator picks 1 day, 7 days or 30 days",
+      "setExportDays updates the window and bumps the reload counter, so both the stats effect and the Table refetch"
+    ],
+    [
+      "6. Refresh",
+      "Operator clicks the Refresh button",
+      "handleRefresh increments the reload counter, which re-fetches the counters and the table"
+    ],
+    [
+      "7. Export",
+      "Operator clicks the Export button",
+      "handleExport calls exportLogs with the interval, format, the action filter as status and the search term"
+    ]
+  ],
+  "workflow_3_title": "3.3 Table Operations",
+  "workflow_3": [
+    [
+      "Operation",
+      "Frontend Behavior"
+    ],
+    [
+      "List fetch",
+      "The Table owns the GET call to /v1/tbpam/sftp-file-logs and receives the interval and the optional transfer_type through extraParams"
+    ],
+    [
+      "Pagination",
+      "Pagination is enabled with max={10} and showColumnSelector={false}; the page keeps no row or page state"
+    ],
+    [
+      "Action badge",
+      "transfer_type is lowercased and anything other than upload is rendered as a Download badge"
+    ],
+    [
+      "Status badge",
+      "completed renders a green check, failed a red cross and any other status an amber clock with a capitalised label"
+    ],
+    [
+      "Size cell",
+      "formatBytes uses a 1024 based ladder with one decimal, returns \"-\" for a non finite or negative value and \"0 B\" for zero"
+    ]
+  ],
+  "diagram": "SftpFileTransferAuditLogs.jsx -> getApiData -> GET /v1/tbpam/sftp-file-logs/stats -> summary counters; shared Table -> GET /v1/tbpam/sftp-file-logs (interval, transfer_type, search) -> rows; exportLogs -> GET /v1/tbpam/sftp-export",
+  "api_endpoints": [
+    [
+      "Method",
+      "API Constant",
+      "Path Pattern"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.SFTP_FILE_LOGS",
+      "/v1/tbpam/sftp-file-logs"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.SFTP_FILE_LOGS_STATS",
+      "/v1/tbpam/sftp-file-logs/stats"
+    ],
+    [
+      "GET",
+      "PAM_BACKEND_API.EXPORT_SFTP",
+      "/v1/tbpam/sftp-export"
+    ]
+  ],
+  "api_flow": [
+    [
+      "Layer",
+      "Responsibility"
+    ],
+    [
+      "API constants",
+      "src/constants/pam_backend_api.js defines SFTP_FILE_LOGS, SFTP_FILE_LOGS_STATS and EXPORT_SFTP for this page"
+    ],
+    [
+      "Request helper",
+      "utils/api_new.js exposes getApiData; each call prefixes BACKEND_URL from localStorage and sends access_token and pam_token headers"
+    ],
+    [
+      "Shared HTTP client",
+      "@tb/cybersio-platform-shared api (axios) performs the GET requests and returns response.data"
+    ],
+    [
+      "Stats handling",
+      "The stats payload is stored verbatim in state and read field by field by the summary strip, so the labels match the backend field names"
+    ]
+  ],
+  "state": [
+    [
+      "State / Handler",
+      "Purpose",
+      "Used In"
+    ],
+    [
+      "searchQuery",
+      "Debounced search term for username, asset or file name",
+      "Table searchQuery prop and the export call"
+    ],
+    [
+      "actionFilter",
+      "Selected action, empty for all, upload or download",
+      "extraParams transfer_type and the export status argument"
+    ],
+    [
+      "exportDays",
+      "Selected window, defaulting to 7d on this page",
+      "extraParams interval, the stats request and the export interval"
+    ],
+    [
+      "exportFormat",
+      "Selected export format, CSV or PDF",
+      "handleExport format argument"
+    ],
+    [
+      "reloadKey",
+      "Counter that forces both the stats effect and the Table to refetch",
+      "Stats effect dependency and the Table refreshTrigger prop"
+    ],
+    [
+      "stats",
+      "Counter values for transfers, uploads, downloads, successful, failed and bytes",
+      "The summary strip"
+    ]
+  ],
+  "logic": [
+    [
+      "Logic",
+      "Implementation",
+      "Result"
+    ],
+    [
+      "Filter key mapping",
+      "The action filter is sent as transfer_type for the table query but as status for the export query",
+      "The export filter may not apply on the backend"
+    ],
+    [
+      "Stats shape",
+      "The stats response is stored verbatim, so the counter labels match the backend field names such as total_transfers and total_bytes_transferred",
+      "Counters render without a manual mapping step"
+    ],
+    [
+      "Byte formatting",
+      "Column sizes use a 1024 based unit ladder with one decimal, while the summary strip shows the raw byte count with a B suffix",
+      "The table and the strip format sizes differently"
+    ],
+    [
+      "Action badge",
+      "transfer_type is lowercased and anything other than upload is rendered as Download",
+      "Unknown transfer types look like downloads"
+    ],
+    [
+      "Conditional filter",
+      "extraParams spreads transfer_type only when actionFilter is truthy, so the all actions case sends no filter",
+      "The unfiltered request stays unchanged"
+    ]
+  ],
+  "validation": [
+    [
+      "Area",
+      "Rule",
+      "Component"
+    ],
+    [
+      "Size value",
+      "formatBytes returns \"-\" for a non finite or negative byte count and \"0 B\" for zero",
+      "SftpFileTransferHeaderCells.jsx formatBytes"
+    ],
+    [
+      "Status classification",
+      "Only completed and failed have dedicated icons; every other status is rendered as pending",
+      "SftpFileTransferHeaderCells.jsx status cell"
+    ],
+    [
+      "Stats error",
+      "A failed stats request shows a toast with error.response.data.message or a generic message, and the previous counter values stay in place",
+      "SftpFileTransferAuditLogs.jsx fetchStats catch block"
+    ],
+    [
+      "Filter presence",
+      "The transfer_type filter is added to extraParams only when an action is selected",
+      "SftpFileTransferAuditLogs.jsx tableExtraParams"
+    ],
+    [
+      "Export payload",
+      "The export call always carries the interval, the format, the action filter and the current search term",
+      "SftpFileTransferAuditLogs.jsx handleExport"
+    ]
+  ],
+  "assumptions": [
+    [
+      "Item",
+      "Detail"
+    ],
+    [
+      "Backend payload",
+      "Transfer rows are expected to expose username, connection_name, remote_host, transfer_type, filename, file_size_bytes, status and logged_at"
+    ],
+    [
+      "Open follow-up",
+      "The table query uses transfer_type while the export sends the same value as status, so the export filter may not apply; align both on transfer_type"
+    ],
+    [
+      "Default range",
+      "This page defaults to the 7 day window while the other log pages default to 1 day, which is harmless but inconsistent across pages"
+    ]
+  ]
+}

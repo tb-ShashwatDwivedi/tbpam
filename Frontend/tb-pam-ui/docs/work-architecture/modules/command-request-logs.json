@@ -1,0 +1,60 @@
+{
+  "sheet": "Command Request Logs",
+  "title": "tbPAM Frontend - Command Request Logs",
+  "overview": {
+    "Module": "Command Request Logs",
+    "Purpose": "Lists command access requests from all users and lets an administrator review, approve, reject or hold them.",
+    "Route": "/pam/command-request-logs",
+    "Roles": "super_admin (ADMINISTER permission type)",
+    "Main files": "src/components/AssetPolicies/CommandRequest/CommandRequestLogs.jsx, src/components/AssetPolicies/CommandRequest/CommandLogsHeaderCells.jsx, src/components/AssetPolicies/CommandRequest/CommandRequestReviewModal.jsx",
+    "Technology": "React 18, Vite, Tailwind, @tb/cybersio-platform-shared (Table, DebouncedSearchBox), react-hot-toast, lucide-react, utils/api_new.js",
+    "Advanced search": "NA",
+    "Backend architecture": "NA",
+    "Database / persistence": "NA"
+  },
+  "features": [
+    ["Area", "What it does", "Access / Notes", "Main files"],
+    ["Command log table", "Shows request ID, asset, command, requested by, status, timestamp and a review action", "Admin nav item 'Command Request Logs'", "src/components/AssetPolicies/CommandRequest/CommandLogsHeaderCells.jsx"],
+    ["External pagination", "Page state is held in the page component and passed to the table as data plus page props", "10 rows per page", "src/components/AssetPolicies/CommandRequest/CommandRequestLogs.jsx"],
+    ["Status filter", "Dropdown of All, Pending, Approved, Rejected and On Hold sent as the status query param", "Resets to page 0 on change", "src/components/AssetPolicies/CommandRequest/CommandRequestLogs.jsx"],
+    ["Debounced search", "Search by request ID, asset, user or comments, resets to page 0", "Free text", "src/components/AssetPolicies/CommandRequest/CommandRequestLogs.jsx"],
+    ["Review and approve", "Review modal is opened with canApprove true so approve, reject and hold actions are shown", "Approver role", "src/components/AssetPolicies/CommandRequest/CommandRequestReviewModal.jsx"],
+    ["Manual refresh", "Refresh button increments the refresh key to reload the current page", "Reload key", "src/components/AssetPolicies/CommandRequest/CommandRequestLogs.jsx"]
+  ],
+  "workflows": [
+    ["Action", "Frontend flow", "Result"],
+    ["Page load", "useEffect -> fetchLogs -> GET /v1/tbpam/command/all-requests with page, limit, search and status", "Command log rows rendered"],
+    ["Search", "Search box -> setLogsSearchQuery + page reset -> fetchLogs reruns", "Filtered rows"],
+    ["Status filter", "Select onChange -> setLogsStatusFilter + page reset + refresh key bump", "Rows filtered by status"],
+    ["Pagination", "Table onPageChange -> resolvePageNumber -> setPage -> fetchLogs with the new page", "Next page of rows"],
+    ["Decision", "Review action -> modal -> PATCH command-requests/{id}/status with status and comment -> refresh key bump", "Request status updated"]
+  ],
+  "apis": [
+    ["Purpose", "Method", "Endpoint", "Used for"],
+    ["Command request logs", "GET", "/v1/tbpam/command/all-requests", "Command request rows with pagination, search and status filter"],
+    ["Filtered log query", "GET", "/v1/tbpam/command/all-requests?page=&limit=&search=&status=", "Same endpoint with the query built in the component"],
+    ["Update status", "PATCH", "/v1/tbpam/command-requests/{id}/status", "Approve, reject or hold a command request"]
+  ],
+  "logic": [
+    ["Area", "Key detail", "File / component"],
+    ["Manual fetching", "Rows are fetched with getApiData instead of the shared Table apiEndpoint prop", "src/components/AssetPolicies/CommandRequest/CommandRequestLogs.jsx"],
+    ["Page resolution", "resolvePageNumber accepts either a number, a page object with selected, or falls back to 0", "src/components/AssetPolicies/CommandRequest/CommandRequestLogs.jsx"],
+    ["Total count", "Total comes from pagination.totalRecords with a fallback to the row length", "src/components/AssetPolicies/CommandRequest/CommandRequestLogs.jsx"],
+    ["Query building", "The status param is only added when a status is selected", "src/components/AssetPolicies/CommandRequest/CommandRequestLogs.jsx"],
+    ["Failure handling", "A failed fetch clears the rows and the total and logs to console", "src/components/AssetPolicies/CommandRequest/CommandRequestLogs.jsx"]
+  ],
+  "notes": [
+    ["Observation", "Current behaviour", "Follow-up"],
+    ["Page base", "The component starts at page 0 while the endpoint helper functions also default to page 0, other pages use page 1 style params", "Confirm the expected page index with the backend"],
+    ["No log detail", "The review modal has the request log fetch commented out, so no per request history is shown", "Re-enable the logs call if the history is needed"],
+    ["No error toast", "Fetch failures are only logged and the table is left empty", "Add a toast so the admin knows the list is empty because of an error"]
+  ],
+  "hierarchy": [
+    ["#", "Hierarchy / data flow"],
+    ["1", "CommandRequestLogs.jsx -> getApiData -> GET /v1/tbpam/command/all-requests -> rows state"],
+    ["2", "Rows state -> shared Table (data, page, externalPagination) -> rendered log rows"],
+    ["3", "Review action -> CommandRequestReviewModal -> PATCH /v1/tbpam/command-requests/{id}/status -> refresh"]
+  ],
+  "diagram": "CommandRequestLogs -> getApiData -> GET /v1/tbpam/command/all-requests -> rows -> Table -> review modal -> PATCH status",
+  "figure": "Figure 1 - Command Request Logs frontend flow: paged log listing, status filtering and approval"
+}

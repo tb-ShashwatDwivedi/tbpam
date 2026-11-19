@@ -1,0 +1,185 @@
+{
+ "sheet": "Command Monitoring",
+ "title": "tbPAM Frontend - Command Monitoring",
+ "overview": {
+  "Module": "Command Monitoring",
+  "Purpose": "Displays normal command execution logs from PAM sessions, keeps the log table in sync with the PAM core, and exports the filtered rows.",
+  "Route": "/pam/command-monitoring",
+  "Roles": "super_admin, user (AUDIT permission type; sidebar link is super_admin only)",
+  "Main files": "src/components/CommandMonitoring/CommandMonitoring.jsx, src/components/CommandMonitoring/CommandMonitoringHeaderCells.jsx, src/hooks/useCommandLogSync.js",
+  "Technology": "React 18, Vite, Tailwind, lucide-react, @tb/cybersio-platform-shared, utils/export_logs.js, hooks/useCommandLogSync.js",
+  "Advanced search": "NA",
+  "Backend architecture": "NA",
+  "Database / persistence": "NA"
+ },
+ "features": [
+  [
+   "Area",
+   "What it does",
+   "Access / Notes",
+   "Main files"
+  ],
+  [
+   "Command log table",
+   "Lists normal command executions: timestamp, user, asset/IP, command text and command status",
+   "Shared Table with responseDataKey logs, 10 rows per page",
+   "src/components/CommandMonitoring/CommandMonitoring.jsx"
+  ],
+  [
+   "Background log sync",
+   "useCommandLogSync POSTs the sync endpoint on mount and every 30 seconds, then refreshes the table",
+   "super_admin, user",
+   "src/hooks/useCommandLogSync.js"
+  ],
+  [
+   "Search",
+   "Debounced search over command text, asset/IP or device",
+   "super_admin, user",
+   "src/components/CommandMonitoring/CommandMonitoring.jsx"
+  ],
+  [
+   "Time range and log type",
+   "1d/7d/30d select plus a fixed type=normal extra param on every table request",
+   "super_admin, user",
+   "src/components/CommandMonitoring/CommandMonitoring.jsx"
+  ],
+  [
+   "Export",
+   "Export calls exportLogs against the command-monitoring-export endpoint with interval, format, type and search",
+   "CSV or PDF output",
+   "src/components/CommandMonitoring/CommandMonitoring.jsx"
+  ],
+  [
+   "Status badges",
+   "Executed is green, allowed emerald, denied or blocked red, any other value grey",
+   "components/CommandMonitoring/CommandMonitoringHeaderCells.jsx",
+   "NA"
+  ]
+ ],
+ "workflows": [
+  [
+   "Action",
+   "Frontend flow",
+   "Result"
+  ],
+  [
+   "Page load",
+   "useCommandLogSync fires immediately -> POST /v1/tbpam/command-logs/sync -> refreshLogs bumps reloadKey -> Table refetches",
+   "Fresh command logs listed"
+  ],
+  [
+   "Periodic sync",
+   "setInterval repeats the sync POST and the table refresh every 30 seconds while the page stays mounted",
+   "Core-side command events appear in the table"
+  ],
+  [
+   "Change time range",
+   "Select onChange -> setExportDays + reloadKey -> extraParams memo recomputes -> Table refetches",
+   "List limited to the chosen window"
+  ],
+  [
+   "Export",
+   "handleExport -> exportLogs(EXPORT_COMMAND_AUDIT_LOGS, {interval, format, type:'normal', search}) -> GET -> CSV blob or jsPDF file",
+   "Exported file downloaded"
+  ]
+ ],
+ "apis": [
+  [
+   "Purpose",
+   "Method",
+   "Endpoint",
+   "Used for"
+  ],
+  [
+   "Command logs list",
+   "GET",
+   "/v1/tbpam/command-logs",
+   "Paginated command execution rows, always requested with type=normal"
+  ],
+  [
+   "Sync command logs",
+   "POST",
+   "/v1/tbpam/command-logs/sync",
+   "Pulls core-side command logs into the command_logs table"
+  ],
+  [
+   "Export command logs",
+   "GET",
+   "/v1/tbpam/command-monitoring-export",
+   "Returns the rows used to build the CSV or PDF export"
+  ]
+ ],
+ "logic": [
+  [
+   "Area",
+   "Key detail",
+   "File / component"
+  ],
+  [
+   "Sync loop",
+   "runSync posts on mount and then on a 30 second interval; the timer is cleared and a cancelled flag set on unmount",
+   "src/hooks/useCommandLogSync.js"
+  ],
+  [
+   "Failure tolerance",
+   "Sync errors are swallowed by an empty catch, but the refresh callback still runs in the finally block",
+   "src/hooks/useCommandLogSync.js"
+  ],
+  [
+   "Fixed log type",
+   "extraParams always sends type: normal so only standard command events are listed",
+   "src/components/CommandMonitoring/CommandMonitoring.jsx"
+  ],
+  [
+   "Response shape",
+   "The Table receives responseDataKey=logs so rows are read from the logs array of the response payload",
+   "src/components/CommandMonitoring/CommandMonitoring.jsx"
+  ]
+ ],
+ "notes": [
+  [
+   "Observation",
+   "Current behaviour",
+   "Follow-up"
+  ],
+  [
+   "Sync errors hidden",
+   "The sync POST catch block is empty, so backend sync failures are invisible to the operator",
+   "Log the error or show a warning toast"
+  ],
+  [
+   "Type filter is fixed",
+   "The page always requests type=normal and offers no control to switch the command log type",
+   "Add a type selector if other types exist"
+  ],
+  [
+   "Export endpoint reused",
+   "EXPORT_COMMAND_AUDIT_LOGS is also used by the separate CommandACL CommandAuditLogs page",
+   "Confirm the shared export service is intended"
+  ]
+ ],
+ "hierarchy": [
+  [
+   "#",
+   "Hierarchy / data flow"
+  ],
+  [
+   "1",
+   "src/constants/pam_navigation.js route /pam/command-monitoring -> CommandMonitoring.jsx"
+  ],
+  [
+   "2",
+   "useCommandLogSync -> POST /v1/tbpam/command-logs/sync -> refreshLogs -> reloadKey"
+  ],
+  [
+   "3",
+   "CommandMonitoring.jsx -> shared Table -> GET /v1/tbpam/command-logs (interval, type=normal, search)"
+  ],
+  [
+   "4",
+   "CommandMonitoring.jsx -> exportLogs -> GET /v1/tbpam/command-monitoring-export -> CSV/PDF download"
+  ]
+ ],
+ "diagram": "useCommandLogSync -> POST /v1/tbpam/command-logs/sync -> reloadKey; CommandMonitoring.jsx -> shared Table -> GET /v1/tbpam/command-logs -> rows",
+ "figure": "Figure 4 - Command Monitoring frontend sequence: 30 second core sync loop feeding the table refresh, plus CSV/PDF export."
+}
