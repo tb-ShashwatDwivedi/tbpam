@@ -25,3 +25,30 @@
 .table-fields{
   @apply inline-flex items-center px-3 py-1 rounded-full text-sm font-medium text-white shadow-sm;
 }
+
+/* TEMPORARY (demo RBAC): grey out actions the user has no permission for. */
+.demo-permission-icon {
+  @apply inline-flex items-center justify-center bg-transparent border-0 p-0;
+}
+
+.permission-action-disabled {
+  @apply opacity-40 cursor-not-allowed;
+  filter: grayscale(1);
+}
+
+.permission-action-disabled:hover {
+  @apply opacity-40;
+}
+
+.permission-action-disabled:disabled {
+  @apply opacity-40 cursor-not-allowed;
+}
+
+/* The icon inside a disabled action must not keep its pointer cursor / hover colour. */
+.permission-action-disabled svg {
+  @apply cursor-not-allowed;
+}
+
+.permission-action-disabled svg:hover {
+  @apply text-gray-400;
+}
