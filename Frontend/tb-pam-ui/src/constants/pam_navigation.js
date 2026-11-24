@@ -45,16 +45,16 @@ import {
 
 import { Navigate } from "react-router-dom";
 import { lazy } from "react";
-import { ROLE, DEFAULT_REDIRECT, ADMIN_ROLES, AUDIT_ROLES, USER_ROLES, WORKBENCH_REQUEST_ROLES, SYSTEM_PERMISSIONS, PERMISSION_TYPES, normalizePamRoles } from './constants.js';
-
-const isWorkbenchRequestRoleGuard = (allowedRoles) =>
-  Array.isArray(allowedRoles)
-  && allowedRoles.length === WORKBENCH_REQUEST_ROLES.length
-  && WORKBENCH_REQUEST_ROLES.every((r) => allowedRoles.includes(r));
+import { ROLE, DEFAULT_REDIRECT, ADMIN_ROLES, AUDIT_ROLES, USER_ROLES, WORKBENCH_REQUEST_ROLES, PERMISSION_TYPES } from './constants.js';
+import { canAccessRoute, filterNavigationTree, firstAllowedHref, ROUTE_PERMISSIONS } from '../utils/navPermissions.js';
+import { getUserSystemPermissionsFromStorage } from '../utils/userPermissions.js';
 
 
 const Dashboard = lazy(() => import('../components/Dashboard'));
 const User_List = lazy(() => import('../components/Users/Users'));
+const Permissions = lazy(() => import('../components/Permissions/Permissions'));
+const Roles = lazy(() => import('../components/Roles/Roles'));
+const Profile = lazy(() => import('../components/Profiles/Profiles'));
 const Groups = lazy(() => import('../components/Groups/Groups'));
 const Assets = lazy(() => import('../components/Assets/Assets'));
 const AccountsAccordion = lazy(() => import('../components/Accounts/AccountsAccordion'));
@@ -127,60 +127,11 @@ export const ProtectedRoute = ({ element, roles, userRole }) => {
   return element;
 }
 
-/**
- * RBAC (systemPermissions from API):
- * - ADMINISTER: full app (all routes / nav)
- * - AUDIT (no ADMINISTER): audit sections + Asset Connections only
- * - Neither: Asset Connections only
- */
-const getUserPamRoles = () => {
-  try {
-    const raw = localStorage.getItem('user_info');
-    if (!raw) return [];
-    const info = JSON.parse(raw);
-    const roles = info?.iam_roles?.length ? info.iam_roles : info?.roles;
-    return normalizePamRoles(Array.isArray(roles) ? roles : []);
-  } catch {
-    return [];
-  }
-};
-
-export const PermissionProtectedRoute = ({ element, permissionType, roles: allowedRoles, workbenchRequestOnly }) => {
-  const systemPermissions = (() => {
-    try {
-      const stored = sessionStorage.getItem('userSystemPermissions');
-      return stored ? JSON.parse(stored) : [];
-    } catch {
-      return [];
-    }
-  })();
-
-  const hasAudit = systemPermissions.includes(SYSTEM_PERMISSIONS.AUDIT);
-  const hasAdminister = systemPermissions.includes(SYSTEM_PERMISSIONS.ADMINISTER);
+export const PermissionProtectedRoute = ({ element, path }) => {
+  const systemPermissions = getUserSystemPermissionsFromStorage();
+  if (canAccessRoute(path, systemPermissions)) return element;
   const redirectPath = getDefaultRedirectByPermissions(systemPermissions);
-  const userPamRoles = getUserPamRoles();
-
-  if (permissionType === PERMISSION_TYPES.WORKBENCH) {
-    if (workbenchRequestOnly || isWorkbenchRequestRoleGuard(allowedRoles)) {
-      if (hasAdminister) {
-        return <Navigate to={redirectPath} replace />;
-      }
-      return element;
-    }
-    if (allowedRoles?.length && !userPamRoles.some((r) => allowedRoles.includes(r))) {
-      return <Navigate to={redirectPath} replace />;
-    }
-    return element;
-  }
-
-  if (permissionType === PERMISSION_TYPES.AUDIT && (hasAdminister || hasAudit)) {
-    return element;
-  }
-
-  if (permissionType === PERMISSION_TYPES.ADMINISTER && hasAdminister) {
-    return element;
-  }
-
+  if (redirectPath === path) return element;
   return <Navigate to={redirectPath} replace />;
 }
 
@@ -202,7 +153,10 @@ export const pamNavigation = [
     permissionType: PERMISSION_TYPES.ADMINISTER,
     childList: [
       { id: 1, name: "Users", href: "/pam/users", icon: User, roles: ADMIN_ROLES },
-      { id: 2, name: "User Groups", href: "/pam/groups", icon: Users, roles: ADMIN_ROLES },
+      { id: 2, name: "Permissions", href: "/pam/permissions", icon: Shield, roles: ADMIN_ROLES },
+      { id: 3, name: "Roles", href: "/pam/roles", icon: KeyRound, roles: ADMIN_ROLES },
+      { id: 4, name: "Profile", href: "/pam/profile", icon: Lock, roles: ADMIN_ROLES },
+      { id: 5, name: "User Groups", href: "/pam/groups", icon: Users, roles: ADMIN_ROLES },
     ],
   },
   {
@@ -416,6 +370,9 @@ export const workbenchNavigation = [
 export const pamNavigationRoutes = [
   { path: "/pam", element: <Dashboard />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/users", element: <User_List />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+  { path: "/pam/permissions", element: <Permissions />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+  { path: "/pam/roles", element: <Roles />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+  { path: "/pam/profile", element: <Profile />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/groups", element: <Groups />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/assets", element: <Assets />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/accounts", element: <AccountsAccordion />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
@@ -476,39 +433,26 @@ export const pamNavigationRoutes = [
 
 
 
-export const filterNavigationByPermissions = (systemPermissions = []) => {
-  const hasAudit = systemPermissions.includes(SYSTEM_PERMISSIONS.AUDIT);
-  const hasAdminister = systemPermissions.includes(SYSTEM_PERMISSIONS.ADMINISTER);
-
-  if (hasAdminister) {
-    return pamNavigation;
+const assertMapped = (path) => {
+  if (!Object.prototype.hasOwnProperty.call(ROUTE_PERMISSIONS, path)) {
+    throw new Error(`Missing tbpam permission for ${path}`);
   }
-
-  if (hasAudit) {
-    const auditNav = pamNavigation.filter(
-      (item) =>
-        item.permissionType === PERMISSION_TYPES.AUDIT &&
-        // Auditors: hide Session (Active/History Connection); admins see full nav above
-        item.keyparameter !== 'Session'
-    );
-    return [...auditNav, ...workbenchNavigation];
-  }
-
-  return workbenchNavigation;
 };
 
-export const getDefaultRedirectByPermissions = (systemPermissions = []) => {
-  const hasAudit = systemPermissions.includes(SYSTEM_PERMISSIONS.AUDIT);
-  const hasAdminister = systemPermissions.includes(SYSTEM_PERMISSIONS.ADMINISTER);
-
-  if (hasAdminister) {
-    return "/pam";
+const assertLeafHrefs = (items) => {
+  for (const item of items) {
+    if (item.href && !item.childList) assertMapped(item.href);
+    if (item.childList) assertLeafHrefs(item.childList);
   }
-
-  if (hasAudit) {
-    return "/pam/activity/logs";
-  }
-
-  return "/pam/workbench/assets";
 };
+
+assertLeafHrefs(pamNavigation);
+assertLeafHrefs(workbenchNavigation);
+pamNavigationRoutes.forEach((route) => assertMapped(route.path));
+
+export const filterNavigationByPermissions = (systemPermissions = []) =>
+  filterNavigationTree(systemPermissions, pamNavigation, workbenchNavigation);
+
+export const getDefaultRedirectByPermissions = (systemPermissions = []) =>
+  firstAllowedHref(filterNavigationByPermissions(systemPermissions));
 

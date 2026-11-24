@@ -15,47 +15,16 @@ function LayoutWithContext({ children }) {
 
   useEffect(() => {
     const loadUserPermissions = async () => {
-      // Get user_info from localStorage
-      const userInfoString = localStorage.getItem('user_info');
-      const backendUrl = localStorage.getItem('BACKEND_URL');
-      if (!userInfoString || !backendUrl) {
-        console.log('No userInfoString, token, or backendUrl found');
-        setFilteredNavigation(filterNavigationByPermissions([]));
-        setLoading(false);
-        return;
-      }
-
       try {
-        // Parse user_info JSON
-        const userInfo = JSON.parse(userInfoString);
-        const username = userInfo?.user_name;
-
-        if (!username) {
-          console.log('No username found');
-          setFilteredNavigation(filterNavigationByPermissions([]));
-          setLoading(false);
-          return;
-        }
-
-        let systemPermissions = getUserSystemPermissionsFromStorage();
-        if (!systemPermissions || systemPermissions.length === 0) {
-          console.log('Fetching permissions from API');
-          systemPermissions = await fetchUserSystemPermissions(username);
-          console.log('systemPermissions', systemPermissions);
-          if (systemPermissions && systemPermissions.length > 0) {
-            setUserSystemPermissionsToStorage(systemPermissions);
-          } else {
-            console.warn('No permissions returned from API');
-          }
-        } else {
-          console.log('Using cached permissions');
-        }
-
-        const filtered = filterNavigationByPermissions(systemPermissions);
-        setFilteredNavigation(filtered);
+        const systemPermissions = await fetchUserSystemPermissions();
+        setUserSystemPermissionsToStorage(systemPermissions);
+        setFilteredNavigation(filterNavigationByPermissions(systemPermissions));
       } catch (error) {
         console.error('Error loading user permissions:', error);
-        setFilteredNavigation(filterNavigationByPermissions([]));
+        const cached = getUserSystemPermissionsFromStorage().filter(
+          (permission) => String(permission).startsWith('tbpam.'),
+        );
+        setFilteredNavigation(filterNavigationByPermissions(cached));
       } finally {
         setLoading(false);
       }
@@ -104,9 +73,7 @@ function AppRoutes() {
               element={
                 <PermissionProtectedRoute
                   element={route.element}
-                  permissionType={route.permissionType}
-                  roles={route.roles}
-                  workbenchRequestOnly={route.workbenchRequestOnly}
+                  path={route.path}
                 />
               }
             />

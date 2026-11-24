@@ -1,8 +1,33 @@
 import { TBPAM_TOKEN } from "../constants/constant.js";
 import { getCurrentUser, validatePamSessionToken } from "../helpers/apiHelperFunction.js";
 
+const COOKIE_TOKEN_NAMES = new Set(['tbpam_token', 'pam_token', 'access_token', 'guacamole-token']);
+
+const tokenFromCookie = (req) => {
+    const raw = req.headers?.cookie;
+    if (!raw || typeof raw !== 'string') return '';
+    for (const part of raw.split(';')) {
+        const eq = part.indexOf('=');
+        if (eq === -1) continue;
+        const name = part.slice(0, eq).trim().toLowerCase();
+        if (!COOKIE_TOKEN_NAMES.has(name)) continue;
+        try {
+            const value = decodeURIComponent(part.slice(eq + 1).trim());
+            if (value) return value;
+        } catch {
+            const value = part.slice(eq + 1).trim();
+            if (value) return value;
+        }
+    }
+    return '';
+};
+
 const extractToken = (req) =>
- req.headers['tbpam_token'] || req.headers[TBPAM_TOKEN] || req.headers['Guacamole-Token'] || req.headers['pam_token'];
+    req.headers['tbpam_token']
+    || req.headers[TBPAM_TOKEN]
+    || req.headers['Guacamole-Token']
+    || req.headers['pam_token']
+    || tokenFromCookie(req);
    
 export const authenticate = async (req, res, next) => {
     const token = extractToken(req);

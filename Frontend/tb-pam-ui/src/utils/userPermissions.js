@@ -1,50 +1,19 @@
+import { getBackendAPI } from '@tb/cybersio-platform-shared';
+import { getApiData } from './api_new';
+import { extractTbpamPermissions } from './navPermissions';
 
-export const fetchUserSystemPermissions = async (username) => {
-  try {
-    const backendUrl = localStorage.getItem('BACKEND_URL');
-    const token = localStorage.getItem('token');
-    const tbpamToken = localStorage.getItem('pam_token');
+const AUTH_ME = '/v2/api/auth/me';
 
-    if (!backendUrl || !tbpamToken) {
-      console.error('❌ Missing required data:', {
-        backendUrl: backendUrl || 'NOT FOUND',
-        token: token ? 'EXISTS' : 'NOT FOUND',
-        username: username || 'NOT FOUND'
-      });
-      return [];
-    }
-
-    const url = `${backendUrl}/v1/tbpam/users/${username}/effective-permissions`;
-
-    const response = await fetch(url, {
-      method: 'GET',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        'access-token': token,
-        'tbpam_token': tbpamToken
-      }
-    });
-
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('❌ Error details:', errorText);
-      return [];
-    }
-
-    const data = await response.json();
-
-    if (data?.success && data?.data?.systemPermissions) {
-      console.log('🎯 System Permissions Found:', data.data.systemPermissions);
-      return data.data.systemPermissions || [];
-    }
-
-    return [];
-  } catch (error) {
-    console.error('❌ Error fetching user permissions:', error);
-    return [];
+// Login keeps the JWT in an HttpOnly cookie (auth_scheme=v2-cookie) and
+// removes access_token. The shared client sends that cookie.
+export const fetchUserSystemPermissions = async () => {
+  if (!localStorage.getItem('BACKEND_URL')) {
+    const backendUrl = await getBackendAPI();
+    if (backendUrl) localStorage.setItem('BACKEND_URL', backendUrl);
   }
+  const data = await getApiData(AUTH_ME);
+  if (!data?.success) return [];
+  return extractTbpamPermissions(data);
 };
 
 export const getUserSystemPermissionsFromStorage = () => {

@@ -19,6 +19,13 @@ const queryString = (base) => {
     return s ? `?${s}` : '';
 };
 
+const iamListPath = (resource, pageOrQuery = 0, limit, search) => {
+    const query = pageOrQuery && typeof pageOrQuery === 'object'
+        ? pageOrQuery
+        : { page: pageOrQuery, limit, search };
+    return `/v2/api/${resource}${queryString(query)}`;
+};
+
 export const PAM_BACKEND_API = {
     ACCOUNT_DATA: `/v1/tbpam/account-data`,
     ORG_ROLES: `/v1/tbpam/system-roles`,
@@ -42,6 +49,27 @@ export const PAM_BACKEND_API = {
     AUDIT_STATUS: `/v1/tbpam/log-count`,
     COMMAND_COUNT: `/v1/tbpam/command-count`,
     EXECUTION_COUNT: `/v1/tbpam/execution-count`,
+    // Permission catalog on the tb-pam backend — read-only. The catalog is
+    // seeded from the CyberSIO identity service on every backend restart.
+    PERMISSIONS: `/v1/tbpam/permissions`,
+    // Identity service on BACKEND_URL. List helpers take { page, limit, search, status } or (page, limit, search).
+    // The permission catalog itself is read-only in tbPAM — it is served by the
+    // backend (PAM_BACKEND_API.PERMISSIONS); only role assignment reads it live.
+    IAM_PERMISSIONS_LIST: (pageOrQuery = 0, limit, search) =>
+        iamListPath('permissions', pageOrQuery, limit, search),
+    IAM_PERMISSION_META_PRODUCTS: `/v2/api/permissions/meta/products`,
+    IAM_PERMISSION_META_ACTIONS: `/v2/api/permissions/meta/actions`,
+    IAM_ROLES: `/v2/api/roles`,
+    IAM_ROLES_LIST: (pageOrQuery = 0, limit, search) =>
+        iamListPath('roles', pageOrQuery, limit, search),
+    IAM_ROLE: (id) => `/v2/api/roles/${encodePathSegment(id)}`,
+    IAM_PROFILES: `/v2/api/profiles`,
+    IAM_PROFILES_LIST: (pageOrQuery = 0, limit, search) =>
+        iamListPath('profiles', pageOrQuery, limit, search),
+    IAM_PROFILE: (id) => `/v2/api/profiles/${encodePathSegment(id)}`,
+    IAM_USERS_LIST: (pageOrQuery = 0, limit, search) =>
+        iamListPath('users', pageOrQuery, limit, search),
+    IAM_USER: (id) => `/v2/api/users/${encodePathSegment(id)}`,
     USERS: `/v1/tbpam/users`,
     SEARCH_USERS: (page, limit, search = "") =>
         `/v1/tbpam/users?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`,

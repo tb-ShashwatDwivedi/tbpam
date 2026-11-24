@@ -1,0 +1,318 @@
+import { jest, describe, it, expect, beforeEach, afterAll } from '@jest/globals';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+// The catalog path is hardcoded to <cwd>/data/permissions.json, so the suite
+// runs from a temp directory and never touches the real backend file.
+const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tbpam-perm-catalog-'));
+const originalCwd = process.cwd();
+process.chdir(tmpRoot);
+
+const cybersioV2Request = jest.fn();
+const isCybersioPeerConfigured = jest.fn(() => true);
+
+jest.unstable_mockModule('../../src/services/cybersioInternalClient.js', () => ({
+    cybersioV2Request,
+    isCybersioPeerConfigured,
+    cybersioInternalRequest: jest.fn(),
+    isCybersioServiceKeyConfigured: jest.fn(() => true),
+}));
+
+const {
+    PERMISSIONS_BATCH_PATH,
+    CATALOG_FILE_PATH,
+    extractPermissionRows,
+    normalizePermission,
+    fetchPermissionCatalog,
+    writeCatalogFile,
+    readCatalogFile,
+    seedPermissionCatalog,
+    seedPermissionCatalogOnStartup,
+    listPermissions,
+    getCatalogMeta,
+    resetCatalogState,
+} = await import('../../src/services/permissionCatalogService.js');
+
+const SAMPLE_ROWS = [
+    {
+        id: 'p1',
+        permission_key: 'tbpam.accounts.read',
+        description: 'tbpam.accounts.read',
+        is_enabled: true,
+        product_code: 'tbpam',
+        product_name: 'tbPAM',
+        resource_code: 'accounts',
+        resource_name: 'accounts',
+        action_code: 'read',
+    },
+    {
+        id: 'p2',
+        permission_key: 'tbpam.accounts.delete',
+        description: 'tbpam.accounts.delete',
+        is_enabled: false,
+        product_code: 'tbpam',
+        product_name: 'tbPAM',
+        resource_code: 'accounts',
+        resource_name: 'accounts',
+        action_code: 'delete',
+    },
+    {
+        id: 'p3',
+        permission_key: 'cybersio.role.read',
+        description: 'cybersio.role.read',
+        is_enabled: true,
+        product_code: 'cybersio',
+        product_name: 'CyberSIO',
+        resource_code: 'role',
+        resource_name: 'role',
+        action_code: 'read',
+    },
+];
+
+describe('permissionCatalogService', () => {
+    const catalogFile = CATALOG_FILE_PATH;
+
+    beforeEach(() => {
+        cybersioV2Request.mockReset();
+        isCybersioPeerConfigured.mockReturnValue(true);
+        resetCatalogState();
+
+        fs.rmSync(catalogFile, { force: true });
+    });
+
+    afterAll(() => {
+        process.chdir(originalCwd);
+        fs.rmSync(tmpRoot, { recursive: true, force: true });
+    });
+
+    describe('extractPermissionRows', () => {
+        it('reads the batch envelope', () => {
+            expect(extractPermissionRows({ status: 200, totalCount: 2, data: SAMPLE_ROWS })).toHaveLength(3);
+        });
+
+        it('accepts a bare array', () => {
+            expect(extractPermissionRows(SAMPLE_ROWS)).toHaveLength(3);
+        });
+
+        it('accepts alternative collection keys', () => {
+            expect(extractPermissionRows({ permissions: SAMPLE_ROWS })).toHaveLength(3);
+            expect(extractPermissionRows({ items: SAMPLE_ROWS })).toHaveLength(3);
+            expect(extractPermissionRows({ data: { items: SAMPLE_ROWS } })).toHaveLength(3);
+        });
+
+        it('returns an empty list for an unknown shape', () => {
+            expect(extractPermissionRows({ unexpected: true })).toEqual([]);
+            expect(extractPermissionRows(null)).toEqual([]);
+        });
+    });
+
+    describe('normalizePermission', () => {
+        it('keeps the snake_case shape the UI reads', () => {
+            const permission = normalizePermission(SAMPLE_ROWS[0]);
+            expect(permission.permission_key).toBe('tbpam.accounts.read');
+            expect(permission.product_code).toBe('tbpam');
+            expect(permission.resource_code).toBe('accounts');
+            expect(permission.action_code).toBe('read');
+            expect(permission.is_enabled).toBe(true);
+        });
+
+        it('accepts camelCase input', () => {
+            const permission = normalizePermission({
+                permissionKey: 'tbpam.users.read',
+                productCode: 'tbpam',
+                resourceCode: 'users',
+                actionCode: 'read',
+                isEnabled: false,
+            });
+            expect(permission.permission_key).toBe('tbpam.users.read');
+            expect(permission.product_code).toBe('tbpam');
+            expect(permission.is_enabled).toBe(false);
+        });
+    });
+
+    describe('fetchPermissionCatalog', () => {
+        it('returns the normalized catalog on success', async () => {
+            cybersioV2Request.mockResolvedValue({
+                status: 200,
+                data: { status: 200, totalCount: 3, data: SAMPLE_ROWS },
+            });
+
+            const result = await fetchPermissionCatalog();
+
+            expect(result.ok).toBe(true);
+            expect(result.status).toBe(200);
+            // Only this product's permissions are kept.
+            expect(result.permissions).toHaveLength(2);
+            expect(cybersioV2Request).toHaveBeenCalledWith(
+                expect.objectContaining({ method: 'GET', path: PERMISSIONS_BATCH_PATH })
+            );
+        });
+
+        it('reports a failed status without throwing', async () => {
+            cybersioV2Request.mockResolvedValue({
+                status: 401,
+                data: { success: false, message: 'Missing access token' },
+            });
+
+            const result = await fetchPermissionCatalog();
+
+            expect(result.ok).toBe(false);
+            expect(result.status).toBe(401);
+            expect(result.error).toBe('Missing access token');
+        });
+
+        it('reports a transport failure without throwing', async () => {
+            cybersioV2Request.mockRejectedValue(Object.assign(new Error('ECONNREFUSED'), { status: 0 }));
+
+            const result = await fetchPermissionCatalog();
+
+            expect(result.ok).toBe(false);
+            expect(result.error).toBe('ECONNREFUSED');
+        });
+
+        it('skips the call when the CyberSIO URL is not configured', async () => {
+            isCybersioPeerConfigured.mockReturnValue(false);
+
+            const result = await fetchPermissionCatalog();
+
+            expect(result.ok).toBe(false);
+            expect(result.status).toBe(503);
+            expect(cybersioV2Request).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('catalog file', () => {
+        it('writes and reads the catalog back', () => {
+            const written = writeCatalogFile(SAMPLE_ROWS, { trigger: 'test' });
+            expect(written.ok).toBe(true);
+            expect(fs.existsSync(catalogFile)).toBe(true);
+
+            const read = readCatalogFile();
+            // Only this product's permissions are persisted.
+            expect(read.permissions).toHaveLength(2);
+            expect(read.permissions[0].permission_key).toBe('tbpam.accounts.read');
+            expect(read.seededAt).toBeTruthy();
+        });
+
+        it('returns null when the catalog file does not exist', () => {
+            expect(readCatalogFile()).toBeNull();
+        });
+    });
+
+    describe('seedPermissionCatalog', () => {
+        it('refreshes the in-memory catalog and writes the file', async () => {
+            cybersioV2Request.mockResolvedValue({ status: 200, data: { data: SAMPLE_ROWS } });
+
+            const result = await seedPermissionCatalog({ trigger: 'backend-restart' });
+
+            expect(result.pull.ok).toBe(true);
+            expect(result.pull.count).toBe(2);
+            expect(getCatalogMeta().count).toBe(2);
+            expect(fs.existsSync(catalogFile)).toBe(true);
+        });
+
+        it('pushes the tbpam permissions into CyberSIO with the service key', async () => {
+            cybersioV2Request.mockResolvedValue({ status: 200, data: { data: SAMPLE_ROWS } });
+            await seedPermissionCatalog({ trigger: 'backend-restart' });
+
+            cybersioV2Request.mockResolvedValue({
+                status: 400,
+                data: {
+                    success: true,
+                    data: {
+                        created: [],
+                        errors: [{ index: 0, message: 'Permission already exists', code: 'CONFLICT' }],
+                        createdCount: 0,
+                        errorCount: 1,
+                    },
+                },
+            });
+
+            const result = await seedPermissionCatalog({ trigger: 'backend-restart' });
+
+            expect(result.push.conflicts).toBe(1);
+            expect(result.push.errors).toBe(0);
+            expect(result.push.ok).toBe(true);
+
+            const pushCall = cybersioV2Request.mock.calls.at(-1)[0];
+            expect(pushCall.method).toBe('POST');
+            expect(pushCall.path).toBe(PERMISSIONS_BATCH_PATH);
+            expect(pushCall.body.permissions).toHaveLength(2);
+            expect(pushCall.body.permissions[0]).toEqual(
+                expect.objectContaining({ productCode: 'tbpam', resourceCode: 'accounts', actionCode: 'read' })
+            );
+        });
+
+        it('keeps the previous catalog when the API call fails', async () => {
+            cybersioV2Request.mockResolvedValue({ status: 200, data: { data: SAMPLE_ROWS } });
+            await seedPermissionCatalog({ trigger: 'backend-restart' });
+
+            cybersioV2Request.mockResolvedValue({
+                status: 500,
+                data: { message: 'boom' },
+            });
+            const result = await seedPermissionCatalog({ trigger: 'backend-restart' });
+
+            expect(result.pull.ok).toBe(false);
+            expect(result.pull.error).toBe('boom');
+            expect(getCatalogMeta().count).toBe(2);
+            expect(getCatalogMeta().lastError).toBe('boom');
+        });
+    });
+
+    describe('seedPermissionCatalogOnStartup', () => {
+        it('serves the cached catalog before the live seed completes', async () => {
+            writeCatalogFile(SAMPLE_ROWS, { trigger: 'previous-restart' });
+
+            let resolveRequest;
+            cybersioV2Request.mockImplementation(
+                () => new Promise((resolve) => { resolveRequest = resolve; })
+            );
+
+            seedPermissionCatalogOnStartup({ trigger: 'backend-restart' });
+
+            // The cached catalog is available immediately.
+            expect(listPermissions({ limit: 10 }).pagination.totalRecords).toBe(2);
+
+            resolveRequest({ status: 200, data: { data: SAMPLE_ROWS } });
+            await new Promise((resolve) => setImmediate(resolve));
+        });
+    });
+
+    describe('listPermissions', () => {
+        beforeEach(async () => {
+            cybersioV2Request.mockResolvedValue({ status: 200, data: { data: SAMPLE_ROWS } });
+            await seedPermissionCatalog({ trigger: 'test' });
+        });
+
+        it('filters by product', () => {
+            const result = listPermissions({ product: 'tbpam', limit: 10 });
+            expect(result.pagination.totalRecords).toBe(2);
+        });
+
+        it('filters by status', () => {
+            expect(listPermissions({ status: 'active', limit: 10 }).pagination.totalRecords).toBe(1);
+            expect(listPermissions({ status: 'disabled', limit: 10 }).pagination.totalRecords).toBe(1);
+            expect(listPermissions({ status: 'all', limit: 10 }).pagination.totalRecords).toBe(2);
+        });
+
+        it('searches across the catalog', () => {
+            expect(listPermissions({ search: 'accounts.delete', limit: 10 }).pagination.totalRecords).toBe(1);
+            expect(listPermissions({ search: 'nothing-here', limit: 10 }).pagination.totalRecords).toBe(0);
+        });
+
+        it('paginates', () => {
+            const page = listPermissions({ page: 0, limit: 2 });
+            expect(page.data).toHaveLength(2);
+            expect(page.pagination.totalRecords).toBe(2);
+            expect(page.pagination.totalPages).toBe(1);
+            expect(page.pagination.hasNextPage).toBe(false);
+
+            const last = listPermissions({ page: 1, limit: 2 });
+            expect(last.data).toHaveLength(0);
+            expect(last.pagination.hasNextPage).toBe(false);
+            expect(last.pagination.hasPreviousPage).toBe(true);
+        });
+    });
+});

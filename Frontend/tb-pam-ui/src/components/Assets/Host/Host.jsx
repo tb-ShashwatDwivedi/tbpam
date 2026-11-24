@@ -7,11 +7,6 @@ import { useContext, useState } from 'react';
 import EditHost from './EditHost';
 import { PAM_BACKEND_API } from '../../../constants/pam_backend_api';
 import ConfirmDialog, { handleDeleteRow } from '../../../utils/delete_table_item';
-// TEMPORARY (demo RBAC): permission-gated actions. Remove with the demo layer.
-import { DemoPermissionButton } from '../../Common/DemoPermission';
-import { DEMO_PERMISSIONS } from '../../../constants/demo_permissions';
-import { useDemoPermissions } from '../../../hooks/useDemoPermissions';
-import DemoPermissionBanner from '../../DiscoverAccounts/DemoPermissionBanner';
 
 const Host = () => {
   const [isOpen, setIsOpen] = useState(false)
@@ -51,9 +46,6 @@ const Host = () => {
 
   return (
     <>
-      {/* TEMPORARY (demo RBAC): remove with the demo layer. */}
-      <DemoPermissionBanner />
-
       <div className="flex flex-col lg:flex-row lg:items-center justify-right mb-6 gap-4">
         <div className="w-full lg:w-1/3">
           <h1 className='text-3xl font-bold text-gray-700 dark:text-white mb-1'>

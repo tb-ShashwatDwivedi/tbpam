@@ -1,0 +1,149 @@
+/**
+ * Field helpers for the CyberSIO IAM resources (permissions / roles / profiles).
+ *
+ * The IAM API returns slightly different shapes per resource (embedded product
+ * object vs. flat product columns, camelCase vs. snake_case timestamps), so the
+ * UI reads every field through these defensive accessors.
+ */
+
+export const PAM_PRODUCT_CODE = 'tbpam';
+
+export const asArray = (value) => (Array.isArray(value) ? value : []);
+
+export const findPamProduct = (products = []) =>
+    products.find((product) => String(product?.code || '').toLowerCase() === PAM_PRODUCT_CODE) ?? null;
+
+/** Product descriptor: `{ id, name, code }` — works for embedded and flat rows. */
+export const getProduct = (row) => {
+    if (!row) return { id: '', name: '', code: '' };
+
+    const embedded = row.product ?? row.Product ?? null;
+    const id = embedded?.id ?? embedded?.productId ?? row.productId ?? row.product_id ?? '';
+    const name = embedded?.name ?? embedded?.productName ?? row.productName ?? row.product_name ?? '';
+    const code = embedded?.code ?? embedded?.productCode ?? row.productCode ?? row.product_code ?? '';
+
+    return { id: id ?? '', name: name ?? '', code: code ?? '' };
+};
+
+/** "CyberSIO (cybersio)" — the label used in the role / profile forms. */
+export const getProductLabel = (product) => {
+    if (!product) return '';
+    const { name, code } = product;
+    if (name && code) return `${name} (${code})`;
+    return name || code || '';
+};
+
+export const getCreatedAt = (row) =>
+    row?.createdAt ?? row?.created_at ?? row?.createdOn ?? row?.created ?? null;
+
+export const getUpdatedAt = (row) =>
+    row?.updatedAt ?? row?.updated_at ?? row?.updatedOn ?? row?.updated ?? null;
+
+/** dd/mm/yyyy, hh:mm:ss — matches the platform date format. */
+export const formatDateTime = (value) => {
+    if (!value) return '-';
+
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '-';
+
+    const datePart = date.toLocaleDateString('en-GB', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    });
+    const timePart = date.toLocaleTimeString('en-GB', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+    });
+
+    return `${datePart}, ${timePart}`;
+};
+
+export const getStatus = (row) => row?.status ?? row?.state ?? 'active';
+
+export const isActive = (row) => String(getStatus(row)).toLowerCase() === 'active';
+
+/** System roles are platform provided; everything else is a custom role. */
+export const getRoleType = (row) => {
+    const type = row?.type ?? row?.roleType ?? row?.origin;
+    if (type) return String(type).toLowerCase() === 'system' ? 'System' : 'Custom';
+    return row?.isSystem === true || row?.is_system === true ? 'System' : 'Custom';
+};
+
+export const getTenantLabel = (row) => {
+    const tenant = row?.tenant ?? row?.tenantName ?? row?.tenant_name ?? row?.tenantId ?? row?.tenant_id;
+    if (tenant && typeof tenant === 'object') return tenant.name ?? tenant.code ?? '-';
+    return tenant || 'Platform';
+};
+
+export const getDescription = (row) => row?.description ?? '';
+
+/** "cybersio.ai_soc.read" */
+export const getPermissionCode = (permission) => {
+    if (!permission) return '';
+    if (permission.permission_key) return permission.permission_key;
+    if (permission.permissionKey) return permission.permissionKey;
+    if (permission.code) return permission.code;
+
+    const product = permission.productCode ?? permission.product_code ?? getProduct(permission).code ?? '';
+    const resource = permission.resourceCode ?? permission.resource_code ?? '';
+    const action = permission.actionCode ?? permission.action_code ?? '';
+
+    return [product, resource, action].filter(Boolean).join('.');
+};
+
+export const getResourceName = (permission) =>
+    permission?.resourceName ?? permission?.resource_name ?? permission?.resourceCode ?? permission?.resource_code ?? '';
+
+export const getResourceCode = (permission) =>
+    permission?.resourceCode ?? permission?.resource_code ?? '';
+
+export const getActionCode = (permission) =>
+    permission?.actionCode ?? permission?.action_code ?? '';
+
+export const isPermissionEnabled = (permission) => {
+    const enabled = permission?.isEnabled ?? permission?.is_enabled ?? permission?.enabled;
+    if (enabled === undefined) return isActive(permission);
+    return enabled === true || enabled === 'true';
+};
+
+/** Permission ids assigned to a role — accepts ids or embedded permission objects. */
+export const getPermissionIds = (row) =>
+    asArray(row?.permissionIds ?? row?.permissions).map((permission) =>
+        typeof permission === 'string' ? permission : permission?.id
+    ).filter(Boolean);
+
+/** Role ids assigned to a profile. */
+export const getRoleIds = (row) =>
+    asArray(row?.roleIds ?? row?.roles).map((role) =>
+        typeof role === 'string' ? role : role?.id
+    ).filter(Boolean);
+
+/** User ids assigned to a profile. */
+export const getUserIds = (row) =>
+    asArray(row?.userIds ?? row?.users).map((user) =>
+        typeof user === 'string' ? user : user?.id
+    ).filter(Boolean);
+
+/** Roles embedded on a profile row (when the API returns them expanded). */
+export const getEmbeddedRoles = (row) =>
+    asArray(row?.roles).filter((role) => role && typeof role === 'object');
+
+/** Users embedded on a profile row (when the API returns them expanded). */
+export const getEmbeddedUsers = (row) =>
+    asArray(row?.users).filter((user) => user && typeof user === 'object');
+
+export const getUserDisplayName = (user) =>
+    user?.displayName ?? user?.fullName ?? user?.full_name ?? user?.username ?? user?.name ?? '-';
+
+export const getUserEmail = (user) => user?.email ?? '';
+
+export const initialsOf = (name) =>
+    String(name ?? '?')
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((part) => part.charAt(0).toUpperCase())
+        .join('') || '?';

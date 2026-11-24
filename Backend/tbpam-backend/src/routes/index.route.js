@@ -12,6 +12,7 @@ import { registerSwaggerRoutes } from "../swagger/router.js";
 import { commandRequestController } from "../controllers/commandRequestController.js";
 import { adConfigurationController } from "../controllers/adConfigurationController.js";
 import { scannerController } from "../controllers/scannerController.js";
+import { permissionController } from "../controllers/permissionController.js";
 import { syslogConfigurationController } from "../controllers/syslogConfigurationController.js";
 import { syncSyslogOnStartup } from "../services/syslogConfigurationService.js";
 import { startCommandLogSyncOnStartup } from "../services/commandLogService.js";
@@ -116,6 +117,10 @@ router.get("/users/:id", controller.getUser);
 router.get("/users/:id/permissions", controller.getUserPermissions);
 router.get("/users/:id/effective-permissions", controller.getUserEffectivePermissions);
 router.delete("/users/:id", controller.deleteUser);
+
+// Permission catalog — read-only. The catalog is seeded from the CyberSIO
+// identity service on every backend restart (services/permissionCatalogService.js).
+router.get("/permissions", permissionController.listPermissions);
 
 router.get("/groups", controller.groups);
 router.post("/groups", controller.createGroup);
