@@ -1,14 +1,15 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '@tb/cybersio-platform-shared';
 import { IdCard, Pencil, Trash2, Users, ShieldCheck } from 'lucide-react';
 import { PAM_BACKEND_API } from '../../constants/pam_backend_api';
-import { iamGet, unwrapData } from '../../utils/iamApi';
+import { iamGet, iamGetById, unwrapData } from '../../utils/iamApi';
 import {
     formatDateTime,
     getCreatedAt,
     getDescription,
     getEmbeddedRoles,
     getEmbeddedUsers,
+    getExtraFields,
     getProduct,
     getRoleIds,
     getUpdatedAt,
@@ -24,70 +25,138 @@ const SectionLabel = ({ children }) => (
     </p>
 );
 
-/** Read-only profile summary — mirrors the CyberSIO IAM profile detail view. */
+/**
+ * Fields the modal already renders — everything else (status, tenant, type, …)
+ * is listed under "Additional details" so no data from the by-id endpoint is
+ * hidden.
+ */
+const HANDLED_FIELDS = [
+    'name',
+    'description',
+    'product',
+    'productId',
+    'product_id',
+    'productName',
+    'product_name',
+    'productCode',
+    'product_code',
+    'createdAt',
+    'created_at',
+    'createdOn',
+    'created',
+    'updatedAt',
+    'updated_at',
+    'updatedOn',
+    'updated',
+    'roles',
+    'roleIds',
+    'users',
+    'userIds',
+];
+
+/**
+ * Read-only profile summary.
+ *
+ * The list row only carries a trimmed profile, so the full record is fetched
+ * with `GET /v2/api/profiles/{id}` whenever the modal opens — that is what
+ * fills the view (and the edit form, which refetches by id as well).
+ */
 const ProfileDetailModal = ({ isOpen, onClose, profile, onEdit, onDelete }) => {
+    const [detail, setDetail] = useState(null);
+    const [detailError, setDetailError] = useState(null);
     const [roles, setRoles] = useState([]);
     const [users, setUsers] = useState([]);
     const [loading, setLoading] = useState(false);
 
+    /* Fallback row used when the by-id call fails — kept in a ref so the
+       effect below stays keyed on the profile id alone. */
+    const profileRef = useRef(profile);
+    profileRef.current = profile;
+
     useEffect(() => {
-        if (!isOpen || !profile) return;
+        if (!isOpen || !profile?.id) return undefined;
 
         let cancelled = false;
+        setDetail(null);
+        setDetailError(null);
+        setRoles([]);
+        setUsers([]);
         setLoading(true);
 
-        const loadRoles = async () => {
-            const embedded = getEmbeddedRoles(profile);
-            if (embedded.length > 0) return embedded;
+        const load = async () => {
+            let record = null;
 
-            const results = await Promise.all(
-                getRoleIds(profile).map((id) =>
-                    iamGet(PAM_BACKEND_API.IAM_ROLE(id))
-                        .then((response) => unwrapData(response))
-                        .catch(() => null)
-                )
-            );
-            return results.filter(Boolean);
-        };
+            try {
+                record = await iamGetById(PAM_BACKEND_API.IAM_PROFILE, profile.id);
+            } catch (error) {
+                if (!cancelled) setDetailError(error);
+            }
 
-        const loadUsers = async () => {
-            const embedded = getEmbeddedUsers(profile);
-            if (embedded.length > 0) return embedded;
+            if (cancelled) return;
 
-            const results = await Promise.all(
-                getUserIds(profile).map((id) =>
-                    iamGet(PAM_BACKEND_API.IAM_USER(id))
-                        .then((response) => unwrapData(response))
-                        .catch(() => null)
-                )
-            );
-            return results.filter(Boolean);
-        };
+            setDetail(record);
 
-        Promise.all([loadRoles(), loadUsers()])
-            .then(([loadedRoles, loadedUsers]) => {
+            const source = record ?? profileRef.current;
+
+            /* Roles / users come embedded with the detail record when the API
+               expands them — otherwise each one is fetched by id. */
+            const loadRoles = async () => {
+                const embedded = getEmbeddedRoles(source);
+                if (embedded.length > 0) return embedded;
+
+                const results = await Promise.all(
+                    getRoleIds(source).map((id) =>
+                        iamGet(PAM_BACKEND_API.IAM_ROLE(id))
+                            .then((response) => unwrapData(response))
+                            .catch(() => null)
+                    )
+                );
+                return results.filter(Boolean);
+            };
+
+            const loadUsers = async () => {
+                const embedded = getEmbeddedUsers(source);
+                if (embedded.length > 0) return embedded;
+
+                const results = await Promise.all(
+                    getUserIds(source).map((id) =>
+                        iamGet(PAM_BACKEND_API.IAM_USER(id))
+                            .then((response) => unwrapData(response))
+                            .catch(() => null)
+                    )
+                );
+                return results.filter(Boolean);
+            };
+
+            try {
+                const [loadedRoles, loadedUsers] = await Promise.all([loadRoles(), loadUsers()]);
                 if (cancelled) return;
                 setRoles(loadedRoles);
                 setUsers(loadedUsers);
-            })
-            .finally(() => {
+            } finally {
                 if (!cancelled) setLoading(false);
-            });
+            }
+        };
+
+        load();
 
         return () => {
             cancelled = true;
         };
-    }, [isOpen, profile]);
+    }, [isOpen, profile?.id]);
 
-    const product = useMemo(() => getProduct(profile), [profile]);
+    const record = detail ?? profile;
+
+    const product = useMemo(() => getProduct(record), [record]);
+    const extraFields = useMemo(() => getExtraFields(record, HANDLED_FIELDS), [record]);
 
     if (!profile) return null;
 
-    const description = getDescription(profile);
+    const description = getDescription(record);
 
     return (
         <Modal
-            title={`${profile?.name ?? 'Profile'} · Profile`}
+            title={`${record?.name ?? 'Profile'} · Profile`}
             isOpen={isOpen}
             onClose={onClose}
             size="lg"
@@ -100,7 +169,7 @@ const ProfileDetailModal = ({ isOpen, onClose, profile, onEdit, onDelete }) => {
                     </span>
                     <div className="min-w-0">
                         <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-                            {profile?.name ?? '-'}
+                            {record?.name ?? '-'}
                         </h3>
                         <p className="text-sm text-gray-500 dark:text-gray-400">
                             {description || 'No description.'}
@@ -120,13 +189,19 @@ const ProfileDetailModal = ({ isOpen, onClose, profile, onEdit, onDelete }) => {
                     </div>
                 </div>
 
+                {detailError && (
+                    <p className="rounded-lg bg-amber-500/10 px-4 py-2 text-sm text-amber-600 ring-1 ring-inset ring-amber-500/30 dark:text-amber-300">
+                        Could not load the full profile record — showing the list data instead.
+                    </p>
+                )}
+
                 {/* Actions */}
                 <div className="flex gap-2">
-                    <button className="btn btn-outline" onClick={() => onEdit?.(profile)}>
+                    <button className="btn btn-outline" onClick={() => onEdit?.(record)}>
                         <Pencil className="h-4 w-4" />
                         Edit profile
                     </button>
-                    <button className="btn btn-outline text-red-500" onClick={() => onDelete?.(profile)}>
+                    <button className="btn btn-outline text-red-500" onClick={() => onDelete?.(record)}>
                         <Trash2 className="h-4 w-4" />
                         Delete
                     </button>
@@ -223,16 +298,33 @@ const ProfileDetailModal = ({ isOpen, onClose, profile, onEdit, onDelete }) => {
                     <div>
                         <SectionLabel>Created</SectionLabel>
                         <p className="text-sm text-gray-800 dark:text-gray-200">
-                            {formatDateTime(getCreatedAt(profile))}
+                            {formatDateTime(getCreatedAt(record))}
                         </p>
                     </div>
                     <div>
                         <SectionLabel>Updated</SectionLabel>
                         <p className="text-sm text-gray-800 dark:text-gray-200">
-                            {formatDateTime(getUpdatedAt(profile))}
+                            {formatDateTime(getUpdatedAt(record))}
                         </p>
                     </div>
                 </div>
+
+                {/* Anything else the by-id endpoint returned */}
+                {extraFields.length > 0 && (
+                    <div className="rounded-xl border border-gray-200 bg-white/40 p-4 dark:border-gray-800 dark:bg-gray-950/30">
+                        <SectionLabel>Additional details</SectionLabel>
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                            {extraFields.map((field) => (
+                                <div key={field.key}>
+                                    <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                                        {field.label}
+                                    </p>
+                                    <p className="text-sm text-gray-800 dark:text-gray-200">{field.value}</p>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
             </div>
         </Modal>
     );

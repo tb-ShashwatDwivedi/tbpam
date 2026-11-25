@@ -82,17 +82,53 @@ export const extractPermissionRows = (payload) => {
     return [];
 };
 
-export const normalizePermission = (raw = {}) => ({
-    id: raw.id ?? null,
-    permission_key: raw.permission_key ?? raw.permissionKey ?? '',
-    description: raw.description ?? '',
-    is_enabled: raw.is_enabled ?? raw.isEnabled ?? raw.enabled ?? true,
-    product_code: raw.product_code ?? raw.productCode ?? '',
-    product_name: raw.product_name ?? raw.productName ?? '',
-    resource_code: raw.resource_code ?? raw.resourceCode ?? '',
-    resource_name: raw.resource_name ?? raw.resourceName ?? '',
-    action_code: raw.action_code ?? raw.actionCode ?? '',
-});
+const CORE_RESOURCE = 'tbpamcore';
+
+/** Catalog name for the core system permissions. The old resource name is not stored. */
+const asCoreResource = (code) => (code === 'guacamole' ? CORE_RESOURCE : code);
+
+export const normalizePermission = (raw = {}) => {
+    const product_code = raw.product_code ?? raw.productCode ?? '';
+    const resource_code = asCoreResource(raw.resource_code ?? raw.resourceCode ?? raw.resource ?? '');
+    const action_code = raw.action_code ?? raw.actionCode ?? '';
+    const derived = product_code && resource_code && action_code
+        ? `${product_code}.${resource_code}.${action_code}`
+        : '';
+    const incoming = raw.permission_key ?? raw.permissionKey ?? '';
+    const permission_key = incoming.startsWith('tbpam.guacamole.')
+        ? `tbpam.${CORE_RESOURCE}.${incoming.slice('tbpam.guacamole.'.length)}`
+        : (incoming || derived);
+    let description = raw.description ?? '';
+    if (/guacamole/i.test(description)) description = permission_key || derived;
+
+    return {
+        permission_key,
+        description,
+        is_enabled: raw.is_enabled ?? raw.isEnabled ?? raw.enabled ?? true,
+        product_code,
+        product_name: raw.product_name ?? raw.productName ?? '',
+        resource_code,
+        resource_name: asCoreResource(raw.resource_name ?? raw.resourceName ?? resource_code),
+        action_code,
+    };
+};
+
+/** The file stores the seed fields. The key is derived, never stored. */
+const toCatalogFilePermission = (permission) => {
+    const resource_code = asCoreResource(permission.resource_code);
+    return {
+        product_code: permission.product_code,
+        resource_code,
+        resource: resource_code,
+        resource_name: asCoreResource(permission.resource_name || resource_code),
+        action_code: permission.action_code,
+        description: /guacamole/i.test(permission.description || '')
+            ? `${permission.product_code}.${resource_code}.${permission.action_code}`
+            : (permission.description || ''),
+        is_enabled: permission.is_enabled ?? true,
+        product_name: permission.product_name || '',
+    };
+};
 
 /**
  * Fetch the full catalog from the CyberSIO identity service.
@@ -182,7 +218,7 @@ export const writeCatalogFile = (permissions = [], meta = {}) => {
         product_name: 'tbPAM',
         count: owned.length,
         ...meta,
-        permissions: owned,
+        permissions: owned.map(toCatalogFilePermission),
     };
 
     try {
@@ -238,9 +274,47 @@ export const readCatalogFile = () => {
  * Permissions that already exist come back in `errors`; created ones in
  * `created`. Either way the local catalog file is the source of truth.
  */
+/**
+ * Permissions that must always exist in the identity service.
+ *
+ * `tbpamcore.administer` / `tbpamcore.audit` are the system permissions.
+ * The rest are the page permissions for the management screens that have no
+ * catalog entry of their own — without them those pages can only be gated by
+ * the identity service's own baseline grants, which tbPAM cannot revoke.
+ */
+const CORE_PAGE_PERMISSIONS = [
+    { resource_code: 'roles', action_code: 'read' },
+    { resource_code: 'roles', action_code: 'update' },
+    { resource_code: 'permissions', action_code: 'read' },
+    { resource_code: 'profiles', action_code: 'read' },
+    { resource_code: 'profiles', action_code: 'update' },
+];
+
+const requiredPermission = (resource_code, action_code) => ({
+    product_code: 'tbpam',
+    resource_code,
+    resource: resource_code,
+    resource_name: resource_code,
+    action_code,
+    description: `tbpam.${resource_code}.${action_code}`,
+});
+
 export const pushPermissionCatalog = async ({ trigger = 'backend-restart' } = {}) => {
     const file = readCatalogFile();
-    const permissions = (file?.permissions || []).filter(
+    const required = [
+        requiredPermission('tbpamcore', 'administer'),
+        requiredPermission('tbpamcore', 'audit'),
+        ...CORE_PAGE_PERMISSIONS.map(({ resource_code, action_code }) =>
+            requiredPermission(resource_code, action_code)
+        ),
+    ];
+    const identity = (permission) => [
+        String(permission.product_code || '').toLowerCase(),
+        permission.resource_code,
+        permission.action_code,
+    ].join('.');
+    const seen = new Set((file?.permissions || []).map(identity));
+    const permissions = [...required.filter((permission) => !seen.has(identity(permission))), ...(file?.permissions || [])].filter(
         (permission) =>
             String(permission.product_code || '').toLowerCase() === OWNED_PRODUCT_CODE &&
             permission.resource_code &&
@@ -267,13 +341,19 @@ export const pushPermissionCatalog = async ({ trigger = 'backend-restart' } = {}
 
     for (let index = 0; index < chunks.length; index += 1) {
         const body = {
-            permissions: chunks[index].map((permission) => ({
-                productCode: permission.product_code,
-                resourceCode: permission.resource_code,
-                actionCode: permission.action_code,
-                resourceName: permission.resource_name || permission.resource_code,
-                description: permission.description || permission.permission_key,
-            })),
+            permissions: chunks[index].map((permission) => {
+                const resourceCode = asCoreResource(permission.resource_code);
+                return {
+                    productCode: permission.product_code,
+                    resourceCode,
+                    resource: resourceCode,
+                    resourceName: asCoreResource(permission.resource_name || resourceCode),
+                    actionCode: permission.action_code,
+                    description: /guacamole/i.test(permission.description || '')
+                        ? `${permission.product_code}.${resourceCode}.${permission.action_code}`
+                        : (permission.description || ''),
+                };
+            }),
         };
 
         const startedAt = Date.now();

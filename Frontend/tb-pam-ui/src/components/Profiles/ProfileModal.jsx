@@ -4,7 +4,7 @@ import { toast } from 'react-hot-toast';
 import MultiSelectField from '../Common/MultiSelectField';
 import useIamMeta from '../../hooks/useIamMeta';
 import { PAM_BACKEND_API } from '../../constants/pam_backend_api';
-import { iamGet, iamPatch, iamPost, normalizeList } from '../../utils/iamApi';
+import { iamGet, iamGetById, iamPatch, iamPost, normalizeList } from '../../utils/iamApi';
 import { parseErrorMessage } from '../../utils/errorHandler';
 import {
     findPamProduct,
@@ -41,6 +41,9 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
     const [optionsLoading, setOptionsLoading] = useState(false);
     const [errors, setErrors] = useState({});
     const [processing, setProcessing] = useState(false);
+
+    /* Full profile record from `GET /v2/api/profiles/{id}` (edit mode only). */
+    const [detail, setDetail] = useState({ record: null, loaded: false, error: null });
 
     /* Load the role + user pickers. */
     const loadRoleOptions = useCallback(async () => {
@@ -84,33 +87,65 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
         loadUserOptions();
     }, [isOpen, loadRoleOptions, loadUserOptions]);
 
+    /* Load the full profile record so the edit form is filled from the API
+       instead of the trimmed list row. */
+    useEffect(() => {
+        if (!isOpen) return undefined;
+
+        if (!isEdit || !profile?.id) {
+            setDetail({ record: null, loaded: true, error: null });
+            return undefined;
+        }
+
+        let cancelled = false;
+        setDetail({ record: null, loaded: false, error: null });
+
+        iamGetById(PAM_BACKEND_API.IAM_PROFILE, profile.id)
+            .then((record) => {
+                if (!cancelled) setDetail({ record, loaded: true, error: null });
+            })
+            .catch((error) => {
+                if (!cancelled) setDetail({ record: null, loaded: true, error });
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [isOpen, isEdit, profile?.id]);
+
     /* Seed the form (create / edit). */
     useEffect(() => {
         if (!isOpen) return;
 
+        /* In edit mode wait for the by-id record, so the form is seeded with
+           the complete profile. */
+        if (isEdit && !detail.loaded) return;
+
         const pamProductId = findPamProduct(products)?.id ?? '';
+        const source = isEdit ? (detail.record ?? profile) : null;
+
         if (isEdit) {
             setFormValues({
-                name: profile?.name ?? '',
+                name: source?.name ?? '',
                 productId: pamProductId,
-                description: profile?.description ?? '',
+                description: source?.description ?? '',
             });
 
-            const embeddedRoles = getEmbeddedRoles(profile);
+            const embeddedRoles = getEmbeddedRoles(source);
             setSelectedRoles(
                 embeddedRoles.length > 0
                     ? embeddedRoles.map((role) => ({ value: role?.id, label: role?.name }))
-                    : getRoleIds(profile).map((id) => ({ value: id, label: id }))
+                    : getRoleIds(source).map((id) => ({ value: id, label: id }))
             );
 
-            const embeddedUsers = getEmbeddedUsers(profile);
+            const embeddedUsers = getEmbeddedUsers(source);
             setSelectedUsers(
                 embeddedUsers.length > 0
                     ? embeddedUsers.map((user) => ({
                           value: user?.id,
                           label: getUserDisplayName(user),
                       }))
-                    : getUserIds(profile).map((id) => ({ value: id, label: id }))
+                    : getUserIds(source).map((id) => ({ value: id, label: id }))
             );
         } else {
             setFormValues({
@@ -125,7 +160,7 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
         /* `products` is intentionally not a dependency — it loads async and would
            otherwise wipe whatever the user already typed. */
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isOpen, profile, isEdit]);
+    }, [isOpen, detail, profile, isEdit]);
 
     useEffect(() => {
         const pamProductId = findPamProduct(products)?.id;
@@ -203,12 +238,18 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
 
     return (
         <Modal
-            title={isEdit ? `Edit ${profile?.name ?? 'profile'}` : 'Create profile'}
+            title={isEdit ? `Edit ${detail.record?.name ?? profile?.name ?? 'profile'}` : 'Create profile'}
             isOpen={isOpen}
             onClose={onClose}
             size="lg"
         >
             <div className="space-y-4">
+                {isEdit && !detail.loaded ? (
+                    <p className="py-6 text-center text-sm text-gray-500 dark:text-gray-400">
+                        Loading profile…
+                    </p>
+                ) : (
+                    <>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <FormInput
                         label="Name"
@@ -254,11 +295,23 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
                     onSearch={(term) => loadUserOptions(term)}
                 />
 
+                {detail.error && (
+                    <p className="rounded-lg bg-amber-500/10 px-4 py-2 text-sm text-amber-600 ring-1 ring-inset ring-amber-500/30 dark:text-amber-300">
+                        Could not load the full profile record — editing the list data instead.
+                    </p>
+                )}
+                    </>
+                )}
+
                 <div className="flex justify-end gap-2 border-t border-gray-200 pt-4 dark:border-gray-700">
                     <button className="btn btn-secondary" onClick={onClose} disabled={processing}>
                         Cancel
                     </button>
-                    <button className="btn btn-primary" onClick={handleSubmit} disabled={processing}>
+                    <button
+                        className="btn btn-primary"
+                        onClick={handleSubmit}
+                        disabled={processing || (isEdit && !detail.loaded)}
+                    >
                         {processing ? 'Saving…' : isEdit ? 'Save changes' : 'Create profile'}
                     </button>
                 </div>

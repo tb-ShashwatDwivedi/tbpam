@@ -1,5 +1,6 @@
 import { TBPAM_TOKEN } from "../constants/constant.js";
 import { getCurrentUser, validatePamSessionToken } from "../helpers/apiHelperFunction.js";
+import { syncCorePermissionsSoon } from "../services/guacamoleRbacSync.js";
 
 const COOKIE_TOKEN_NAMES = new Set(['tbpam_token', 'pam_token', 'access_token', 'guacamole-token']);
 
@@ -68,6 +69,12 @@ export const authenticate = async (req, res, next) => {
                 username: 'unknown',
                 source_ip: req.headers['x-forwarded-for'] || req.ip || req.connection?.remoteAddress || 'unknown',
             };
+        }
+
+        try {
+            await syncCorePermissionsSoon(req.pam_current_user?.username);
+        } catch (syncError) {
+            console.warn('[authenticate] Core permission sync failed:', syncError.message);
         }
 
         next();

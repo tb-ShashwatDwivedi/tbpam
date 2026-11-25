@@ -117,6 +117,21 @@ describe('permissionCatalogService', () => {
             expect(permission.is_enabled).toBe(true);
         });
 
+        it('stores the core resource name instead of the old one', () => {
+            const permission = normalizePermission({
+                permission_key: 'tbpam.guacamole.create_user',
+                description: 'tbpam.guacamole.create_user',
+                product_code: 'tbpam',
+                resource_code: 'guacamole',
+                resource_name: 'guacamole',
+                action_code: 'create_user',
+            });
+            expect(permission.resource_code).toBe('tbpamcore');
+            expect(permission.permission_key).toBe('tbpam.tbpamcore.create_user');
+            expect(permission.description).toBe('tbpam.tbpamcore.create_user');
+            expect(JSON.stringify(permission)).not.toContain('guacamole');
+        });
+
         it('accepts camelCase input', () => {
             const permission = normalizePermission({
                 permissionKey: 'tbpam.users.read',
@@ -188,8 +203,12 @@ describe('permissionCatalogService', () => {
             expect(written.ok).toBe(true);
             expect(fs.existsSync(catalogFile)).toBe(true);
 
+            const onDisk = JSON.parse(fs.readFileSync(catalogFile, 'utf8'));
+            expect(onDisk.permissions[0]).not.toHaveProperty('id');
+            expect(onDisk.permissions[0]).not.toHaveProperty('permission_key');
+
             const read = readCatalogFile();
-            // Only this product's permissions are persisted.
+            // Only this product's permissions are persisted. The key is derived on read.
             expect(read.permissions).toHaveLength(2);
             expect(read.permissions[0].permission_key).toBe('tbpam.accounts.read');
             expect(read.seededAt).toBeTruthy();
@@ -238,9 +257,45 @@ describe('permissionCatalogService', () => {
             const pushCall = cybersioV2Request.mock.calls.at(-1)[0];
             expect(pushCall.method).toBe('POST');
             expect(pushCall.path).toBe(PERMISSIONS_BATCH_PATH);
-            expect(pushCall.body.permissions).toHaveLength(2);
-            expect(pushCall.body.permissions[0]).toEqual(
-                expect.objectContaining({ productCode: 'tbpam', resourceCode: 'accounts', actionCode: 'read' })
+            expect(pushCall.body.permissions).toHaveLength(9);
+            expect(pushCall.body.permissions[0]).toEqual({
+                productCode: 'tbpam',
+                resourceCode: 'tbpamcore',
+                resource: 'tbpamcore',
+                resourceName: 'tbpamcore',
+                actionCode: 'administer',
+                description: 'tbpam.tbpamcore.administer',
+            });
+            expect(pushCall.body.permissions[1]).toEqual(
+                expect.objectContaining({ productCode: 'tbpam', resourceCode: 'tbpamcore', actionCode: 'audit' })
+            );
+            expect(pushCall.body.permissions[0]).not.toHaveProperty('id');
+            expect(pushCall.body.permissions[0]).not.toHaveProperty('permissionKey');
+            expect(pushCall.body.permissions[0]).not.toHaveProperty('permission_key');
+            /* The management-page permissions are always seeded, so they can be
+               granted from the Roles screen. */
+            for (const [resourceCode, actionCode] of [
+                ['roles', 'read'],
+                ['roles', 'update'],
+                ['permissions', 'read'],
+                ['profiles', 'read'],
+                ['profiles', 'update'],
+            ]) {
+                expect(pushCall.body.permissions).toEqual(
+                    expect.arrayContaining([
+                        expect.objectContaining({
+                            productCode: 'tbpam',
+                            resourceCode,
+                            actionCode,
+                            description: `tbpam.${resourceCode}.${actionCode}`,
+                        }),
+                    ])
+                );
+            }
+            expect(pushCall.body.permissions).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({ productCode: 'tbpam', resourceCode: 'accounts', actionCode: 'read' }),
+                ])
             );
         });
 

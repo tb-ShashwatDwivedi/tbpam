@@ -22,6 +22,25 @@ export const buildSystemPermissionPatch = (original = [], current = []) => {
   return payload;
 };
 
+/**
+ * Role spellings that mean "administrator" / "auditor".
+ *
+ * GET /users returns the role as a display label (`Administrator` / `Auditor`)
+ * while the PATCH payload uses the raw system permission codes
+ * (`ADMINISTER` / `AUDIT`). Both spellings are accepted here.
+ */
+const ADMIN_ROLE_TOKENS = ['administrator', 'admin', 'administer'];
+const AUDIT_ROLE_TOKENS = ['auditor', 'audit'];
+
+/** Map the GET /users role field to permission values used on PATCH. */
+export const roleFieldToSystemPermissions = (role) => {
+  const normalized = String(role || 'USER').trim().toLowerCase();
+  const perms = [];
+  if (ADMIN_ROLE_TOKENS.includes(normalized)) perms.push(SYSTEM_PERMISSIONS.ADMINISTER);
+  if (AUDIT_ROLE_TOKENS.includes(normalized)) perms.push(SYSTEM_PERMISSIONS.AUDIT);
+  return perms;
+};
+
 export const getUserRoleLabel = (roleOrPermissions) => {
   if (Array.isArray(roleOrPermissions)) {
     const labels = [];
@@ -34,19 +53,10 @@ export const getUserRoleLabel = (roleOrPermissions) => {
     return labels.length ? labels.join(', ') : 'User';
   }
 
-  const role = String(roleOrPermissions || 'USER').toUpperCase();
-  if (role === 'ADMINISTER') return 'Administrator';
-  if (role === 'AUDIT') return 'Auditor';
+  const perms = roleFieldToSystemPermissions(roleOrPermissions);
+  if (perms.includes(SYSTEM_PERMISSIONS.ADMINISTER)) return 'Administrator';
+  if (perms.includes(SYSTEM_PERMISSIONS.AUDIT)) return 'Auditor';
   return 'User';
-};
-
-/** Map future GET /users role field to permission values used on PATCH. */
-export const roleFieldToSystemPermissions = (role) => {
-  const normalized = String(role || 'USER').toUpperCase();
-  const perms = [];
-  if (normalized === 'ADMINISTER') perms.push(SYSTEM_PERMISSIONS.ADMINISTER);
-  if (normalized === 'AUDIT') perms.push(SYSTEM_PERMISSIONS.AUDIT);
-  return perms;
 };
 
 /**
@@ -89,10 +99,10 @@ export const parseRoleToSystemPermissions = (roleValue) => {
 
   parts.forEach((part) => {
     if (part === 'user') return;
-    if (['administrator', 'admin', 'administer'].includes(part)) {
+    if (ADMIN_ROLE_TOKENS.includes(part)) {
       perms.add(SYSTEM_PERMISSIONS.ADMINISTER);
     }
-    if (['auditor', 'audit'].includes(part)) {
+    if (AUDIT_ROLE_TOKENS.includes(part)) {
       perms.add(SYSTEM_PERMISSIONS.AUDIT);
     }
   });

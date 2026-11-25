@@ -4,7 +4,6 @@ import {
 import toast from "react-hot-toast";
 import { getApiData, patchApiData } from "../../utils/api_new";
 import { parseErrorMessage } from "../../utils/errorHandler";
-import ActionsSelector from "./ActionsSelector";
 import { PAM_BACKEND_API } from "../../constants/pam_backend_api";
 import { useState, useEffect, useRef } from "react";
 
@@ -224,20 +223,6 @@ const CreateAssetPermission = ({ setReload }) => {
       }
     });
 
-    const currentSysPerms = formValues.systemActions;
-    const originalSysPerms = originalData.systemActions;
-
-    originalSysPerms.forEach((perm) => {
-      if (!currentSysPerms.includes(perm)) {
-        payload.push({ op: "remove", path: "/systemPermissions", value: perm });
-      }
-    });
-    currentSysPerms.forEach((perm) => {
-      if (!originalSysPerms.includes(perm)) {
-        payload.push({ op: "add", path: "/systemPermissions", value: perm });
-      }
-    });
-
     return payload;
   };
 
@@ -353,11 +338,6 @@ const CreateAssetPermission = ({ setReload }) => {
           onSearch={setAssetSearch}
           onLoadMore={loadMoreAssets}
           onChange={(v) => setFormValues((p) => ({ ...p, assets: v }))}
-        />
-
-        <ActionsSelector
-          selected={formValues.systemActions}
-          onChange={(v) => setFormValues((p) => ({ ...p, systemActions: v }))}
         />
 
         <div className="flex justify-end gap-2 pt-4">

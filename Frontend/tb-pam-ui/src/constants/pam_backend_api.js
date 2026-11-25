@@ -99,7 +99,7 @@ export const PAM_BACKEND_API = {
     DELETE_CLOUD: `/v1/tbpam/cloud`,
     EDIT_CLOUD: (cloud_id) => `/v1/tbpam/cloud/${cloud_id}`,
     WEBS: `/v1/tbpam/webs`,
-    DELETE_WEB: `/v1/tbpam/web`,
+        DELETE_WEB: `/v1/tbpam/web`,
     EDIT_WEB: (web_id) => `/v1/tbpam/web/${web_id}`,
     ACCOUNTS: `/v1/tbpam/general-accounts`,
     DELETE_ACCOUNT: `/v1/tbpam/general-account`,

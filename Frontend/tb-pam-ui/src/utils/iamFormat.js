@@ -115,6 +115,52 @@ export const getPermissionIds = (row) =>
         typeof permission === 'string' ? permission : permission?.id
     ).filter(Boolean);
 
+/** Permission objects embedded on a role (when the API returns them expanded). */
+export const getEmbeddedPermissions = (row) =>
+    asArray(row?.permissions).filter((permission) => permission && typeof permission === 'object');
+
+/** "createdAt" -> "Created At", "is_system" -> "Is System" */
+export const humanizeKey = (key) =>
+    String(key ?? '')
+        .replace(/[_-]+/g, ' ')
+        .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+        .join(' ');
+
+const formatExtraValue = (value) => {
+    if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+    return String(value);
+};
+
+/**
+ * Every scalar field of a record the modal does not already render.
+ *
+ * The list endpoints return a trimmed row; the by-id endpoint returns the full
+ * record. Anything extra it carries (type, origin, owner, …) is rendered here
+ * so the view modal really shows "all data" without hardcoding every field.
+ */
+export const getExtraFields = (record, handled = []) => {
+    if (!record || typeof record !== 'object') return [];
+
+    const handledKeys = new Set(handled.map((key) => String(key).toLowerCase()));
+
+    return Object.entries(record)
+        .filter(([key, value]) => {
+            if (handledKeys.has(key.toLowerCase())) return false;
+            if (value === null || value === undefined || value === '') return false;
+            /* Arrays / nested objects are rendered in their own sections. */
+            return typeof value !== 'object';
+        })
+        .map(([key, value]) => ({
+            key,
+            label: humanizeKey(key),
+            value: formatExtraValue(value),
+        }));
+};
+
 /** Role ids assigned to a profile. */
 export const getRoleIds = (row) =>
     asArray(row?.roleIds ?? row?.roles).map((role) =>

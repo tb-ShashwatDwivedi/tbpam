@@ -5,9 +5,11 @@ import SelectField from '../Common/SelectField';
 import MultiSelectField from '../Common/MultiSelectField';
 import useIamMeta from '../../hooks/useIamMeta';
 import { PAM_BACKEND_API } from '../../constants/pam_backend_api';
-import { iamGet, iamPatch, iamPost, normalizeList } from '../../utils/iamApi';
+import { iamGet, iamGetById, iamPatch, iamPost, normalizeList } from '../../utils/iamApi';
 import { parseErrorMessage } from '../../utils/errorHandler';
 import { findPamProduct, getPermissionCode, getPermissionIds, PAM_PRODUCT_CODE } from '../../utils/iamFormat';
+
+const ADMINISTER_KEY = 'tbpam.tbpamcore.administer';
 
 const STATUS_OPTIONS = [
     { value: 'active', label: 'Active' },
@@ -37,6 +39,9 @@ const RoleModal = ({ isOpen, onClose, role, onSuccess }) => {
     const [errors, setErrors] = useState({});
     const [processing, setProcessing] = useState(false);
 
+    /* Full role record from `GET /v2/api/roles/{id}` (edit mode only). */
+    const [detail, setDetail] = useState({ record: null, loaded: false, error: null });
+
     const permissionOptions = useMemo(
         () =>
             permissions
@@ -57,19 +62,53 @@ const RoleModal = ({ isOpen, onClose, role, onSuccess }) => {
         [permissionIds, permissionOptions]
     );
 
+    /* Load the full role record so the edit form is filled from the API
+       instead of the trimmed list row. */
+    useEffect(() => {
+        if (!isOpen) return undefined;
+
+        if (!isEdit || !role?.id) {
+            setDetail({ record: null, loaded: true, error: null });
+            return undefined;
+        }
+
+        let cancelled = false;
+        setDetail({ record: null, loaded: false, error: null });
+
+        iamGetById(PAM_BACKEND_API.IAM_ROLE, role.id)
+            .then((record) => {
+                if (!cancelled) setDetail({ record, loaded: true, error: null });
+            })
+            .catch((error) => {
+                if (!cancelled) setDetail({ record: null, loaded: true, error });
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [isOpen, isEdit, role?.id]);
+
     /* Load the role values (create / edit). */
     useEffect(() => {
         if (!isOpen) return;
 
+        /* In edit mode wait for the by-id record, so the form is seeded with
+           the complete role. */
+        if (isEdit && !detail.loaded) return;
+
         const pamProductId = findPamProduct(products)?.id ?? '';
+        const source = isEdit ? (detail.record ?? role) : null;
+
         if (isEdit) {
             setFormValues({
-                name: role?.name ?? '',
-                status: role?.status ?? 'active',
+                name: source?.name ?? '',
+                /* Lower-cased so it matches the select options ("Active" /
+                   "ACTIVE" -> "active"). */
+                status: String(source?.status ?? source?.state ?? 'active').toLowerCase(),
                 productId: pamProductId,
-                description: role?.description ?? '',
+                description: source?.description ?? '',
             });
-            setPermissionIds(getPermissionIds(role));
+            setPermissionIds(getPermissionIds(source));
         } else {
             setFormValues({
                 name: '',
@@ -83,7 +122,7 @@ const RoleModal = ({ isOpen, onClose, role, onSuccess }) => {
         /* `products` is intentionally not a dependency — it loads async and would
            otherwise wipe whatever the user already typed. */
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isOpen, role, isEdit]);
+    }, [isOpen, detail, role, isEdit]);
 
     useEffect(() => {
         const pamProductId = findPamProduct(products)?.id;
@@ -163,12 +202,18 @@ const RoleModal = ({ isOpen, onClose, role, onSuccess }) => {
 
     return (
         <Modal
-            title={isEdit ? `Edit ${role?.name ?? 'Role'}` : 'Create Role'}
+            title={isEdit ? `Edit ${detail.record?.name ?? role?.name ?? 'Role'}` : 'Create Role'}
             isOpen={isOpen}
             onClose={onClose}
             size="xl"
         >
             <div className="space-y-4">
+                {isEdit && !detail.loaded ? (
+                    <p className="py-6 text-center text-sm text-gray-500 dark:text-gray-400">
+                        Loading role…
+                    </p>
+                ) : (
+                    <>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <FormInput
                         label="Role name"
@@ -213,11 +258,28 @@ const RoleModal = ({ isOpen, onClose, role, onSuccess }) => {
                     onChange={(next) => setPermissionIds(next.map((option) => option.value))}
                 />
 
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                    {ADMINISTER_KEY} grants full access to every tbPAM page — it can be
+                    selected together with the page permissions below.
+                </p>
+
+                {detail.error && (
+                    <p className="rounded-lg bg-amber-500/10 px-4 py-2 text-sm text-amber-600 ring-1 ring-inset ring-amber-500/30 dark:text-amber-300">
+                        Could not load the full role record — editing the list data instead.
+                    </p>
+                )}
+                    </>
+                )}
+
                 <div className="flex justify-end gap-2 border-t border-gray-200 pt-4 dark:border-gray-700">
                     <button className="btn btn-secondary" onClick={onClose} disabled={processing}>
                         Cancel
                     </button>
-                    <button className="btn btn-primary" onClick={handleSubmit} disabled={processing}>
+                    <button
+                        className="btn btn-primary"
+                        onClick={handleSubmit}
+                        disabled={processing || (isEdit && !detail.loaded)}
+                    >
                         {processing ? 'Saving…' : isEdit ? 'Save changes' : 'Create Role'}
                     </button>
                 </div>

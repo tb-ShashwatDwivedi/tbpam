@@ -44,6 +44,7 @@ import {
 } from "./cybersioSyncService.js";
 import { isPlaceholderEmail, resolveCanonicalEmail } from "./emailSync.js";
 import { getAdminToken } from "./itsmService.js";
+import { syncGuacamoleSystemPermissions } from "./guacamoleRbacSync.js";
 import { shouldListAllActiveConnections } from "../helpers/guacamoleSystemPermission.js";
 import { normalizeClientIp } from "../helpers/ipUtils.js";
 import {
@@ -58,6 +59,8 @@ import { syncCommandLogs as syncCommandLogsFromService } from "./commandLogServi
 
 // services
 export const service = {}
+
+service.syncCorePermissions = (username, keys) => syncGuacamoleSystemPermissions(username, keys);
 
 // Convert epoch milliseconds (e.g. 1772098616758) to ISO string for DB
 const parseEpochMsToISO = (value) => {
@@ -1338,6 +1341,9 @@ service.createUser = async (data, token, currentUser, options = {}) => {
             detail: `New user created: ${data?.username}`,
             ...activityActor(currentUser)
         }, { before: null, after: transformedData });
+        if (data?.username && result && typeof result === 'object') {
+            result.guacamolePermissionSync = await syncGuacamoleSystemPermissions(data.username);
+        }
     }
     return result;
 }
@@ -1570,6 +1576,9 @@ service.updateUser = async (id, data, token, currentUser, options = {}) => {
             detail: options.auditDetail || `User updated: ID ${id}`,
             ...activityActor(currentUser)
         }, { before, after });
+        if (username && result && typeof result === 'object') {
+            result.guacamolePermissionSync = await syncGuacamoleSystemPermissions(username);
+        }
     }
     return result;
 }

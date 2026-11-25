@@ -9,7 +9,6 @@ import toast from "react-hot-toast";
 import { getApiData, postApiData, patchApiData } from "../../utils/api_new";
 import { PAM_BACKEND_API } from "../../constants/pam_backend_api";
 import { validateCreateGroupForm } from "../../validations/createGroupValidation";
-import SystemActionsSelector from "./SystemActionsSelector";
 
 const LIMIT = 20;
 
@@ -282,15 +281,6 @@ const CreateGroup = ({
     (u) => !currentUsers.includes(u)
   );
 
-  const originalSystemPermissions =
-    groupDetails?.group_permission?.systemPermissions || [];
-  const systemPermissionsToAdd = formValues.systemPermissions.filter(
-    (p) => !originalSystemPermissions.includes(p)
-  );
-  const systemPermissionsToRemove = originalSystemPermissions.filter(
-    (p) => !formValues.systemPermissions.includes(p)
-  );
-
   // Member Groups Diff Logic
   const originalMemberGroups = groupDetails?.group_member_groups || [];
   const currentMemberGroups = formValues.memberGroups.map((g) => g.value);
@@ -317,17 +307,6 @@ const CreateGroup = ({
     (c) => !currentConnectionPermissions.includes(c)
   );
 
-  // Combined permissions for GROUPS_SYSTEM_PERMISSIONS API
-  const combinedPermissionsToAdd = [
-    ...systemPermissionsToAdd,
-    ...connectionPermissionsToAdd,
-  ];
-  const combinedPermissionsToRemove = [
-    ...systemPermissionsToRemove,
-    
-    ...connectionPermissionsToRemove,
-  ];
-
   /* ---------------- SUBMIT ---------------- */
   const handleSubmit = async () => {
     const { isValid, errors } = await validateCreateGroupForm({
@@ -350,21 +329,7 @@ const CreateGroup = ({
         });
       }
 
-      /* 2️⃣ SYSTEM PERMISSIONS & CONNECTION PERMISSIONS (Combined) */
       if (!editGroup) {
-        // Add all system permissions
-        if (formValues.systemPermissions.length) {
-          await patchApiData(
-            PAM_BACKEND_API.GROUPS_SYSTEM_PERMISSIONS(groupIdentifier),
-            formValues.systemPermissions.map((p) => ({
-              op: "add",
-              path: "/systemPermissions",
-              value: p,
-            }))
-          );
-        }
-
-        // Add all connection permissions
         if (formValues.connectionPermissions.length) {
           await patchApiData(
             PAM_BACKEND_API.GROUPS_SYSTEM_PERMISSIONS(groupIdentifier),
@@ -380,17 +345,7 @@ const CreateGroup = ({
       if (editGroup) {
         // Remove permissions
         const removeOps = [];
-        
-        if (systemPermissionsToRemove.length) {
-          removeOps.push(
-            ...systemPermissionsToRemove.map((p) => ({
-              op: "remove",
-              path: "/systemPermissions",
-              value: p,
-            }))
-          );
-        }
-        
+
         if (connectionPermissionsToRemove.length) {
           removeOps.push(
             ...connectionPermissionsToRemove.map((c) => ({
@@ -410,17 +365,7 @@ const CreateGroup = ({
 
         // Add permissions
         const addOps = [];
-        
-        if (systemPermissionsToAdd.length) {
-          addOps.push(
-            ...systemPermissionsToAdd.map((p) => ({
-              op: "add",
-              path: "/systemPermissions",
-              value: p,
-            }))
-          );
-        }
-        
+
         if (connectionPermissionsToAdd.length) {
           addOps.push(
             ...connectionPermissionsToAdd.map((c) => ({
@@ -589,16 +534,6 @@ const CreateGroup = ({
           {errors.name && (
             <span className="text-red-500 text-sm">{errors.name}</span>
           )}
-
-          <SystemActionsSelector
-            selected={formValues.systemPermissions}
-            onChange={(values) =>
-              setFormValues((prev) => ({
-                ...prev,
-                systemPermissions: values,
-              }))
-            }
-          />
 
           <FormMultiSelect
             label="Connection Permissions"

@@ -1,10 +1,45 @@
+/**
+ * Administer is a superuser grant: it implies every page.
+ *
+ * The seeded catalog ships the admin permission under more than one key
+ * (`tbpam.tbpamcore.administer` and the duplicate `tbpam.system.administer`),
+ * so every admin spelling is accepted.
+ */
+export const ADMINISTER_KEYS = [
+  'tbpam.tbpamcore.administer',
+  'tbpam.system.administer',
+];
+
+/** Audit pages are also granted by the AUDIT system permission. */
+export const AUDIT_KEYS = [
+  'tbpam.tbpamcore.audit',
+  'tbpam.system.audit',
+  'tbpam.super.audit',
+];
+
+/** Pages that the AUDIT system permission opens on its own. */
+export const AUDIT_ROUTE_PERMISSIONS = new Set([
+  '/pam/audit/active-connection',
+  '/pam/audit/history-connection',
+  '/pam/audit/logs',
+  '/pam/command-monitoring',
+  '/pam/sftp-file-transfer-audit-logs',
+  '/pam/activity/logs',
+  '/pam/session-list',
+  '/pam/audit-command',
+  '/pam/file-transfer',
+  '/pam/login-logs',
+  '/pam/operation-logs',
+  '/pam/password-update-logs',
+]);
+
 /** Page gate is the matching tbpam.*.read (or the one action that opens that page). */
 export const ROUTE_PERMISSIONS = {
   '/pam': 'tbpam.dashboard.read',
   '/pam/users': 'tbpam.users.read',
-  '/pam/permissions': 'cybersio.permission.read',
-  '/pam/roles': 'cybersio.role.read',
-  '/pam/profile': 'cybersio.profile.read',
+  '/pam/permissions': 'tbpam.permissions.read',
+  '/pam/roles': 'tbpam.roles.read',
+  '/pam/profile': 'tbpam.profiles.read',
   '/pam/groups': 'tbpam.user_groups.read',
   '/pam/assets': 'tbpam.assets.read',
   '/pam/accounts': 'tbpam.accounts.read',
@@ -63,7 +98,15 @@ export const ROUTE_PERMISSIONS = {
   '/pam/unauthorized': null,
 };
 
-const KEEP_PERMISSION = /^(tbpam\.|cybersio\.(permission|role|profile)\.)/;
+/**
+ * Only tbPAM-owned keys are kept.
+ *
+ * The identity service grants its own baseline permissions (e.g.
+ * `cybersio.role.read`) to every user. Those cannot be revoked from tbPAM,
+ * so they must not gate a tbPAM page — every page needs a `tbpam.*` key that
+ * an administrator grants through the Roles screen.
+ */
+const KEEP_PERMISSION = /^tbpam\./;
 
 export const extractTbpamPermissions = (body) => {
   const list = body?.data?.effectivePermissions;
@@ -77,14 +120,20 @@ const permissionSet = (permissions) => new Set(
 
 export const hasRequiredPermission = (permissions, required) => {
   if (required == null) return true;
-  const needed = Array.isArray(required) ? required : [required];
   const have = permissionSet(permissions);
+  // administer is a superuser grant — it implies every page.
+  if (ADMINISTER_KEYS.some((key) => have.has(key))) return true;
+  const needed = Array.isArray(required) ? required : [required];
   return needed.some((permission) => have.has(permission));
 };
 
 export const canAccessRoute = (path, permissions) => {
   if (!Object.prototype.hasOwnProperty.call(ROUTE_PERMISSIONS, path)) return false;
-  return hasRequiredPermission(permissions, ROUTE_PERMISSIONS[path]);
+  const required = ROUTE_PERMISSIONS[path];
+  const needed = AUDIT_ROUTE_PERMISSIONS.has(path)
+    ? [required, ...AUDIT_KEYS]
+    : required;
+  return hasRequiredPermission(permissions, needed);
 };
 
 export const filterNavItems = (items, permissions) => {
@@ -165,9 +214,54 @@ export const assertNavPermissionFilter = () => {
   }
   if (firstAllowedHref([]) !== '/pam/unauthorized') throw new Error('empty redirect');
   if (!canAccessRoute('/pam/unauthorized', [])) throw new Error('unauthorized is open');
-  if (canAccessRoute('/pam', ['tbpam.system.administer'])) throw new Error('administer is not a page grant');
+
+  /* administer is a superuser grant — every page opens. */
+  for (const key of ADMINISTER_KEYS) {
+    if (!canAccessRoute('/pam', [key])) throw new Error(`${key} should grant the dashboard`);
+    if (!canAccessRoute('/pam/users', [key])) throw new Error(`${key} should grant user management`);
+    if (!canAccessRoute('/pam/audit/logs', [key])) throw new Error(`${key} should grant audit logs`);
+  }
+  const administered = filterNavigationTree([ADMINISTER_KEYS[0]], main, workbench);
+  const administeredNames = administered.map((item) => item.name);
+  for (const item of main) {
+    if (!administeredNames.includes(item.name)) {
+      throw new Error(`administer should see ${item.name}`);
+    }
+  }
+  const userManagement = administered.find((item) => item.name === 'User Management');
+  if (!userManagement || userManagement.childList.length !== 2) {
+    throw new Error('administer should see every user management page');
+  }
+
+  /* audit opens the audit pages only. */
+  for (const key of AUDIT_KEYS) {
+    if (!canAccessRoute('/pam/audit/logs', [key])) throw new Error(`${key} should grant audit logs`);
+    if (canAccessRoute('/pam/users', [key])) throw new Error(`${key} should not grant user management`);
+    if (canAccessRoute('/pam', [key])) throw new Error(`${key} should not grant the dashboard`);
+  }
+
+  /* an ordinary read grant still does not open an admin page. */
+  if (canAccessRoute('/pam/users', ['tbpam.dashboard.read'])) {
+    throw new Error('a read grant should not open user management');
+  }
   const extracted = extractTbpamPermissions({
     data: { effectivePermissions: ['cybersio.user.read', 'tbpam.dashboard.read', 'cybersio.role.read', 1] },
   });
-  if (extracted.join() !== 'tbpam.dashboard.read,cybersio.role.read') throw new Error('extract filter');
+  if (extracted.join() !== 'tbpam.dashboard.read') throw new Error('extract filter');
+
+  /* The management pages are gated by tbPAM keys, not by the identity
+     service's baseline grants. */
+  if (!canAccessRoute('/pam/roles', ['tbpam.roles.read'])) throw new Error('roles should need tbpam.roles.read');
+  if (!canAccessRoute('/pam/permissions', ['tbpam.permissions.read'])) {
+    throw new Error('permissions should need tbpam.permissions.read');
+  }
+  if (!canAccessRoute('/pam/profile', ['tbpam.profiles.read'])) {
+    throw new Error('profile should need tbpam.profiles.read');
+  }
+  for (const baseline of ['cybersio.role.read', 'cybersio.permission.read', 'cybersio.profile.read']) {
+    if (canAccessRoute('/pam/roles', [baseline]) || canAccessRoute('/pam/permissions', [baseline])
+      || canAccessRoute('/pam/profile', [baseline])) {
+      throw new Error(`${baseline} must not open a tbPAM management page`);
+    }
+  }
 };

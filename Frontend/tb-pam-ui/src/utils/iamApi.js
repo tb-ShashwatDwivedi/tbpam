@@ -44,6 +44,43 @@ export const unwrapData = (response) => {
     return response.data ?? response;
 };
 
+/**
+ * Fetch a single IAM resource by id.
+ *
+ * `GET /v2/api/roles/{id}` and `GET /v2/api/profiles/{id}` return the full
+ * record — embedded permissions / roles / users included — inside the usual
+ * tb-pam envelope (`{ status, data }`). `unwrapData` pulls the resource out;
+ * the extra unwrapping below tolerates the `{ data: { role } }` /
+ * `{ data: { profile } }` variants some deployments use.
+ *
+ * @param {(id: string) => string} buildPath endpoint builder (e.g. PAM_BACKEND_API.IAM_ROLE)
+ * @param {string|number} id resource id
+ */
+export const iamGetById = async (buildPath, id) => {
+    const response = await iamGet(buildPath(id));
+    const data = unwrapData(response);
+
+    if (!data || typeof data !== 'object') return null;
+
+    const nested = data.role ?? data.profile;
+    const record = nested && typeof nested === 'object' ? nested : data;
+
+    /* Some deployments answer a failure with `{ status: false, message }` and
+       no `success` flag. A payload without an id is not a record — report it
+       as an error so the UI falls back to the list row instead of rendering a
+       broken record. */
+    if (record.id === undefined || record.id === null) {
+        const message =
+            response?.message?.message ??
+            response?.message ??
+            response?.error?.message ??
+            'Resource not found';
+        throw new Error(message);
+    }
+
+    return record;
+};
+
 /** Normalize a tb-pam list payload into `{ items, pagination }`. */
 export const normalizeList = (response, fallbackLimit = 15) => {
     const payload = response ?? {};

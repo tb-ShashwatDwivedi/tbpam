@@ -7,6 +7,7 @@ const router = express.Router();
 
 router.use(express.json());
 
+router.post('/users/sync-core-permissions', controller.syncCorePermissionsFromInternal);
 router.post('/users/upsert', controller.upsertUserFromInternal);
 router.put('/users/:username', controller.upsertUserFromInternal);
 router.delete('/users/by-username', controller.deleteUserByUsername);

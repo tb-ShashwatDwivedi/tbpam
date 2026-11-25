@@ -1,6 +1,7 @@
 import { getHelperFunction } from "../helpers/apiHelperFunction.js";
 import { BACKEND_API } from "../constants/backend_api.js";
 import { service } from "../services/service.js";
+import { trustedEffectiveKeys } from "../helpers/guacamoleRbac.js";
 import { DASHBOARD_CHART_REFRESH_INTERVAL } from "../constants/constant.js";
 import { response } from "express";
 import { runDiscoverAccountPlaybookStreaming, runDiscoverAccountPlaybook } from "../helpers/helpers.js";
@@ -334,6 +335,14 @@ controller.createUser = async (req, res) => {
         res.status(500).json({ message: error.message });
     }
 }
+
+controller.syncCorePermissionsFromInternal = async (req, res) => {
+    const username = String(req.body?.username || '').trim();
+    if (!username) return res.status(400).json({ message: 'username is required' });
+    const keys = trustedEffectiveKeys(req.headers['x-auth-v2-service-key'], req.body?.effectivePermissions);
+    const result = await service.syncCorePermissions(username, keys);
+    return res.status(200).json(result);
+};
 
 controller.upsertUserFromInternal = async (req, res) => {
     try {
