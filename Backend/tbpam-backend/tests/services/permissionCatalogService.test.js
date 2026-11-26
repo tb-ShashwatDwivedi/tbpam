@@ -257,18 +257,15 @@ describe('permissionCatalogService', () => {
             const pushCall = cybersioV2Request.mock.calls.at(-1)[0];
             expect(pushCall.method).toBe('POST');
             expect(pushCall.path).toBe(PERMISSIONS_BATCH_PATH);
-            expect(pushCall.body.permissions).toHaveLength(9);
+            expect(pushCall.body.permissions).toHaveLength(8);
             expect(pushCall.body.permissions[0]).toEqual({
                 productCode: 'tbpam',
-                resourceCode: 'tbpamcore',
-                resource: 'tbpamcore',
-                resourceName: 'tbpamcore',
+                resourceCode: 'administer',
+                resource: 'administer',
+                resourceName: 'administer',
                 actionCode: 'administer',
-                description: 'tbpam.tbpamcore.administer',
+                description: 'tbpam.administer',
             });
-            expect(pushCall.body.permissions[1]).toEqual(
-                expect.objectContaining({ productCode: 'tbpam', resourceCode: 'tbpamcore', actionCode: 'audit' })
-            );
             expect(pushCall.body.permissions[0]).not.toHaveProperty('id');
             expect(pushCall.body.permissions[0]).not.toHaveProperty('permissionKey');
             expect(pushCall.body.permissions[0]).not.toHaveProperty('permission_key');

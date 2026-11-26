@@ -1457,91 +1457,11 @@
     },
     {
       "product_code": "tbpam",
-      "resource_code": "system",
-      "resource": "system",
-      "resource_name": "system",
+      "resource_code": "administer",
+      "resource": "administer",
+      "resource_name": "administer",
       "action_code": "administer",
-      "description": "tbpam.system.administer",
-      "is_enabled": true,
-      "product_name": "tbPAM"
-    },
-    {
-      "product_code": "tbpam",
-      "resource_code": "system",
-      "resource": "system",
-      "resource_name": "system",
-      "action_code": "audit",
-      "description": "tbpam.system.audit",
-      "is_enabled": true,
-      "product_name": "tbPAM"
-    },
-    {
-      "product_code": "tbpam",
-      "resource_code": "tbpamcore",
-      "resource": "tbpamcore",
-      "resource_name": "tbpamcore",
-      "action_code": "administer",
-      "description": "tbpam.tbpamcore.administer",
-      "is_enabled": true,
-      "product_name": "tbPAM"
-    },
-    {
-      "product_code": "tbpam",
-      "resource_code": "tbpamcore",
-      "resource": "tbpamcore",
-      "resource_name": "tbpamcore",
-      "action_code": "audit",
-      "description": "tbpam.tbpamcore.audit",
-      "is_enabled": true,
-      "product_name": "tbPAM"
-    },
-    {
-      "product_code": "tbpam",
-      "resource_code": "tbpamcore",
-      "resource": "tbpamcore",
-      "resource_name": "tbpamcore",
-      "action_code": "create_connection",
-      "description": "tbpam.tbpamcore.create_connection",
-      "is_enabled": true,
-      "product_name": "tbPAM"
-    },
-    {
-      "product_code": "tbpam",
-      "resource_code": "tbpamcore",
-      "resource": "tbpamcore",
-      "resource_name": "tbpamcore",
-      "action_code": "create_connection_group",
-      "description": "tbpam.tbpamcore.create_connection_group",
-      "is_enabled": true,
-      "product_name": "tbPAM"
-    },
-    {
-      "product_code": "tbpam",
-      "resource_code": "tbpamcore",
-      "resource": "tbpamcore",
-      "resource_name": "tbpamcore",
-      "action_code": "create_sharing_profile",
-      "description": "tbpam.tbpamcore.create_sharing_profile",
-      "is_enabled": true,
-      "product_name": "tbPAM"
-    },
-    {
-      "product_code": "tbpam",
-      "resource_code": "tbpamcore",
-      "resource": "tbpamcore",
-      "resource_name": "tbpamcore",
-      "action_code": "create_user",
-      "description": "tbpam.tbpamcore.create_user",
-      "is_enabled": true,
-      "product_name": "tbPAM"
-    },
-    {
-      "product_code": "tbpam",
-      "resource_code": "tbpamcore",
-      "resource": "tbpamcore",
-      "resource_name": "tbpamcore",
-      "action_code": "create_user_group",
-      "description": "tbpam.tbpamcore.create_user_group",
+      "description": "tbpam.administer",
       "is_enabled": true,
       "product_name": "tbPAM"
     },

@@ -1,7 +1,7 @@
 import { getHelperFunction } from "../helpers/apiHelperFunction.js";
 import { BACKEND_API } from "../constants/backend_api.js";
 import { service } from "../services/service.js";
-import { trustedEffectiveKeys } from "../helpers/guacamoleRbac.js";
+import { filterCoreSyncKeys, trustedEffectiveKeys } from "../helpers/guacamoleRbac.js";
 import { DASHBOARD_CHART_REFRESH_INTERVAL } from "../constants/constant.js";
 import { response } from "express";
 import { runDiscoverAccountPlaybookStreaming, runDiscoverAccountPlaybook } from "../helpers/helpers.js";
@@ -344,6 +344,27 @@ controller.syncCorePermissionsFromInternal = async (req, res) => {
     return res.status(200).json(result);
 };
 
+controller.syncIamUsersToCore = async (req, res) => {
+    try {
+        const usernames = Array.isArray(req.body?.usernames) ? req.body.usernames : [];
+        const userIds = Array.isArray(req.body?.userIds) ? req.body.userIds : [];
+        const keys = Array.isArray(req.body?.keys) ? req.body.keys.filter((key) => typeof key === 'string') : undefined;
+        const roleId = req.body?.roleId;
+        if (!usernames.length && !userIds.length && !roleId) {
+            return res.status(400).json({ message: 'usernames, userIds, or roleId is required' });
+        }
+        const result = await service.syncIamUsersToCore({
+            usernames,
+            userIds,
+            roleId,
+            keys,
+        });
+        return res.status(200).json({ status: 200, ...result });
+    } catch (error) {
+        return res.status(500).json({ message: error.message });
+    }
+};
+
 controller.upsertUserFromInternal = async (req, res) => {
     try {
         const currentUser = {
@@ -409,6 +430,23 @@ controller.getUserPermissions = async (req, res) => {
         res.status(response.status || 200).json(response);
     } catch (error) {
         res.status(500).json({ message: error.message });
+    }
+}
+
+controller.patchUserSystemPermissions = async (req, res) => {
+    try {
+        const keys = Array.isArray(req.body?.keys)
+            ? filterCoreSyncKeys(req.body.keys)
+            : null;
+        if (!keys) return res.status(400).json({ message: 'keys is required' });
+        if (!keys.length) {
+            return res.status(200).json({ status: 200, ok: true, skipped: true, reason: 'no-core-keys' });
+        }
+        const result = await service.syncCorePermissions(req.params.id, keys);
+        const status = result?.ok ? 200 : (result?.status ?? (result?.reason === 'user-not-on-core' ? 404 : 400));
+        return res.status(status).json({ status, ...result });
+    } catch (error) {
+        return res.status(500).json({ message: error.message });
     }
 }
 

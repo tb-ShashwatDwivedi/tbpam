@@ -44,7 +44,7 @@ import {
 } from "./cybersioSyncService.js";
 import { isPlaceholderEmail, resolveCanonicalEmail } from "./emailSync.js";
 import { getAdminToken } from "./itsmService.js";
-import { syncGuacamoleSystemPermissions } from "./guacamoleRbacSync.js";
+import { syncGuacamoleSystemPermissions, syncIamUsersToCore } from "./guacamoleRbacSync.js";
 import { shouldListAllActiveConnections } from "../helpers/guacamoleSystemPermission.js";
 import { normalizeClientIp } from "../helpers/ipUtils.js";
 import {
@@ -61,6 +61,7 @@ import { syncCommandLogs as syncCommandLogsFromService } from "./commandLogServi
 export const service = {}
 
 service.syncCorePermissions = (username, keys) => syncGuacamoleSystemPermissions(username, keys);
+service.syncIamUsersToCore = (body) => syncIamUsersToCore(body);
 
 // Convert epoch milliseconds (e.g. 1772098616758) to ISO string for DB
 const parseEpochMsToISO = (value) => {

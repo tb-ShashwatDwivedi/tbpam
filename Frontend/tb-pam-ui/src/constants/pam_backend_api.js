@@ -70,6 +70,7 @@ export const PAM_BACKEND_API = {
     IAM_USERS_LIST: (pageOrQuery = 0, limit, search) =>
         iamListPath('users', pageOrQuery, limit, search),
     IAM_USER: (id) => `/v2/api/users/${encodePathSegment(id)}`,
+    SYNC_CORE_PERMISSIONS: `/v1/tbpam/core-permissions/sync`,
     USERS: `/v1/tbpam/users`,
     SEARCH_USERS: (page, limit, search = "") =>
         `/v1/tbpam/users?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`,

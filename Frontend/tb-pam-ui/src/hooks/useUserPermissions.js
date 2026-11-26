@@ -56,6 +56,7 @@ export const useUserPermissions = () => {
     return permissions.includes(permission);
   };
 
+
   const hasAnyPermission = (permissionList) => {
     return permissionList.some(permission => hasPermission(permission));
   };

@@ -8,6 +8,7 @@ import toast from "react-hot-toast";
 import { postApiData } from "../../utils/api_new";
 import { PAM_BACKEND_API } from "../../constants/pam_backend_api";
 import { validateAssetForm } from "../../validations/assetValidation";
+import { useUserPermissions } from "../../hooks/useUserPermissions";
 
 const PROTOCOLS = ["kubernetes", "vnc", "ssh", "telnet", "rdp"];
 
@@ -81,11 +82,15 @@ server-prod-1,ssh,192.168.1.10,22,admin,
 server-prod-2,ssh,192.168.1.11,22,root,
 rdp-workstation,rdp,192.168.1.50,3389,user,`;
 
+const ASSETS_CREATE = 'tbpam.assets.create';
+
 const AssetsBulkUpload = ({ isOpen, onClose, onSuccess }) => {
   const [parsedData, setParsedData] = useState(null);
   const [processing, setProcessing] = useState(false);
   const [uploadProgress, setUploadProgress] = useState({ current: 0, total: 0, success: 0, failed: 0, errors: [] });
   const fileInputRef = useRef(null);
+  const { hasPermission, hasAdministerPermission } = useUserPermissions();
+  const canCreate = hasAdministerPermission() || hasPermission(ASSETS_CREATE);
 
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
@@ -137,6 +142,10 @@ const AssetsBulkUpload = ({ isOpen, onClose, onSuccess }) => {
 
   const handleSubmit = async () => {
     if (!parsedData?.rows?.length) return;
+    if (!canCreate) {
+      toast.error('You do not have permission to bulk upload assets');
+      return;
+    }
 
     setProcessing(true);
     setUploadProgress({ current: 0, total: parsedData.rows.length, success: 0, failed: 0, errors: [] });
@@ -215,7 +224,9 @@ const AssetsBulkUpload = ({ isOpen, onClose, onSuccess }) => {
           <div className="flex flex-col sm:flex-row gap-3">
             <button
               type="button"
-              className="btn btn-secondary flex items-center justify-center gap-2"
+              className="btn btn-secondary flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              disabled={!canCreate}
+              title={canCreate ? 'Select a CSV file' : 'Requires tbpam.assets.create'}
               onClick={() => fileInputRef.current?.click()}
             >
               <Upload className="w-4 h-4" />
@@ -305,7 +316,11 @@ const AssetsBulkUpload = ({ isOpen, onClose, onSuccess }) => {
                   type="button"
                   className="btn btn-primary"
                   onClick={handleSubmit}
-                  disabled={parsedData.rows.some((r) => !r.name?.trim() || !hasValidProtocol(r.protocol))}
+                  disabled={
+                    !canCreate ||
+                    parsedData.rows.some((r) => !r.name?.trim() || !hasValidProtocol(r.protocol))
+                  }
+                  title={canCreate ? 'Upload parsed rows' : 'Requires tbpam.assets.create'}
                 >
                   Create {parsedData.rows.length} Asset(s)
                 </button>

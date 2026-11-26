@@ -1,5 +1,7 @@
+import { useEffect } from 'react';
 import { AlertCircle, Lock, ShieldOff, WifiOff } from 'lucide-react';
 import { getTableErrorDisplay } from '../../utils/tableErrorDisplay';
+import { redirectToLoginAfterUnauthorized } from '../../utils/pamApiAuth';
 
 const toneStyles = {
   auth: {
@@ -46,6 +48,12 @@ export default function TableFetchError({ error, className = '' }) {
   const { title, detail, tone } = getTableErrorDisplay(error);
   const style = toneStyles[tone] || toneStyles.neutral;
   const Icon = style.Icon;
+
+  useEffect(() => {
+    if (tone === 'auth') {
+      void redirectToLoginAfterUnauthorized();
+    }
+  }, [tone, error]);
 
   return (
     <div

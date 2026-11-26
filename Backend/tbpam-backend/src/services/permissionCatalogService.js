@@ -97,7 +97,9 @@ export const normalizePermission = (raw = {}) => {
     const incoming = raw.permission_key ?? raw.permissionKey ?? '';
     const permission_key = incoming.startsWith('tbpam.guacamole.')
         ? `tbpam.${CORE_RESOURCE}.${incoming.slice('tbpam.guacamole.'.length)}`
-        : (incoming || derived);
+        : (String(resource_code).toLowerCase() === 'administer'
+            ? `${String(product_code || 'tbpam').toLowerCase()}.administer`
+            : (incoming || derived));
     let description = raw.description ?? '';
     if (/guacamole/i.test(description)) description = permission_key || derived;
 
@@ -277,7 +279,7 @@ export const readCatalogFile = () => {
 /**
  * Permissions that must always exist in the identity service.
  *
- * `tbpamcore.administer` / `tbpamcore.audit` are the system permissions.
+ * `tbpam.administer` is the Guacamole ADMINISTER grant; `tbpam.assets.create` syncs to core.
  * The rest are the page permissions for the management screens that have no
  * catalog entry of their own — without them those pages can only be gated by
  * the identity service's own baseline grants, which tbPAM cannot revoke.
@@ -302,8 +304,7 @@ const requiredPermission = (resource_code, action_code) => ({
 export const pushPermissionCatalog = async ({ trigger = 'backend-restart' } = {}) => {
     const file = readCatalogFile();
     const required = [
-        requiredPermission('tbpamcore', 'administer'),
-        requiredPermission('tbpamcore', 'audit'),
+        { ...requiredPermission('administer', 'administer'), description: 'tbpam.administer' },
         ...CORE_PAGE_PERMISSIONS.map(({ resource_code, action_code }) =>
             requiredPermission(resource_code, action_code)
         ),

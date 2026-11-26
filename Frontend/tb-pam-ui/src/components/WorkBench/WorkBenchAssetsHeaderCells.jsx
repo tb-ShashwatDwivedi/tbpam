@@ -19,18 +19,14 @@ const encodeGuacamoleIdentifierCompatible = (connectionId, type, authProvider) =
 
 export const WorkBenchAssetsHeaderCells = (authToken) => {
   const handleRedirect = async (row) => {
-    const toastId = toast.loading("Preparing secure connection...");
+    const toastId = toast.loading("Preparing secure connection...", { id: "workbench-connect" });
 
-    const user = JSON.parse(localStorage.getItem("user_info"));
-    if (!user) {
-      toast.dismiss(toastId);
-      toast.error("User not found");
-      return;
-    }
     try {
       if (!authToken) {
         toast.dismiss(toastId);
-        toast.error("Authentication token not available");
+        toast.error("Authentication token not available. Sign in again.", {
+          id: "workbench-connect",
+        });
         return;
       }
 
@@ -42,7 +38,8 @@ export const WorkBenchAssetsHeaderCells = (authToken) => {
         toast.dismiss(toastId);
         toast.error(
           accessRes?.message ||
-            "You are not allowed to use this asset. Please request access first."
+            "You are not allowed to use this asset. Please request access first.",
+          { id: "workbench-connect" }
         );
         return;
       }
@@ -65,13 +62,14 @@ export const WorkBenchAssetsHeaderCells = (authToken) => {
         window.open(redirectUrl, "_blank");
       } else {
         toast.dismiss(toastId);
-        toast.error("Unable to establish connection");
+        toast.error("Unable to establish connection", { id: "workbench-connect" });
       }
     } catch (error) {
       console.error("Error generating redirect URL:", error);
       toast.dismiss(toastId);
       toast.error(
-        "This session is not active anymore, Please refresh the table!"
+        "This session is not active anymore, Please refresh the table!",
+        { id: "workbench-connect" }
       );
     }
   };

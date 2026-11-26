@@ -2,6 +2,7 @@ import express from "express";
 const router = express.Router();
 import { controller } from "../controllers/controller.js";
 import { authenticate } from "../middlewares/authenticate.js";
+import { requirePamPermission } from "../middlewares/pamPermission.js";
 import { apiKeyAuth } from "../middlewares/apiKeyAuth.js";
 import { notificationController } from "../controllers/notificationController.js";
 import { itsmController } from "../controllers/itsmController.js";
@@ -115,7 +116,9 @@ router.post("/users", controller.createUser);
 router.put("/users/:id", controller.updateUser);
 router.get("/users/:id", controller.getUser);
 router.get("/users/:id/permissions", controller.getUserPermissions);
+router.patch("/users/:id/permissions", controller.patchUserSystemPermissions);
 router.get("/users/:id/effective-permissions", controller.getUserEffectivePermissions);
+router.post("/core-permissions/sync", controller.syncIamUsersToCore);
 router.delete("/users/:id", controller.deleteUser);
 
 // Permission catalog — read-only. The catalog is seeded from the CyberSIO
@@ -135,11 +138,11 @@ router.delete("/groups/:id", controller.deleteGroup)
 //Guacamole Assets 
 
 router.get("/connections", controller.connections);
-router.post("/connections", controller.createConnection);
-router.put("/connections/:id", controller.updateConnection);
+router.post("/connections", requirePamPermission('tbpam.assets.create'), controller.createConnection);
+router.put("/connections/:id", requirePamPermission('tbpam.assets.update'), controller.updateConnection);
 router.get("/connections/:id", controller.getConnection);
-router.delete("/connections/:id", controller.deleteConnection);
-router.post("/connnectionGroups", controller.createConnectionGroup);
+router.delete("/connections/:id", requirePamPermission('tbpam.assets.delete'), controller.deleteConnection);
+router.post("/connnectionGroups", requirePamPermission('tbpam.assets.create'), controller.createConnectionGroup);
 
 router.get("/connection/vault/:id", controller.getConnectionVault);
 

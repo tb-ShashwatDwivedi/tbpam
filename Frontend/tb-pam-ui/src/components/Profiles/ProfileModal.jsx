@@ -5,16 +5,23 @@ import MultiSelectField from '../Common/MultiSelectField';
 import useIamMeta from '../../hooks/useIamMeta';
 import { PAM_BACKEND_API } from '../../constants/pam_backend_api';
 import { iamGet, iamGetById, iamPatch, iamPost, normalizeList } from '../../utils/iamApi';
+import { patchApiData } from '../../utils/api_new';
 import { parseErrorMessage } from '../../utils/errorHandler';
 import {
     findPamProduct,
+    getEmbeddedPermissions,
     getEmbeddedRoles,
     getEmbeddedUsers,
+    getPermissionCode,
     getRoleIds,
     getUserDisplayName,
     getUserIds,
     PAM_PRODUCT_CODE,
 } from '../../utils/iamFormat';
+import { filterCoreSyncKeys } from '../../utils/corePermissionSync';
+
+const iamUsername = (user) =>
+    String(user?.username || user?.userName || user?.preferredUsername || '').trim();
 
 const OPTION_LIMIT = 100;
 
@@ -72,6 +79,7 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
                 items.map((user) => ({
                     value: user?.id,
                     label: getUserDisplayName(user),
+                    username: iamUsername(user),
                 }))
             );
         } catch {
@@ -144,6 +152,7 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
                     ? embeddedUsers.map((user) => ({
                           value: user?.id,
                           label: getUserDisplayName(user),
+                          username: iamUsername(user),
                       }))
                     : getUserIds(source).map((id) => ({ value: id, label: id }))
             );
@@ -184,12 +193,16 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
     useEffect(() => {
         if (userOptions.length === 0) return;
         setSelectedUsers((prev) =>
-            prev.map((option) => ({
-                ...option,
-                label:
-                    userOptions.find((candidate) => String(candidate.value) === String(option.value))
-                        ?.label ?? option.label,
-            }))
+            prev.map((option) => {
+                const match = userOptions.find(
+                    (candidate) => String(candidate.value) === String(option.value)
+                );
+                return {
+                    ...option,
+                    label: match?.label ?? option.label,
+                    username: match?.username ?? option.username,
+                };
+            })
         );
     }, [userOptions]);
 
@@ -225,6 +238,28 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
                     userIds,
                 });
                 toast.success('Profile created successfully');
+            }
+
+            const keys = [];
+            for (const role of selectedRoles) {
+                try {
+                    const record = await iamGetById(PAM_BACKEND_API.IAM_ROLE, role.value);
+                    for (const permission of getEmbeddedPermissions(record)) {
+                        const code = getPermissionCode(permission);
+                        if (code) keys.push(code);
+                    }
+                } catch {
+                    /* role detail optional — still PATCH if we already have keys */
+                }
+            }
+            const coreKeys = filterCoreSyncKeys(keys);
+            const usernames = selectedUsers.map((user) => user.username).filter(Boolean);
+            if (coreKeys.length && usernames.length) {
+                for (const username of usernames) {
+                    await patchApiData(PAM_BACKEND_API.USER_SYSTEM_PERMISSIONS(username), {
+                        keys: coreKeys,
+                    });
+                }
             }
 
             onSuccess?.();

@@ -18,6 +18,7 @@ import {
   sanitizeTimeRows,
   serializeTimeRestrictions,
 } from "../../utils/timeRestrictionUtils";
+import { useUserPermissions } from "../../hooks/useUserPermissions";
 
 const protocolOptions = [
   { label: "KUBERNETES", value: "kubernetes" },
@@ -86,6 +87,9 @@ const getInitialLoginRestrictions = () => ({
   deniedHosts: [""],
 });
 
+const ASSETS_CREATE = 'tbpam.assets.create';
+const ASSETS_UPDATE = 'tbpam.assets.update';
+
 const AssetsForm = ({
   isEdit,
   isOpen,
@@ -98,6 +102,9 @@ const AssetsForm = ({
   const [formValues, setFormValues] = useState(getInitialFormValues());
   const [loginRestrictions, setLoginRestrictions] = useState(getInitialLoginRestrictions());
   const [showPassword, setShowPassword] = useState(false);
+  const { hasPermission, hasAdministerPermission } = useUserPermissions();
+  const canCreate = hasAdministerPermission() || hasPermission(ASSETS_CREATE);
+  const canUpdate = hasAdministerPermission() || hasPermission(ASSETS_UPDATE);
 
   /* ------------------ EDIT MODE DATA SET ------------------ */
   useEffect(() => {
@@ -245,6 +252,15 @@ const AssetsForm = ({
     }
 
     try {
+      if (isEdit && !canUpdate) {
+        toast.error('You do not have permission to update assets');
+        return;
+      }
+      if (!isEdit && !canCreate) {
+        toast.error('You do not have permission to create assets');
+        return;
+      }
+
       setProcessing(true);
 
       if (!isEdit) {
@@ -457,9 +473,23 @@ const AssetsForm = ({
 
           <div className="flex justify-end gap-2">
             <button
+              type="button"
               className="btn btn-primary"
               onClick={handleSubmit}
-              disabled={processing || timeRestrictionsInvalid}
+              disabled={
+                processing ||
+                timeRestrictionsInvalid ||
+                (isEdit ? !canUpdate : !canCreate)
+              }
+              title={
+                isEdit
+                  ? canUpdate
+                    ? 'Save changes'
+                    : 'Requires tbpam.assets.update'
+                  : canCreate
+                    ? 'Create asset'
+                    : 'Requires tbpam.assets.create'
+              }
             >
               {isEdit ? "Edit Host" : "Create"}
             </button>

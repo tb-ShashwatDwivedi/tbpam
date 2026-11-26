@@ -1,39 +1,32 @@
 import crypto from 'crypto';
 
-export const TBPAM_ADMINISTER_KEY = 'tbpam.tbpamcore.administer';
+export const TBPAM_ADMINISTER_KEY = 'tbpam.administer';
 
-/**
- * The seeded catalog ships the admin/audit permissions under more than one
- * key. Every spelling is honoured, so granting any of them grants the
- * matching core system permission.
- */
-export const TBPAM_ADMINISTER_KEYS = [
+/** Only these IAM keys are mirrored onto Guacamole /systemPermissions. */
+export const CORE_SYNC_PERMISSION_KEYS = new Set([
     TBPAM_ADMINISTER_KEY,
-    'tbpam.system.administer',
-];
+    'tbpam.administer.administer',
+    'tbpam.assets.create',
+    'tbpam.asset.create',
+]);
 
-export const TBPAM_AUDIT_KEYS = [
-    'tbpam.tbpamcore.audit',
-    'tbpam.system.audit',
-    'tbpam.super.audit',
-];
+export const TBPAM_ADMINISTER_KEYS = [TBPAM_ADMINISTER_KEY, 'tbpam.administer.administer'];
 
-// Permission resource is tbpamcore. These values are the core system permissions.
-export const GUACAMOLE_SYSTEM_BY_KEY = {
-    'tbpam.tbpamcore.administer': 'ADMINISTER',
-    'tbpam.system.administer': 'ADMINISTER',
-    'tbpam.tbpamcore.audit': 'AUDIT',
-    'tbpam.system.audit': 'AUDIT',
-    'tbpam.super.audit': 'AUDIT',
-    'tbpam.tbpamcore.create_user': 'CREATE_USER',
-    'tbpam.tbpamcore.create_user_group': 'CREATE_USER_GROUP',
-    'tbpam.tbpamcore.create_connection': 'CREATE_CONNECTION',
-    'tbpam.tbpamcore.create_connection_group': 'CREATE_CONNECTION_GROUP',
-    'tbpam.tbpamcore.create_sharing_profile': 'CREATE_SHARING_PROFILE',
+export const TBPAM_AUDIT_KEYS = ['tbpam.super.audit'];
+
+const GUACAMOLE_SYSTEM_BY_KEY = {
+    'tbpam.administer': 'ADMINISTER',
+    'tbpam.administer.administer': 'ADMINISTER',
+    'tbpam.assets.create': ['CREATE_CONNECTION', 'CREATE_CONNECTION_GROUP'],
+    'tbpam.asset.create': ['CREATE_CONNECTION', 'CREATE_CONNECTION_GROUP'],
 };
 
-// Deduplicated — several keys map to the same core system permission.
-const SYSTEM_VALUES = [...new Set(Object.values(GUACAMOLE_SYSTEM_BY_KEY))];
+const MANAGED_SYSTEM_VALUES = ['ADMINISTER', 'CREATE_CONNECTION', 'CREATE_CONNECTION_GROUP'];
+
+const valuesOf = (mapped) => (Array.isArray(mapped) ? mapped : [mapped]);
+
+export const filterCoreSyncKeys = (keys) =>
+    (keys || []).filter((key) => typeof key === 'string' && CORE_SYNC_PERMISSION_KEYS.has(key));
 
 /** The service admin account keeps its core rights. Syncing it would remove them. */
 export const shouldSyncUsername = (username) => {
@@ -52,36 +45,42 @@ export const trustedEffectiveKeys = (headerValue, list) => {
     const left = Buffer.from(provided);
     const right = Buffer.from(expected);
     if (left.length !== right.length || !crypto.timingSafeEqual(left, right)) return undefined;
-    return list.filter((key) => typeof key === 'string');
+    return filterCoreSyncKeys(list);
 };
 
 export const readSystemPermissions = (body) => {
-    const data = body?.systemPermissions ? body : body?.data;
+    const data = body?.systemPermissions != null ? body : body?.data;
     const list = data?.systemPermissions;
-    return Array.isArray(list) ? list : [];
+    if (Array.isArray(list)) return list;
+    if (list && typeof list === 'object') {
+        return Object.keys(list).filter((key) => list[key]);
+    }
+    return [];
 };
 
-const asCoreKey = (key) => String(key || '').replace(/^tbpam\.guacamole\./, 'tbpam.tbpamcore.');
+const isAdministerKey = (key) => TBPAM_ADMINISTER_KEYS.includes(key);
 
-/** Administer replaces the other six. A missing key grants nothing. */
+/** Maps filtered IAM keys → Guacamole system permission values. */
 export const guacamoleSystemGrants = (effectiveKeys) => {
-    const keys = new Set([...(effectiveKeys || [])].map(asCoreKey));
-    if (TBPAM_ADMINISTER_KEYS.some((key) => keys.has(key))) return ['ADMINISTER'];
+    const keys = new Set(filterCoreSyncKeys(effectiveKeys));
+    if ([...keys].some(isAdministerKey)) return ['ADMINISTER'];
 
     const grants = new Set();
-    for (const [key, value] of Object.entries(GUACAMOLE_SYSTEM_BY_KEY)) {
-        if (TBPAM_ADMINISTER_KEYS.includes(key)) continue;
-        if (keys.has(key)) grants.add(value);
+    for (const [key, mapped] of Object.entries(GUACAMOLE_SYSTEM_BY_KEY)) {
+        if (isAdministerKey(key)) continue;
+        if (keys.has(key)) {
+            for (const value of valuesOf(mapped)) grants.add(value);
+        }
     }
     return [...grants];
 };
 
-/** Only /systemPermissions. Connection and user object grants are left alone. */
+/** JSON-patch ops for managed system permissions only. */
 export const guacamoleSystemPatch = (current, desired) => {
     const cur = new Set(current || []);
     const next = new Set(desired || []);
     const ops = [];
-    for (const value of SYSTEM_VALUES) {
+    for (const value of MANAGED_SYSTEM_VALUES) {
         if (cur.has(value) && !next.has(value)) {
             ops.push({ op: 'remove', path: '/systemPermissions', value });
         } else if (!cur.has(value) && next.has(value)) {

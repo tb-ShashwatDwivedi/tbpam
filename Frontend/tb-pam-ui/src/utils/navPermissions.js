@@ -2,20 +2,12 @@
  * Administer is a superuser grant: it implies every page.
  *
  * The seeded catalog ships the admin permission under more than one key
- * (`tbpam.tbpamcore.administer` and the duplicate `tbpam.system.administer`),
- * so every admin spelling is accepted.
+ * `tbpam.administer` is the superuser grant for navigation.
  */
-export const ADMINISTER_KEYS = [
-  'tbpam.tbpamcore.administer',
-  'tbpam.system.administer',
-];
+export const ADMINISTER_KEYS = ['tbpam.administer', 'tbpam.administer.administer'];
 
 /** Audit pages are also granted by the AUDIT system permission. */
-export const AUDIT_KEYS = [
-  'tbpam.tbpamcore.audit',
-  'tbpam.system.audit',
-  'tbpam.super.audit',
-];
+export const AUDIT_KEYS = ['tbpam.super.audit'];
 
 /** Pages that the AUDIT system permission opens on its own. */
 export const AUDIT_ROUTE_PERMISSIONS = new Set([

@@ -6,10 +6,64 @@ import MultiSelectField from '../Common/MultiSelectField';
 import useIamMeta from '../../hooks/useIamMeta';
 import { PAM_BACKEND_API } from '../../constants/pam_backend_api';
 import { iamGet, iamGetById, iamPatch, iamPost, normalizeList } from '../../utils/iamApi';
+import { patchApiData } from '../../utils/api_new';
 import { parseErrorMessage } from '../../utils/errorHandler';
-import { findPamProduct, getPermissionCode, getPermissionIds, PAM_PRODUCT_CODE } from '../../utils/iamFormat';
+import {
+    findPamProduct,
+    getEmbeddedUsers,
+    getPermissionCode,
+    getPermissionIds,
+    getRoleIds,
+    PAM_PRODUCT_CODE,
+} from '../../utils/iamFormat';
+import {
+    ADMINISTER_KEY,
+    filterCoreSyncKeys,
+    isTbpamCoreCatalogKey,
+} from '../../utils/corePermissionSync';
 
-const ADMINISTER_KEY = 'tbpam.tbpamcore.administer';
+const iamUsername = (user) =>
+    String(user?.username || user?.userName || user?.preferredUsername || '').trim();
+
+const usernamesForRole = async (roleId) => {
+    const response = await iamGet(
+        PAM_BACKEND_API.IAM_PROFILES_LIST({ page: 0, limit: 10000, product: PAM_PRODUCT_CODE })
+    );
+    const { items } = normalizeList(response, 10000);
+    const names = new Set();
+    for (const row of items) {
+        let profile = row;
+        const hasRole =
+            getRoleIds(profile).some((id) => String(id) === String(roleId)) ||
+            (Array.isArray(profile?.roles) &&
+                profile.roles.some((role) => String(role?.id ?? role) === String(roleId)));
+        if (!hasRole && profile?.id) {
+            try {
+                profile = await iamGetById(PAM_BACKEND_API.IAM_PROFILE, profile.id);
+            } catch {
+                continue;
+            }
+        }
+        const matched =
+            getRoleIds(profile).some((id) => String(id) === String(roleId)) ||
+            (Array.isArray(profile?.roles) &&
+                profile.roles.some((role) => String(role?.id ?? role) === String(roleId)));
+        if (!matched) continue;
+        for (const user of getEmbeddedUsers(profile)) {
+            const name = iamUsername(user);
+            if (name) names.add(name);
+        }
+    }
+    return [...names];
+};
+
+const patchUsersOnHost = async (usernames, keys) => {
+    const coreKeys = filterCoreSyncKeys(keys);
+    if (!coreKeys.length) return;
+    for (const username of usernames) {
+        await patchApiData(PAM_BACKEND_API.USER_SYSTEM_PERMISSIONS(username), { keys: coreKeys });
+    }
+};
 
 const STATUS_OPTIONS = [
     { value: 'active', label: 'Active' },
@@ -45,12 +99,21 @@ const RoleModal = ({ isOpen, onClose, role, onSuccess }) => {
     const permissionOptions = useMemo(
         () =>
             permissions
-                .map((permission) => ({
-                    value: permission?.id,
-                    label: getPermissionCode(permission) || String(permission?.id ?? ''),
-                }))
-                .filter((option) => option.value),
+                .map((permission) => {
+                    const code = getPermissionCode(permission);
+                    return {
+                        value: permission?.id,
+                        code,
+                        label: code || String(permission?.id ?? ''),
+                    };
+                })
+                .filter((option) => option.value && !isTbpamCoreCatalogKey(option.code)),
         [permissions]
+    );
+
+    const administerOptionId = useMemo(
+        () => permissionOptions.find((option) => option.code === ADMINISTER_KEY)?.value,
+        [permissionOptions],
     );
 
     const selectedPermissions = useMemo(
@@ -159,6 +222,14 @@ const RoleModal = ({ isOpen, onClose, role, onSuccess }) => {
         loadPermissions();
     }, [isOpen, loadPermissions]);
 
+    useEffect(() => {
+        if (!administerOptionId || !permissionIds.length) return;
+        const hasAdmin = permissionIds.some((id) => String(id) === String(administerOptionId));
+        if (hasAdmin && permissionIds.length > 1) {
+            setPermissionIds([administerOptionId]);
+        }
+    }, [permissionIds, administerOptionId]);
+
     const validate = () => {
         const nextErrors = {};
         if (!formValues.name.trim()) nextErrors.name = 'Role name is required';
@@ -172,6 +243,13 @@ const RoleModal = ({ isOpen, onClose, role, onSuccess }) => {
 
         setProcessing(true);
         try {
+            const keys = permissions
+                .filter((permission) =>
+                    permissionIds.some((id) => String(id) === String(permission?.id))
+                )
+                .map(getPermissionCode)
+                .filter(Boolean);
+
             if (isEdit) {
                 await iamPatch(PAM_BACKEND_API.IAM_ROLE(role.id), {
                     name: formValues.name.trim(),
@@ -179,6 +257,8 @@ const RoleModal = ({ isOpen, onClose, role, onSuccess }) => {
                     status: formValues.status,
                     permissionIds,
                 });
+                const usernames = await usernamesForRole(role.id);
+                if (usernames.length) await patchUsersOnHost(usernames, keys);
                 toast.success('Role updated successfully');
             } else {
                 await iamPost(PAM_BACKEND_API.IAM_ROLES, {
@@ -255,12 +335,37 @@ const RoleModal = ({ isOpen, onClose, role, onSuccess }) => {
                     emptyText="No tbPAM permissions"
                     options={permissionOptions}
                     value={selectedPermissions}
-                    onChange={(next) => setPermissionIds(next.map((option) => option.value))}
+                    onChange={(next) => {
+                        const pickedAdmin = next.some((option) => {
+                            const code =
+                                option.code ??
+                                permissionOptions.find(
+                                    (row) => String(row.value) === String(option.value),
+                                )?.code;
+                            return code === ADMINISTER_KEY;
+                        });
+                        if (pickedAdmin && administerOptionId) {
+                            setPermissionIds([administerOptionId]);
+                            return;
+                        }
+                        setPermissionIds(
+                            next
+                                .filter((option) => {
+                                    const code =
+                                        option.code ??
+                                        permissionOptions.find(
+                                            (row) => String(row.value) === String(option.value),
+                                        )?.code;
+                                    return code !== ADMINISTER_KEY;
+                                })
+                                .map((option) => option.value),
+                        );
+                    }}
                 />
 
                 <p className="text-xs text-gray-500 dark:text-gray-400">
-                    {ADMINISTER_KEY} grants full access to every tbPAM page — it can be
-                    selected together with the page permissions below.
+                    {ADMINISTER_KEY} is exclusive (no other permissions). Only {ADMINISTER_KEY} and
+                    tbpam.assets.create are synced to Guacamole.
                 </p>
 
                 {detail.error && (

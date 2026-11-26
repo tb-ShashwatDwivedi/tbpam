@@ -83,15 +83,29 @@ export const getDescription = (row) => row?.description ?? '';
 /** "cybersio.ai_soc.read" */
 export const getPermissionCode = (permission) => {
     if (!permission) return '';
-    if (permission.permission_key) return permission.permission_key;
-    if (permission.permissionKey) return permission.permissionKey;
-    if (permission.code) return permission.code;
+    const description = String(permission.description ?? '').trim();
 
     const product = permission.productCode ?? permission.product_code ?? getProduct(permission).code ?? '';
     const resource = permission.resourceCode ?? permission.resource_code ?? '';
     const action = permission.actionCode ?? permission.action_code ?? '';
+    const derived = [product, resource, action].filter(Boolean).join('.');
 
-    return [product, resource, action].filter(Boolean).join('.');
+    let key =
+        permission.permission_key ??
+        permission.permissionKey ??
+        permission.code ??
+        (description || derived);
+
+    if (
+        key === 'tbpam.administer.administer' ||
+        description === 'tbpam.administer' ||
+        (String(product).toLowerCase() === 'tbpam' &&
+            String(resource).toLowerCase() === 'administer')
+    ) {
+        return 'tbpam.administer';
+    }
+
+    return String(key || derived);
 };
 
 export const getResourceName = (permission) =>

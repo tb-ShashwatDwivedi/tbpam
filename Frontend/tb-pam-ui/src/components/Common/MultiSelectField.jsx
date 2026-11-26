@@ -90,7 +90,10 @@ const MultiSelectField = ({
     const visibleOptions = options.filter((option) => {
         if (onSearch) return true;
         if (!search.trim()) return true;
-        return String(option.label ?? '').toLowerCase().includes(search.trim().toLowerCase());
+        const q = search.trim().toLowerCase();
+        const label = String(option.label ?? '').toLowerCase();
+        const code = String(option.code ?? '').toLowerCase();
+        return label.includes(q) || code.includes(q);
     });
 
     const isSelected = (option) => selected.some((item) => String(item.value) === String(option.value));

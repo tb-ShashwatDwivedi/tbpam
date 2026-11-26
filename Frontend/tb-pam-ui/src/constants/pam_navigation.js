@@ -374,7 +374,7 @@ export const pamNavigationRoutes = [
   { path: "/pam/roles", element: <Roles />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/profile", element: <Profile />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/groups", element: <Groups />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
-  { path: "/pam/assets", element: <Assets />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+  { path: "/pam/assets", element: <Assets />, roles: ADMIN_ROLES },
   { path: "/pam/accounts", element: <AccountsAccordion />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/assets-permissions", element: <AssetsPermission />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/command-acl", element: <CommandACL />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },

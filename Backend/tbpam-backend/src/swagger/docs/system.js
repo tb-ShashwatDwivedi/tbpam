@@ -101,6 +101,76 @@ export const systemSwaggerDocs = {
         },
       },
     },
+    '/users/{id}/permissions': {
+      patch: {
+        tags: ['Users'],
+        summary: 'Set a user system permissions from IAM keys',
+        description:
+          'GET then PATCH Guacamole `/systemPermissions`. Only `tbpam.administer` and `tbpam.assets.create` are accepted.',
+        security: tbpamTokenSecurity,
+        parameters: [
+          {
+            in: 'path',
+            name: 'id',
+            required: true,
+            description: 'Guacamole username',
+            schema: { type: 'string' },
+          },
+        ],
+        requestBody: openApiRequestBody(
+          {
+            type: 'object',
+            required: ['keys'],
+            properties: {
+              keys: {
+                type: 'array',
+                items: { type: 'string' },
+                example: ['tbpam.administer', 'tbpam.assets.create'],
+              },
+            },
+          },
+          'IAM permission codes for this user.',
+          true,
+          { keys: ['tbpam.assets.create'] },
+        ),
+        responses: {
+          200: openApiJsonResponse(
+            'Guacamole systemPermissions patched',
+            { $ref: '#/components/schemas/FreeFormObject' },
+          ),
+          400: openApiJsonResponse('keys is required'),
+        },
+      },
+    },
+    '/core-permissions/sync': {
+      post: {
+        tags: ['Users'],
+        summary: 'Sync IAM grants onto tbpam-core systemPermissions',
+        description:
+          'PATCH Guacamole systemPermissions for profile users. Only `tbpam.administer` and `tbpam.assets.create` in `keys` are applied.',
+        security: tbpamTokenSecurity,
+        requestBody: openApiRequestBody(
+          {
+            type: 'object',
+            properties: {
+              usernames: { type: 'array', items: { type: 'string' }, example: ['alice'] },
+              userIds: { type: 'array', items: { type: 'string' } },
+              roleId: { type: 'string' },
+            },
+          },
+          'Identify users by username, CyberSIO user id, or every profile that includes this roleId.',
+          true,
+          { roleId: 'role-uuid' },
+        ),
+        responses: {
+          200: openApiJsonResponse(
+            'Core permission sync attempted',
+            { $ref: '#/components/schemas/FreeFormObject' },
+          ),
+          400: openApiJsonResponse('usernames, userIds, or roleId is required'),
+        },
+      },
+    },
     '/users/cyb-update': {
       post: {
         tags: ['Users'],

@@ -1,6 +1,28 @@
 import { api } from '@tb/cybersio-platform-shared'
+import {
+  redirectToLoginAfterUnauthorized,
+  shouldForceLogoutOnError,
+} from './pamApiAuth';
 
 const apiClient = api;
+
+let pamAuthInterceptorInstalled = false;
+
+const installPamAuthInterceptor = () => {
+  if (pamAuthInterceptorInstalled || !apiClient?.interceptors?.response) return;
+  pamAuthInterceptorInstalled = true;
+  apiClient.interceptors.response.use(
+    (response) => response,
+    (error) => {
+      if (shouldForceLogoutOnError(error)) {
+        void redirectToLoginAfterUnauthorized();
+      }
+      return Promise.reject(error);
+    },
+  );
+};
+
+installPamAuthInterceptor();
 
 export const getBackendBaseUrl = () => localStorage.getItem('BACKEND_URL') || '';
 
