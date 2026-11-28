@@ -26,6 +26,14 @@ const LDAP_PROPERTY_MAP = {
     ldapMemberAttribute: 'ldap-member-attribute',
 };
 
+// tbPAM: ensure AD sync fetches profile fields mapped to guac-* user attributes in LDAP extension
+const DEFAULT_LDAP_USER_ATTRIBUTES =
+    'mail,userPrincipalName,displayName,cn,givenName,sn,name,company,o,department,title,physicalDeliveryOfficeName,division';
+
+const LDAP_PROFILE_PROPERTY = {
+    ldapUserAttributes: 'ldap-user-attributes',
+};
+
 const REQUIRED_AD_CONFIG_FIELDS = Object.keys(LDAP_PROPERTY_MAP);
 
 const getRemoteServerFromEnv = () => ({
@@ -75,6 +83,12 @@ const buildLdapPropertyMap = (adConfig) => {
     for (const [configKey, propertyKey] of Object.entries(LDAP_PROPERTY_MAP)) {
         map[propertyKey] = String(normalized[configKey]);
     }
+    const profileKey = LDAP_PROFILE_PROPERTY.ldapUserAttributes;
+    const profileValue =
+        normalized.ldapUserAttributes?.trim() ||
+        normalized[profileKey]?.trim() ||
+        DEFAULT_LDAP_USER_ATTRIBUTES;
+    map[profileKey] = profileValue;
     return map;
 };
 

@@ -87,6 +87,59 @@ const CORE_RESOURCE = 'tbpamcore';
 /** Catalog name for the core system permissions. The old resource name is not stored. */
 const asCoreResource = (code) => (code === 'guacamole' ? CORE_RESOURCE : code);
 
+/**
+ * IAM screens that used to be gated by CyberSIO's own keys
+ * (`cybersio.role.read`, `cybersio.permission.read`, `cybersio.profile.read`).
+ * They live in this product catalog as `tbpam.roles.*` / `tbpam.permissions.*` /
+ * `tbpam.profiles.*` so they show on the Permissions page and can be granted
+ * (or implied by `tbpam.administer`) from Roles.
+ */
+const CORE_PAGE_PERMISSIONS = [
+    { resource_code: 'roles', action_code: 'read' },
+    { resource_code: 'roles', action_code: 'update' },
+    { resource_code: 'permissions', action_code: 'read' },
+    { resource_code: 'profiles', action_code: 'read' },
+    { resource_code: 'profiles', action_code: 'update' },
+];
+
+const requiredPermission = (resource_code, action_code, description) => ({
+    product_code: 'tbpam',
+    product_name: 'tbPAM',
+    resource_code,
+    resource: resource_code,
+    resource_name: resource_code,
+    action_code,
+    description: description || `tbpam.${resource_code}.${action_code}`,
+    is_enabled: true,
+});
+
+const catalogIdentity = (permission) =>
+    [
+        String(permission.product_code || '').toLowerCase(),
+        permission.resource_code,
+        permission.action_code,
+    ].join('.');
+
+/** Always include administer + the IAM page keys, even if CyberSIO GET omitted them. */
+export const withRequiredCatalogPermissions = (permissions = []) => {
+    const required = [
+        requiredPermission('administer', 'administer', 'tbpam.administer'),
+        ...CORE_PAGE_PERMISSIONS.map(({ resource_code, action_code }) =>
+            requiredPermission(resource_code, action_code)
+        ),
+    ].map(normalizePermission);
+
+    const owned = asArray(permissions)
+        .map(normalizePermission)
+        .filter(
+            (permission) =>
+                String(permission.product_code || '').toLowerCase() === OWNED_PRODUCT_CODE
+        );
+
+    const seen = new Set(owned.map(catalogIdentity));
+    return [...required.filter((permission) => !seen.has(catalogIdentity(permission))), ...owned];
+};
+
 export const normalizePermission = (raw = {}) => {
     const product_code = raw.product_code ?? raw.productCode ?? '';
     const resource_code = asCoreResource(raw.resource_code ?? raw.resourceCode ?? raw.resource ?? '');
@@ -207,11 +260,8 @@ export const fetchPermissionCatalog = async () => {
 export const writeCatalogFile = (permissions = [], meta = {}) => {
     const target = catalogFilePath();
 
-    // The catalog file holds this product's permissions only.
-    const owned = permissions.filter(
-        (permission) =>
-            String(permission.product_code || '').toLowerCase() === OWNED_PRODUCT_CODE
-    );
+    // Keep administer + roles/permissions/profiles in the file so the list UI shows them.
+    const owned = withRequiredCatalogPermissions(permissions);
 
     const payload = {
         seeded_at: new Date().toISOString(),
@@ -253,7 +303,7 @@ export const readCatalogFile = () => {
         }
 
         const parsed = JSON.parse(fs.readFileSync(target, 'utf8'));
-        const permissions = asArray(parsed?.permissions).map(normalizePermission);
+        const permissions = withRequiredCatalogPermissions(parsed?.permissions);
 
         return {
             permissions,
@@ -276,50 +326,10 @@ export const readCatalogFile = () => {
  * Permissions that already exist come back in `errors`; created ones in
  * `created`. Either way the local catalog file is the source of truth.
  */
-/**
- * Permissions that must always exist in the identity service.
- *
- * `tbpam.administer` is the Guacamole ADMINISTER grant; `tbpam.assets.create` syncs to core.
- * The rest are the page permissions for the management screens that have no
- * catalog entry of their own — without them those pages can only be gated by
- * the identity service's own baseline grants, which tbPAM cannot revoke.
- */
-const CORE_PAGE_PERMISSIONS = [
-    { resource_code: 'roles', action_code: 'read' },
-    { resource_code: 'roles', action_code: 'update' },
-    { resource_code: 'permissions', action_code: 'read' },
-    { resource_code: 'profiles', action_code: 'read' },
-    { resource_code: 'profiles', action_code: 'update' },
-];
-
-const requiredPermission = (resource_code, action_code) => ({
-    product_code: 'tbpam',
-    resource_code,
-    resource: resource_code,
-    resource_name: resource_code,
-    action_code,
-    description: `tbpam.${resource_code}.${action_code}`,
-});
-
 export const pushPermissionCatalog = async ({ trigger = 'backend-restart' } = {}) => {
     const file = readCatalogFile();
-    const required = [
-        { ...requiredPermission('administer', 'administer'), description: 'tbpam.administer' },
-        ...CORE_PAGE_PERMISSIONS.map(({ resource_code, action_code }) =>
-            requiredPermission(resource_code, action_code)
-        ),
-    ];
-    const identity = (permission) => [
-        String(permission.product_code || '').toLowerCase(),
-        permission.resource_code,
-        permission.action_code,
-    ].join('.');
-    const seen = new Set((file?.permissions || []).map(identity));
-    const permissions = [...required.filter((permission) => !seen.has(identity(permission))), ...(file?.permissions || [])].filter(
-        (permission) =>
-            String(permission.product_code || '').toLowerCase() === OWNED_PRODUCT_CODE &&
-            permission.resource_code &&
-            permission.action_code
+    const permissions = withRequiredCatalogPermissions(file?.permissions).filter(
+        (permission) => permission.resource_code && permission.action_code
     );
 
     if (!permissions.length) {
@@ -451,15 +461,16 @@ export const seedPermissionCatalog = async ({ trigger = 'backend-restart' } = {}
     catalogState.lastDurationMs = pull.durationMs;
 
     if (pull.ok) {
-        catalogState.permissions = pull.permissions;
+        const merged = withRequiredCatalogPermissions(pull.permissions);
+        catalogState.permissions = merged;
         catalogState.seededAt = new Date().toISOString();
         catalogState.source = PERMISSIONS_BATCH_PATH;
         catalogState.lastError = null;
 
-        const written = writeCatalogFile(pull.permissions, { trigger });
+        const written = writeCatalogFile(merged, { trigger });
 
         console.log(
-            `[PermissionSeed] refreshed trigger=${trigger} status=${pull.status} count=${pull.permissions.length} duration=${pull.durationMs}ms file=${written.ok ? written.path : 'write-failed'}`
+            `[PermissionSeed] refreshed trigger=${trigger} status=${pull.status} count=${merged.length} duration=${pull.durationMs}ms file=${written.ok ? written.path : 'write-failed'}`
         );
     } else {
         catalogState.lastError = pull.error;

@@ -108,7 +108,7 @@ const RoleDetailModal = ({ isOpen, onClose, role, onEdit, onDelete }) => {
                         all: true,
                         page: 0,
                         limit: 10000,
-                        product: PAM_PRODUCT_CODE,
+                        productCode: PAM_PRODUCT_CODE,
                         status: 'all',
                     })
                 );

@@ -20,7 +20,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         $(grep -vE '^\s*(#|$)' /tmp/system-packages-runtime.txt | tr '\n' ' ') && \
     rm -f /tmp/system-packages-runtime.txt
 
-COPY server/usr/ /usr/
+COPY server/prebuilt/usr/ /usr/
 RUN if [ -f /usr/local/sbin/guacd ]; then chmod +x /usr/local/sbin/guacd; fi && \
     echo "/usr/local/lib" > /etc/ld.so.conf.d/guacamole.conf && \
     echo "/usr/lib/x86_64-linux-gnu" >> /etc/ld.so.conf.d/guacamole.conf && \
@@ -78,6 +78,13 @@ RUN mkdir -p /usr/local/tomcat/.guacamole/lib && \
     ls -la /etc/guacamole/extensions/ 2>/dev/null || echo "No extensions found"
 
 RUN rm -rf /usr/local/tomcat/webapps/*
+# Always bake pam-session-terminate into the WAR at image build (admin kill → session-ended UI).
+WORKDIR /opt/tbpam-core
+# client/tbPAM.war must already include sftp-scan-gate (build-client-war.sh). Re-apply session-terminate here.
+COPY client/tbPAM.war client/tbPAM.war
+COPY frontend-patches/pam-session-terminate.js frontend-patches/pam-session-terminate.js
+COPY scripts/patch-tbpam-war.sh scripts/patch-tbpam-war.sh
+RUN chmod +x scripts/patch-tbpam-war.sh && ./scripts/patch-tbpam-war.sh
 COPY client/tbPAM.war /usr/local/tomcat/webapps/tbPAM.war
 
 COPY schema/ /opt/schema/

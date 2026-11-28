@@ -13,7 +13,7 @@ let _tokenExpiry = 0;
 export const getAdminToken = async () => {
    
     const username = process.env.TBPAM_CORE_API_ADMIN_USER || 'guacadmin';
-    const password = process.env.TBPAM_CORE_API_ADMIN_PASSWORD || 'guacadmin';
+    const password = process.env.TBPAM_CORE_API_ADMIN_PASSWORD || 'Admin@123456';
     const body = new URLSearchParams({ username, password }).toString();
 
     const coreOrder = getCoreLoginOrder();

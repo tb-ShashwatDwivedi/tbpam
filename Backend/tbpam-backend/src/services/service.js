@@ -18,6 +18,10 @@ import {
 import { getAuthToken } from "../helpers/apiHelperFunction.js";
 import { getNetDataHelperFunction } from "../helpers/netDataHelperFunction.js";
 import { query, queryCybersio } from "../config/db.js";
+import {
+    fetchAdLdapProfileByUsername,
+    humanizeUsername,
+} from "./adLdapProfileService.js";
 import { script } from "../constants/Scripts.js";
 import axios from "axios";
 import { paginationHelper } from "../helpers/serviceHelper.js";
@@ -1063,19 +1067,68 @@ const normalizeGuacamoleUsersList = (data) => {
 const buildMergedUsersMap = (postgresUsersArray = [], ldapUsersArray = []) => {
     const mergedUsersMap = new Map();
 
-    const mergeUser = (user, datasource) => {
+    const upsertUser = (user, datasource) => {
         if (!user || typeof user !== 'object') return;
         const username = user.username || user.name;
         if (!username) return;
 
-        const existingUser = mergedUsersMap.get(username) || {};
-        mergedUsersMap.set(username, { ...existingUser, ...user, datasource });
+        const tagged = { ...user, datasource };
+        const existing = mergedUsersMap.get(username);
+        if (!existing) {
+            mergedUsersMap.set(username, tagged);
+            return;
+        }
+
+        const mergedAttributes = {
+            ...(existing.attributes || {}),
+            ...(user.attributes || {}),
+        };
+        mergedUsersMap.set(username, {
+            ...existing,
+            ...user,
+            datasource: existing.datasource && datasource !== existing.datasource
+                ? `${existing.datasource}+${datasource}`
+                : (existing.datasource || datasource),
+            attributes: mergedAttributes,
+        });
     };
 
-    postgresUsersArray.forEach((user) => mergeUser(user, 'postgres'));
-    ldapUsersArray.forEach((user) => mergeUser(user, 'ldap'));
+    postgresUsersArray.forEach((user) => upsertUser(user, 'postgres'));
+    ldapUsersArray.forEach((user) => upsertUser(user, 'ldap'));
 
     return mergedUsersMap;
+};
+
+const flattenUserListFields = (user) => ({
+    ...user,
+    fullname: String(user?.attributes?.['guac-full-name'] || '').trim(),
+    emailAddress: getUserEmailFromRecord(user),
+    organization: String(user?.attributes?.['guac-organization'] || '').trim(),
+});
+
+const enrichMergedUsersWithAdProfiles = async (mergedUsersMap) => {
+    const adCache = new Map();
+
+    for (const [username, user] of mergedUsersMap) {
+        const missingName = !String(user?.attributes?.['guac-full-name'] || '').trim();
+        const missingOrg = !String(user?.attributes?.['guac-organization'] || '').trim();
+        const missingEmail = !getUserEmailFromRecord(user);
+
+        let next = user;
+        if (missingName || missingOrg || missingEmail) {
+            const cacheKey = String(username).trim().toLowerCase();
+            if (!adCache.has(cacheKey)) {
+                adCache.set(cacheKey, await fetchAdLdapProfileByUsername(username));
+            }
+            const adProfile = adCache.get(cacheKey);
+            if (adProfile && Object.keys(adProfile).length) {
+                next = mergeGuacamoleUserDetail(user, { username, attributes: adProfile });
+            }
+        }
+
+        next = applyGuacamoleProfileFallbacks(next);
+        mergedUsersMap.set(username, flattenUserListFields(next));
+    }
 };
 
 const getUserEmailFromRecord = (user) => {
@@ -1203,6 +1256,8 @@ service.users = async ({ token, page = 0, limit = 10, search = '' }) => {
             user.attributes = updated.attributes;
         }
     }
+
+    await enrichMergedUsersWithAdProfiles(mergedUsersMap);
 
     const usersArray = Array.from(mergedUsersMap.values()).sort((a, b) =>
         String(a.username || a.name || '').localeCompare(
@@ -1430,6 +1485,95 @@ const findGuacamoleUserById = (users, id) => {
     }) || null;
 };
 
+const GUAC_PROFILE_ATTRIBUTE_KEYS = [
+    'guac-full-name',
+    'guac-email-address',
+    'guac-organization',
+    'guac-organizational-role',
+];
+
+const mergeGuacamoleUserDetail = (primary, ldapRecord) => {
+    if (!primary && ldapRecord) return ldapRecord;
+    if (!ldapRecord) return primary;
+
+    const mergedAttributes = { ...(primary?.attributes || {}) };
+    const ldapAttributes = ldapRecord?.attributes || {};
+
+    for (const [key, value] of Object.entries(ldapAttributes)) {
+        const normalized = value == null ? '' : String(value).trim();
+        if (normalized) {
+            mergedAttributes[key] = value;
+        }
+    }
+
+    for (const key of GUAC_PROFILE_ATTRIBUTE_KEYS) {
+        const ldapValue = ldapAttributes[key];
+        const ldapNormalized = ldapValue == null ? '' : String(ldapValue).trim();
+        const existing = mergedAttributes[key];
+        const existingNormalized = existing == null ? '' : String(existing).trim();
+        if (ldapNormalized && !existingNormalized) {
+            mergedAttributes[key] = ldapValue;
+        }
+    }
+
+    return {
+        ...primary,
+        ...ldapRecord,
+        username: primary?.username || ldapRecord?.username,
+        disabled: primary?.disabled ?? ldapRecord?.disabled,
+        attributes: mergedAttributes,
+    };
+};
+
+const applyGuacamoleProfileFallbacks = (userDetail) => {
+    if (!userDetail) return userDetail;
+
+    const username = String(userDetail.username || '').trim();
+    const attributes = { ...(userDetail.attributes || {}) };
+
+    if (!String(attributes['guac-full-name'] || '').trim()) {
+        attributes['guac-full-name'] = humanizeUsername(username) || username;
+    }
+
+    if (!String(attributes['guac-email-address'] || '').trim() && username) {
+        attributes['guac-email-address'] = attributes['guac-email-address'] || '';
+    }
+
+    return { ...userDetail, attributes };
+};
+
+const enrichUserDetailFromAd = async (userDetail, username) => {
+    const adProfile = await fetchAdLdapProfileByUsername(username);
+    if (!adProfile || !Object.keys(adProfile).length) {
+        return userDetail;
+    }
+    return mergeGuacamoleUserDetail(userDetail, {
+        username,
+        attributes: adProfile,
+    });
+};
+
+const fetchLdapUserByUsername = async (username, token) => {
+    const id = String(username || '').trim();
+    if (!id) return null;
+
+    const direct = await getHelperFunction({
+        url: BACKEND_API.LDAP_USER_DETAIL(id),
+        token,
+    }).catch(() => null);
+
+    if (direct?.status === 200 && direct?.data) {
+        return direct.data;
+    }
+
+    const list = await getHelperFunction({ url: BACKEND_API.GET_LDAP_USERS, token }).catch(() => null);
+    if (list?.status === 200) {
+        return findGuacamoleUserById(normalizeGuacamoleUsersList(list.data), id);
+    }
+
+    return null;
+};
+
 service.getUser = async (id, token) => {
     const tokenInfo = await resolvePamTokenInfo(token);
     const dataSource = tokenInfo?.dataSource;
@@ -1456,17 +1600,25 @@ service.getUser = async (id, token) => {
     });
 
     let user_detail_data = user_detail_res?.data;
+    let userIdentitySource = dataSource === 'ldap' ? 'ldap' : 'postgresql';
 
     if (dataSource === 'ldap') {
         const ldapUsersData = await getHelperFunction({ url: BACKEND_API.GET_LDAP_USERS, token });
         if (ldapUsersData?.status === 200) {
             const ldapUser = findGuacamoleUserById(normalizeGuacamoleUsersList(ldapUsersData.data), id);
             if (ldapUser) {
+                const hadJdbcDetail = Boolean(user_detail_data);
                 user_detail_data = user_detail_data
                     ? { ...user_detail_data, ...ldapUser }
                     : ldapUser;
+                if (hadJdbcDetail) userIdentitySource = 'ldap-postgresql';
             }
         }
+    }
+
+    if (user_detail_data) {
+        user_detail_data = await enrichUserDetailFromAd(user_detail_data, id);
+        user_detail_data = applyGuacamoleProfileFallbacks(user_detail_data);
     }
 
     if (user_detail_data) {
@@ -1497,6 +1649,7 @@ service.getUser = async (id, token) => {
             );
         }
 
+        user_detail_data = flattenUserListFields(user_detail_data);
         user_detail_data = applyReverseTimeOffsetToParams(user_detail_data);
     }
 
@@ -1511,6 +1664,7 @@ service.getUser = async (id, token) => {
         message: "User details fetched successfully",
         data: {
             user_detail: user_detail_data,
+            userIdentitySource,
             user_permissions: user_permissions?.data,
             user_user_groups: user_user_groups?.data,
             user_effective_connections: user_effective_connections,

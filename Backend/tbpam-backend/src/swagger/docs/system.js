@@ -22,7 +22,8 @@ export const systemSwaggerDocs = {
     },
     {
       name: 'System',
-      description: 'Backend system health, streaming charts, and workbench assets.',
+      description:
+        'Backend system health, streaming charts, and workbench assets. On startup the backend ensures Guacamole `TBPAM_CORE_API_ADMIN_USER` (default guacadmin) matches `TBPAM_CORE_API_ADMIN_PASSWORD` (default Admin@123456) unless `TBPAM_CORE_BOOTSTRAP_ADMIN=false`.',
     },
     {
       name: 'Users',
@@ -44,7 +45,27 @@ export const systemSwaggerDocs = {
           properties: {
             'guac-full-name': { type: 'string', example: 'pa3m' },
             'guac-email-address': { type: 'string', format: 'email', example: 'iaoshfidsof@gmail.com' },
+            'guac-organization': { type: 'string', example: 'Tech Bridge' },
             timezone: { type: 'string', example: 'Indian/Antananarivo' },
+          },
+        },
+      },
+    },
+    PamUserGetResponse: {
+      type: 'object',
+      properties: {
+        status: { type: 'integer', example: 200 },
+        message: { type: 'string', example: 'User details fetched successfully' },
+        data: {
+          type: 'object',
+          properties: {
+            user_detail: { type: 'object', additionalProperties: true },
+            userIdentitySource: {
+              type: 'string',
+              enum: ['postgresql', 'ldap', 'ldap-postgresql'],
+              description:
+                'Whether profile fields were loaded from the JDBC store, LDAP/AD, or both (merged).',
+            },
           },
         },
       },

@@ -4,8 +4,9 @@ import { getApiData, postApiData, patchApiData, deleteApiData } from './api_new'
  * IAM (identity & access) helpers for the tb-pam backend.
  *
  * Every call goes to the tb-pam backend (`BACKEND_URL` + `/v1/tbpam/iam/...`),
- * which proxies to the CyberSIO identity service — the UI never talks to the
- * IAM service directly.
+ * which proxies to the identity service with a service key. The UI is gated by
+ * `tbpam.roles.*` / `tbpam.permissions.read` / `tbpam.profiles.*`, not
+ * `cybersio.role.read` / `cybersio.permission.read` / `cybersio.profile.read`.
  *
  * tb-pam list envelope:
  *   { status, data: [...], pagination: { totalRecords, totalPages, currentPage, limit } }

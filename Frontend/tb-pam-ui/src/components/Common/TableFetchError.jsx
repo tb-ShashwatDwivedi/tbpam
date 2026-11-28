@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { AlertCircle, Lock, ShieldOff, WifiOff } from 'lucide-react';
 import { getTableErrorDisplay } from '../../utils/tableErrorDisplay';
-import { redirectToLoginAfterUnauthorized } from '../../utils/pamApiAuth';
+import { isPamSessionExpiredError, redirectToLoginAfterUnauthorized } from '../../utils/pamApiAuth';
 
 const toneStyles = {
   auth: {

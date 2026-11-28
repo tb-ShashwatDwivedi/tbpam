@@ -98,11 +98,13 @@ const CreateAdConfiguration = ({ editId = null, onSuccess }) => {
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     if (!isEdit) {
       setFormData(INITIAL_FORM);
       setErrors({});
+      setShowPassword(false);
       return;
     }
 
@@ -194,6 +196,7 @@ const CreateAdConfiguration = ({ editId = null, onSuccess }) => {
   const handleReset = () => {
     setFormData(isEdit ? formData : INITIAL_FORM);
     setErrors({});
+    setShowPassword(false);
   };
 
   if (fetching) {
@@ -281,6 +284,9 @@ const CreateAdConfiguration = ({ editId = null, onSuccess }) => {
             }
             error={errors.ldapSearchBindPassword || ""}
             required={!isEdit}
+            showPasswordToggle
+            showPassword={showPassword}
+            onTogglePassword={() => setShowPassword((prev) => !prev)}
             placeholder={isEdit ? "Leave blank to keep existing password" : ""}
             disabled={isBusy}
           />

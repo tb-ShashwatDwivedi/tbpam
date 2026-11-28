@@ -122,6 +122,7 @@ export const BACKEND_API = {
     ACTIVE_CONNECTIONS: '/api/session/data/postgresql/activeConnections',
     GET_USERS: '/api/session/data/postgresql/users',
     GET_LDAP_USERS: '/api/session/data/ldap/users',
+    LDAP_USER_DETAIL: (id) => `/api/session/data/ldap/users/${encodeUserPathSegment(id)}`,
     UPDATE_USER: (id) => `/api/session/data/postgresql/users/${encodeUserPathSegment(id)}`,
     USER_DETAIL: (id) => `/api/session/data/postgresql/users/${encodeUserPathSegment(id)}`,
     USER_PERMISSIONS: (id) =>

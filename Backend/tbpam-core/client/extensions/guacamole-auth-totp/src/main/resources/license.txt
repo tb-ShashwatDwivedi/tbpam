@@ -1,0 +1,7 @@
+/*
+ * tbPAM TOTP Authentication Extension
+ * Copyright (c) tbPAM
+ *
+ * See the LICENSE file distributed with this extension for license terms.
+ */
+

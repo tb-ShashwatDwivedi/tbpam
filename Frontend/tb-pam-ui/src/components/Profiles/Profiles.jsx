@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import useIamMeta from '../../hooks/useIamMeta';
 import { DebouncedSearchBox, Table } from '@tb/cybersio-platform-shared';
 import { Plus } from 'lucide-react';
@@ -10,13 +10,14 @@ import ConfirmDialog from '../../utils/delete_table_item';
 import { PAM_BACKEND_API } from '../../constants/pam_backend_api';
 import { iamDelete } from '../../utils/iamApi';
 import { parseErrorMessage } from '../../utils/errorHandler';
-import { findPamProduct, PAM_PRODUCT_CODE } from '../../utils/iamFormat';
+import { pamIamListQuery } from '../../utils/iamFormat';
 
 const Profiles = () => {
-    const { products, loading: productsLoading } = useIamMeta();
-    const pamProductId = findPamProduct(products)?.id || '';
+    const { products } = useIamMeta();
     const [searchQuery, setSearchQuery] = useState('');
     const [reload, setReload] = useState(false);
+
+    const tableExtraParams = useMemo(() => pamIamListQuery(products), [products]);
 
     const [modalOpen, setModalOpen] = useState(false);
     const [editingProfile, setEditingProfile] = useState(null);
@@ -84,10 +85,11 @@ const Profiles = () => {
                 </div>
             </div>
 
-            {pamProductId ? (
             <Table
                 apiEndpoint={PAM_BACKEND_API.IAM_PROFILES}
-                extraParams={{ product: PAM_PRODUCT_CODE, productId: pamProductId }}
+                extraParams={tableExtraParams}
+                showColumnSelector={false}
+                max={10}
                 columns={ProfileHeaderCells(
                     (profile) => {
                         setViewingProfile(profile);
@@ -97,14 +99,10 @@ const Profiles = () => {
                     onDeleteClick
                 )}
                 pagination
-                showColumnSelector={false}
                 searchQuery={searchQuery}
                 refreshTrigger={reload}
-                max={15}
+                emptyMessage="No tbPAM profiles found"
             />
-            ) : (
-                <p className="text-sm text-gray-500">{productsLoading ? 'Loading…' : 'tbPAM product was not found.'}</p>
-            )}
 
             {modalOpen && (
                 <ProfileModal

@@ -8,10 +8,28 @@
 
 export const PAM_PRODUCT_CODE = 'tbpam';
 
+const IAM_UUID_RE =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** CyberSIO product_id — not the string product code (`tbpam`). */
+export const isIamProductUuid = (value) => IAM_UUID_RE.test(String(value || '').trim());
+
 export const asArray = (value) => (Array.isArray(value) ? value : []);
 
 export const findPamProduct = (products = []) =>
     products.find((product) => String(product?.code || '').toLowerCase() === PAM_PRODUCT_CODE) ?? null;
+
+export const pamProductUuid = (products = []) => {
+    const id = findPamProduct(products)?.id ?? '';
+    return isIamProductUuid(id) ? id : '';
+};
+
+/** Query params for IAM list APIs — productCode always; productId only when UUID. */
+export const pamIamListQuery = (products, extra = {}) => {
+    const base = { product: PAM_PRODUCT_CODE, productCode: PAM_PRODUCT_CODE, ...extra };
+    const productId = pamProductUuid(products);
+    return productId ? { ...base, productId } : base;
+};
 
 /** Product descriptor: `{ id, name, code }` — works for embedded and flat rows. */
 export const getProduct = (row) => {
@@ -28,7 +46,9 @@ export const getProduct = (row) => {
 /** "CyberSIO (cybersio)" — the label used in the role / profile forms. */
 export const getProductLabel = (product) => {
     if (!product) return '';
-    const { name, code } = product;
+    const name = String(product.name || '').trim();
+    const code = String(product.code || '').trim();
+    if (name && code && name.toLowerCase() === code.toLowerCase()) return name;
     if (name && code) return `${name} (${code})`;
     return name || code || '';
 };
@@ -196,9 +216,21 @@ export const getEmbeddedUsers = (row) =>
     asArray(row?.users).filter((user) => user && typeof user === 'object');
 
 export const getUserDisplayName = (user) =>
-    user?.displayName ?? user?.fullName ?? user?.full_name ?? user?.username ?? user?.name ?? '-';
+    user?.displayName
+    ?? user?.display_name
+    ?? user?.fullName
+    ?? user?.full_name
+    ?? user?.attributes?.['guac-full-name']
+    ?? user?.fullname
+    ?? user?.username
+    ?? user?.name
+    ?? '-';
 
-export const getUserEmail = (user) => user?.email ?? '';
+export const getUserEmail = (user) =>
+    user?.email
+    ?? user?.emailAddress
+    ?? user?.attributes?.['guac-email-address']
+    ?? '';
 
 export const initialsOf = (name) =>
     String(name ?? '?')

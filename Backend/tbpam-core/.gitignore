@@ -1,0 +1,7 @@
+# Cloned upstream repos (client/ and server/ roots are full git trees)
+client/.git/
+server/.git/
+client/**/target/
+server/.deps/
+server/config.status
+server/config.log

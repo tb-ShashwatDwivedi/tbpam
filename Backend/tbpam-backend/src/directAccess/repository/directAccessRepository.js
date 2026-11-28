@@ -17,6 +17,14 @@ export const LOGIN_SIGNAL_SQL = `(
 
 export const directAccessRepository = {};
 
+/** guacamole_connection_parameter.port must be numeric; junk URLs must not fail the whole collector. */
+const SQL_GUAC_PARAM_PORT_INT = (alias) => `
+  CASE
+    WHEN NULLIF(TRIM(${alias}.parameter_value), '') ~ '^[0-9]+$'
+    THEN NULLIF(TRIM(${alias}.parameter_value), '')::int
+    ELSE NULL
+  END`;
+
 /**
  * Cross-process guard for the collector, so a scheduled run and a UI "Refresh list" on two
  * nodes cannot pull the same auth.log lines at once.
@@ -69,7 +77,7 @@ directAccessRepository.listLinuxSshTargets = async () => {
       NULLIF(TRIM(hp.parameter_value), '') AS hostname,
       NULLIF(TRIM(up.parameter_value), '') AS username,
       NULLIF(TRIM(pp.parameter_value), '') AS password,
-      COALESCE(NULLIF(TRIM(portp.parameter_value), '')::int, 22) AS ssh_port,
+      COALESCE(${SQL_GUAC_PARAM_PORT_INT('portp')}, 22) AS ssh_port,
       COALESCE(t.enabled, true) AS enabled,
       COALESCE(t.maintenance, false) AS maintenance,
       t.checkpoint_event_time,
@@ -114,10 +122,7 @@ directAccessRepository.listWindowsTargets = async () => {
       NULLIF(TRIM(hp.parameter_value), '') AS hostname,
       NULLIF(TRIM(up.parameter_value), '') AS username,
       NULLIF(TRIM(pp.parameter_value), '') AS password,
-      COALESCE(
-        NULLIF(TRIM(wp.parameter_value), '')::int,
-        5985
-      ) AS winrm_port,
+      COALESCE(${SQL_GUAC_PARAM_PORT_INT('wp')}, 5985) AS winrm_port,
       COALESCE(t.enabled, true) AS enabled,
       COALESCE(t.maintenance, false) AS maintenance,
       t.checkpoint_event_time,

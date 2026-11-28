@@ -4,6 +4,7 @@ import {
     getCreatedAt,
     getDescription,
     getProduct,
+    getProductLabel,
     getRoleType,
     getStatus,
     getTenantLabel,
@@ -80,7 +81,7 @@ export const RoleHeaderCells = (onView, onEdit, onDelete) => [
             const product = getProduct(role);
             return (
                 <span className="text-sm text-gray-700 dark:text-gray-300">
-                    {product.name || product.code || '-'}
+                    {getProductLabel(product) || '-'}
                 </span>
             );
         },

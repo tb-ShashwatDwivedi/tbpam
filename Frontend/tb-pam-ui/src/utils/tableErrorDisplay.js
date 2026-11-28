@@ -14,14 +14,25 @@ export const getTableErrorDisplay = (error) => {
   const raw = stripApiErrorPrefix(parseErrorMessage(error, ''));
   const haystack = `${raw} ${code} ${error?.message || ''}`.toLowerCase();
 
-  if (
-    status === 401 ||
-    /unauthorized|invalid_session|token_expired|token required|session_validation/i.test(haystack)
-  ) {
+  const pamSessionExpired =
+    code === 'TOKEN_EXPIRED' ||
+    code === 'INVALID_SESSION' ||
+    code === 'SESSION_VALIDATION_FAILED' ||
+    /token.?expired|invalid.?session|session.?validation/i.test(haystack);
+
+  if (status === 401 && pamSessionExpired) {
     return {
       title: 'Session expired',
       detail: 'Sign in again to load this list.',
       tone: 'auth',
+    };
+  }
+
+  if (status === 401 || code === 'IAM_UPSTREAM_UNAUTHORIZED') {
+    return {
+      title: 'IAM service error',
+      detail: raw || 'Could not load roles or profiles from the identity service.',
+      tone: 'warning',
     };
   }
 

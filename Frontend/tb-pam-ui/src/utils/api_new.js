@@ -26,13 +26,32 @@ installPamAuthInterceptor();
 
 export const getBackendBaseUrl = () => localStorage.getItem('BACKEND_URL') || '';
 
+/** CyberSIO Bearer JWT — cookie name from the identity login, else localStorage. */
+const identityAccessToken = () => {
+  try {
+    const stored = localStorage.getItem('access_token') || localStorage.getItem('userJWT');
+    if (stored) return stored;
+  } catch {
+    /* ignore */
+  }
+  if (typeof document === 'undefined' || !document.cookie) return '';
+  const match = document.cookie.match(/(?:^|; )cybersio_access_token=([^;]*)/);
+  if (!match) return '';
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
+};
+
 /** Headers tbpam-backend authenticate() expects (see extractToken in authenticate.js). */
 const pamRequestHeaders = (extra = {}) => {
   const headers = { ...extra };
-  const accessToken = localStorage.getItem('access_token');
+  const accessToken = identityAccessToken();
   const pamToken = localStorage.getItem('pam_token');
   if (accessToken) {
     headers.access_token = accessToken;
+    if (!headers.Authorization) headers.Authorization = `Bearer ${accessToken}`;
   }
   if (pamToken) {
     headers.tbpam_token = pamToken;

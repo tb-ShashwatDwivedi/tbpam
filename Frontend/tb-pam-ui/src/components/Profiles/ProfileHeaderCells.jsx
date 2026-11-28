@@ -6,6 +6,7 @@ import {
     getEmbeddedRoles,
     getEmbeddedUsers,
     getProduct,
+    getProductLabel,
     getRoleIds,
     getUserIds,
 } from '../../utils/iamFormat';
@@ -45,14 +46,9 @@ export const ProfileHeaderCells = (onView, onEdit, onDelete) => [
             const profile = row?.row ?? row;
             const product = getProduct(profile);
             return (
-                <div className="flex flex-col gap-0.5">
-                    <span className="text-sm text-gray-700 dark:text-gray-300">
-                        {product.name || product.code || '-'}
-                    </span>
-                    {product.code && (
-                        <span className="text-xs text-gray-500 dark:text-gray-400">{product.code}</span>
-                    )}
-                </div>
+                <span className="text-sm text-gray-700 dark:text-gray-300">
+                    {getProductLabel(product) || '-'}
+                </span>
             );
         },
     },

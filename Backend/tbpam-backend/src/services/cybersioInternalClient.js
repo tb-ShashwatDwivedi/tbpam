@@ -47,11 +47,23 @@ export const cybersioInternalRequest = async ({ method, path, body }) => {
  * CYBERSIO_SERVICE_TOKEN is explicitly configured, for deployments where the
  * identity service still enforces access tokens.
  */
+/** JWT from the PAM UI (`Authorization` or `access_token` header). */
+export const userBearerFromRequest = (req) => {
+    const auth = req?.headers?.authorization || req?.headers?.Authorization;
+    if (auth && /^Bearer\s+/i.test(String(auth))) return String(auth).trim();
+    const raw = req?.headers?.access_token;
+    if (raw) return `Bearer ${String(raw).trim()}`;
+    return '';
+};
+
 export const cybersioV2Request = async ({
     method = 'GET',
     path,
     body,
     timeout = 30000,
+    userBearer = '',
+    /** When false, omit x-auth-v2-service-key (user JWT only). Use for delegated UI calls. */
+    includeServiceKey = true,
 } = {}) => {
     const base = cybersioBaseUrl();
     if (!base) {
@@ -68,11 +80,14 @@ export const cybersioV2Request = async ({
     };
 
     const serviceKey = cybersioServiceKey();
-    if (serviceKey) {
+    if (includeServiceKey && serviceKey) {
         headers['x-auth-v2-service-key'] = serviceKey;
     }
 
-    const bearerToken = cybersioServiceToken();
+    const fromUser = String(userBearer || '')
+        .trim()
+        .replace(/^Bearer\s+/i, '');
+    const bearerToken = fromUser || cybersioServiceToken();
     if (bearerToken) {
         headers.Authorization = `Bearer ${bearerToken}`;
     }

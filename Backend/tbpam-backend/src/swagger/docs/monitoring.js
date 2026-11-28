@@ -101,6 +101,13 @@ export const monitoringSwaggerDocs = {
             ldapGroupSearchFilter: { type: 'string', example: '(objectClass=group)' },
             ldapGroupNameAttribute: { type: 'string', example: 'cn' },
             ldapMemberAttribute: { type: 'string', example: 'member' },
+            ldapUserAttributes: {
+              type: 'string',
+              description:
+                'Comma-separated LDAP attributes to load for Guacamole profile fields (email, name, organization). Defaults to standard AD attributes when omitted.',
+              example:
+                'mail,userPrincipalName,displayName,cn,givenName,sn,company,o,department,title',
+            },
           },
         },
       },

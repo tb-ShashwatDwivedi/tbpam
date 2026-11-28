@@ -13,20 +13,32 @@ import { resolveUserRoleFromRow } from "../../utils/userSystemPermissions";
       key: 'guac-email-address',
       header: 'Email',
       flex: 1,
-      renderCell:(row)=> <span className="whitespace-normal">{row?.row?.attributes?.['guac-email-address'] || "-"}</span>
+      renderCell: (row) => (
+        <span className="whitespace-normal">
+          {row?.row?.attributes?.['guac-email-address'] || row?.row?.emailAddress || '-'}
+        </span>
+      ),
     },
     {
       key: 'guac-full-name',
       header: 'Full Name',
       flex: 1,
-      renderCell: (row) => <span className="whitespace-normal">{row?.row?.attributes?.['guac-full-name'] || "-"}</span>
+      renderCell: (row) => (
+        <span className="whitespace-normal">
+          {row?.row?.attributes?.['guac-full-name'] || row?.row?.fullname || '-'}
+        </span>
+      ),
     },
-    // {
-    //   key: 'guac-organization', 
-    //   header: 'Organization',
-    //   flex: 1,
-    //   renderCell: (row) => <span className="whitespace-normal">{row?.row?.attributes?.['guac-organization'] || "-"}</span>
-    // },
+    {
+      key: 'guac-organization',
+      header: 'Organization',
+      flex: 1,
+      renderCell: (row) => (
+        <span className="whitespace-normal">
+          {row?.row?.attributes?.['guac-organization'] || row?.row?.organization || '-'}
+        </span>
+      ),
+    },
     {
       key: 'role',
       header: 'Role',

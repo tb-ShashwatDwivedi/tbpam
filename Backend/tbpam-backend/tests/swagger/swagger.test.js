@@ -39,6 +39,9 @@ describe('Swagger integration', () => {
     expect(spec.paths['/file-scan-events/export']).toBeDefined();
     expect(spec.paths['/file-scan-events/{id}/outcome']).toBeDefined();
     expect(spec.paths['/file-scan-events/audit']).toBeDefined();
+    expect(spec.paths['/iam/roles']).toBeDefined();
+    expect(spec.paths['/iam/profiles']).toBeDefined();
+    expect(spec.paths['/iam/permissions']).toBeDefined();
     expect(spec.paths['/getAuthToken']).toBeUndefined();
   });
 

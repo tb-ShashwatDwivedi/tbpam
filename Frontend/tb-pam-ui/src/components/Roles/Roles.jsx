@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import useIamMeta from '../../hooks/useIamMeta';
 import { DebouncedSearchBox, Table } from '@tb/cybersio-platform-shared';
 import { Plus } from 'lucide-react';
@@ -11,7 +11,7 @@ import ConfirmDialog from '../../utils/delete_table_item';
 import { PAM_BACKEND_API } from '../../constants/pam_backend_api';
 import { iamDelete } from '../../utils/iamApi';
 import { parseErrorMessage } from '../../utils/errorHandler';
-import { findPamProduct, PAM_PRODUCT_CODE } from '../../utils/iamFormat';
+import { pamIamListQuery } from '../../utils/iamFormat';
 
 const STATUS_OPTIONS = [
     { value: '', label: 'All status' },
@@ -20,11 +20,15 @@ const STATUS_OPTIONS = [
 ];
 
 const Roles = () => {
-    const { products, loading: productsLoading } = useIamMeta();
-    const pamProductId = findPamProduct(products)?.id || '';
+    const { products } = useIamMeta();
     const [searchQuery, setSearchQuery] = useState('');
     const [status, setStatus] = useState('');
     const [reload, setReload] = useState(false);
+
+    const tableExtraParams = useMemo(
+        () => pamIamListQuery(products, status ? { status } : {}),
+        [products, status],
+    );
 
     const [modalOpen, setModalOpen] = useState(false);
     const [editingRole, setEditingRole] = useState(null);
@@ -80,7 +84,10 @@ const Roles = () => {
                         <SelectField
                             options={STATUS_OPTIONS}
                             value={status}
-                            onChange={(event) => setStatus(event.target.value)}
+                            onChange={(event) => {
+                                setStatus(event.target.value);
+                                setReload((prev) => !prev);
+                            }}
                         />
                     </div>
                     <button
@@ -96,10 +103,11 @@ const Roles = () => {
                 </div>
             </div>
 
-            {pamProductId ? (
             <Table
                 apiEndpoint={PAM_BACKEND_API.IAM_ROLES}
-                extraParams={{ product: PAM_PRODUCT_CODE, productId: pamProductId, ...(status ? { status } : {}) }}
+                extraParams={tableExtraParams}
+                showColumnSelector={false}
+                max={10}
                 columns={RoleHeaderCells(
                     (role) => {
                         setViewingRole(role);
@@ -109,14 +117,10 @@ const Roles = () => {
                     onDeleteClick
                 )}
                 pagination
-                showColumnSelector={false}
                 searchQuery={searchQuery}
                 refreshTrigger={reload}
-                max={15}
+                emptyMessage="No tbPAM roles found"
             />
-            ) : (
-                <p className="text-sm text-gray-500">{productsLoading ? 'Loading…' : 'tbPAM product was not found.'}</p>
-            )}
 
             {modalOpen && (
                 <RoleModal

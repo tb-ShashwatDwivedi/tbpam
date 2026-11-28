@@ -142,8 +142,23 @@ export const redirectToLoginAfterUnauthorized = async () => {
   (window.top || window).location.replace(loginUrl);
 };
 
-export const shouldForceLogoutOnError = (error) => {
+const PAM_SESSION_EXPIRED_CODES = new Set([
+  'TOKEN_EXPIRED',
+  'INVALID_SESSION',
+  'SESSION_VALIDATION_FAILED',
+]);
+
+export const isPamSessionExpiredError = (error) => {
   if (!isUnauthorizedError(error)) return false;
+  const data = error?.response?.data;
+  const code = data?.code;
+  if (code && PAM_SESSION_EXPIRED_CODES.has(code)) return true;
+  const text = `${data?.message || ''} ${data?.code || ''}`.toLowerCase();
+  return /token.?expired|invalid.?session|session.?validation/i.test(text);
+};
+
+export const shouldForceLogoutOnError = (error) => {
+  if (!isPamSessionExpiredError(error)) return false;
   const config = error?.config || error?.response?.config;
   return isPamApiRequest(config);
 };

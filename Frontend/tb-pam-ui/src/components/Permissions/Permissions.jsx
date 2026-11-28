@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { DebouncedSearchBox, Table } from '@tb/cybersio-platform-shared';
 import SelectField from '../Common/SelectField';
 import { PermissionHeaderCells } from './PermissionHeaderCells';
@@ -20,6 +20,15 @@ const STATUS_OPTIONS = [
 const Permissions = () => {
     const [searchQuery, setSearchQuery] = useState('');
     const [status, setStatus] = useState('');
+    const [reload, setReload] = useState(false);
+
+    const tableExtraParams = useMemo(
+        () => ({
+            product: PAM_PRODUCT_CODE,
+            status: status || 'all',
+        }),
+        [status],
+    );
 
     return (
         <>
@@ -45,7 +54,10 @@ const Permissions = () => {
                         <SelectField
                             options={STATUS_OPTIONS}
                             value={status}
-                            onChange={(event) => setStatus(event.target.value)}
+                            onChange={(event) => {
+                                setStatus(event.target.value);
+                                setReload((prev) => !prev);
+                            }}
                         />
                     </div>
                 </div>
@@ -53,15 +65,14 @@ const Permissions = () => {
 
             <Table
                 apiEndpoint={PAM_BACKEND_API.PERMISSIONS}
-                extraParams={{
-                    product: PAM_PRODUCT_CODE,
-                    status: status || 'all',
-                }}
+                extraParams={tableExtraParams}
+                showColumnSelector={false}
+                max={10}
                 columns={PermissionHeaderCells}
                 pagination
-                showColumnSelector={false}
                 searchQuery={searchQuery}
-                max={15}
+                refreshTrigger={reload}
+                emptyMessage="No tbPAM permissions found"
             />
         </>
     );

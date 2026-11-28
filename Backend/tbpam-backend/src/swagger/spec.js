@@ -7,9 +7,11 @@ import { securitySwaggerDocs } from './docs/security.js';
 import { systemSwaggerDocs } from './docs/system.js';
 import { vaultBrokerSwaggerDocs } from './docs/vaultBroker.js';
 import { scannersSwaggerDocs } from './docs/scanners.js';
+import { iamSwaggerDocs } from './docs/iam.js';
 
 const swaggerSections = [
   systemSwaggerDocs,
+  iamSwaggerDocs,
   monitoringSwaggerDocs,
   notificationsSwaggerDocs,
   operationsSwaggerDocs,

@@ -16,7 +16,7 @@ const recent = new Map();
 
 const adminTokenFor = async (coreUrl) => {
     const username = process.env.TBPAM_CORE_API_ADMIN_USER || 'guacadmin';
-    const password = process.env.TBPAM_CORE_API_ADMIN_PASSWORD || 'guacadmin';
+    const password = process.env.TBPAM_CORE_API_ADMIN_PASSWORD || 'Admin@123456';
     const response = await axios.post(
         `${coreUrl}/api/tokens`,
         new URLSearchParams({ username, password }).toString(),

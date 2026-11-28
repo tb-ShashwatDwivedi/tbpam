@@ -9,7 +9,7 @@ import { iamGet, iamGetById, iamPatch, iamPost, normalizeList } from '../../util
 import { patchApiData } from '../../utils/api_new';
 import { parseErrorMessage } from '../../utils/errorHandler';
 import {
-    findPamProduct,
+    pamProductUuid,
     getEmbeddedUsers,
     getPermissionCode,
     getPermissionIds,
@@ -107,7 +107,12 @@ const RoleModal = ({ isOpen, onClose, role, onSuccess }) => {
                         label: code || String(permission?.id ?? ''),
                     };
                 })
-                .filter((option) => option.value && !isTbpamCoreCatalogKey(option.code)),
+                .filter(
+                    (option) =>
+                        option.value &&
+                        String(option.code).startsWith('tbpam.') &&
+                        !isTbpamCoreCatalogKey(option.code),
+                ),
         [permissions]
     );
 

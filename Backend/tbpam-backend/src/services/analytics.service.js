@@ -353,7 +353,10 @@ analyticsService.listSessions = async ({
         if (server_id) { conditions.push(`h.connection_id = $${idx++}`); values.push(parseInt(server_id, 10)); }
         if (protocol) { conditions.push(`gc.protocol = $${idx++}`); values.push(protocol); }
         if (status === 'active') conditions.push(`h.end_date IS NULL`);
-        if (status === 'completed' || status === 'terminated') conditions.push(`h.end_date IS NOT NULL`);
+        // UI filter chip uses `ended`; treat it like completed/terminated (closed sessions).
+        if (status === 'completed' || status === 'terminated' || status === 'ended') {
+            conditions.push(`h.end_date IS NOT NULL`);
+        }
         if (from) { conditions.push(`h.start_date >= $${idx++}`); values.push(from); }
         if (to) { conditions.push(`h.start_date <= $${idx++}`); values.push(to); }
         if (search) {

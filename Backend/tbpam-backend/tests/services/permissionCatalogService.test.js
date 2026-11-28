@@ -32,7 +32,11 @@ const {
     listPermissions,
     getCatalogMeta,
     resetCatalogState,
+    withRequiredCatalogPermissions,
 } = await import('../../src/services/permissionCatalogService.js');
+
+// administer + roles/permissions/profiles + the two tbpam SAMPLE_ROWS
+const MERGED_CATALOG_COUNT = 8;
 
 const SAMPLE_ROWS = [
     {
@@ -84,6 +88,25 @@ describe('permissionCatalogService', () => {
     afterAll(() => {
         process.chdir(originalCwd);
         fs.rmSync(tmpRoot, { recursive: true, force: true });
+    });
+
+    describe('withRequiredCatalogPermissions', () => {
+        it('adds tbpam.roles / permissions / profiles and drops cybersio keys', () => {
+            const merged = withRequiredCatalogPermissions(SAMPLE_ROWS);
+            const keys = merged.map((row) => row.permission_key);
+            expect(keys).toEqual(
+                expect.arrayContaining([
+                    'tbpam.administer',
+                    'tbpam.roles.read',
+                    'tbpam.roles.update',
+                    'tbpam.permissions.read',
+                    'tbpam.profiles.read',
+                    'tbpam.profiles.update',
+                    'tbpam.accounts.read',
+                ]),
+            );
+            expect(keys.some((key) => String(key).startsWith('cybersio.'))).toBe(false);
+        });
     });
 
     describe('extractPermissionRows', () => {
@@ -208,9 +231,17 @@ describe('permissionCatalogService', () => {
             expect(onDisk.permissions[0]).not.toHaveProperty('permission_key');
 
             const read = readCatalogFile();
-            // Only this product's permissions are persisted. The key is derived on read.
-            expect(read.permissions).toHaveLength(2);
-            expect(read.permissions[0].permission_key).toBe('tbpam.accounts.read');
+            expect(read.permissions).toHaveLength(MERGED_CATALOG_COUNT);
+            expect(read.permissions.map((row) => row.permission_key)).toEqual(
+                expect.arrayContaining([
+                    'tbpam.administer',
+                    'tbpam.roles.read',
+                    'tbpam.permissions.read',
+                    'tbpam.profiles.read',
+                    'tbpam.accounts.read',
+                ]),
+            );
+            expect(read.permissions.some((row) => row.permission_key.startsWith('cybersio.'))).toBe(false);
             expect(read.seededAt).toBeTruthy();
         });
 
@@ -227,7 +258,7 @@ describe('permissionCatalogService', () => {
 
             expect(result.pull.ok).toBe(true);
             expect(result.pull.count).toBe(2);
-            expect(getCatalogMeta().count).toBe(2);
+            expect(getCatalogMeta().count).toBe(MERGED_CATALOG_COUNT);
             expect(fs.existsSync(catalogFile)).toBe(true);
         });
 
@@ -308,7 +339,7 @@ describe('permissionCatalogService', () => {
 
             expect(result.pull.ok).toBe(false);
             expect(result.pull.error).toBe('boom');
-            expect(getCatalogMeta().count).toBe(2);
+            expect(getCatalogMeta().count).toBe(MERGED_CATALOG_COUNT);
             expect(getCatalogMeta().lastError).toBe('boom');
         });
     });
@@ -325,7 +356,7 @@ describe('permissionCatalogService', () => {
             seedPermissionCatalogOnStartup({ trigger: 'backend-restart' });
 
             // The cached catalog is available immediately.
-            expect(listPermissions({ limit: 10 }).pagination.totalRecords).toBe(2);
+            expect(listPermissions({ limit: 10 }).pagination.totalRecords).toBe(MERGED_CATALOG_COUNT);
 
             resolveRequest({ status: 200, data: { data: SAMPLE_ROWS } });
             await new Promise((resolve) => setImmediate(resolve));
@@ -340,13 +371,13 @@ describe('permissionCatalogService', () => {
 
         it('filters by product', () => {
             const result = listPermissions({ product: 'tbpam', limit: 10 });
-            expect(result.pagination.totalRecords).toBe(2);
+            expect(result.pagination.totalRecords).toBe(MERGED_CATALOG_COUNT);
         });
 
         it('filters by status', () => {
-            expect(listPermissions({ status: 'active', limit: 10 }).pagination.totalRecords).toBe(1);
+            expect(listPermissions({ status: 'active', limit: 10 }).pagination.totalRecords).toBe(7);
             expect(listPermissions({ status: 'disabled', limit: 10 }).pagination.totalRecords).toBe(1);
-            expect(listPermissions({ status: 'all', limit: 10 }).pagination.totalRecords).toBe(2);
+            expect(listPermissions({ status: 'all', limit: 10 }).pagination.totalRecords).toBe(MERGED_CATALOG_COUNT);
         });
 
         it('searches across the catalog', () => {
@@ -357,12 +388,12 @@ describe('permissionCatalogService', () => {
         it('paginates', () => {
             const page = listPermissions({ page: 0, limit: 2 });
             expect(page.data).toHaveLength(2);
-            expect(page.pagination.totalRecords).toBe(2);
-            expect(page.pagination.totalPages).toBe(1);
-            expect(page.pagination.hasNextPage).toBe(false);
+            expect(page.pagination.totalRecords).toBe(MERGED_CATALOG_COUNT);
+            expect(page.pagination.totalPages).toBe(4);
+            expect(page.pagination.hasNextPage).toBe(true);
 
-            const last = listPermissions({ page: 1, limit: 2 });
-            expect(last.data).toHaveLength(0);
+            const last = listPermissions({ page: 3, limit: 2 });
+            expect(last.data).toHaveLength(2);
             expect(last.pagination.hasNextPage).toBe(false);
             expect(last.pagination.hasPreviousPage).toBe(true);
         });

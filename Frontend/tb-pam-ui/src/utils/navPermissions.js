@@ -211,6 +211,9 @@ export const assertNavPermissionFilter = () => {
   for (const key of ADMINISTER_KEYS) {
     if (!canAccessRoute('/pam', [key])) throw new Error(`${key} should grant the dashboard`);
     if (!canAccessRoute('/pam/users', [key])) throw new Error(`${key} should grant user management`);
+    if (!canAccessRoute('/pam/roles', [key])) throw new Error(`${key} should grant roles`);
+    if (!canAccessRoute('/pam/permissions', [key])) throw new Error(`${key} should grant permissions`);
+    if (!canAccessRoute('/pam/profile', [key])) throw new Error(`${key} should grant profiles`);
     if (!canAccessRoute('/pam/audit/logs', [key])) throw new Error(`${key} should grant audit logs`);
   }
   const administered = filterNavigationTree([ADMINISTER_KEYS[0]], main, workbench);

@@ -13,7 +13,7 @@ const toList = (payload) => {
 export const normalizeProducts = (payload) =>
     toList(payload)
         .map((product) => ({
-            id: product?.id ?? product?.productId ?? product?.code ?? product?.productCode ?? '',
+            id: product?.id ?? product?.productId ?? '',
             name:
                 product?.name ??
                 product?.productName ??
@@ -23,7 +23,7 @@ export const normalizeProducts = (payload) =>
                 '',
             code: product?.code ?? product?.productCode ?? product?.key ?? '',
         }))
-        .filter((product) => product.id);
+        .filter((product) => product.code);
 
 export const normalizeActions = (payload) =>
     toList(payload)
@@ -62,6 +62,15 @@ export default function useIamMeta() {
             setProducts(normalizedProducts);
             setActions(normalizedActions);
         } catch (err) {
+            const fallbackProducts = [{ code: 'tbpam', name: 'tbPAM' }];
+            const fallbackActions = ['read', 'create', 'update', 'delete'].map((code) => ({
+                value: code,
+                label: code,
+            }));
+            productsCache = fallbackProducts;
+            actionsCache = fallbackActions;
+            setProducts(fallbackProducts);
+            setActions(fallbackActions);
             setError(err);
         } finally {
             setLoading(false);

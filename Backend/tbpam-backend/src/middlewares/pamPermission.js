@@ -1,4 +1,8 @@
-import { cybersioV2Request, isCybersioPeerConfigured } from '../services/cybersioInternalClient.js';
+import {
+    cybersioV2Request,
+    isCybersioPeerConfigured,
+    userBearerFromRequest,
+} from '../services/cybersioInternalClient.js';
 import { TBPAM_ADMINISTER_KEYS } from '../helpers/guacamoleRbac.js';
 
 const CACHE_MS = 60_000;
@@ -9,7 +13,10 @@ const tbpamKeys = (list) =>
         (key) => typeof key === 'string' && key.startsWith('tbpam.'),
     );
 
-export const fetchPamEffectiveKeys = async (username) => {
+const extractEffectiveKeys = (body) =>
+    tbpamKeys(body?.data?.effectivePermissions ?? body?.effectivePermissions);
+
+export const fetchPamEffectiveKeys = async (username, req) => {
     const name = String(username || '').trim();
     if (!name || !isCybersioPeerConfigured()) return null;
 
@@ -17,16 +24,48 @@ export const fetchPamEffectiveKeys = async (username) => {
     const cached = effectiveByUser.get(name);
     if (cached && now - cached.at < CACHE_MS) return cached.keys;
 
-    try {
+    const userBearer = userBearerFromRequest(req);
+
+    const loadKeys = async (path, bearer, includeServiceKey) => {
         const response = await cybersioV2Request({
             method: 'GET',
-            path: `/v2/api/users/effective-permissions?username=${encodeURIComponent(name)}`,
+            path,
+            userBearer: bearer,
+            includeServiceKey,
         });
         const status = response?.status ?? 0;
-        if (status < 200 || status >= 300) return null;
-        const body = response?.data;
-        const raw = body?.data?.effectivePermissions ?? body?.effectivePermissions;
-        const keys = tbpamKeys(raw);
+        if (status >= 200 && status < 300) {
+            return extractEffectiveKeys(response?.data);
+        }
+        return null;
+    };
+
+    const effectivePath = `/v2/api/users/effective-permissions?username=${encodeURIComponent(name)}`;
+
+    try {
+        let keys = null;
+        if (userBearer) {
+            keys = await loadKeys(effectivePath, userBearer, false);
+        }
+        if (keys == null) {
+            keys = await loadKeys(effectivePath, userBearer, true);
+        }
+        if (keys != null) {
+            effectiveByUser.set(name, { at: now, keys });
+            return keys;
+        }
+    } catch {
+        /* fall through — try auth/me with the user JWT */
+    }
+
+    if (!userBearer) return null;
+
+    try {
+        let keys = await loadKeys('/v2/api/auth/me', userBearer, false);
+        if (keys == null) {
+            keys = await loadKeys('/v2/api/auth/me', userBearer, true);
+        }
+        if (keys == null) return null;
         effectiveByUser.set(name, { at: now, keys });
         return keys;
     } catch {
@@ -50,7 +89,7 @@ export const requirePamPermission = (required) => async (req, res, next) => {
         return res.status(403).json({ message: 'Forbidden', code: 'USER_REQUIRED' });
     }
 
-    const keys = await fetchPamEffectiveKeys(username);
+    const keys = await fetchPamEffectiveKeys(username, req);
     if (keys == null) {
         return res.status(503).json({ message: 'Could not load IAM permissions' });
     }

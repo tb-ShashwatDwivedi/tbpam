@@ -990,7 +990,7 @@ export const securitySwaggerDocs = {
           openApiQueryParameter(
             'status',
             'Session status filter.',
-            { type: 'string', enum: ['active', 'completed', 'terminated'] },
+            { type: 'string', enum: ['active', 'completed', 'terminated', 'ended'] },
           ),
           openApiQueryParameter('user_id', 'Filter by Guacamole user identifier.', {
             type: 'integer',

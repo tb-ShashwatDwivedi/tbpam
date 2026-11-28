@@ -178,7 +178,7 @@ export const runDirectAccessCollectorOnce = async ({ sourceOs } = {}) => {
   }
 };
 
-export const startDirectAccessScheduler = () => {
+  export const startDirectAccessScheduler = () => {
   if (!directAccessConfig.enabled) {
     console.log('[DirectAccess] disabled (DIRECT_ACCESS_ENABLED!=true)');
     return { enabled: false };

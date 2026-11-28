@@ -123,7 +123,7 @@ Backend/tbpam-core/
 │   ├── tbpam_schema_clean.sql      # Full database schema (recommended)
 │   ├── 001-create-schema.sql       # Legacy schema files (optional)
 │   └── 002-create-admin-user.sql
-└── server/usr/                     # Guacamole server binaries
+└── server/prebuilt/usr/            # Prebuilt guacd/libs (Docker COPY)
     ├── local/
     │   ├── bin/guacd               # guacd executable
     │   ├── lib/                    # Native libraries (libguac, plugins)
@@ -131,7 +131,7 @@ Backend/tbpam-core/
     └── lib/                        # Additional system libraries
 ```
 
-> **Note**: The `server/usr/` directory is copied directly into the container’s root filesystem (`/usr/`) to install guacd and its dependencies.
+> **Note**: `server/prebuilt/usr/` is copied into the container root (`/usr/`) for guacd until you build from `server/` source.
 
 ---
 
@@ -176,7 +176,7 @@ The `Dockerfile` performs the following:
 
 1. **Base**: `tomcat:9-jdk17` (official image).
 2. **Install system packages** from `system-packages.txt` (APT).
-3. **Install Guacamole core** by copying `server/usr/` into the container.
+3. **Install Guacamole core** by copying `server/prebuilt/usr/` into the container.
 4. **Create directories** for SSL, logs, and recordings.
 5. **Generate a self‑signed SSL certificate** with hardcoded password `ChangeMe@123` (can be overridden with build‑arg `SSL_PASSWORD`).
 6. **Copy** `guacamole.properties`, extensions, `lib/postgresql.jar`, and `tbPAM.war`.

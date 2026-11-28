@@ -8,7 +8,7 @@ import { iamGet, iamGetById, iamPatch, iamPost, normalizeList } from '../../util
 import { patchApiData } from '../../utils/api_new';
 import { parseErrorMessage } from '../../utils/errorHandler';
 import {
-    findPamProduct,
+    pamProductUuid,
     getEmbeddedPermissions,
     getEmbeddedRoles,
     getEmbeddedUsers,
@@ -57,7 +57,7 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
         setOptionsLoading(true);
         try {
             const response = await iamGet(
-                PAM_BACKEND_API.IAM_ROLES_LIST({ page: 0, limit: OPTION_LIMIT, product: PAM_PRODUCT_CODE })
+                PAM_BACKEND_API.IAM_ROLES_LIST({ page: 0, limit: OPTION_LIMIT, productCode: PAM_PRODUCT_CODE })
             );
             const { items } = normalizeList(response, OPTION_LIMIT);
             setRoleOptions(
@@ -129,7 +129,7 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
            the complete profile. */
         if (isEdit && !detail.loaded) return;
 
-        const pamProductId = findPamProduct(products)?.id ?? '';
+        const pamProductId = pamProductUuid(products);
         const source = isEdit ? (detail.record ?? profile) : null;
 
         if (isEdit) {
@@ -172,7 +172,7 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
     }, [isOpen, detail, profile, isEdit]);
 
     useEffect(() => {
-        const pamProductId = findPamProduct(products)?.id;
+        const pamProductId = pamProductUuid(products);
         if (!isOpen || !pamProductId) return;
         setFormValues((prev) => (prev.productId === pamProductId ? prev : { ...prev, productId: pamProductId }));
     }, [isOpen, products]);

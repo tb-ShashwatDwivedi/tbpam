@@ -130,7 +130,14 @@ export const getVaultSshConnectionsByIds = async (connectionIds = []) => {
             gc.connection_id,
             gc.connection_name,
             NULLIF(TRIM(hp.parameter_value), '') AS hostname,
-            COALESCE(NULLIF(TRIM(portp.parameter_value), '')::int, 22) AS ssh_port
+            COALESCE(
+              CASE
+                WHEN NULLIF(TRIM(portp.parameter_value), '') ~ '^[0-9]+$'
+                THEN NULLIF(TRIM(portp.parameter_value), '')::int
+                ELSE NULL
+              END,
+              22
+            ) AS ssh_port
         FROM guacamole_connection gc
         JOIN guacamole_connection_parameter hp
           ON hp.connection_id = gc.connection_id AND hp.parameter_name = 'hostname'

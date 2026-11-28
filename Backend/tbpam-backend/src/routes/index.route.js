@@ -14,6 +14,8 @@ import { commandRequestController } from "../controllers/commandRequestControlle
 import { adConfigurationController } from "../controllers/adConfigurationController.js";
 import { scannerController } from "../controllers/scannerController.js";
 import { permissionController } from "../controllers/permissionController.js";
+import { proxyIam, requireIamProxyPermission } from "../controllers/iamProxyController.js";
+import { listIamMetaActions, listIamMetaProducts } from "../controllers/iamMetaController.js";
 import { syslogConfigurationController } from "../controllers/syslogConfigurationController.js";
 import { syncSyslogOnStartup } from "../services/syslogConfigurationService.js";
 import { startCommandLogSyncOnStartup } from "../services/commandLogService.js";
@@ -124,6 +126,13 @@ router.delete("/users/:id", controller.deleteUser);
 // Permission catalog — read-only. The catalog is seeded from the CyberSIO
 // identity service on every backend restart (services/permissionCatalogService.js).
 router.get("/permissions", permissionController.listPermissions);
+
+// IAM meta for role/profile forms — served locally (no cybersio.permission.read on the peer).
+router.get('/iam/permissions/meta/products', ...listIamMetaProducts);
+router.get('/iam/permissions/meta/actions', ...listIamMetaActions);
+
+// IAM screens keep /v1/tbpam/iam/* — proxied to CyberSIO /v2/api/* with a service key.
+router.use("/iam", requireIamProxyPermission, proxyIam);
 
 router.get("/groups", controller.groups);
 router.post("/groups", controller.createGroup);
