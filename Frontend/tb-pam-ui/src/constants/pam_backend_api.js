@@ -23,7 +23,7 @@ const iamListPath = (resource, pageOrQuery = 0, limit, search) => {
     const query = pageOrQuery && typeof pageOrQuery === 'object'
         ? pageOrQuery
         : { page: pageOrQuery, limit, search };
-    return `/v1/tbpam/iam/${resource}${queryString(query)}`;
+    return `/v1/tbpam/${resource}${queryString(query)}`;
 };
 
 export const PAM_BACKEND_API = {
@@ -52,24 +52,25 @@ export const PAM_BACKEND_API = {
     // Permission catalog on the tb-pam backend — read-only. The catalog is
     // seeded from the CyberSIO identity service on every backend restart.
     PERMISSIONS: `/v1/tbpam/permissions`,
+    SESSION_ME: `/v1/tbpam/session/me`,
     // Identity service on BACKEND_URL. List helpers take { page, limit, search, status } or (page, limit, search).
     // The permission catalog itself is read-only in tbPAM — it is served by the
     // backend (PAM_BACKEND_API.PERMISSIONS); only role assignment reads it live.
     IAM_PERMISSIONS_LIST: (pageOrQuery = 0, limit, search) =>
-        iamListPath('permissions', pageOrQuery, limit, search),
-    IAM_PERMISSION_META_PRODUCTS: `/v1/tbpam/iam/permissions/meta/products`,
-    IAM_PERMISSION_META_ACTIONS: `/v1/tbpam/iam/permissions/meta/actions`,
-    IAM_ROLES: `/v1/tbpam/iam/roles`,
+        iamListPath('identity-permissions', pageOrQuery, limit, search),
+    IAM_PERMISSION_META_PRODUCTS: `/v1/tbpam/permissions/meta/products`,
+    IAM_PERMISSION_META_ACTIONS: `/v1/tbpam/permissions/meta/actions`,
+    IAM_ROLES: `/v1/tbpam/roles`,
     IAM_ROLES_LIST: (pageOrQuery = 0, limit, search) =>
         iamListPath('roles', pageOrQuery, limit, search),
-    IAM_ROLE: (id) => `/v1/tbpam/iam/roles/${encodePathSegment(id)}`,
-    IAM_PROFILES: `/v1/tbpam/iam/profiles`,
+    IAM_ROLE: (id) => `/v1/tbpam/roles/${encodePathSegment(id)}`,
+    IAM_PROFILES: `/v1/tbpam/profiles`,
     IAM_PROFILES_LIST: (pageOrQuery = 0, limit, search) =>
         iamListPath('profiles', pageOrQuery, limit, search),
-    IAM_PROFILE: (id) => `/v1/tbpam/iam/profiles/${encodePathSegment(id)}`,
+    IAM_PROFILE: (id) => `/v1/tbpam/profiles/${encodePathSegment(id)}`,
     IAM_USERS_LIST: (pageOrQuery = 0, limit, search) =>
-        iamListPath('users', pageOrQuery, limit, search),
-    IAM_USER: (id) => `/v1/tbpam/iam/users/${encodePathSegment(id)}`,
+        iamListPath('identity-users', pageOrQuery, limit, search),
+    IAM_USER: (id) => `/v1/tbpam/identity-users/${encodePathSegment(id)}`,
     SYNC_CORE_PERMISSIONS: `/v1/tbpam/core-permissions/sync`,
     USERS: `/v1/tbpam/users`,
     SEARCH_USERS: (page, limit, search = "") =>

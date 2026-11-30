@@ -21,8 +21,15 @@ jest.unstable_mockModule('../../src/vault/vaultBroker.js', () => ({
   getLinuxCreds: getLinuxCredsMock,
 }));
 
-const { resolveCollectorCredentials, resolveVaultKeys, isIpv4, authModeOf, isPlaceholderUsername } =
-  await import('../../src/directAccess/credentials/resolveCredentials.js');
+const {
+  resolveCollectorCredentials,
+  resolveVaultKeys,
+  normalizeConnectionHost,
+  isIpv4,
+  authModeOf,
+  isPlaceholderUsername,
+  resetDirectAccessVaultFailureCache,
+} = await import('../../src/directAccess/credentials/resolveCredentials.js');
 const { directAccessConfig } = await import(
   '../../src/directAccess/config/directAccessConfig.js'
 );
@@ -39,6 +46,7 @@ const guacamoleRow = { username: 'staticuser', password: 'staticpass' };
 beforeEach(() => {
   queryMock.mockReset();
   getLinuxCredsMock.mockReset();
+  resetDirectAccessVaultFailureCache();
   directAccessConfig.vaultRequired = false;
   directAccessConfig.vaultResolveDns = true;
   queryMock.mockResolvedValue({ rows: [guacamoleRow] });
@@ -55,19 +63,28 @@ describe('resolveVaultKeys', () => {
     expect(lookup).not.toHaveBeenCalled();
   });
 
-  it('tries the DNS hostname first, then its resolved address', async () => {
+  it('resolves DNS to an IPv4 vault key (broker accepts IPs only)', async () => {
     const lookup = jest.fn().mockResolvedValue({ address: '10.0.0.5' });
-    await expect(resolveVaultKeys('web01.corp.local', { lookup })).resolves.toEqual([
-      'web01.corp.local',
-      '10.0.0.5',
-    ]);
+    await expect(resolveVaultKeys('web01.corp.local', { lookup })).resolves.toEqual(['10.0.0.5']);
   });
 
-  it('keeps the hostname key alone when DNS fails', async () => {
+  it('returns no vault keys when DNS fails for a hostname', async () => {
     const lookup = jest.fn().mockRejectedValue(new Error('ENOTFOUND'));
-    await expect(resolveVaultKeys('web01.corp.local', { lookup })).resolves.toEqual([
-      'web01.corp.local',
-    ]);
+    await expect(resolveVaultKeys('web01.corp.local', { lookup })).resolves.toEqual([]);
+  });
+});
+
+describe('normalizeConnectionHost', () => {
+  it('extracts host from https URLs', () => {
+    expect(normalizeConnectionHost('https://192.168.0.54:9000/cybersio')).toEqual({
+      host: '192.168.0.54',
+      port: null,
+      raw: 'https://192.168.0.54:9000/cybersio',
+    });
+  });
+
+  it('strips path suffix without a scheme', () => {
+    expect(normalizeConnectionHost('192.168.0.54/cybersio').host).toBe('192.168.0.54');
   });
 });
 
@@ -103,17 +120,15 @@ describe('resolveCollectorCredentials (vault-backed Linux asset)', () => {
 
   it('recovers a DNS-named asset by retrying the resolved IP', async () => {
     const lookup = jest.fn().mockResolvedValue({ address: '10.0.0.5' });
-    getLinuxCredsMock
-      .mockRejectedValueOnce(new Error('no secret'))
-      .mockResolvedValueOnce({ username: 'vaultuser', password: 'vaultpass' });
+    getLinuxCredsMock.mockResolvedValue({ username: 'vaultuser', password: 'vaultpass' });
 
     const creds = await resolveCollectorCredentials(
       target({ hostname: 'web01.corp.local' }),
       { lookup },
     );
 
-    expect(getLinuxCredsMock).toHaveBeenNthCalledWith(1, 'web01.corp.local');
-    expect(getLinuxCredsMock).toHaveBeenNthCalledWith(2, '10.0.0.5');
+    expect(getLinuxCredsMock).toHaveBeenCalledTimes(1);
+    expect(getLinuxCredsMock).toHaveBeenCalledWith('10.0.0.5');
     expect(creds).toMatchObject({ source: 'vault_by_ip', vaultKey: '10.0.0.5' });
   });
 

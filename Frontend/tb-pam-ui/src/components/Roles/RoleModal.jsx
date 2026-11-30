@@ -6,62 +6,40 @@ import MultiSelectField from '../Common/MultiSelectField';
 import useIamMeta from '../../hooks/useIamMeta';
 import { PAM_BACKEND_API } from '../../constants/pam_backend_api';
 import { iamGet, iamGetById, iamPatch, iamPost, normalizeList } from '../../utils/iamApi';
-import { patchApiData } from '../../utils/api_new';
+import { postApiData } from '../../utils/api_new';
 import { parseErrorMessage } from '../../utils/errorHandler';
 import {
     pamProductUuid,
-    getEmbeddedUsers,
     getPermissionCode,
     getPermissionIds,
-    getRoleIds,
     PAM_PRODUCT_CODE,
 } from '../../utils/iamFormat';
-import {
-    ADMINISTER_KEY,
-    filterCoreSyncKeys,
-    isTbpamCoreCatalogKey,
-} from '../../utils/corePermissionSync';
+import { ADMINISTER_KEY, isTbpamCoreCatalogKey } from '../../utils/corePermissionSync';
 
-const iamUsername = (user) =>
-    String(user?.username || user?.userName || user?.preferredUsername || '').trim();
-
-const usernamesForRole = async (roleId) => {
-    const response = await iamGet(
-        PAM_BACKEND_API.IAM_PROFILES_LIST({ page: 0, limit: 10000, product: PAM_PRODUCT_CODE })
-    );
-    const { items } = normalizeList(response, 10000);
-    const names = new Set();
-    for (const row of items) {
-        let profile = row;
-        const hasRole =
-            getRoleIds(profile).some((id) => String(id) === String(roleId)) ||
-            (Array.isArray(profile?.roles) &&
-                profile.roles.some((role) => String(role?.id ?? role) === String(roleId)));
-        if (!hasRole && profile?.id) {
-            try {
-                profile = await iamGetById(PAM_BACKEND_API.IAM_PROFILE, profile.id);
-            } catch {
-                continue;
-            }
-        }
-        const matched =
-            getRoleIds(profile).some((id) => String(id) === String(roleId)) ||
-            (Array.isArray(profile?.roles) &&
-                profile.roles.some((role) => String(role?.id ?? role) === String(roleId)));
-        if (!matched) continue;
-        for (const user of getEmbeddedUsers(profile)) {
-            const name = iamUsername(user);
-            if (name) names.add(name);
-        }
+/**
+ * After role save — re-sync each affected user from IAM effective permissions
+ * (not this role's permission list), so removing tbpam.administer revokes ADMINISTER on core.
+ */
+const syncCoreForRole = async (roleId) => {
+    if (!roleId) return;
+    const result = await postApiData(PAM_BACKEND_API.SYNC_CORE_PERMISSIONS, { roleId });
+    const rows = Array.isArray(result?.results) ? result.results : [];
+    const missing = rows.filter((row) => row.reason === 'user-not-on-core');
+    const failed = rows.filter((row) => !row.ok && !row.skipped && row.reason !== 'user-not-on-core');
+    if (failed.length) {
+        toast(
+            'Role saved but Guacamole permission sync failed for some users — sign out and in, or retry.',
+            { icon: '⚠️' },
+        );
     }
-    return [...names];
-};
-
-const patchUsersOnHost = async (usernames, keys) => {
-    const coreKeys = filterCoreSyncKeys(keys);
-    if (!coreKeys.length) return;
-    for (const username of usernames) {
-        await patchApiData(PAM_BACKEND_API.USER_SYSTEM_PERMISSIONS(username), { keys: coreKeys });
+    if (missing.length) {
+        const who = missing.map((row) => row.username).filter(Boolean).join(', ');
+        toast(
+            who
+                ? `Role saved. Core sync skipped for ${who} — create or sync them under PAM → Users first.`
+                : 'Role saved. Some users are not on the PAM core yet (PAM → Users).',
+            { icon: '⚠️' },
+        );
     }
 };
 
@@ -164,7 +142,7 @@ const RoleModal = ({ isOpen, onClose, role, onSuccess }) => {
            the complete role. */
         if (isEdit && !detail.loaded) return;
 
-        const pamProductId = findPamProduct(products)?.id ?? '';
+        const pamProductId = pamProductUuid(products);
         const source = isEdit ? (detail.record ?? role) : null;
 
         if (isEdit) {
@@ -193,7 +171,7 @@ const RoleModal = ({ isOpen, onClose, role, onSuccess }) => {
     }, [isOpen, detail, role, isEdit]);
 
     useEffect(() => {
-        const pamProductId = findPamProduct(products)?.id;
+        const pamProductId = pamProductUuid(products);
         if (!isOpen || !pamProductId) return;
         setFormValues((prev) => (prev.productId === pamProductId ? prev : { ...prev, productId: pamProductId }));
     }, [isOpen, products]);
@@ -248,13 +226,6 @@ const RoleModal = ({ isOpen, onClose, role, onSuccess }) => {
 
         setProcessing(true);
         try {
-            const keys = permissions
-                .filter((permission) =>
-                    permissionIds.some((id) => String(id) === String(permission?.id))
-                )
-                .map(getPermissionCode)
-                .filter(Boolean);
-
             if (isEdit) {
                 await iamPatch(PAM_BACKEND_API.IAM_ROLE(role.id), {
                     name: formValues.name.trim(),
@@ -262,8 +233,7 @@ const RoleModal = ({ isOpen, onClose, role, onSuccess }) => {
                     status: formValues.status,
                     permissionIds,
                 });
-                const usernames = await usernamesForRole(role.id);
-                if (usernames.length) await patchUsersOnHost(usernames, keys);
+                await syncCoreForRole(role.id);
                 toast.success('Role updated successfully');
             } else {
                 await iamPost(PAM_BACKEND_API.IAM_ROLES, {

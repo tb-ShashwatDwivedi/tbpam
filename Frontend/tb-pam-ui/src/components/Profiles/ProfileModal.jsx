@@ -5,20 +5,17 @@ import MultiSelectField from '../Common/MultiSelectField';
 import useIamMeta from '../../hooks/useIamMeta';
 import { PAM_BACKEND_API } from '../../constants/pam_backend_api';
 import { iamGet, iamGetById, iamPatch, iamPost, normalizeList } from '../../utils/iamApi';
-import { patchApiData } from '../../utils/api_new';
+import { postApiData } from '../../utils/api_new';
 import { parseErrorMessage } from '../../utils/errorHandler';
 import {
     pamProductUuid,
-    getEmbeddedPermissions,
     getEmbeddedRoles,
     getEmbeddedUsers,
-    getPermissionCode,
     getRoleIds,
     getUserDisplayName,
     getUserIds,
     PAM_PRODUCT_CODE,
 } from '../../utils/iamFormat';
-import { filterCoreSyncKeys } from '../../utils/corePermissionSync';
 
 const iamUsername = (user) =>
     String(user?.username || user?.userName || user?.preferredUsername || '').trim();
@@ -240,25 +237,17 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
                 toast.success('Profile created successfully');
             }
 
-            const keys = [];
-            for (const role of selectedRoles) {
-                try {
-                    const record = await iamGetById(PAM_BACKEND_API.IAM_ROLE, role.value);
-                    for (const permission of getEmbeddedPermissions(record)) {
-                        const code = getPermissionCode(permission);
-                        if (code) keys.push(code);
-                    }
-                } catch {
-                    /* role detail optional — still PATCH if we already have keys */
-                }
-            }
-            const coreKeys = filterCoreSyncKeys(keys);
-            const usernames = selectedUsers.map((user) => user.username).filter(Boolean);
-            if (coreKeys.length && usernames.length) {
-                for (const username of usernames) {
-                    await patchApiData(PAM_BACKEND_API.USER_SYSTEM_PERMISSIONS(username), {
-                        keys: coreKeys,
-                    });
+            const afterUsernames = selectedUsers.map((user) => user.username).filter(Boolean);
+            const beforeUsernames = isEdit
+                ? getEmbeddedUsers(detail.record).map(iamUsername).filter(Boolean)
+                : [];
+            const usernames = [...new Set([...beforeUsernames, ...afterUsernames])];
+            if (usernames.length) {
+                const sync = await postApiData(PAM_BACKEND_API.SYNC_CORE_PERMISSIONS, { usernames });
+                const rows = Array.isArray(sync?.results) ? sync.results : [];
+                const failed = rows.filter((row) => !row.ok && !row.skipped);
+                if (failed.length) {
+                    toast('Profile saved but Guacamole sync failed for some users.', { icon: '⚠️' });
                 }
             }
 

@@ -35,8 +35,8 @@ const {
     withRequiredCatalogPermissions,
 } = await import('../../src/services/permissionCatalogService.js');
 
-// administer + roles/permissions/profiles + the two tbpam SAMPLE_ROWS
-const MERGED_CATALOG_COUNT = 8;
+// administer + IAM CRUD (roles, permissions, profiles) + the two tbpam SAMPLE_ROWS
+const MERGED_CATALOG_COUNT = 15;
 
 const SAMPLE_ROWS = [
     {
@@ -97,11 +97,18 @@ describe('permissionCatalogService', () => {
             expect(keys).toEqual(
                 expect.arrayContaining([
                     'tbpam.administer',
-                    'tbpam.roles.read',
-                    'tbpam.roles.update',
-                    'tbpam.permissions.read',
-                    'tbpam.profiles.read',
-                    'tbpam.profiles.update',
+                    'tbpam.role.read',
+                    'tbpam.role.create',
+                    'tbpam.role.update',
+                    'tbpam.role.delete',
+                    'tbpam.permission.read',
+                    'tbpam.permission.create',
+                    'tbpam.permission.update',
+                    'tbpam.permission.delete',
+                    'tbpam.profile.read',
+                    'tbpam.profile.create',
+                    'tbpam.profile.update',
+                    'tbpam.profile.delete',
                     'tbpam.accounts.read',
                 ]),
             );
@@ -235,9 +242,9 @@ describe('permissionCatalogService', () => {
             expect(read.permissions.map((row) => row.permission_key)).toEqual(
                 expect.arrayContaining([
                     'tbpam.administer',
-                    'tbpam.roles.read',
-                    'tbpam.permissions.read',
-                    'tbpam.profiles.read',
+                    'tbpam.role.read',
+                    'tbpam.permission.read',
+                    'tbpam.profile.read',
                     'tbpam.accounts.read',
                 ]),
             );
@@ -288,7 +295,7 @@ describe('permissionCatalogService', () => {
             const pushCall = cybersioV2Request.mock.calls.at(-1)[0];
             expect(pushCall.method).toBe('POST');
             expect(pushCall.path).toBe(PERMISSIONS_BATCH_PATH);
-            expect(pushCall.body.permissions).toHaveLength(8);
+            expect(pushCall.body.permissions).toHaveLength(MERGED_CATALOG_COUNT);
             expect(pushCall.body.permissions[0]).toEqual({
                 productCode: 'tbpam',
                 resourceCode: 'administer',
@@ -302,23 +309,19 @@ describe('permissionCatalogService', () => {
             expect(pushCall.body.permissions[0]).not.toHaveProperty('permission_key');
             /* The management-page permissions are always seeded, so they can be
                granted from the Roles screen. */
-            for (const [resourceCode, actionCode] of [
-                ['roles', 'read'],
-                ['roles', 'update'],
-                ['permissions', 'read'],
-                ['profiles', 'read'],
-                ['profiles', 'update'],
-            ]) {
-                expect(pushCall.body.permissions).toEqual(
-                    expect.arrayContaining([
-                        expect.objectContaining({
-                            productCode: 'tbpam',
-                            resourceCode,
-                            actionCode,
-                            description: `tbpam.${resourceCode}.${actionCode}`,
-                        }),
-                    ])
-                );
+            for (const resourceCode of ['role', 'permission', 'profile']) {
+                for (const actionCode of ['read', 'create', 'update', 'delete']) {
+                    expect(pushCall.body.permissions).toEqual(
+                        expect.arrayContaining([
+                            expect.objectContaining({
+                                productCode: 'tbpam',
+                                resourceCode,
+                                actionCode,
+                                description: `tbpam.${resourceCode}.${actionCode}`,
+                            }),
+                        ])
+                    );
+                }
             }
             expect(pushCall.body.permissions).toEqual(
                 expect.arrayContaining([
@@ -375,7 +378,7 @@ describe('permissionCatalogService', () => {
         });
 
         it('filters by status', () => {
-            expect(listPermissions({ status: 'active', limit: 10 }).pagination.totalRecords).toBe(7);
+            expect(listPermissions({ status: 'active', limit: 10 }).pagination.totalRecords).toBe(14);
             expect(listPermissions({ status: 'disabled', limit: 10 }).pagination.totalRecords).toBe(1);
             expect(listPermissions({ status: 'all', limit: 10 }).pagination.totalRecords).toBe(MERGED_CATALOG_COUNT);
         });
@@ -389,11 +392,11 @@ describe('permissionCatalogService', () => {
             const page = listPermissions({ page: 0, limit: 2 });
             expect(page.data).toHaveLength(2);
             expect(page.pagination.totalRecords).toBe(MERGED_CATALOG_COUNT);
-            expect(page.pagination.totalPages).toBe(4);
+            expect(page.pagination.totalPages).toBe(8);
             expect(page.pagination.hasNextPage).toBe(true);
 
-            const last = listPermissions({ page: 3, limit: 2 });
-            expect(last.data).toHaveLength(2);
+            const last = listPermissions({ page: 7, limit: 2 });
+            expect(last.data).toHaveLength(1);
             expect(last.pagination.hasNextPage).toBe(false);
             expect(last.pagination.hasPreviousPage).toBe(true);
         });

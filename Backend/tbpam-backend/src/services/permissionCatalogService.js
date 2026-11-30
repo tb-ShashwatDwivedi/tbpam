@@ -90,17 +90,13 @@ const asCoreResource = (code) => (code === 'guacamole' ? CORE_RESOURCE : code);
 /**
  * IAM screens that used to be gated by CyberSIO's own keys
  * (`cybersio.role.read`, `cybersio.permission.read`, `cybersio.profile.read`).
- * They live in this product catalog as `tbpam.roles.*` / `tbpam.permissions.*` /
- * `tbpam.profiles.*` so they show on the Permissions page and can be granted
+ * They use singular resource codes (`tbpam.role.*`) so CyberSIO IAM routes accept
+ * the same keys on the proxied JWT (`*.role.read`, not `*.roles.read`).
  * (or implied by `tbpam.administer`) from Roles.
  */
-const CORE_PAGE_PERMISSIONS = [
-    { resource_code: 'roles', action_code: 'read' },
-    { resource_code: 'roles', action_code: 'update' },
-    { resource_code: 'permissions', action_code: 'read' },
-    { resource_code: 'profiles', action_code: 'read' },
-    { resource_code: 'profiles', action_code: 'update' },
-];
+const CORE_PAGE_PERMISSIONS = ['role', 'permission', 'profile'].flatMap((resource_code) =>
+    ['read', 'create', 'update', 'delete'].map((action_code) => ({ resource_code, action_code })),
+);
 
 const requiredPermission = (resource_code, action_code, description) => ({
     product_code: 'tbpam',

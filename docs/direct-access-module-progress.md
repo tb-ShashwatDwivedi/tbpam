@@ -1,5 +1,15 @@
 # Direct Access module — progress
 
+## 2026-11-30 — Direct Access vault / hostname noise
+- `normalizeConnectionHost`: pasted URLs like `https://192.168.0.54:9000/cybersio` become `192.168.0.54` for SSH/Vault (no more `Invalid IP address` on the full URL).
+- Vault lookups use IP keys only; one warn per run when Vault is sealed, then Guacamole fallback for static assets.
+
+## 2026-11-28 — assets.create removal sync
+- Empty core-key lists were skipped, so removing `tbpam.assets.create` left `CREATE_CONNECTION` on the host. Role save now patches each user with the saved core keys, including an empty list, so the connection grant is removed.
+
+## 2026-11-28 — Role modal crash
+- `RoleModal.jsx` called `findPamProduct` without importing it. Both calls now use the already-imported `pamProductUuid`. Webpack rebuilt `RoleModal.jsx`.
+
 ## Phase 1 (Linux) — implemented
 
 - **Backend** `src/directAccess/`: config, SSH collector, correlator, alerter, scheduler, isolated Postgres tables.

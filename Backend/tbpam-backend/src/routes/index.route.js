@@ -15,7 +15,7 @@ import { adConfigurationController } from "../controllers/adConfigurationControl
 import { scannerController } from "../controllers/scannerController.js";
 import { permissionController } from "../controllers/permissionController.js";
 import { proxyIam, requireIamProxyPermission } from "../controllers/iamProxyController.js";
-import { listIamMetaActions, listIamMetaProducts } from "../controllers/iamMetaController.js";
+import { getSessionMe, listIamMetaActions, listIamMetaProducts } from "../controllers/iamMetaController.js";
 import { syslogConfigurationController } from "../controllers/syslogConfigurationController.js";
 import { syncSyslogOnStartup } from "../services/syslogConfigurationService.js";
 import { startCommandLogSyncOnStartup } from "../services/commandLogService.js";
@@ -92,6 +92,8 @@ router.use(createVaultBrokerRouter());
 // protected routes
 router.use(authenticate);
 
+router.get('/session/me', getSessionMe);
+
 router.get("/login-logs", controller.getLoginLogs);
 router.get("/login-logs-stats", controller.getLoginLogsStats);
 router.get("/login-logs-by-interval", controller.getLoginLogsByInterval);
@@ -128,11 +130,15 @@ router.delete("/users/:id", controller.deleteUser);
 router.get("/permissions", permissionController.listPermissions);
 
 // IAM meta for role/profile forms — served locally (no cybersio.permission.read on the peer).
-router.get('/iam/permissions/meta/products', ...listIamMetaProducts);
-router.get('/iam/permissions/meta/actions', ...listIamMetaActions);
+router.get('/permissions/meta/products', ...listIamMetaProducts);
+router.get('/permissions/meta/actions', ...listIamMetaActions);
 
-// IAM screens keep /v1/tbpam/iam/* — proxied to CyberSIO /v2/api/* with a service key.
-router.use("/iam", requireIamProxyPermission, proxyIam);
+// Identity roles/profiles (+ assignment helpers) on /v1/tbpam/* — proxy to CyberSIO /v2/api/*.
+const iamProxyStack = [requireIamProxyPermission, proxyIam];
+router.use('/roles', iamProxyStack);
+router.use('/profiles', iamProxyStack);
+router.use('/identity-permissions', iamProxyStack);
+router.use('/identity-users', iamProxyStack);
 
 router.get("/groups", controller.groups);
 router.post("/groups", controller.createGroup);

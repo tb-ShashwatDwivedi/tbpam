@@ -230,9 +230,8 @@ export const collectWindowsTarget = async (target) => {
     return { ok: false, error: err.message };
   }
 
-  const host = target.hostname;
   const winrmCreds = {
-    host,
+    host: creds.host,
     // RDP port on the connection is not the WinRM port; winrm_port wins, then config default.
     port: target.winrm_port || directAccessConfig.winrmPortDefault,
     username: creds.username,

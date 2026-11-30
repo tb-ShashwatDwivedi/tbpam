@@ -1,31 +1,42 @@
 import { describe, expect, it } from '@jest/globals';
 import {
     iamProxyRemainder,
+    iamRequestRemainder,
     iamRequiredPermission,
     stripNonUuidProductIdFromUrl,
 } from '../../src/controllers/iamProxyController.js';
 
 describe('iamRequiredPermission', () => {
     it('maps roles / permissions / profiles to tbpam keys, not cybersio.*', () => {
-        expect(iamRequiredPermission('GET', '/roles')).toBe('tbpam.roles.read');
-        expect(iamRequiredPermission('POST', '/roles')).toBe('tbpam.roles.update');
-        expect(iamRequiredPermission('PATCH', '/roles/abc')).toBe('tbpam.roles.update');
-        expect(iamRequiredPermission('GET', '/profiles?page=0')).toBe('tbpam.profiles.read');
-        expect(iamRequiredPermission('DELETE', '/profiles/1')).toBe('tbpam.profiles.update');
+        expect(iamRequiredPermission('GET', '/roles')).toBe('tbpam.role.read');
+        expect(iamRequiredPermission('POST', '/roles')).toBe('tbpam.role.create');
+        expect(iamRequiredPermission('PATCH', '/roles/abc')).toBe('tbpam.role.update');
+        expect(iamRequiredPermission('DELETE', '/roles/abc')).toBe('tbpam.role.delete');
+        expect(iamRequiredPermission('GET', '/profiles?page=0')).toBe('tbpam.profile.read');
+        expect(iamRequiredPermission('POST', '/profiles')).toBe('tbpam.profile.create');
+        expect(iamRequiredPermission('DELETE', '/profiles/1')).toBe('tbpam.profile.delete');
         expect(iamRequiredPermission('GET', '/permissions?product=tbpam')).toEqual([
-            'tbpam.permissions.read',
-            'tbpam.roles.read',
-            'tbpam.roles.update',
+            'tbpam.permission.read',
+            'tbpam.role.read',
+            'tbpam.role.create',
+            'tbpam.role.update',
         ]);
+        expect(iamRequiredPermission('DELETE', '/permissions/1')).toBe('tbpam.permission.delete');
         expect(iamRequiredPermission('GET', '/users')).toEqual([
-            'tbpam.profiles.read',
-            'tbpam.profiles.update',
+            'tbpam.profile.read',
+            'tbpam.profile.update',
             'tbpam.users.read',
         ]);
-        expect(iamRequiredPermission('POST', '/users')).toBeNull();
+        expect(iamRequiredPermission('POST', '/users')).toBe('tbpam.users.create');
+        expect(iamRequiredPermission('PATCH', '/users/abc')).toBe('tbpam.users.update');
+        expect(iamRequiredPermission('DELETE', '/users/abc')).toBe('tbpam.users.delete');
         expect(iamRequiredPermission('GET', '/tenants')).toBeNull();
-        expect(iamProxyRemainder('/iam/roles?page=0')).toBe('/roles?page=0');
-        expect(iamRequiredPermission('GET', iamProxyRemainder('/iam/roles'))).toBe('tbpam.roles.read');
+        expect(iamProxyRemainder('/v1/tbpam/roles?page=0')).toBe('/roles?page=0');
+        expect(iamProxyRemainder('/v1/tbpam/identity-permissions')).toBe('/permissions');
+        expect(
+            iamRequiredPermission('GET', iamProxyRemainder('/v1/tbpam/identity-permissions?product=tbpam')),
+        ).toEqual(['tbpam.permission.read', 'tbpam.role.read', 'tbpam.role.create', 'tbpam.role.update']);
+        expect(iamRequestRemainder({ originalUrl: '/v1/tbpam/roles/1' })).toBe('/roles/1');
     });
 
     it('drops productId when it is a product code, not a UUID', () => {

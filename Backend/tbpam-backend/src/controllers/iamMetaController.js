@@ -1,6 +1,7 @@
 import {
     cybersioV2Request,
     isCybersioPeerConfigured,
+    isCybersioServiceKeyConfigured,
     userBearerFromRequest,
 } from '../services/cybersioInternalClient.js';
 
@@ -70,3 +71,45 @@ export const listIamMetaProducts = [
 ];
 
 export const listIamMetaActions = [(req, res) => jsonList(res, STANDARD_ACTIONS)];
+
+/** Current IAM user — proxied so the PAM UI does not call `/v2/api/auth/me` on the wrong host. */
+export const getSessionMe = async (req, res) => {
+    if (!isCybersioPeerConfigured()) {
+        return res.status(503).json({ success: false, message: 'IAM peer is not configured' });
+    }
+    const userBearer = userBearerFromRequest(req);
+    if (!userBearer) {
+        return res.status(401).json({ success: false, message: 'access_token required' });
+    }
+    try {
+        const attempts = [
+            { userBearer, includeServiceKey: false },
+            ...(isCybersioServiceKeyConfigured()
+                ? [
+                    { userBearer: '', includeServiceKey: true },
+                    { userBearer, includeServiceKey: true },
+                ]
+                : []),
+        ];
+        let response = null;
+        for (const attempt of attempts) {
+            const next = await cybersioV2Request({
+                method: 'GET',
+                path: '/v2/api/auth/me',
+                ...attempt,
+            });
+            response = next;
+            const status = next?.status ?? 0;
+            if (status >= 200 && status < 300) break;
+            if (status !== 401 && status !== 403) break;
+        }
+        const status = response?.status ?? 502;
+        const body = response?.data ?? { success: false, message: 'IAM /auth/me failed' };
+        return res.status(status).json(body);
+    } catch (error) {
+        return res.status(503).json({
+            success: false,
+            message: error?.message || 'IAM /auth/me proxy failed',
+        });
+    }
+};

@@ -1,6 +1,6 @@
 /**
  * Proxy CyberSIO IAM (roles / profiles / permission catalog) through tbPAM
- * with a service key, gated by tbpam.roles / tbpam.permissions / tbpam.profiles
+ * with a service key, gated by tbpam.role / tbpam.permission / tbpam.profile
  * instead of cybersio.role.read / cybersio.permission.read / cybersio.profile.read.
  */
 
@@ -11,14 +11,48 @@ import {
     userBearerFromRequest,
 } from '../services/cybersioInternalClient.js';
 import { requirePamPermission } from '../middlewares/pamPermission.js';
+import { triggerCoreSyncAfterIamWrite } from '../services/guacamoleRbacSync.js';
 
 const ALLOWED_PREFIXES = ['/roles', '/profiles', '/permissions', '/users'];
 
-/** Strip an accidental `/iam` prefix so mount path never leaks into CyberSIO. */
+/** tbPAM mounts that differ from CyberSIO path (avoid clash with local /permissions and /users). */
+const IAM_MOUNT_ALIASES = [
+    ['/identity-permissions', '/permissions'],
+    ['/identity-users', '/users'],
+];
+
+const normalizeIamPath = (pathOnly) => {
+    let path = pathOnly;
+    for (const [mount, upstream] of IAM_MOUNT_ALIASES) {
+        if (path === mount || path.startsWith(`${mount}/`)) {
+            path = path.replace(mount, upstream);
+            break;
+        }
+    }
+    return path;
+};
+
+/** Resolve `/v1/tbpam/...` (and legacy `/v1/tbpam/iam/...`) to the CyberSIO IAM path. */
+export const iamRequestRemainder = (req) => {
+    const raw = String(req?.originalUrl || req?.url || '');
+    let path = raw.split('?')[0];
+    path = path.replace(/^\/v1\/tbpam/, '') || '/';
+    if (path.startsWith('/iam')) path = path.slice(4) || '/';
+    if (!path.startsWith('/')) path = `/${path}`;
+    path = normalizeIamPath(path);
+    const qs = raw.includes('?') ? raw.slice(raw.indexOf('?')) : '';
+    return `${path}${qs}`;
+};
+
+/** @deprecated Use iamRequestRemainder(req). Kept for tests that pass path strings. */
 export const iamProxyRemainder = (value) => {
     const raw = String(value || '');
-    const stripped = raw.startsWith('/iam') ? raw.slice(4) || '/' : raw;
-    return stripped.startsWith('/') ? stripped : `/${stripped}`;
+    const qs = raw.includes('?') ? raw.slice(raw.indexOf('?')) : '';
+    let stripped = raw.split('?')[0];
+    stripped = stripped.replace(/^\/v1\/tbpam/, '') || '/';
+    if (stripped.startsWith('/iam')) stripped = stripped.slice(4) || '/';
+    const path = normalizeIamPath(stripped.startsWith('/') ? stripped : `/${stripped}`);
+    return `${path}${qs}`;
 };
 
 const pathOnly = (remainder) => String(remainder || '').split('?')[0];
@@ -43,6 +77,19 @@ export const stripNonUuidProductIdFromUrl = (url) => {
     return next ? `${path}?${next}` : path;
 };
 
+const CRUD_BY_VERB = {
+    GET: 'read',
+    POST: 'create',
+    PATCH: 'update',
+    PUT: 'update',
+    DELETE: 'delete',
+};
+
+const iamCrudKey = (resource, verb) => {
+    const action = CRUD_BY_VERB[String(verb || 'GET').toUpperCase()];
+    return action ? `tbpam.${resource}.${action}` : null;
+};
+
 /** Which tbPAM key opens this IAM call. `null` means the path is not proxied. */
 export const iamRequiredPermission = (method, remainderPath) => {
     const path = pathOnly(remainderPath);
@@ -53,24 +100,33 @@ export const iamRequiredPermission = (method, remainderPath) => {
     if (!allowed) return null;
 
     if (path.startsWith('/roles')) {
-        return verb === 'GET' ? 'tbpam.roles.read' : 'tbpam.roles.update';
+        return iamCrudKey('role', verb);
     }
     if (path.startsWith('/profiles')) {
-        return verb === 'GET' ? 'tbpam.profiles.read' : 'tbpam.profiles.update';
+        return iamCrudKey('profile', verb);
     }
     if (path.startsWith('/permissions')) {
-        return ['tbpam.permissions.read', 'tbpam.roles.read', 'tbpam.roles.update'];
+        if (verb === 'GET') {
+            return [
+                'tbpam.permission.read',
+                'tbpam.role.read',
+                'tbpam.role.create',
+                'tbpam.role.update',
+            ];
+        }
+        return iamCrudKey('permission', verb);
     }
     if (path.startsWith('/users')) {
-        return verb === 'GET'
-            ? ['tbpam.profiles.read', 'tbpam.profiles.update', 'tbpam.users.read']
-            : null;
+        if (verb === 'GET') {
+            return ['tbpam.profile.read', 'tbpam.profile.update', 'tbpam.users.read'];
+        }
+        return iamCrudKey('users', verb) || iamCrudKey('profile', verb);
     }
     return null;
 };
 
 export const requireIamProxyPermission = (req, res, next) => {
-    const required = iamRequiredPermission(req.method, iamProxyRemainder(req.path || req.url));
+    const required = iamRequiredPermission(req.method, iamRequestRemainder(req));
     if (!required) {
         return res.status(404).json({ message: 'Unknown IAM path' });
     }
@@ -83,7 +139,7 @@ export const proxyIam = async (req, res) => {
     }
 
     try {
-        const path = `/v2/api${stripNonUuidProductIdFromUrl(iamProxyRemainder(req.url))}`;
+        const path = `/v2/api${stripNonUuidProductIdFromUrl(iamRequestRemainder(req))}`;
         const callerBearer = userBearerFromRequest(req);
 
         const runProxy = ({ userBearer = '', includeServiceKey = true } = {}) =>
@@ -95,19 +151,17 @@ export const proxyIam = async (req, res) => {
                 includeServiceKey,
             });
 
+        // tbPAM already enforced tbpam.role.* / profile.* / permission.* — forward the
+        // user JWT only (no service key). CyberSIO must accept those keys on /roles|profiles|permissions.
         const attempts = [];
         if (callerBearer) {
-            // Placeholder/wrong CYBERSIO_SERVICE_KEY must not break the user's JWT.
             attempts.push({ userBearer: callerBearer, includeServiceKey: false });
-        }
-        if (isCybersioServiceKeyConfigured()) {
-            attempts.push({ userBearer: '', includeServiceKey: true });
         }
         if (callerBearer && isCybersioServiceKeyConfigured()) {
             attempts.push({ userBearer: callerBearer, includeServiceKey: true });
         }
         if (!attempts.length) {
-            attempts.push({ userBearer: callerBearer, includeServiceKey: false });
+            attempts.push({ userBearer: '', includeServiceKey: isCybersioServiceKeyConfigured() });
         }
 
         let response = null;
@@ -126,6 +180,10 @@ export const proxyIam = async (req, res) => {
                 message: 'IAM peer rejected credentials (check CYBERSIO_SERVICE_KEY or sign in again).',
                 code: 'IAM_UPSTREAM_UNAUTHORIZED',
             });
+        }
+
+        if (status >= 200 && status < 300) {
+            triggerCoreSyncAfterIamWrite(req.method, iamRequestRemainder(req), req.body);
         }
 
         return res.status(status).json(response?.data ?? {});

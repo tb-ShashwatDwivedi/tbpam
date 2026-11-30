@@ -8,6 +8,13 @@ import { TBPAM_ADMINISTER_KEYS } from '../helpers/guacamoleRbac.js';
 const CACHE_MS = 60_000;
 const effectiveByUser = new Map();
 
+/** Drop cached IAM keys after role/profile changes so the next request sees fresh grants. */
+export const invalidatePamEffectiveCache = (username) => {
+    const name = String(username || '').trim();
+    if (name) effectiveByUser.delete(name);
+    else effectiveByUser.clear();
+};
+
 const tbpamKeys = (list) =>
     (Array.isArray(list) ? list : []).filter(
         (key) => typeof key === 'string' && key.startsWith('tbpam.'),
@@ -73,11 +80,23 @@ export const fetchPamEffectiveKeys = async (username, req) => {
     }
 };
 
+/** Accept legacy plural catalog keys (`tbpam.roles.read`) at the tbPAM gate only. */
+const pamKeyVariants = (key) => {
+    const raw = String(key || '');
+    const keys = [raw];
+    const m = /^tbpam\.([^.]+)\.([^.]+)$/.exec(raw);
+    if (!m) return keys;
+    const [, res, act] = m;
+    if (res.endsWith('s') && res.length > 2) keys.push(`tbpam.${res.slice(0, -1)}.${act}`);
+    else if (!res.endsWith('s')) keys.push(`tbpam.${res}s.${act}`);
+    return keys;
+};
+
 export const hasPamPermission = (heldKeys, required) => {
     const have = new Set(heldKeys || []);
     if (TBPAM_ADMINISTER_KEYS.some((key) => have.has(key))) return true;
     const needed = Array.isArray(required) ? required : [required];
-    return needed.some((key) => have.has(key));
+    return needed.some((key) => pamKeyVariants(key).some((variant) => have.has(variant)));
 };
 
 /** Gate mutating routes on CyberSIO tbPAM IAM keys (skipped when IAM peer is off). */

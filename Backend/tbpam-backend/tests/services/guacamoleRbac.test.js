@@ -1,6 +1,8 @@
 import {
+    coreKeysFromIamPermissions,
     filterCoreSyncKeys,
     guacamoleSystemGrants,
+    iamPermissionKey,
     guacamoleSystemPatch,
     readSystemPermissions,
     shouldSyncUsername,
@@ -17,6 +19,16 @@ describe('guacamole system permission sync', () => {
         expect(guacamoleSystemPatch([], desired)).toEqual([
             { op: 'add', path: '/systemPermissions', value: 'ADMINISTER' },
         ]);
+    });
+
+    test('iamPermissionKey normalizes administer', () => {
+        expect(iamPermissionKey({ permissionKey: 'tbpam.administer.administer' })).toBe('tbpam.administer');
+        expect(
+            coreKeysFromIamPermissions([
+                { permissionKey: 'tbpam.administer' },
+                { permissionKey: 'tbpam.role.read' },
+            ]),
+        ).toEqual(['tbpam.administer']);
     });
 
     test('only core-sync keys count', () => {
@@ -40,6 +52,27 @@ describe('guacamole system permission sync', () => {
     test('dropping administer removes ADMINISTER', () => {
         expect(guacamoleSystemPatch(['ADMINISTER'], [])).toEqual([
             { op: 'remove', path: '/systemPermissions', value: 'ADMINISTER' },
+        ]);
+    });
+
+    test('removing assets.create removes connection grants', () => {
+        expect(guacamoleSystemPatch(
+            ['CREATE_CONNECTION', 'CREATE_CONNECTION_GROUP'],
+            guacamoleSystemGrants(['tbpam.users.read']),
+        )).toEqual([
+            { op: 'remove', path: '/systemPermissions', value: 'CREATE_CONNECTION' },
+            { op: 'remove', path: '/systemPermissions', value: 'CREATE_CONNECTION_GROUP' },
+        ]);
+    });
+
+    test('administer replaces a leftover create-connection grant', () => {
+        expect(guacamoleSystemPatch(
+            ['CREATE_CONNECTION', 'CREATE_CONNECTION_GROUP'],
+            guacamoleSystemGrants(['tbpam.administer']),
+        )).toEqual([
+            { op: 'add', path: '/systemPermissions', value: 'ADMINISTER' },
+            { op: 'remove', path: '/systemPermissions', value: 'CREATE_CONNECTION' },
+            { op: 'remove', path: '/systemPermissions', value: 'CREATE_CONNECTION_GROUP' },
         ]);
     });
 

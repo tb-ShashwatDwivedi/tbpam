@@ -3,6 +3,7 @@ import { directAccessConfig } from '../config/directAccessConfig.js';
 import { directAccessRepository } from '../repository/directAccessRepository.js';
 import { collectLinuxTargetBounded } from '../collectors/linuxSshCollector.js';
 import { collectWindowsTargetBounded } from '../collectors/windowsWinrmCollector.js';
+import { resetDirectAccessVaultFailureCache } from '../credentials/resolveCredentials.js';
 
 let intervalHandle = null;
 let running = false;
@@ -88,6 +89,7 @@ const listAllTargets = async ({ includeWindows } = {}) => {
 
 export const collectLinuxTargetByConnectionId = async (connectionId) => {
   await initReady;
+  resetDirectAccessVaultFailureCache();
   await directAccessRepository.purgeOlderThanDays(directAccessConfig.retentionDays);
   // includeWindows: true — an on-demand pull must find Windows hosts even when the scheduled
   // Windows collection is disabled.
@@ -123,6 +125,7 @@ export const runDirectAccessCollectorOnce = async ({ sourceOs } = {}) => {
 
   running = true;
   const startedAt = new Date();
+  resetDirectAccessVaultFailureCache();
   try {
     const purged = await directAccessRepository.purgeOlderThanDays(directAccessConfig.retentionDays);
     if (purged.eventsDeleted || purged.runsDeleted) {

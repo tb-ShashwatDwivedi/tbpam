@@ -23,7 +23,7 @@ export const systemSwaggerDocs = {
     {
       name: 'System',
       description:
-        'Backend system health, streaming charts, and workbench assets. On startup the backend ensures Guacamole `TBPAM_CORE_API_ADMIN_USER` (default guacadmin) matches `TBPAM_CORE_API_ADMIN_PASSWORD` (default Admin@123456) unless `TBPAM_CORE_BOOTSTRAP_ADMIN=false`.',
+        'Backend system health, streaming charts, and workbench assets. On startup the backend ensures Guacamole `TBPAM_CORE_API_ADMIN_USER` (default guacadmin) matches `TBPAM_CORE_API_ADMIN_PASSWORD` (default Admin@123456) unless `TBPAM_CORE_BOOTSTRAP_ADMIN=false`, seeds the tbPAM permission catalog, then (when `CYBERSIO_SERVICE_TOKEN` is set) ensures IAM role/profile `tbPAM Administrator` / `tbPAM Core Admin` with `tbpam.administer` for that user (`data/iam-bootstrap.json`, `TBPAM_IAM_BOOTSTRAP=false` to disable).',
     },
     {
       name: 'Users',
@@ -168,7 +168,7 @@ export const systemSwaggerDocs = {
         tags: ['Users'],
         summary: 'Sync IAM grants onto tbpam-core systemPermissions',
         description:
-          'PATCH Guacamole systemPermissions for profile users. Only `tbpam.administer` and `tbpam.assets.create` in `keys` are applied.',
+          'Re-sync Guacamole systemPermissions for users on the profile or role (uses `TBPAM_CORE_URLS`). When `keys` is omitted, tbPAM reads CyberSIO effective-permissions, or on 5xx/unavailable unions roles from the user\'s IAM profiles. Profile list rows without embedded users/roles trigger a profile-by-id fetch before matching `roleId`.',
         security: tbpamTokenSecurity,
         requestBody: openApiRequestBody(
           {
@@ -177,9 +177,20 @@ export const systemSwaggerDocs = {
               usernames: { type: 'array', items: { type: 'string' }, example: ['alice'] },
               userIds: { type: 'array', items: { type: 'string' } },
               roleId: { type: 'string' },
+              keys: {
+                type: 'array',
+                items: { type: 'string' },
+                description:
+                  'Optional override — only `tbpam.administer` and `tbpam.assets.create` are applied on core.',
+              },
+              mapFromRole: {
+                type: 'boolean',
+                description:
+                  'When true with `roleId`, apply core grants from the role\'s IAM permission list (not effective-permissions).',
+              },
             },
           },
-          'Identify users by username, CyberSIO user id, or every profile that includes this roleId.',
+          'Identify users by username, CyberSIO user id, or every profile that includes this roleId. Uses `TBPAM_CORE_URLS` for Guacamole PATCH. Forwards caller JWT for IAM reads (required when `CYBERSIO_SERVICE_KEY` is not accepted).',
           true,
           { roleId: 'role-uuid' },
         ),

@@ -1,8 +1,7 @@
 import { getBackendAPI } from '@tb/cybersio-platform-shared';
+import { PAM_BACKEND_API } from '../constants/pam_backend_api';
 import { getApiData } from './api_new';
 import { extractTbpamPermissions } from './navPermissions';
-
-const AUTH_ME = '/v2/api/auth/me';
 
 // Login keeps the JWT in an HttpOnly cookie (auth_scheme=v2-cookie) and
 // removes access_token. The shared client sends that cookie.
@@ -11,7 +10,7 @@ export const fetchUserSystemPermissions = async () => {
     const backendUrl = await getBackendAPI();
     if (backendUrl) localStorage.setItem('BACKEND_URL', backendUrl);
   }
-  const data = await getApiData(AUTH_ME);
+  const data = await getApiData(PAM_BACKEND_API.SESSION_ME);
   if (!data?.success) return [];
   return extractTbpamPermissions(data);
 };

@@ -1,10 +1,54 @@
 import dns from 'dns/promises';
+import net from 'net';
 
 import { query } from '../../config/db.js';
 import { getLinuxCreds } from '../../vault/vaultBroker.js';
 import { directAccessConfig } from '../config/directAccessConfig.js';
 
 const IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+
+/** One warn per collector run when Vault is down — not once per asset. */
+let vaultGlobalFailure = null;
+export const resetDirectAccessVaultFailureCache = () => {
+  vaultGlobalFailure = null;
+};
+
+const isVaultInfrastructureError = (message) =>
+  /Vault is sealed|Vault login failed|Vault unreachable|Missing required env/i.test(String(message || ''));
+
+/**
+ * Guacamole `hostname` must be IP or DNS. Pasted URLs become SSH/Vault targets otherwise.
+ * @returns {{ host: string, port: number|null, raw: string }}
+ */
+export const normalizeConnectionHost = (raw) => {
+  const original = String(raw || '').trim();
+  if (!original) return { host: '', port: null, raw: original };
+
+  let value = original;
+  if (/^https?:\/\//i.test(value)) {
+    try {
+      const u = new URL(value);
+      // Port on a pasted web URL is not the SSH/WinRM port — keep connection defaults.
+      return {
+        host: String(u.hostname || '').trim(),
+        port: null,
+        raw: original,
+      };
+    } catch {
+      /* fall through */
+    }
+  }
+
+  const withoutPath = value.split(/[/\\?#]/)[0].trim();
+  if (withoutPath !== value) value = withoutPath;
+
+  const hostPort = value.match(/^(?:\d{1,3}\.){3}\d{1,3}:(\d{1,5})$/);
+  if (hostPort) {
+    return { host: value.split(':')[0], port: Number(hostPort[1]), raw: original };
+  }
+
+  return { host: value, port: null, raw: original };
+};
 
 /**
  * The collector always reads from Vault. Deliberately NOT tied to `VAULT_ENABLED`, which gates
@@ -65,21 +109,24 @@ export const isIpv4 = (value) => IPV4.test(String(value || '').trim());
  * @returns {Promise<string[]>} candidate Vault keys, most specific first
  */
 export const resolveVaultKeys = async (host, { lookup } = {}) => {
-  const raw = String(host || '').trim();
-  if (!raw) return [];
-  // A bare IP is already the key the app uses; never waste a DNS call on it.
-  if (isIpv4(raw)) return [raw];
+  const { host: normalized } = normalizeConnectionHost(host);
+  if (!normalized) return [];
 
-  const keys = [raw];
+  const keys = [];
+  if (net.isIP(normalized)) {
+    keys.push(normalized);
+    return keys;
+  }
+
   if (!directAccessConfig.vaultResolveDns) return keys;
 
   try {
     const resolve = lookup || ((name) => dns.lookup(name, { family: 4 }));
-    const { address } = await resolve(raw);
+    const { address } = await resolve(normalized);
     const ip = String(address || '').trim();
-    if (isIpv4(ip) && ip !== raw) keys.push(ip);
+    if (net.isIP(ip) && !keys.includes(ip)) keys.push(ip);
   } catch {
-    // Not resolvable (or no DNS in the container): hostname-only lookup is still correct.
+    // DNS miss: Vault broker only accepts IPs — skip non-IP keys.
   }
   return keys;
 };
@@ -100,16 +147,22 @@ export const resolveVaultKeys = async (host, { lookup } = {}) => {
  */
 export const resolveCollectorCredentials = async (target, deps = {}) => {
   const getCreds = deps.getLinuxCreds || getLinuxCreds;
-  const host = target.hostname;
+  const { host, port: hostPort, raw: rawHostname } = normalizeConnectionHost(target.hostname);
   const connectionId = target.connection_id;
   if (!host) {
     throw new Error('credential_unavailable: missing hostname');
   }
+  if (rawHostname !== host) {
+    console.warn(
+      `[DirectAccess] normalized connection hostname "${rawHostname}" -> "${host}" (connection ${connectionId})`,
+    );
+  }
 
   const attempts = [];
+  const sshPortDefault = hostPort || target.ssh_port || 22;
 
-  if (COLLECTOR_VAULT_ENABLED) {
-    const keys = await resolveVaultKeys(host, deps);
+  if (COLLECTOR_VAULT_ENABLED && !vaultGlobalFailure) {
+    const keys = await resolveVaultKeys(rawHostname, deps);
     for (const key of keys) {
       try {
         const creds = await getCreds(key);
@@ -120,7 +173,7 @@ export const resolveCollectorCredentials = async (target, deps = {}) => {
           );
           return {
             host,
-            port: creds.port || target.ssh_port || 22,
+            port: creds.port || sshPortDefault,
             username: creds.username,
             password: creds.password || undefined,
             privateKey: creds.privateKey || undefined,
@@ -131,12 +184,26 @@ export const resolveCollectorCredentials = async (target, deps = {}) => {
         attempts.push({ key, error: 'no_username_or_secret_in_secret' });
       } catch (err) {
         attempts.push({ key, error: err.message });
+        if (isVaultInfrastructureError(err.message)) {
+          vaultGlobalFailure = err.message;
+          break;
+        }
       }
+    }
+
+    if (vaultGlobalFailure && !attempts.length) {
+      attempts.push({ key: '(vault)', error: vaultGlobalFailure });
     }
 
     const detail = attempts.map((a) => `${a.key}: ${a.error}`).join(' | ');
     if (attempts.length) {
-      console.warn(`[DirectAccess] Vault creds failed for ${host} -> ${detail}`);
+      if (vaultGlobalFailure) {
+        console.warn(
+          `[DirectAccess] Vault unavailable, falling back to Guacamole where allowed: ${vaultGlobalFailure}`,
+        );
+      } else {
+        console.warn(`[DirectAccess] Vault creds failed for ${host} -> ${detail}`);
+      }
     }
     // Strict mode: an asset switched to Vault must not silently fall back to the last synced
     // static password, which would still authenticate and hide the breakage.
@@ -178,12 +245,14 @@ export const resolveCollectorCredentials = async (target, deps = {}) => {
     );
   }
 
-  console.warn(
-    `[DirectAccess] creds host=${host} source=guacamole vault_attempts=${attempts.length || 0}`,
-  );
+  if (!vaultGlobalFailure) {
+    console.warn(
+      `[DirectAccess] creds host=${host} source=guacamole vault_attempts=${attempts.length || 0}`,
+    );
+  }
   return {
     host,
-    port: target.ssh_port || 22,
+    port: sshPortDefault,
     username: row.username,
     password: row.password,
     source: 'guacamole',

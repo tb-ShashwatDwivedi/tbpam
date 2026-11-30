@@ -12,8 +12,6 @@ export const CORE_SYNC_PERMISSION_KEYS = new Set([
 
 export const TBPAM_ADMINISTER_KEYS = [TBPAM_ADMINISTER_KEY, 'tbpam.administer.administer'];
 
-export const TBPAM_AUDIT_KEYS = ['tbpam.super.audit'];
-
 const GUACAMOLE_SYSTEM_BY_KEY = {
     'tbpam.administer': 'ADMINISTER',
     'tbpam.administer.administer': 'ADMINISTER',
@@ -27,6 +25,35 @@ const valuesOf = (mapped) => (Array.isArray(mapped) ? mapped : [mapped]);
 
 export const filterCoreSyncKeys = (keys) =>
     (keys || []).filter((key) => typeof key === 'string' && CORE_SYNC_PERMISSION_KEYS.has(key));
+
+/** IAM permission row → catalog key (matches PAM UI getPermissionCode). */
+export const iamPermissionKey = (permission) => {
+    if (!permission) return '';
+    if (typeof permission === 'string') return permission;
+    const product = permission.productCode ?? permission.product_code ?? '';
+    const resource = permission.resourceCode ?? permission.resource_code ?? '';
+    const action = permission.actionCode ?? permission.action_code ?? '';
+    const derived = [product, resource, action].filter(Boolean).join('.');
+    let key =
+        permission.permission_key ??
+        permission.permissionKey ??
+        permission.code ??
+        derived;
+    if (
+        key === 'tbpam.administer.administer' ||
+        (String(product).toLowerCase() === 'tbpam' && String(resource).toLowerCase() === 'administer')
+    ) {
+        return TBPAM_ADMINISTER_KEY;
+    }
+    return String(key || derived);
+};
+
+export const coreKeysFromIamPermissions = (permissions) =>
+    filterCoreSyncKeys(
+        (Array.isArray(permissions) ? permissions : [])
+            .map(iamPermissionKey)
+            .filter(Boolean),
+    );
 
 /** The service admin account keeps its core rights. Syncing it would remove them. */
 export const shouldSyncUsername = (username) => {

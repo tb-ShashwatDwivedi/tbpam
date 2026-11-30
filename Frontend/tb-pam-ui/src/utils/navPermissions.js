@@ -29,9 +29,9 @@ export const AUDIT_ROUTE_PERMISSIONS = new Set([
 export const ROUTE_PERMISSIONS = {
   '/pam': 'tbpam.dashboard.read',
   '/pam/users': 'tbpam.users.read',
-  '/pam/permissions': 'tbpam.permissions.read',
-  '/pam/roles': 'tbpam.roles.read',
-  '/pam/profile': 'tbpam.profiles.read',
+  '/pam/permissions': 'tbpam.permission.read',
+  '/pam/roles': 'tbpam.role.read',
+  '/pam/profile': 'tbpam.profile.read',
   '/pam/groups': 'tbpam.user_groups.read',
   '/pam/assets': 'tbpam.assets.read',
   '/pam/accounts': 'tbpam.accounts.read',
@@ -110,13 +110,25 @@ const permissionSet = (permissions) => new Set(
   (Array.isArray(permissions) ? permissions : []).filter((permission) => typeof permission === 'string'),
 );
 
+/** Legacy plural IAM keys (`tbpam.roles.read`) still unlock the matching route. */
+const pamKeyVariants = (key) => {
+  const raw = String(key || '');
+  const keys = [raw];
+  const m = /^tbpam\.([^.]+)\.([^.]+)$/.exec(raw);
+  if (!m) return keys;
+  const [, res, act] = m;
+  if (res.endsWith('s') && res.length > 2) keys.push(`tbpam.${res.slice(0, -1)}.${act}`);
+  else if (!res.endsWith('s')) keys.push(`tbpam.${res}s.${act}`);
+  return keys;
+};
+
 export const hasRequiredPermission = (permissions, required) => {
   if (required == null) return true;
   const have = permissionSet(permissions);
   // administer is a superuser grant — it implies every page.
   if (ADMINISTER_KEYS.some((key) => have.has(key))) return true;
   const needed = Array.isArray(required) ? required : [required];
-  return needed.some((permission) => have.has(permission));
+  return needed.some((permission) => pamKeyVariants(permission).some((variant) => have.has(variant)));
 };
 
 export const canAccessRoute = (path, permissions) => {
@@ -246,12 +258,12 @@ export const assertNavPermissionFilter = () => {
 
   /* The management pages are gated by tbPAM keys, not by the identity
      service's baseline grants. */
-  if (!canAccessRoute('/pam/roles', ['tbpam.roles.read'])) throw new Error('roles should need tbpam.roles.read');
-  if (!canAccessRoute('/pam/permissions', ['tbpam.permissions.read'])) {
-    throw new Error('permissions should need tbpam.permissions.read');
+  if (!canAccessRoute('/pam/roles', ['tbpam.role.read'])) throw new Error('roles should need tbpam.role.read');
+  if (!canAccessRoute('/pam/permissions', ['tbpam.permission.read'])) {
+    throw new Error('permissions should need tbpam.permission.read');
   }
-  if (!canAccessRoute('/pam/profile', ['tbpam.profiles.read'])) {
-    throw new Error('profile should need tbpam.profiles.read');
+  if (!canAccessRoute('/pam/profile', ['tbpam.profile.read'])) {
+    throw new Error('profile should need tbpam.profile.read');
   }
   for (const baseline of ['cybersio.role.read', 'cybersio.permission.read', 'cybersio.profile.read']) {
     if (canAccessRoute('/pam/roles', [baseline]) || canAccessRoute('/pam/permissions', [baseline])

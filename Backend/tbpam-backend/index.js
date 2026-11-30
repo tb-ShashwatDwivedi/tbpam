@@ -58,6 +58,7 @@ app.use((req, res, next) => {
 import pam_routes from "./src/routes/index.route.js"
 import { createRouter as createVaultBrokerRouter } from "./src/vault/vaultBroker.js"
 import { seedPermissionCatalogOnStartup } from "./src/services/permissionCatalogService.js"
+import { seedIamBootstrapOnStartup } from "./src/services/iamBootstrapSeedService.js"
 import { ensureCoreBootstrapAdminOnStartup } from "./src/services/coreBootstrapAdminService.js"
 
 app.get("/v1/tbpam/health", (req, res) => {
@@ -79,6 +80,7 @@ ensureCoreBootstrapAdminOnStartup({ trigger: 'backend-restart' });
 // Seed the tbPAM permission catalog from the CyberSIO identity service on every
 // backend restart. Non-fatal: a CyberSIO outage keeps the last good catalog.
 seedPermissionCatalogOnStartup({ trigger: 'backend-restart' });
+seedIamBootstrapOnStartup({ trigger: 'backend-restart' });
 
 if (SERVER_TYPE === "https") {
   https.createServer({
