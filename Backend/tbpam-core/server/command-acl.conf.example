@@ -1,0 +1,213 @@
+# Apache Guacamole SSH Command ACL Configuration
+# ================================================
+# 
+# This file configures command access control lists (ACL) for SSH connections.
+# Rules can be defined at five levels (in order of priority):
+#   1. Per-user (Guacamole web username)                — [user:guac_username]
+#   2. Per-connection exact SSH user (hostname:sshuser) — [connection:host:sshuser]
+#   3. Per-connection Guacamole user (hostname:guacuser)— [connection:host:guacuser]
+#   4. Per-connection host only (any user)              — [connection:host]
+#   5. Global (applies to all connections)              — [global]
+#
+# Installation:
+#   Copy this file to /etc/guacamole/command-acl.conf
+#   Set appropriate permissions: chmod 600 /etc/guacamole/command-acl.conf
+#   Ensure readable by the guacd user
+#
+# Format:
+#   - blacklist: Comma-separated list of blocked command patterns
+#   - whitelist: Comma-separated list of allowed command patterns
+#                (if set, ONLY these commands are allowed)
+#   - blocked_message: Message displayed when a command is blocked
+#
+# Pattern Matching:
+#   - Simple substring matching (e.g., "rm" matches "rm", "rm -rf", "arm")
+#   - Patterns are case-sensitive
+#
+# Important Notes:
+#   - Alias and function definitions are ALWAYS blocked regardless of rules
+#   - This provides application-level protection; use AppArmor/SELinux for
+#     kernel-level enforcement on SSH servers
+#   - Empty commands are always allowed
+#   - If no rules match, commands are allowed by default
+
+# ============================================================================
+# GLOBAL RULES (apply to all SSH connections unless overridden)
+# ============================================================================
+[global]
+# Block dangerous commands globally
+blacklist=rm -rf,sudo,shutdown,reboot,halt,poweroff,init,userdel,useradd,passwd,dd,fdisk,mkfs,parted,systemctl,service,killall,pkill
+
+# Optional: Uncomment to enable whitelist mode (only these commands allowed)
+#whitelist=ls,cd,pwd,cat,grep,tail,head,less,more,ps,top,df,du,free,uname,hostname,date
+
+# Message shown when a command is blocked
+blocked_message=\r\n*** Command blocked by security policy ***\r\n
+
+# ----------------------------------------------------------------------------
+# DANGEROUS COMMAND CONFIGURATION (global only)
+# ----------------------------------------------------------------------------
+# dangerous_commands: Comma-separated list of patterns. Commands matching these
+#   are flagged as "dangerous" for audit logging. If not set, built-in defaults
+#   are used (rm -rf, dd, shutdown, reboot, etc.).
+# dangerous_require_confirmation: If true, user must type "yes" or "no" before
+#   executing any dangerous command. Helps prevent accidental execution.
+#
+#dangerous_commands=rm -rf,rm -rf /,dd if=/dev/zero,mkfs,shutdown,reboot,halt,kill -9,pkill,DROP DATABASE,DROP TABLE
+#dangerous_require_confirmation=true
+
+# ============================================================================
+# PER-CONNECTION RULES
+# ============================================================================
+# Three formats are supported:
+#
+#   [connection:hostname]
+#       Matches ANY user (SSH or Guacamole) connecting to that hostname/IP.
+#       Use this to lock down an entire machine regardless of who connects.
+#
+#   [connection:hostname:sshusername]
+#       Matches only when the SSH login username equals sshusername.
+#       Tried FIRST before the Guacamole username variant below.
+#
+#   [connection:hostname:guacamole_username]
+#       Matches when the Guacamole web account username equals guacamole_username
+#       (regardless of which SSH user they log in as on the target host).
+#       Tried SECOND, after the SSH username lookup fails.
+#
+# Priority (highest to lowest):
+#   1. [user:guacamole_username]          — per Guacamole account, any host
+#   2. [connection:hostname:sshusername]  — exact SSH user on exact host
+#   3. [connection:hostname:guacusername] — Guacamole account on exact host
+#   4. [connection:hostname]              — any user on that host
+#   5. [global]                           — everyone
+
+# --- Hostname-only examples (any user on that host) ---
+
+[connection:192.168.0.100]
+# Block dangerous commands for ALL users on this host
+blacklist=rm -rf,sudo,shutdown,reboot,halt,poweroff
+blocked_message=\r\n*** Command blocked on this host ***\r\n
+
+[connection:production-server.example.com]
+# Strict read-only rules for all users on the production server
+whitelist=ls,cd,pwd,cat,grep,tail,head,less,ps,top,df,free
+blocked_message=\r\n*** Access denied on production server ***\r\n
+
+# --- Hostname + SSH username examples (specific SSH login on a host) ---
+
+[connection:production-server.example.com:appuser]
+# Override for SSH user "appuser" specifically on the production server
+blacklist=rm,mv,cp,sudo,chmod,chown,kill,pkill
+whitelist=ls,cd,pwd,cat,grep,tail,head,less,ps,top,df,free
+blocked_message=\r\n*** Access denied on production server ***\r\n
+
+[connection:dev-server.example.com:developer]
+# More permissive for the "developer" SSH user on the dev server
+blacklist=sudo,shutdown,reboot,rm -rf /
+whitelist=
+blocked_message=\r\n*** Command not allowed ***\r\n
+
+[connection:backup-server.example.com:backup]
+# Read-only access for the "backup" SSH user
+whitelist=ls,cd,cat,tar,gzip,find,stat,file
+blocked_message=\r\n*** Read-only access - command denied ***\r\n
+
+# --- Hostname + Guacamole username examples ---
+# Use this when multiple Guacamole users share the same SSH account (e.g. root)
+# and you want per-Guacamole-user restrictions on a specific host.
+
+[connection:192.168.0.10:Test9]
+# Guacamole account "Test9" connecting to 192.168.0.10 (SSH user can be anything)
+blacklist=ls,touch,rm
+blocked_message=\r\n*** Command blocked for your account on this host ***\r\n
+
+[connection:192.168.0.10:junior-dev]
+# Guacamole account "junior-dev" connecting to 192.168.0.10
+blacklist=sudo,rm,mv,cp,chmod,chown,kill,shutdown,reboot
+blocked_message=\r\n*** Restricted access - contact your administrator ***\r\n
+
+# ============================================================================
+# PER-USER RULES (Guacamole web username)
+# ============================================================================
+# Format: [user:guacamole_username]
+# These rules override connection and global rules for specific Guacamole users
+
+[user:admin]
+# Admin users have fewer restrictions
+blacklist=rm -rf /,dd if=/dev/zero
+blocked_message=\r\n*** Even admins can't do that ***\r\n
+
+[user:readonly-user]
+# Read-only user - very restrictive
+whitelist=ls,cd,pwd,cat,less,more,grep,head,tail,find
+blacklist=
+blocked_message=\r\n*** Read-only user - command not allowed ***\r\n
+
+[user:developer]
+# Developer user - moderate restrictions
+blacklist=sudo,shutdown,reboot,halt,rm -rf /,userdel,useradd
+blocked_message=\r\n*** Developer access - command blocked ***\r\n
+
+[user:auditor]
+# Auditor - can only view logs and system info
+whitelist=cat,less,tail,head,grep,ls,cd,pwd,ps,top,df,du,free,last,who,w,uptime,uname
+blocked_message=\r\n*** Auditor access - command not allowed ***\r\n
+
+# ============================================================================
+# EXAMPLE USE CASES
+# ============================================================================
+
+# Example 1: Junior developer with restricted access
+#[user:junior-dev]
+#blacklist=sudo,rm,mv,chmod,chown,kill,shutdown,reboot
+#blocked_message=\r\n*** Junior developer - please contact senior staff ***\r\n
+
+# Example 2: Database-only access (specific SSH user)
+#[connection:db-server.example.com:dbuser]
+#whitelist=psql,mysql,mongosh,redis-cli,ls,cd,pwd
+#blocked_message=\r\n*** Database access only ***\r\n
+
+# Example 2b: Restrict a Guacamole account on a specific host (SSH user = root or any)
+#[connection:192.168.0.50:alice]
+#blacklist=sudo,rm -rf,dd,shutdown,reboot
+#blocked_message=\r\n*** Command blocked for your account ***\r\n
+
+# Example 5: Lock down an entire host regardless of SSH username
+#[connection:192.168.1.50]
+#blacklist=rm -rf,sudo,shutdown,reboot,dd,mkfs
+#blocked_message=\r\n*** Command blocked on this host ***\r\n
+
+# Example 6: Whitelist-only mode for a sensitive host (any user)
+#[connection:10.0.0.5]
+#whitelist=ls,cat,grep,tail,head,ps,df,free,uptime
+#blocked_message=\r\n*** Only read-only commands are permitted ***\r\n
+
+# Example 3: Monitoring user
+#[user:monitor]
+#whitelist=top,htop,ps,netstat,ss,iostat,vmstat,free,df,du,uptime
+#blocked_message=\r\n*** Monitoring access only ***\r\n
+
+# Example 4: Emergency access (minimal restrictions)
+#[user:emergency]
+#blacklist=rm -rf /,dd if=/dev/zero of=/dev/sda
+#blocked_message=\r\n*** Even in emergency, some commands are blocked ***\r\n
+
+# ============================================================================
+# SECURITY RECOMMENDATIONS
+# ============================================================================
+#
+# 1. Start with a restrictive global blacklist
+# 2. Use whitelists for highly sensitive systems
+# 3. Test rules thoroughly before deployment
+# 4. Monitor logs for blocked command attempts
+# 5. Combine with SSH server-side restrictions:
+#    - Use ForceCommand in SSH config
+#    - Implement rbash (restricted bash)
+#    - Deploy AppArmor/SELinux profiles
+# 6. Regularly review and update ACL rules
+# 7. Use per-user rules for role-based access control
+# 8. Document your ACL policy in comments
+#
+# ============================================================================
+# END OF CONFIGURATION
+# ============================================================================

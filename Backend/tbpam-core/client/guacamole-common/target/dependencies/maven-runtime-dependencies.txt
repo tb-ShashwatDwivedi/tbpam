@@ -1,0 +1,4 @@
+
+The following files have been resolved:
+   org.slf4j:slf4j-api:jar:2.0.17:compile[36m -- module org.slf4j[m
+

@@ -1,0 +1,175 @@
+
+*****************************************************
+Summary
+-------
+Generated at: 2026-11-27T12:12:56+05:30
+
+Notes: 9
+Binaries: 54
+Archives: 13
+Standards: 45
+
+Apache Licensed: 44
+Generated Documents: 0
+
+JavaDocs are generated, thus a license header is optional.
+Generated files do not require license headers.
+
+0 Unknown Licenses
+
+Archives:
+
+ + error_prone_annotations-2.21.1.jar
+ 
+ + checker-qual-3.37.0.jar
+ 
+ + listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar
+ 
+ + mybatis-3.5.19.jar
+ 
+ + guice-5.1.0.jar
+ 
+ + guava-32.1.3-jre.jar
+ 
+ + javax.inject-1.jar
+ 
+ + j2objc-annotations-2.8.jar
+ 
+ + mybatis-guice-3.18.jar
+ 
+ + tbPAM.war
+ 
+ + jsr305-3.0.2.jar
+ 
+ + aopalliance-1.0.jar
+ 
+ + failureaccess-1.0.1.jar
+ 
+*****************************************************
+  Files with Apache License headers will be marked AL
+  Binary files (which do not require any license headers) will be marked B
+  Compressed archives will be marked A
+  Notices, licenses etc. will be marked N
+  AL    Dockerfile
+  A     error_prone_annotations-2.21.1.jar
+  N     LICENSE
+  A     checker-qual-3.37.0.jar
+  AL    guacamole-docker/entrypoint.d/500-generate-tomcat-catalina-base.sh
+  AL    guacamole-docker/entrypoint.d/100-generate-guacamole-home.sh
+  AL    guacamole-docker/entrypoint.d/999-start-tomcat.sh
+  AL    guacamole-docker/entrypoint.d/010-migrate-legacy-variables.sh
+  AL    guacamole-docker/entrypoint.d/000-migrate-docker-links.sh
+  AL    guacamole-docker/entrypoint.d/700-configure-features.sh
+  AL    guacamole-docker/build.d/010-map-guacamole-extensions.sh
+  AL    guacamole-docker/build.d/020-download-drivers.sh
+  AL    guacamole-docker/build.d/000-build-and-install-guacamole.sh
+  AL    guacamole-docker/build.d/999-verify-sanity.sh
+  AL    guacamole-docker/environment/REMOTE_IP_VALVE_/configure.sh
+  AL    guacamole-docker/bin/build-guacamole.sh
+  AL    guacamole-docker/bin/initdb.sh
+  AL    guacamole-docker/bin/entrypoint.sh
+  B     tbPAM.war.bak.07-09-2026
+  B     doc/guacamole-branding-example/resources/fonts/raleway/Raleway-BoldItalic.ttf
+  B     doc/guacamole-branding-example/resources/fonts/raleway/Raleway-BoldItalic.woff
+  N     doc/guacamole-branding-example/resources/fonts/raleway/LICENSE
+  B     doc/guacamole-branding-example/resources/fonts/raleway/Raleway-BoldItalic.otf
+  B     doc/guacamole-branding-example/resources/fonts/raleway/Raleway-Regular.woff
+  B     doc/guacamole-branding-example/resources/fonts/raleway/Raleway-Regular.ttf
+  B     doc/guacamole-branding-example/resources/fonts/raleway/Raleway-Regular.otf
+  B     doc/guacamole-branding-example/resources/fonts/raleway/Raleway-Italic.ttf
+  B     doc/guacamole-branding-example/resources/fonts/raleway/Raleway-Bold.otf
+  B     doc/guacamole-branding-example/resources/fonts/raleway/Raleway-Italic.woff
+  B     doc/guacamole-branding-example/resources/fonts/raleway/Raleway-Bold.ttf
+  B     doc/guacamole-branding-example/resources/fonts/raleway/Raleway-Bold.woff
+  B     doc/guacamole-branding-example/resources/fonts/raleway/Raleway-Italic.otf
+  N     doc/guacamole-branding-example/resources/images/saturn/LICENSE
+  B     doc/guacamole-branding-example/resources/images/saturn/saturn.png
+  AL    doc/guacamole-branding-example/css/example.css
+  AL    doc/guacamole-branding-example/css/0-font-raleway.css
+  N     doc/guacamole-branding-example/licenses/LICENSE
+  N     doc/guacamole-branding-example/licenses/NOTICE
+  N     doc/guacamole-branding-example/README
+  AL    doc/licenses/generate-license-files.sh
+  N     doc/licenses/README
+  AL    guac_com.sh
+  A     listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar
+  N     NOTICE
+  A     mybatis-3.5.19.jar
+  A     guice-5.1.0.jar
+  A     guava-32.1.3-jre.jar
+  AL    src/main/assembly/dist.xml
+  A     javax.inject-1.jar
+  A     j2objc-annotations-2.8.jar
+  A     mybatis-guice-3.18.jar
+  A     tbPAM.war
+  B     org/apache/guacamole/auth/postgresql/PostgreSQLSharedAuthenticationProvider.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLPasswordPolicy$3.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLGuacamoleProperties$13.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLPasswordPolicy$2.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLPasswordPolicy$5.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLGuacamoleProperties$18.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLGuacamoleProperties$5.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLGuacamoleProperties$19.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLGuacamoleProperties$15.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLEnvironment.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLGuacamoleProperties$22.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLGuacamoleProperties$23.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLPasswordPolicy$4.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLGuacamoleProperties$11.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLPasswordPolicy.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLGuacamoleProperties$16.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLGuacamoleProperties$8.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLPasswordPolicy$1.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLGuacamoleProperties$2.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLGuacamoleProperties$10.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLPasswordPolicy$8.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLPasswordPolicy$6.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLGuacamoleProperties$17.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLGuacamoleProperties$4.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLGuacamoleProperties$20.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLGuacamoleProperties.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLGuacamoleProperties$6.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLGuacamoleProperties$9.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLGuacamoleProperties$12.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLGuacamoleProperties$1.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLSSLMode.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLGuacamoleProperties$21.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLGuacamoleProperties$14.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLGuacamoleProperties$3.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLGuacamoleProperties$7.class
+  B     org/apache/guacamole/auth/postgresql/conf/PostgreSQLPasswordPolicy$7.class
+  B     org/apache/guacamole/auth/postgresql/PostgreSQLAuthenticationProvider.class
+  B     org/apache/guacamole/auth/postgresql/PostgreSQLInjectorProvider.class
+  B     org/apache/guacamole/auth/postgresql/PostgreSQLAuthenticationProviderModule.class
+  AL    org/apache/guacamole/auth/jdbc/permission/ConnectionPermissionMapper.xml
+  AL    org/apache/guacamole/auth/jdbc/permission/UserGroupPermissionMapper.xml
+  AL    org/apache/guacamole/auth/jdbc/permission/ConnectionGroupPermissionMapper.xml
+  AL    org/apache/guacamole/auth/jdbc/permission/SystemPermissionMapper.xml
+  AL    org/apache/guacamole/auth/jdbc/permission/UserPermissionMapper.xml
+  AL    org/apache/guacamole/auth/jdbc/permission/SharingProfilePermissionMapper.xml
+  AL    org/apache/guacamole/auth/jdbc/sharingprofile/SharingProfileMapper.xml
+  AL    org/apache/guacamole/auth/jdbc/sharingprofile/SharingProfileParameterMapper.xml
+  AL    org/apache/guacamole/auth/jdbc/base/EntityMapper.xml
+  AL    org/apache/guacamole/auth/jdbc/connection/ConnectionRecordMapper.xml
+  AL    org/apache/guacamole/auth/jdbc/connection/ConnectionMapper.xml
+  AL    org/apache/guacamole/auth/jdbc/connection/ConnectionParameterMapper.xml
+  AL    org/apache/guacamole/auth/jdbc/livemonitoring/LiveMonitoringKeyMapper.xml
+  AL    org/apache/guacamole/auth/jdbc/user/UserMapper.xml
+  AL    org/apache/guacamole/auth/jdbc/user/UserParentUserGroupMapper.xml
+  AL    org/apache/guacamole/auth/jdbc/user/UserRecordMapper.xml
+  AL    org/apache/guacamole/auth/jdbc/user/PasswordRecordMapper.xml
+  AL    org/apache/guacamole/auth/jdbc/usergroup/UserGroupMapper.xml
+  AL    org/apache/guacamole/auth/jdbc/usergroup/UserGroupMemberUserMapper.xml
+  AL    org/apache/guacamole/auth/jdbc/usergroup/UserGroupParentUserGroupMapper.xml
+  AL    org/apache/guacamole/auth/jdbc/usergroup/UserGroupMemberUserGroupMapper.xml
+  AL    org/apache/guacamole/auth/jdbc/connectiongroup/ConnectionGroupMapper.xml
+  AL    pom.xml
+  A     jsr305-3.0.2.jar
+  AL    META-INF/maven/org.apache.guacamole/guacamole-auth-jdbc-postgresql/pom.xml
+   META-INF/maven/org.apache.guacamole/guacamole-auth-jdbc-postgresql/pom.properties
+  N     README
+  B     tbPAM.war.LIVE.MONIT.FIXED
+  A     aopalliance-1.0.jar
+  A     failureaccess-1.0.1.jar
+ 
+*****************************************************

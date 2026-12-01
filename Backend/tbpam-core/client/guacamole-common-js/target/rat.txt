@@ -1,0 +1,68 @@
+
+*****************************************************
+Summary
+-------
+Generated at: 2026-11-27T12:13:29+05:30
+
+Notes: 0
+Binaries: 0
+Archives: 0
+Standards: 42
+
+Apache Licensed: 42
+Generated Documents: 0
+
+JavaDocs are generated, thus a license header is optional.
+Generated files do not require license headers.
+
+0 Unknown Licenses
+
+*****************************************************
+  Files with Apache License headers will be marked AL
+  Binary files (which do not require any license headers) will be marked B
+  Compressed archives will be marked A
+  Notices, licenses etc. will be marked N
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/karma-ci.conf.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/static.xml
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/test/javascript/EventSpec.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/test/javascript/ParserSpec.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/test/javascript/SessionRecordingSpec.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/common/license.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/OnScreenKeyboard.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/AudioContextFactory.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/Keyboard.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/Status.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/RawAudioFormat.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/Namespace.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/Client.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/DataURIReader.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/KeyEventInterpreter.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/ArrayBufferReader.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/InputSink.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/Position.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/BlobWriter.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/Mouse.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/AudioPlayer.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/BlobReader.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/Touch.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/InputStream.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/StringWriter.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/UTF8Parser.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/Parser.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/Layer.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/ArrayBufferWriter.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/Tunnel.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/Event.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/Display.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/Version.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/IntegerPool.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/Object.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/AudioRecorder.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/JSONReader.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/VideoPlayer.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/StringReader.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/OutputStream.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/src/main/webapp/modules/SessionRecording.js
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/pom.xml
+ 
+*****************************************************

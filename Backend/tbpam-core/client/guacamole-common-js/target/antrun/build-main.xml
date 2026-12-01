@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project name="maven-antrun-" default="main">
+  <target name="main">
+    <mkdir dir="/Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common-js/target/tmp" />
+  </target>
+</project>

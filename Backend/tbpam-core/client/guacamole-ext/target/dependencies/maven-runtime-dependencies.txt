@@ -1,0 +1,15 @@
+
+The following files have been resolved:
+   org.slf4j:slf4j-api:jar:2.0.17:compile[36m -- module org.slf4j[m
+   com.google.guava:guava:jar:32.1.3-jre:compile[36m -- module com.google.common[0;1m [auto][m
+   com.google.guava:failureaccess:jar:1.0.1:compile[36m -- module failureaccess[0;1;33m (auto)[m
+   com.google.guava:listenablefuture:jar:9999.0-empty-to-avoid-conflict-with-guava:compile[36m -- module listenablefuture[0;1;33m (auto)[m
+   com.google.code.findbugs:jsr305:jar:3.0.2:compile[36m -- module jsr305[0;1;33m (auto)[m
+   org.checkerframework:checker-qual:jar:3.37.0:compile[36m -- module org.checkerframework.checker.qual[0;1m [auto][m
+   com.google.errorprone:error_prone_annotations:jar:2.21.1:compile[36m -- module com.google.errorprone.annotations[0;1m [auto][m
+   com.google.j2objc:j2objc-annotations:jar:2.8:compile[36m -- module j2objc.annotations[0;1;33m (auto)[m
+   com.fasterxml.jackson.core:jackson-databind:jar:2.19.0:compile[36m -- module com.fasterxml.jackson.databind[m
+   com.fasterxml.jackson.core:jackson-annotations:jar:2.19.0:compile[36m -- module com.fasterxml.jackson.annotation[m
+   com.fasterxml.jackson.core:jackson-core:jar:2.19.0:compile[36m -- module com.fasterxml.jackson.core[m
+   com.github.seancfoley:ipaddress:jar:5.5.1:compile[36m -- module inet.ipaddr[m
+
