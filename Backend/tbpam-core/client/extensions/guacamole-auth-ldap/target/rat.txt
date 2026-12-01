@@ -1,0 +1,57 @@
+
+*****************************************************
+Summary
+-------
+Generated at: 2026-11-28T10:42:28+05:30
+
+Notes: 0
+Binaries: 0
+Archives: 0
+Standards: 31
+
+Apache Licensed: 31
+Generated Documents: 0
+
+JavaDocs are generated, thus a license header is optional.
+Generated files do not require license headers.
+
+0 Unknown Licenses
+
+*****************************************************
+  Files with Apache License headers will be marked AL
+  Binary files (which do not require any license headers) will be marked B
+  Compressed archives will be marked A
+  Notices, licenses etc. will be marked N
+  AL    doc/examples/exampleConfigGroup.ldif
+  AL    src/main/assembly/dist.xml
+  AL    src/main/java/org/apache/guacamole/auth/ldap/LDAPAuthenticationProviderModule.java
+  AL    src/main/java/org/apache/guacamole/auth/ldap/conf/LDAPConfiguration.java
+  AL    src/main/java/org/apache/guacamole/auth/ldap/conf/EnvironmentLDAPConfiguration.java
+  AL    src/main/java/org/apache/guacamole/auth/ldap/conf/ConfigurationService.java
+  AL    src/main/java/org/apache/guacamole/auth/ldap/conf/LDAPGuacamoleProperties.java
+  AL    src/main/java/org/apache/guacamole/auth/ldap/conf/DefaultLDAPConfiguration.java
+  AL    src/main/java/org/apache/guacamole/auth/ldap/conf/JacksonLDAPConfiguration.java
+  AL    src/main/java/org/apache/guacamole/auth/ldap/conf/LDAPSSLProtocol.java
+  AL    src/main/java/org/apache/guacamole/auth/ldap/conf/MemberAttributeType.java
+  AL    src/main/java/org/apache/guacamole/auth/ldap/conf/EncryptionMethod.java
+  AL    src/main/java/org/apache/guacamole/auth/ldap/conf/CaseInsensitivePatternDeserializer.java
+  AL    src/main/java/org/apache/guacamole/auth/ldap/conf/LdapFilterGuacamoleProperty.java
+  AL    src/main/java/org/apache/guacamole/auth/ldap/conf/LdapDnGuacamoleProperty.java
+  AL    src/main/java/org/apache/guacamole/auth/ldap/LDAPAuthenticationProvider.java
+  AL    src/main/java/org/apache/guacamole/auth/ldap/connection/ConnectionService.java
+  AL    src/main/java/org/apache/guacamole/auth/ldap/AuthenticationProviderService.java
+  AL    src/main/java/org/apache/guacamole/auth/ldap/group/UserGroupService.java
+  AL    src/main/java/org/apache/guacamole/auth/ldap/user/LDAPUserProfileAttributes.java
+  AL    src/main/java/org/apache/guacamole/auth/ldap/user/LDAPAuthenticatedUser.java
+  AL    src/main/java/org/apache/guacamole/auth/ldap/user/UserService.java
+  AL    src/main/java/org/apache/guacamole/auth/ldap/user/LDAPUserContext.java
+  AL    src/main/java/org/apache/guacamole/auth/ldap/user/GuacamoleProfileAttributeMapper.java
+  AL    src/main/java/org/apache/guacamole/auth/ldap/user/UserLDAPConfiguration.java
+  AL    src/main/java/org/apache/guacamole/auth/ldap/ConnectedLDAPConfiguration.java
+  AL    src/main/java/org/apache/guacamole/auth/ldap/LDAPConnectionService.java
+  AL    src/main/java/org/apache/guacamole/auth/ldap/ObjectQueryService.java
+  AL    pom.xml
+  AL    schema/guacConfigGroup.ldif
+  AL    schema/guacConfigGroup.schema
+ 
+*****************************************************
