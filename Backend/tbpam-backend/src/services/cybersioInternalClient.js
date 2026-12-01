@@ -47,13 +47,56 @@ export const cybersioInternalRequest = async ({ method, path, body }) => {
  * CYBERSIO_SERVICE_TOKEN is explicitly configured, for deployments where the
  * identity service still enforces access tokens.
  */
-/** JWT from the PAM UI (`Authorization` or `access_token` header). */
+const IAM_JWT_RE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+
+/** JWT-shaped bearer only (Guacamole pam tokens are opaque hex). IAM validates claims. */
+export const isCybersioIamJwt = (rawToken) => {
+    const token = String(rawToken || '').trim().replace(/^Bearer\s+/i, '');
+    return Boolean(token && IAM_JWT_RE.test(token));
+};
+
+const bearerFromIamJwt = (raw) => {
+    const token = String(raw || '').trim();
+    if (!token) return '';
+    const bare = token.replace(/^Bearer\s+/i, '').trim();
+    if (!isCybersioIamJwt(bare)) return '';
+    return `Bearer ${bare}`;
+};
+
+const bearerFromCookieHeader = (req) => {
+    const raw = req?.headers?.cookie;
+    if (!raw || typeof raw !== 'string') return '';
+    for (const part of raw.split(';')) {
+        const eq = part.indexOf('=');
+        if (eq === -1) continue;
+        const name = part.slice(0, eq).trim().toLowerCase();
+        // Do not use generic `access_token` — often the Guacamole session token.
+        if (name !== 'cybersio_access_token') continue;
+        try {
+            const value = decodeURIComponent(part.slice(eq + 1).trim());
+            const bearer = bearerFromIamJwt(value);
+            if (bearer) return bearer;
+        } catch {
+            const bearer = bearerFromIamJwt(part.slice(eq + 1).trim());
+            if (bearer) return bearer;
+        }
+    }
+    return '';
+};
+
+/** JWT from the PAM UI (`Authorization`, `access_token` header, or IAM cookie). */
 export const userBearerFromRequest = (req) => {
     const auth = req?.headers?.authorization || req?.headers?.Authorization;
-    if (auth && /^Bearer\s+/i.test(String(auth))) return String(auth).trim();
+    if (auth) {
+        const bearer = bearerFromIamJwt(auth);
+        if (bearer) return bearer;
+    }
     const raw = req?.headers?.access_token;
-    if (raw) return `Bearer ${String(raw).trim()}`;
-    return '';
+    if (raw) {
+        const bearer = bearerFromIamJwt(raw);
+        if (bearer) return bearer;
+    }
+    return bearerFromCookieHeader(req);
 };
 
 export const cybersioV2Request = async ({
@@ -64,6 +107,8 @@ export const cybersioV2Request = async ({
     userBearer = '',
     /** When false, omit x-auth-v2-service-key (user JWT only). Use for delegated UI calls. */
     includeServiceKey = true,
+    /** Pass through IAM session cookies (`cybersio_access_token`) like the browser. */
+    cookieHeader = '',
 } = {}) => {
     const base = cybersioBaseUrl();
     if (!base) {
@@ -87,9 +132,13 @@ export const cybersioV2Request = async ({
     const fromUser = String(userBearer || '')
         .trim()
         .replace(/^Bearer\s+/i, '');
-    const bearerToken = fromUser || cybersioServiceToken();
+    const bearerToken = fromUser || (includeServiceKey ? cybersioServiceToken() : '');
     if (bearerToken) {
         headers.Authorization = `Bearer ${bearerToken}`;
+    }
+    const cookie = String(cookieHeader || '').trim();
+    if (cookie) {
+        headers.Cookie = cookie;
     }
 
     return axios({

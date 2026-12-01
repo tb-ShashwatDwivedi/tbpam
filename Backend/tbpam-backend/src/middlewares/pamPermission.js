@@ -55,7 +55,8 @@ export const fetchPamEffectiveKeys = async (username, req) => {
             keys = await loadKeys(effectivePath, userBearer, false);
         }
         if (keys == null) {
-            keys = await loadKeys(effectivePath, userBearer, true);
+            // Service key only — do not attach Guacamole/opaque tokens to IAM.
+            keys = await loadKeys(effectivePath, '', true);
         }
         if (keys != null) {
             effectiveByUser.set(name, { at: now, keys });
@@ -70,7 +71,7 @@ export const fetchPamEffectiveKeys = async (username, req) => {
     try {
         let keys = await loadKeys('/v2/api/auth/me', userBearer, false);
         if (keys == null) {
-            keys = await loadKeys('/v2/api/auth/me', userBearer, true);
+            keys = await loadKeys('/v2/api/auth/me', '', true);
         }
         if (keys == null) return null;
         effectiveByUser.set(name, { at: now, keys });

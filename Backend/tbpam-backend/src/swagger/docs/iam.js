@@ -164,20 +164,6 @@ export const iamSwaggerDocs = {
         },
       },
     },
-    '/session/me': {
-      get: {
-        tags: ['IAM'],
-        summary: 'Current IAM session (roles + effective permissions)',
-        description:
-          'Proxies CyberSIO `GET /v2/api/auth/me` using the caller JWT. Used by the PAM UI on load.',
-        security: tbpamTokenSecurity,
-        responses: {
-          200: openApiJsonResponse('User profile with effectivePermissions and roles'),
-          401: openApiJsonResponse('Missing access token'),
-          503: openApiJsonResponse('IAM peer not configured'),
-        },
-      },
-    },
     '/permissions/meta/products': {
       // Served locally in iamMetaController (no IAM peer proxy).
       get: {

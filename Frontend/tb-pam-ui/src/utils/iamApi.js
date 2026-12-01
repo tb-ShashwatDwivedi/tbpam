@@ -3,8 +3,8 @@ import { getApiData, postApiData, patchApiData, deleteApiData } from './api_new'
 /**
  * IAM (identity & access) helpers for the tb-pam backend.
  *
- * Every call goes to the tb-pam backend (`BACKEND_URL` + `/v1/tbpam/roles|profiles|...`),
- * which proxies to the identity service with a service key. The UI is gated by
+ * IAM CRUD uses the API gateway (`BACKEND_URL` + `/v2/api/roles|profiles|permissions|users`).
+ * tbPAM asset APIs stay under `/v1/tbpam/*`. The UI is gated by
  * `tbpam.role.*` / `tbpam.permission.*` / `tbpam.profile.*` CRUD keys, not
  * `cybersio.role.read` / `cybersio.permission.read` / `cybersio.profile.read`.
  *

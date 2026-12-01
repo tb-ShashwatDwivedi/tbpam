@@ -15,7 +15,7 @@ import { adConfigurationController } from "../controllers/adConfigurationControl
 import { scannerController } from "../controllers/scannerController.js";
 import { permissionController } from "../controllers/permissionController.js";
 import { proxyIam, requireIamProxyPermission } from "../controllers/iamProxyController.js";
-import { getSessionMe, listIamMetaActions, listIamMetaProducts } from "../controllers/iamMetaController.js";
+import { listIamMetaActions, listIamMetaProducts } from "../controllers/iamMetaController.js";
 import { syslogConfigurationController } from "../controllers/syslogConfigurationController.js";
 import { syncSyslogOnStartup } from "../services/syslogConfigurationService.js";
 import { startCommandLogSyncOnStartup } from "../services/commandLogService.js";
@@ -91,8 +91,6 @@ router.use(createVaultBrokerRouter());
 
 // protected routes
 router.use(authenticate);
-
-router.get('/session/me', getSessionMe);
 
 router.get("/login-logs", controller.getLoginLogs);
 router.get("/login-logs-stats", controller.getLoginLogsStats);

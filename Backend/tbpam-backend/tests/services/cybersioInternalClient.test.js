@@ -5,9 +5,15 @@ jest.unstable_mockModule('axios', () => ({
   default: Object.assign(axiosMock, { create: () => axiosMock }),
 }));
 
-const { isCybersioPeerConfigured, cybersioInternalRequest } = await import(
+const { isCybersioPeerConfigured, cybersioInternalRequest, isCybersioIamJwt } = await import(
   '../../src/services/cybersioInternalClient.js'
 );
+
+const fakeIamJwt = (payload) => {
+  const h = Buffer.from(JSON.stringify({ alg: 'none' })).toString('base64url');
+  const p = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  return `${h}.${p}.x`;
+};
 
 describe('cybersioInternalClient', () => {
   const prevUrl = process.env.CYBERSIO_API_URL;
@@ -31,6 +37,12 @@ describe('cybersioInternalClient', () => {
 
   it('is enabled when CYBERSIO_API_URL is set (no HMAC required)', () => {
     expect(isCybersioPeerConfigured()).toBe(true);
+  });
+
+  it('rejects Guacamole-style opaque tokens for IAM', () => {
+    expect(isCybersioIamJwt('67205EA615EC29AB830699D4CA54CF65B2205777AEB86028244A8BEFDE7EC11A')).toBe(false);
+    expect(isCybersioIamJwt(fakeIamJwt({ username: 'admin' }))).toBe(true);
+    expect(isCybersioIamJwt(fakeIamJwt({ sub: 'af52be81-8c25-46e2-b0f2-1f9181670354' }))).toBe(true);
   });
 
   it('posts JSON to CyberSIO without HMAC headers', async () => {

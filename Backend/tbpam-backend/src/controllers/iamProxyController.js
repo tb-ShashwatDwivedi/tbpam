@@ -157,11 +157,8 @@ export const proxyIam = async (req, res) => {
         if (callerBearer) {
             attempts.push({ userBearer: callerBearer, includeServiceKey: false });
         }
-        if (callerBearer && isCybersioServiceKeyConfigured()) {
-            attempts.push({ userBearer: callerBearer, includeServiceKey: true });
-        }
-        if (!attempts.length) {
-            attempts.push({ userBearer: '', includeServiceKey: isCybersioServiceKeyConfigured() });
+        if (isCybersioServiceKeyConfigured()) {
+            attempts.push({ userBearer: '', includeServiceKey: true });
         }
 
         let response = null;

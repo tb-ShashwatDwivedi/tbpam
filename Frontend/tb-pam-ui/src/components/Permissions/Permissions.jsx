@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
+import useIamMeta from '../../hooks/useIamMeta';
 import { DebouncedSearchBox, Table } from '@tb/cybersio-platform-shared';
 import SelectField from '../Common/SelectField';
 import { PermissionHeaderCells } from './PermissionHeaderCells';
 import { PAM_BACKEND_API } from '../../constants/pam_backend_api';
-import { PAM_PRODUCT_CODE } from '../../utils/iamFormat';
+import { pamIamListQuery } from '../../utils/iamFormat';
 
 const STATUS_OPTIONS = [
     { value: '', label: 'All status' },
@@ -11,23 +12,16 @@ const STATUS_OPTIONS = [
     { value: 'disabled', label: 'Disabled' },
 ];
 
-/**
- * Read-only view of the tbPAM permission catalog.
- *
- * The catalog is owned by the identity service and seeded into the tb-pam
- * backend on every restart, so permissions cannot be created or edited here.
- */
+/** Live IAM permissions — `GET /v2/api/permissions` on the API gateway. */
 const Permissions = () => {
+    const { products } = useIamMeta();
     const [searchQuery, setSearchQuery] = useState('');
     const [status, setStatus] = useState('');
     const [reload, setReload] = useState(false);
 
     const tableExtraParams = useMemo(
-        () => ({
-            product: PAM_PRODUCT_CODE,
-            status: status || 'all',
-        }),
-        [status],
+        () => pamIamListQuery(products, status ? { status } : {}),
+        [products, status],
     );
 
     return (
@@ -64,7 +58,7 @@ const Permissions = () => {
             </div>
 
             <Table
-                apiEndpoint={PAM_BACKEND_API.PERMISSIONS}
+                apiEndpoint={PAM_BACKEND_API.IAM_PERMISSIONS}
                 extraParams={tableExtraParams}
                 showColumnSelector={false}
                 max={10}
