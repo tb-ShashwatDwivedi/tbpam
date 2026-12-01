@@ -284,6 +284,22 @@ pipeline {
                     mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-hsm/tokens"
                     mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-vault/data"
                     mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-core"
+                    mkdir -p "${STABLE_DEPLOY_DIR}/Infra/tbpam-backend"
+
+                    # vaultsvc SSH key for linux-rotate (must exist inside tbpam-backend container)
+                    VAULTSVC_KEY_SRC="${VAULTSVC_KEY_SRC:-/root/.ssh/vaultsvc_key}"
+                    VAULTSVC_KEY_DST="${STABLE_DEPLOY_DIR}/Infra/tbpam-backend/vaultsvc_key"
+                    if [ -f "${VAULTSVC_KEY_SRC}" ]; then
+                        safe_copy_file "${VAULTSVC_KEY_SRC}" "${VAULTSVC_KEY_DST}"
+                        chmod 600 "${VAULTSVC_KEY_DST}"
+                        ok "vaultsvc_key synced for tbpam-backend mount"
+                    elif [ -f "${VAULTSVC_KEY_DST}" ]; then
+                        log "no ${VAULTSVC_KEY_SRC} on agent — keeping existing vaultsvc_key"
+                    else
+                        warn "vaultsvc_key missing (needed for VAULT_SSH_KEY in tbpam-backend)"
+                        warn "  place key at ${VAULTSVC_KEY_SRC} or ${VAULTSVC_KEY_DST} before vault rotate"
+                        TOOL_ERR=1
+                    fi
 
                     # ── Vault local-config: refreshed from repo each run ──
                     if [ -d "Backend/tbpam-vault/local-config" ]; then
@@ -334,6 +350,12 @@ pipeline {
                     # ── Defensive: warn if compose still mounts id_rsa that
                     #    does not exist — Docker will auto-create a directory
                     #    (the class of bug fixed 2026-11-11) ──
+                    if grep -q 'Infra/tbpam-backend/vaultsvc_key' "${STABLE_COMPOSE_FILE}" 2>/dev/null; then
+                        if [ ! -f "${STABLE_DEPLOY_DIR}/Infra/tbpam-backend/vaultsvc_key" ]; then
+                            warn "compose mounts Infra/tbpam-backend/vaultsvc_key but the file is missing"
+                            warn "  linux-rotate / vaultRotate will fail until the key is synced"
+                        fi
+                    fi
                     if grep -q 'Infra/tbpam-backend/id_rsa' "${STABLE_COMPOSE_FILE}" 2>/dev/null; then
                         if [ ! -f "${STABLE_DEPLOY_DIR}/Infra/tbpam-backend/id_rsa" ]; then
                             warn "compose still mounts Infra/tbpam-backend/id_rsa but the file is missing"

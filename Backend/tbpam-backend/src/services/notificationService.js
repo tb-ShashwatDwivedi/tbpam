@@ -1,6 +1,6 @@
 import axios from "axios";
 import https from "https";
-import { query } from "../config/db.js";
+import { query, queryReadPrimary } from "../config/db.js";
 import { paginationHelper } from "../helpers/serviceHelper.js";
 import { logger } from "../utils/fileLogger.js";
 
@@ -835,7 +835,8 @@ notificationService.getNotificationEvents = async ({ page = 0, limit = 20, event
         const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
 
         const countQuery = `SELECT COUNT(*) FROM notification_events ${whereClause}`;
-        const countResult = await query(countQuery, params);
+        const readEvents = event_type === 'hsm_events' ? queryReadPrimary : query;
+        const countResult = await readEvents(countQuery, params);
         const totalRecords = parseInt(countResult.rows[0].count, 10);
         const totalPages = Math.ceil(totalRecords / pageLimit) || 0;
 
@@ -847,7 +848,7 @@ notificationService.getNotificationEvents = async ({ page = 0, limit = 20, event
             LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
         `;
         params.push(pageLimit, offset);
-        const dataResult = await query(dataQuery, params);
+        const dataResult = await readEvents(dataQuery, params);
 
         const enrichedRows = dataResult.rows.map((row) => ({
             ...row,

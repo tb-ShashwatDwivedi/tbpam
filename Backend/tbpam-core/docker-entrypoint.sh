@@ -180,6 +180,16 @@ EOF
         sed -i "s/^postgresql-username:.*/postgresql-username: $DB_USER/" "$config_file"
         sed -i "s/^postgresql-password:.*/postgresql-password: $DB_PASSWORD/" "$config_file"
 
+        # Vault broker must reach the Node backend (not localhost inside core when backend is elsewhere).
+        local broker_base="${TBPAM_BACKEND_BASE_URL:-${TBPAM_VAULT_BROKER_BASE_URL:-}}"
+        broker_base="${broker_base%/}"
+        if [ -n "$broker_base" ]; then
+            sed -i "s|^vault-broker-url:.*|vault-broker-url: ${broker_base}/linux-creds|" "$config_file"
+            sed -i "s|^vault-broker-rotate-url:.*|vault-broker-rotate-url: ${broker_base}|" "$config_file"
+            sed -i "s|^vault-broker-break-glass-url:.*|vault-broker-break-glass-url: ${broker_base}/break-glass|" "$config_file"
+            ok "Vault broker URLs → ${broker_base}"
+        fi
+
         # If extension-priority exists, update it, otherwise add it
         #if grep -q "^extension-priority:" "$config_file"; then
             #sed -i "s/^extension-priority:.*/extension-priority: postgresql/" "$config_file"

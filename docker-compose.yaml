@@ -1,0 +1,357 @@
+# =============================================================================
+# tbPAM stack — production compose
+#   Updated 2026-10-09: CAPE service now runs the pre-built image
+#   tbpam-cape:2026-10-09 (all fixes baked in, no bind-mounts for patched src).
+# =============================================================================
+
+# --- Logging profiles (top-level, cannot be broken by service ordering) ------
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "3"
+
+x-logging-quiet: &quiet-logging
+  driver: local
+  options:
+    max-size: "20m"
+    max-file: "3"
+
+services:
+  tb-pam-ui:
+    image: tb-pam-ui
+    build:
+      context: ./Frontend/tb-pam-ui
+    container_name: tb-pam-ui
+    environment:
+      PORT: "4001"
+      NODE_ENV: production
+      HOST_IP: tbpam.tech-bridge.biz
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ui-logs:/var/log/nginx
+      - ./certs/certificate.pem:/opt/certificate.pem
+      - ./certs/key.pem:/opt/key.pem
+      - /etc/hosts:/etc/hosts:ro
+    logging: *default-logging
+
+  tbpam-backend:
+    image: tbpam-backend
+    build:
+      context: ./Backend/tbpam-backend
+    container_name: tbpam-backend
+    environment:
+      PORT: "4002"
+      HOST: tbpam.tech-bridge.biz
+      HOST_IP: 192.168.0.168
+      SERVER_TYPE: https
+
+      CYBERSIO_API_URL: https://cybersio.tech-bridge.biz:9007
+      CYBERSIO_IP: 192.168.0.168
+
+      TBPAM_CORE_URLS: https://192.168.0.236:4003/tbPAM
+      NET_BASE_URL: http://tbpam-core.tech-bridge.biz:19999
+      HASHICORP_VAULT_BASE_URL: http://tbpam-vault.tech-bridge.biz:8200/v1/
+      TBPAM_CORE_CLIENT_PATH: /#/client/
+      TBPAM_RECORDING_PATH: /#/settings/postgresql/recording
+
+      TBPAM_VAULT_BASE_URL: http://tbpam-vault.tech-bridge.biz:8200
+      TBPAM_VAULT_IP: 192.168.0.168
+
+      NOTIFICATION_ENGINE_URL: https://notification-eng.tech-bridge.biz:9443
+      NOTIFICATION_ENGINE_IP: 192.168.0.168
+      NOTIFICATION_ENGINE_API_KEY: ""
+
+      ALLOWED_END_POINTS: '["https://localhost:9000","https://192.168.0.81:9000","https://192.168.0.31:9000"]'
+      ALLOWED_METHODS: '["GET","POST","PUT","DELETE","PATCH"]'
+
+      TYPE: production
+
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: tbpam
+      PGPASSWORD: Admin@123
+      PGDATABASE: tbpam
+
+      CYBERSIO_API_GATEWAY_PGHOST: 192.168.0.168
+      CYBERSIO_API_GATEWAY_PGUSER: nhygvfdeswqa
+      CYBERSIO_API_GATEWAY_PGPASSWORD: tgfrde
+      CYBERSIO_API_GATEWAY_PGDATABASE: tgfrde
+      CYBERSIO_API_GATEWAY_PGPORT: 5432
+
+      VAULT_ENABLED: "true"
+      X_VAULT_TOKEN: b64:aHZzLlh1bU1Kd0RxWHVwSFhCUGpWeE1Nd0pudw==
+      VAULT_VM_HOST: 192.168.0.168
+      VAULT_VM_USERNAME: root
+      VAULT_VM_PASSWORD: 1234
+      VAULT_VM_PORT: "22"
+
+      KEY_PATH: /opt/key.pem
+      CERT_PATH: /opt/certificate.pem
+
+      TBPAM_CORE_HOST: tbpam-core.tech-bridge.biz
+      TBPAM_CORE_IP: 192.168.0.168
+      TBPAM_CORE_USERNAME: guacadmin
+      TBPAM_CORE_PASSWORD: guacadmin
+      TBPAM_CORE_SSH_PORT: "22"
+      TBPAM_CORE_PROPERTIES_PATH: /etc/guacamole/guacamole.properties
+      TBPAM_CORE_COMMAND_MONITORING_PATH: /var/lib/guacamole/typescripts
+      TBPAM_CORE_COMMAND_ACL_PATH: /etc/guacamole/command-acl.conf
+      TBPAM_CORE_CONTAINER_NAME: tbpam-core
+
+      LDAP_DOMAIN: tech-bridge.biz
+
+      NODE_TLS_REJECT_UNAUTHORIZED: "0"
+
+      TBPAM_CORE_API_ADMIN_USER: guacadmin
+      TBPAM_CORE_API_ADMIN_PASSWORD: Admin@12345
+
+      JIRA_BASE_URL: https://techbridgesprints.atlassian.net
+      JIRA_USERNAME: shashwat.dwivedi@tech-bridge.biz
+      JIRA_AUTH_TOKEN: ATATT3xFfGF0gPBRAKHJsomSIMsZZiM6ou70VBaO9foklTiecyUOoG2iRgsyCU36yfmzIpeX3G_0WYT6Tk6aEloWWbs35NvdXdezZvax0LyfT7zbLVreGvCN3F6fGVjCcPbNWu0JwS3a9-rRaMqXh_qJrYnDq4XloEd8NermVePk52pH9ujbY5M=CDB26AF2
+
+      SERVICE_ACCOUNT_USER: root
+      SERVICE_ACCOUNT_PASSWORD: 1234
+
+      X_API_KEY: Jigar@926
+
+      VAULT_ADDR: http://192.168.0.168:8200
+      VAULT_ROLE_ID: 0533cedf-28ef-d622-adec-05e9875a63be
+      VAULT_SECRET_ID: 2d8cac55-05d0-37f2-4f94-de0d24f688f0
+      LINUX_MOUNT: linux
+      ESCROW_DIR: /opt/escrow
+      SOFTHSM2_CONF: /etc/softhsm/softhsm2.conf
+      HSM_CONTAINER_NAME: tbpam-hsm
+      VAULT_BROKER_ENABLED: "true"
+      VAULT_SSH_USER: vaultsvc
+      VAULT_SSH_KEY: /root/.ssh/vaultsvc_key
+
+    network_mode: host
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      tbpam-vault:
+        condition: service_started
+    volumes:
+      - ./certs/certificate.pem:/opt/certificate.pem
+      - ./certs/key.pem:/opt/key.pem
+      # VAULT_SSH_KEY path is inside the container; bind-mount from stable Infra (Jenkins safe_copy).
+      - ./Infra/tbpam-backend/vaultsvc_key:/root/.ssh/vaultsvc_key:ro
+      - /etc/hosts:/etc/hosts:ro
+      - /etc/ansible:/etc/ansible
+    logging: *default-logging
+
+  postgres:
+    image: postgres:17
+    container_name: tbpam-postgres
+    environment:
+      POSTGRES_DB: tbpam
+      POSTGRES_USER: tbpam
+      POSTGRES_PASSWORD: Admin@123
+      PGDATA: /var/lib/postgresql/data/pgdata
+    network_mode: host
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./Infra/postgres/init.sql:/docker-entrypoint-initdb.d/01-schema.sql
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tbpam"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging: *default-logging
+
+
+
+  tbpam-core:
+    image: tbpam-core:latest
+    build:
+      context: ./Backend/tbpam-core
+      args:
+        SSL_PASSWORD: ${SSL_PASSWORD:-ChangeMe@123}
+    container_name: tbpam-core
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Host-network: backend listens on same host as core (compose tbpam-backend :4002)
+      TBPAM_BACKEND_BASE_URL: "https://127.0.0.1:4002"
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: tbpam
+      POSTGRES_USER: tbpam
+      POSTGRES_PASSWORD: Admin@123
+      SSL_PASSWORD: ${SSL_PASSWORD:-ChangeMe@123}
+      INIT_DATABASE: "false"
+      JAVA_OPTS: "-Xms512m -Xmx2048m -Djava.library.path=/usr/local/lib"
+      HTTP_PORT: "8080"
+      HTTPS_PORT: "4003"
+      GUACD_PORT: "4822"
+      TBPAM_SCAN_HOLD_DIR: /var/lib/guacamole/scan-hold
+    network_mode: host
+    volumes:
+      - ./Infra/tbpam-core/guacamole.properties:/opt/tbpam-config/guacamole.properties
+      # --- bind-mounted log paths (was: guacd_logs / tomcat_logs named volumes)
+      - ./logs/tbpam-core/guacd:/var/log/guacamole
+      - ./logs/tbpam-core/tomcat:/usr/local/tomcat/logs
+      - tbpam_logs:/var/log
+      - recordings:/var/lib/guacamole/recordings
+      - guacamole_scan_hold:/var/lib/guacamole/scan-hold
+      - ./certs/certificate.pem:/tmp/tbpam-backend.crt
+      - ./certs/certificate.pem:/usr/local/share/ca-certificates/tbpam-backend.crt
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-k", "-f", "https://localhost:4003/tbPAM"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    logging: *default-logging
+
+  tbpam-vault:
+    image: hashicorp/vault:latest
+    container_name: tbpam-vault
+    hostname: vault-1
+    environment:
+      VAULT_ADDR: http://192.168.0.168:8200
+    cap_add:
+      - IPC_LOCK
+    ports:
+      - "8200:8200"
+    volumes:
+      - ./Infra/tbpam-vault/local-config/hcl:/vault/config/hcl
+      - ./Infra/tbpam-vault/data:/vault/data
+    command: vault server -config=/vault/config/hcl/vault-1.hcl
+    restart: unless-stopped
+    user: "1001:1001"
+    logging: *default-logging
+
+  tbpam-hsm:
+    image: tbpam-hsm
+    build:
+      context: ./Backend/tbpam-hsm
+    container_name: tbpam-hsm
+    hostname: softhsm
+    volumes:
+      - ./Infra/tbpam-hsm/tokens:/var/lib/softhsm/tokens
+    ports:
+      - "2345:2345"
+    restart: unless-stopped
+    logging: *default-logging
+
+  tbpam-clamav:
+    build:
+      context: ./Backend/tbpam-clamav
+    image: tbpam-clamav:latest
+    container_name: tbpam-clamav
+    ports:
+      - "8088:8088"
+    volumes:
+      - clamav-db:/var/lib/clamav
+      # --- bind-mounted log paths (was: clamav-logs / c-icap-logs named volumes)
+      - ./logs/tbpam-clamav/clamav:/var/log/clamav
+      - ./logs/tbpam-clamav/c-icap:/var/log/c-icap
+    environment:
+      - TZ=UTC
+      - AUTH_TOKEN=${CLAMAV_AUTH_TOKEN:-}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8088/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 180s
+    logging: *quiet-logging
+
+  cape-postgres:
+    image: postgres:17
+    container_name: cape-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cape}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cape}
+      POSTGRES_DB: ${POSTGRES_DB:-cape}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER:-cape}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      default:
+        aliases:
+          - postgres
+    logging: *default-logging
+
+  mongo:
+    image: mongo:7
+    container_name: cape-mongo
+    restart: unless-stopped
+    command: ["--wiredTigerCacheSizeGB", "0.25"]
+    volumes:
+      - mongodata:/data/db
+    logging: *quiet-logging
+
+  tbpam-cape:
+    image: tbpam-cape:fixed
+    container_name: tbpam-cape
+    restart: unless-stopped
+
+    # libvirtd needs /dev/kvm; the CAPE network and nftables live in the netns
+    privileged: true
+
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cape}
+      GUEST_RAM_MB: ${GUEST_RAM_MB:-1024}
+      # Bound the blast radius of any single runaway task
+      PYTHONFAULTHANDLER: "1"
+      PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+
+    ports:
+      - "${CAPE_BIND:-0.0.0.0}:${CAPE_PORT:-8000}:8000"
+
+    volumes:
+      - storage:/opt/CAPEv2/storage         # analysis output, binaries, reports
+      - libvirt:/var/lib/libvirt            # guest disk + snapshot metadata
+      - libvirt-defs:/etc/libvirt/qemu      # domain + network definitions
+
+    depends_on:
+      cape-postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_started
+
+    # the guest VM needs time to boot from snapshot0 before analysis starts
+    stop_grace_period: 90s
+
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8000/apiv2/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 180s
+
+    logging: *quiet-logging
+
+    deploy:
+      resources:
+        limits:
+          memory: ${CAPE_MEM_LIMIT:-6g}
+        reservations:
+          memory: ${CAPE_MEM_RESERVE:-2g}
+
+volumes:
+  ui-logs:
+  postgres_data:
+  recordings:
+  guacamole_scan_hold:
+  tbpam_logs:
+  clamav-db:
+  pgdata:
+  mongodata:
+  storage:
+  libvirt:
+  libvirt-defs:

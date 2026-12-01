@@ -1,5 +1,12 @@
 import { getHelperFunction, pathcHelperFunction, vaultPostHelperFunction, vaultGetHelperFunction, vaultPutHelperFunction, vaultDeleteHelperFunction, vaultPostJsonHelperFunction, logLogout, resolvePamTokenInfo, getVaultHttpStatus, isVaultUnhealthy } from "../helpers/apiHelperFunction.js";
-import { getLinuxCreds } from "../vault/vaultBroker.js";
+import { breakGlass, getLinuxCreds } from "../vault/vaultBroker.js";
+import {
+    getSyncedGuacamoleCredentials,
+    isVaultInfrastructureError,
+    logHsmGlassBreakEvent,
+} from "../vault/vaultConnectionFallback.js";
+import { writeHsmEscrowSnapshot } from "../vault/hsmEscrowFileStore.js";
+import { queueVaultRotateOnSessionEnd, resolveVaultTargetHost } from "./vaultSessionRotateService.js";
 import {
     buildEscrowListCommand,
     buildSoftHsmSlotsCommand,
@@ -17,13 +24,14 @@ import {
 } from "../helpers/apiHelperFunction.js";
 import { getAuthToken } from "../helpers/apiHelperFunction.js";
 import { getNetDataHelperFunction } from "../helpers/netDataHelperFunction.js";
-import { query, queryCybersio } from "../config/db.js";
+import { query, queryCybersio, queryReadPrimary } from "../config/db.js";
 import {
     fetchAdLdapProfileByUsername,
     humanizeUsername,
 } from "./adLdapProfileService.js";
 import { script } from "../constants/Scripts.js";
 import axios from "axios";
+import net from "net";
 import { paginationHelper } from "../helpers/serviceHelper.js";
 import { Client } from "ssh2";
 import { createSSHConnection, executeSSHCommand, addHostToInventory, addHostsToInventory, runDiscoverAccountPlaybook, parseDiscoverAccountOutput } from "../helpers/helpers.js";
@@ -2653,18 +2661,15 @@ service.getConnectionVault = async (id, protocol, token, currentUser) => {
     }
 
     connection_ip = connection_ip.rows[0].parameter_value;
-
-    const vault_enabled = process.env.VAULT_ENABLED;
-   
-    if (!vault_enabled || vault_enabled === 'false') {
-
-       
+  const vaultKeyHost = await resolveVaultTargetHost(connection_ip);
+    if (!vaultKeyHost || net.isIP(vaultKeyHost) === 0) {
         return {
-            status: 200,
-            message: "Vault integration is not enabled",
-            success: true,
-        }
+            status: 400,
+            message: 'Connection hostname must resolve to an IPv4 address for Vault (secret/linux/<IP>)',
+            success: false,
+        };
     }
+    connection_ip = vaultKeyHost;
 
     const toVaultResponse = (creds) => ({
         status: 200,
@@ -2700,11 +2705,83 @@ service.getConnectionVault = async (id, protocol, token, currentUser) => {
             }
         }
     } else {
+        let vaultUnavailable = false;
+        let usedGlassBreak = false;
         try {
             vault_data = toVaultResponse(await getLinuxCreds(connection_ip));
         } catch (error) {
-            vault_data = fromBrokerError(error);
+            vaultUnavailable = isVaultInfrastructureError(error);
+            if (!vaultUnavailable) {
+                try {
+                    const escrow = await breakGlass(connection_ip);
+                    vault_data = toVaultResponse({
+                        username: escrow.username,
+                        password: escrow.password,
+                        port: escrow.port || 22,
+                        ttl: 3600,
+                    });
+                    usedGlassBreak = true;
+                } catch {
+                    vault_data = fromBrokerError(error);
+                }
+            }
+            if (vault_data?.status !== 200 && vaultUnavailable) {
+                const synced = await getSyncedGuacamoleCredentials(connectionId);
+                if (synced) {
+                    vault_data = toVaultResponse(synced);
+                    usedGlassBreak = true;
+                    await logHsmGlassBreakEvent({
+                        ip: connection_ip,
+                        connectionId,
+                        source: 'vault_container_down',
+                        detail: `last-synced Guacamole credentials for connection ${connectionId}`,
+                    });
+                } else {
+                    vault_data = fromBrokerError(error);
+                }
+            } else if (vault_data?.status !== 200) {
+                vault_data = fromBrokerError(error);
+            }
         }
+
+        if (usedGlassBreak && vault_data?.status === 200 && !vaultUnavailable) {
+            await logHsmGlassBreakEvent({
+                ip: connection_ip,
+                connectionId,
+                source: 'escrow_transit',
+            });
+        }
+
+        if (vault_data.status !== 200) {
+            notificationService.triggerNotification('vault_out_of_sync', {
+                action: 'VAULT_SYNC_FAILED',
+                asset_ip: connection_ip,
+                status: `HTTP ${vault_data.status}`,
+                detail: `Vault password sync failed for connection ID ${id} (${connection_ip})`
+            }).catch(() => { });
+            return vault_data;
+        }
+
+        await query(script.SET_CONNECTION_VAULT_PASSWORD, [id, vault_data?.data?.password || ''], { isWrite: true });
+        await query(script.SET_CONNECTION_VAULT_USERNAME, [id, vault_data?.data?.username || ''], { isWrite: true });
+        await writeHsmEscrowSnapshot(
+            connection_ip,
+            vault_data?.data?.username,
+            vault_data?.data?.password,
+        );
+
+        if (!vaultUnavailable) {
+            queueVaultRotateOnSessionEnd(connectionId, connection_ip, protocol);
+        }
+
+        return {
+            status: 200,
+            message: usedGlassBreak
+                ? 'Vault unavailable; session opened using break-glass credentials'
+                : 'Vault generated successfully',
+            success: true,
+            break_glass: usedGlassBreak,
+        };
     }
 
     if (vault_data.status !== 200) {
@@ -2717,8 +2794,15 @@ service.getConnectionVault = async (id, protocol, token, currentUser) => {
         return vault_data;
     }
 
-    await query(script.SET_CONNECTION_VAULT_PASSWORD, [id, vault_data?.data?.password || '']);
-    await query(script.SET_CONNECTION_VAULT_USERNAME, [id, vault_data?.data?.username || '']);
+    await query(script.SET_CONNECTION_VAULT_PASSWORD, [id, vault_data?.data?.password || ''], { isWrite: true });
+    await query(script.SET_CONNECTION_VAULT_USERNAME, [id, vault_data?.data?.username || ''], { isWrite: true });
+    await writeHsmEscrowSnapshot(
+        connection_ip,
+        vault_data?.data?.username,
+        vault_data?.data?.password,
+    );
+
+    queueVaultRotateOnSessionEnd(connectionId, connection_ip, protocol);
 
     return {
         status: 200,
@@ -3336,10 +3420,15 @@ service.getTotalManagedCredentials = async () => {
         const secretEnginesResponse = await service.getSecretEngine();
         if (secretEnginesResponse?.status !== 200) {
             return {
-                status: secretEnginesResponse?.status || 500,
-                success: false,
-                message: 'Failed to list Vault secret engines',
-                data: null,
+                status: 200,
+                success: true,
+                message: 'Vault unavailable; managed credential count omitted',
+                data: {
+                    total_managed_credentials: 0,
+                    by_mount: {},
+                    kv_mounts: [],
+                    vault_unavailable: true,
+                },
             };
         }
 
@@ -3396,8 +3485,8 @@ service.getRotationToday = async () => {
           )
           AND created_at >= date_trunc('day', NOW())
     `;
-        const res = await query(rotationQuery, []);
-       
+        const res = await queryReadPrimary(rotationQuery, []);
+
         const row = res.rows[0] || {};
 
         return {
@@ -3487,7 +3576,7 @@ service.getBreakGlassReadiness = async () => {
     try {
         const [softHsmResult, eventsRes] = await Promise.all([
             runVaultVmCommand(buildSoftHsmSlotsCommand({ container: hsmCommandEnv().container })),
-            query(
+            queryReadPrimary(
                 `
                 SELECT COUNT(*)::int AS events_today
                 FROM notification_events
@@ -3561,51 +3650,60 @@ service.getHsmDashboardMetrics = async () => {
             service.getBreakGlassReadiness(),
         ]);
 
-        const failedResponses = [
+        const vaultUnavailable = Boolean(managedCredentials?.data?.vault_unavailable);
+        const pick = (res, defaults) => (res?.status === 200 && res?.data ? res.data : defaults);
+
+        const managedDefaults = {
+            total_managed_credentials: 0,
+            by_mount: {},
+            vault_unavailable: vaultUnavailable,
+        };
+        const rotationDefaults = { rotation_today: 0, successful: 0, failed: 0 };
+        const escrowDefaults = { escrow_entries: 0, by_entry: {}, by_mount: {} };
+        const breakGlassDefaults = {
+            break_glass_credentials: 0,
+            break_glass_events_today: 0,
+            ready: false,
+            by_slot: {},
+            by_mount: {},
+        };
+
+        const managed = pick(managedCredentials, managedDefaults);
+        const rotation = pick(rotationToday, rotationDefaults);
+        const escrow = pick(escrowEntries, escrowDefaults);
+        const breakGlass = pick(breakGlassReadiness, breakGlassDefaults);
+
+        const partialFailures = [
             managedCredentials,
             rotationToday,
             escrowEntries,
             breakGlassReadiness,
-        ].filter((res) => res?.status !== 200);
-
-        if (failedResponses.length > 0) {
-            return {
-                status: failedResponses[0].status || 500,
-                success: false,
-                message: failedResponses[0].message || 'Failed to fetch HSM dashboard metrics',
-                data: {
-                    total_managed_credentials: managedCredentials?.data || null,
-                    rotation_today: rotationToday?.data || null,
-                    escrow_entries: escrowEntries?.data || null,
-                    break_glass_readiness: breakGlassReadiness?.data || null,
-                },
-            };
-        }
+        ].filter((res) => res?.status !== 200 && !res?.data?.vault_unavailable);
 
         return {
             status: 200,
             success: true,
-            message: 'HSM dashboard metrics fetched successfully',
+            message: partialFailures.length
+                ? 'HSM dashboard metrics loaded with partial data'
+                : vaultUnavailable
+                    ? 'HSM dashboard metrics loaded (Vault offline)'
+                    : 'HSM dashboard metrics fetched successfully',
             data: {
-                total_managed_credentials:
-                    managedCredentials.data.total_managed_credentials,
-                total_managed_credentials_by_mount:
-                    managedCredentials.data.by_mount,
-                rotation_today: rotationToday.data.rotation_today,
+                vault_unavailable: vaultUnavailable,
+                total_managed_credentials: managed.total_managed_credentials ?? 0,
+                total_managed_credentials_by_mount: managed.by_mount ?? {},
+                rotation_today: rotation.rotation_today ?? 0,
                 rotation_today_breakdown: {
-                    successful: rotationToday.data.successful,
-                    failed: rotationToday.data.failed,
+                    successful: rotation.successful ?? 0,
+                    failed: rotation.failed ?? 0,
                 },
-                escrow_entries: escrowEntries.data.escrow_entries,
-                escrow_entries_by_mount:
-                    escrowEntries.data.by_entry || escrowEntries.data.by_mount,
-                break_glass_credentials:
-                    breakGlassReadiness.data.break_glass_credentials,
-                break_glass_events_today:
-                    breakGlassReadiness.data.break_glass_events_today,
-                break_glass_ready: breakGlassReadiness.data.ready,
-                break_glass_by_mount:
-                    breakGlassReadiness.data.by_slot || breakGlassReadiness.data.by_mount,
+                escrow_entries: escrow.escrow_entries ?? 0,
+                escrow_entries_by_mount: escrow.by_entry || escrow.by_mount || {},
+                break_glass_credentials: breakGlass.break_glass_credentials ?? 0,
+                break_glass_events_today: breakGlass.break_glass_events_today ?? 0,
+                break_glass_ready:
+                    (breakGlass.ready ?? false) || (escrow.escrow_entries ?? 0) > 0,
+                break_glass_by_mount: breakGlass.by_slot || breakGlass.by_mount || {},
             },
         };
     } catch (error) {

@@ -1,8 +1,5 @@
 import { Activity } from "lucide-react";
-import { Card } from "@tb/cybersio-platform-shared";
 import { Table } from '@tb/cybersio-platform-shared';
-import { useEffect } from "react";
-import { getApiData } from "../../../utils/api_new";
 import { PAM_BACKEND_API } from "../../../constants/pam_backend_api";
 import { HsmActivitiesHeaderCells } from "./HsmActivitiesHeaderCells";
 
@@ -59,43 +56,23 @@ const getStatusBadge = (message) => {
     );
 };
 
-const HsmActivitiesCard = ({ events = [] }) => {
-    const hsmEvents = Object.values(events || {}).filter(
-        (e) => e && typeof e === "object" && (e.event_type || "").toLowerCase() === "hsm_events"
-    );
-console.log("this is events",hsmEvents)
-    //   const event_type="event_type"
-    if (hsmEvents.length === 0) {
-        return (
-            <Card className="border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-3">
-                <div className="flex items-center justify-between mb-3">
-                    <span className="text-sm font-semibold text-gray-800 dark:text-slate-100">
-                        HSM Activities
-                    </span>
-                    <Activity className="w-4 h-4 text-gray-400 dark:text-slate-500" />
-                </div>
-                <p className="text-sm text-gray-500 dark:text-slate-400">
-                    No recent HSM events.
-                </p>
-            </Card>
-        );
-    }
-
-    return (
-        <>
-            <div className="text-xl font-medium text-black dark:text-white mb-2">            
-                    Rotation Table
-            </div>
-            <Table
-                apiEndpoint={PAM_BACKEND_API.NOTIFICATION_HSM_EVENTS}
-                showColumnSelector={false}
-                max={5}
-                pagination={true}
-                columns={HsmActivitiesHeaderCells()}
-                emptyMessage="No active connections"
-            />
-        </>
-    );
-};
+const HsmActivitiesCard = () => (
+    <>
+        <div className="flex items-center justify-between mb-3">
+            <span className="text-xl font-medium text-black dark:text-white">
+                Rotation Table
+            </span>
+            <Activity className="w-4 h-4 text-gray-400 dark:text-slate-500" />
+        </div>
+        <Table
+            apiEndpoint={PAM_BACKEND_API.NOTIFICATION_HSM_EVENTS}
+            showColumnSelector={false}
+            max={5}
+            pagination={true}
+            columns={HsmActivitiesHeaderCells()}
+            emptyMessage="No recent HSM rotation events."
+        />
+    </>
+);
 
 export default HsmActivitiesCard;

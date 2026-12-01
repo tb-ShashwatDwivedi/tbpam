@@ -81,6 +81,18 @@ export const script = {
           AND parameter_name = 'hostname'
         LIMIT 1`,
 
+    COUNT_ACTIVE_CONNECTION_SESSIONS: `
+        SELECT COUNT(*)::int AS count
+        FROM guacamole_connection_history
+        WHERE connection_id = $1::int
+          AND end_date IS NULL`,
+
+    COUNT_CONNECTION_SESSIONS_SINCE: `
+        SELECT COUNT(*)::int AS count
+        FROM guacamole_connection_history
+        WHERE connection_id = $1::int
+          AND start_date >= $2::timestamptz`,
+
     GET_CONNECTION_IPS_BY_IDS: `
         SELECT connection_id,
                NULLIF(TRIM(parameter_value), '') AS hostname

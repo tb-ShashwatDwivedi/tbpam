@@ -41,7 +41,7 @@ export const vaultBrokerSwaggerDocs = {
         tags: ['Vault Broker'],
         summary: 'Fetch Linux credentials from HashiCorp Vault',
         description:
-          'AppRole-authenticates to Vault and reads `{VAULT_KV_MOUNT}/data/{LINUX_MOUNT}/{ip}` (KV v2). Override with LINUX_SECRET_BASE_PATH.',
+          'AppRole-authenticates to Vault and reads KV. On failure: HSM file escrow in `tbpam-hsm` (`ESCROW_DIR`, default `/opt/escrow/<ip>.json`), then Guacamole-synced credentials.',
         security: xApiKeySecurity,
         parameters: [ipQuery],
         responses: {
@@ -65,7 +65,7 @@ export const vaultBrokerSwaggerDocs = {
         tags: ['Vault Broker'],
         summary: 'Rotate a Linux host password',
         description:
-          'SSHs to the host (`sudo chpasswd` on stdin), writes the new secret to Vault KV, and stores Transit-encrypted escrow under `{VAULT_KV_MOUNT}/data/escrow/{ip}`.',
+          'SSHs as `VAULT_SSH_USER` with `VAULT_SSH_KEY`, runs `sudo /usr/sbin/chpasswd` (NOPASSWD per endpoint sudoers), updates Vault KV `secret/linux/<ip>`, and writes Transit escrow. Returns HTTP 503 with `VAULT_OFFLINE_SKIP` when Vault is down (no HSM failure row; Guacamole keeps last-synced creds). Docker: mount `Infra/tbpam-backend/vaultsvc_key` at `VAULT_SSH_KEY`.',
         security: xApiKeySecurity,
         parameters: [ipQuery],
         responses: {
@@ -85,7 +85,7 @@ export const vaultBrokerSwaggerDocs = {
         tags: ['Vault Broker'],
         summary: 'Recover escrowed Linux credentials via Vault Transit',
         description:
-          'Reads the escrow KV record and decrypts ciphertext with Transit (`VAULT_TRANSIT_KEY`, default EscrowKey).',
+          'Transit decrypt from Vault escrow KV when online; otherwise reads HSM file escrow snapshot, then Guacamole sync.',
         security: xApiKeySecurity,
         parameters: [ipQuery],
         responses: {

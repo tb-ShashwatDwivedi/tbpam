@@ -85,6 +85,11 @@ describe('hsmHostCommands', () => {
     expect(parseEscrowDirectoryEntries('')).toEqual([]);
   });
 
+  it('parses escrow .json files from ls -la output', () => {
+    const stdout = `-rw------- 1 root root 128 Dec  1 12:00 192.168.0.31.json`;
+    expect(parseEscrowDirectoryEntries(stdout)).toEqual(['192.168.0.31.json']);
+  });
+
   it('parses SoftHSM slots with tokens present', () => {
     const stdout = `Available slots:
 Slot 1734817695

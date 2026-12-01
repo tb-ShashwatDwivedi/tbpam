@@ -9,9 +9,17 @@
 
 import crypto from 'crypto';
 import { spawn } from 'child_process';
+import fs from 'fs';
 import net from 'net';
 import express from 'express';
 import { decodeEnvSecret } from '../helpers/envSecret.js';
+import { logHsmPasswordRotation } from './hsmRotationEvent.js';
+import {
+  getSyncedGuacamoleCredentialsByIp,
+  isVaultInfrastructureError,
+  syncGuacamoleCredsForHost,
+} from './vaultConnectionFallback.js';
+import { readHsmEscrowSnapshot, writeHsmEscrowSnapshot } from './hsmEscrowFileStore.js';
 
 const REQUIRED_ENV = ['VAULT_ADDR', 'VAULT_ROLE_ID', 'VAULT_SECRET_ID'];
 
@@ -315,6 +323,20 @@ const rotateOnHost = async (ip, username, password) => {
   if (!sshUser || !sshKey) {
     throw httpError(500, 'VAULT_SSH_USER and VAULT_SSH_KEY are required for rotation');
   }
+  try {
+    fs.accessSync(sshKey, fs.constants.R_OK);
+  } catch {
+    const uid = typeof process.getuid === 'function' ? process.getuid() : '?';
+    throw httpError(
+      500,
+      `VAULT_SSH_KEY not readable: ${sshKey} (node uid=${uid}). `
+      + 'On bare metal: SOP /root/.ssh/vaultsvc_key chmod 600. '
+      + 'In Docker: bind-mount Infra/tbpam-backend/vaultsvc_key to that path (host file alone is not enough).',
+    );
+  }
+
+  // Must match endpoint sudoers: NOPASSWD: /usr/sbin/chpasswd (onboarding SOP).
+  const chpasswdPath = env('VAULT_CHPASSWD_PATH', '/usr/sbin/chpasswd');
 
   try {
     await spawnWithStdin(
@@ -325,7 +347,7 @@ const rotateOnHost = async (ip, username, password) => {
         '-o', 'StrictHostKeyChecking=accept-new',
         '-o', 'ConnectTimeout=10',
         `${sshUser}@${ip}`,
-        'sudo chpasswd',
+        `sudo ${chpasswdPath}`,
       ],
       `${username}:${password}\n`,
       { timeout: 20000 },
@@ -337,36 +359,94 @@ const rotateOnHost = async (ip, username, password) => {
 
 export const getLinuxCreds = async (ip) => {
   validateIp(ip);
-  const data = await vaultRead(ip);
-  return {
-    username: data.username,
-    password: data.password,
-    port: Number(data.port || 22),
-    ttl: Number(data.ttl || 3600),
-  };
+  try {
+    const data = await vaultRead(ip);
+    return {
+      username: data.username,
+      password: data.password,
+      port: Number(data.port || 22),
+      ttl: Number(data.ttl || 3600),
+    };
+  } catch (err) {
+    const hsm = await readHsmEscrowSnapshot(ip);
+    if (hsm) return hsm;
+    const synced = await getSyncedGuacamoleCredentialsByIp(ip);
+    if (synced) return synced;
+    throw err;
+  }
 };
 
-export const rotateLinuxCreds = async (ip) => {
+export const rotateLinuxCreds = async (ip, meta = {}) => {
   validateIp(ip);
-  const current = await vaultRead(ip);
-  const username = current.username;
-  const password = generatePassword();
-
-  await rotateOnHost(ip, username, password);
-  await vaultWrite(ip, { username, password });
-
+  let username;
   try {
-    await createEscrow(ip, username, password);
-  } catch (err) {
-    console.error(`[vaultBroker] escrow after rotate failed for ${ip}: ${err.message}`);
-  }
+    const current = await vaultRead(ip);
+    username = current.username;
+    const password = generatePassword();
 
-  return { status: 'rotated', ip, user: username };
+    await rotateOnHost(ip, username, password);
+    await vaultWrite(ip, { username, password });
+    const { hsm_escrow_file: hsmFileOk } = await syncGuacamoleCredsForHost(ip, username, password);
+
+    let escrowOk = true;
+    try {
+      await createEscrow(ip, username, password);
+    } catch (err) {
+      escrowOk = false;
+      console.error(`[vaultBroker] escrow after rotate failed for ${ip}: ${err.message}`);
+    }
+
+    await logHsmPasswordRotation({
+      ip,
+      username,
+      success: true,
+      connectionId: meta.connectionId,
+      source: meta.source || 'vault_broker',
+      escrowOk,
+    });
+
+    return { status: 'rotated', ip, user: username, escrow_ok: escrowOk, hsm_escrow_file: hsmFileOk };
+  } catch (err) {
+    if (isVaultInfrastructureError(err)) {
+      const skip = httpError(
+        503,
+        'Vault offline; rotation skipped (last-synced Guacamole credentials unchanged)',
+      );
+      skip.code = 'VAULT_OFFLINE_SKIP';
+      throw skip;
+    }
+    await logHsmPasswordRotation({
+      ip,
+      username,
+      success: false,
+      detail: err.message,
+      connectionId: meta.connectionId,
+      source: meta.source || 'vault_broker',
+    });
+    throw err;
+  }
 };
 
 export const breakGlass = async (ip) => {
   validateIp(ip);
-  return recoverEscrow(ip);
+  try {
+    return await recoverEscrow(ip);
+  } catch (err) {
+    const hsm = await readHsmEscrowSnapshot(ip);
+    if (hsm) {
+      return { ip, username: hsm.username, password: hsm.password, port: hsm.port };
+    }
+    const synced = await getSyncedGuacamoleCredentialsByIp(ip);
+    if (synced) {
+      return {
+        ip,
+        username: synced.username,
+        password: synced.password,
+        port: synced.port,
+      };
+    }
+    throw err;
+  }
 };
 
 export const createRouter = (expressLib = express) => {

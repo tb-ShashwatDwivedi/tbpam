@@ -94,14 +94,24 @@ export const parseEscrowDirectoryEntries = (stdout = '') => {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith('total ')) continue;
 
-    const match = trimmed.match(
+    const dirMatch = trimmed.match(
       /^d[rwx-]{9}\s+\d+\s+\S+\s+\S+\s+\d+\s+\S+\s+\S+\s+\S+\s+(.+)$/,
     );
-    if (!match) continue;
+    if (dirMatch) {
+      const name = dirMatch[1].trim();
+      if (name && name !== '.' && name !== '..') entries.push(name);
+      continue;
+    }
 
-    const name = match[1].trim();
-    if (!name || name === '.' || name === '..') continue;
-    entries.push(name);
+    const fileMatch = trimmed.match(
+      /^-[rwx-]{9}\s+\d+\s+\S+\s+\S+\s+\d+\s+\S+\s+\S+\s+\S+\s+(.+)$/,
+    );
+    if (fileMatch) {
+      const name = fileMatch[1].trim();
+      if (name && name !== '.' && name !== '..' && name.endsWith('.json')) {
+        entries.push(name);
+      }
+    }
   }
 
   if (entries.length === 0) {
@@ -111,7 +121,7 @@ export const parseEscrowDirectoryEntries = (stdout = '') => {
         continue;
       }
       if (name.includes(' ')) continue;
-      entries.push(name);
+      if (name.endsWith('.json')) entries.push(name);
     }
   }
 

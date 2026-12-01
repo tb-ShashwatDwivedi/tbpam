@@ -62,13 +62,20 @@ export const WorkBenchAssetsHeaderCells = (authToken) => {
         window.open(redirectUrl, "_blank");
       } else {
         toast.dismiss(toastId);
-        toast.error("Unable to establish connection", { id: "workbench-connect" });
+        toast.error(res?.message || "Unable to establish connection", {
+          id: "workbench-connect",
+        });
       }
     } catch (error) {
       console.error("Error generating redirect URL:", error);
       toast.dismiss(toastId);
+      const apiMsg =
+        error?.response?.data?.message ||
+        error?.response?.data?.detail ||
+        error?.message;
       toast.error(
-        "This session is not active anymore, Please refresh the table!",
+        apiMsg ||
+          "Could not open this asset. Check Vault/HSM status or request access, then refresh.",
         { id: "workbench-connect" }
       );
     }

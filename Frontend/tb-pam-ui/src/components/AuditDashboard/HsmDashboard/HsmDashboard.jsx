@@ -15,6 +15,7 @@ const mapBreakdown = (obj = {}) =>
     )
  
 const defaultMetrics = {
+    vault_unavailable: false,
     total_managed_credentials: 0,
     total_managed_credentials_by_mount: {},
     rotation_today: 0,
@@ -113,22 +114,6 @@ const fetchHsmMetrics = async () => {
     }
 }
  
-const fetchHsmEvents = async () => {
-    const backendUrl = await getBackendAPI()
-    if (!backendUrl) {
-        throw new Error('Backend URL is not configured')
-    }
-    const baseUrl = `${backendUrl.replace(/\/$/, '')}`
-    const headers = buildAuthHeaders()
-    const response = await api.get(
-        `${baseUrl}${PAM_BACKEND_API.NOTIFICATION_HSM_EVENTS}`,
-        { headers }
-    )
-    console.log("this is response of hsm events",response)
-    return response.data?.data
-}
-
-
 const HsmDashboard = () => {
     const [metrics, setMetrics] = useState(defaultMetrics)
     const [loading, setLoading] = useState(true)
@@ -140,8 +125,7 @@ const HsmDashboard = () => {
                 setLoading(true)
                 setError(null)
                 const data = await fetchHsmMetrics()
-                const hsmdata= await fetchHsmEvents()
-                setMetrics({ ...defaultMetrics, ...data, ...hsmdata })
+                setMetrics({ ...defaultMetrics, ...data })
             } catch (err) {
                 console.error('Error fetching HSM dashboard metrics:', err)
                 setError(
@@ -169,7 +153,6 @@ const HsmDashboard = () => {
             </div>
         )
     }
- console.log("this is metrics",metrics)
     const breakGlassItems = {
         Credentials: metrics.break_glass_credentials,
         'Events Today': metrics.break_glass_events_today,
@@ -179,6 +162,11 @@ const HsmDashboard = () => {
  
     return (
         <div className="flex flex-col flex-wrap gap-4">
+            {metrics.vault_unavailable ? (
+                <div className="rounded-lg border border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100 px-4 py-3 text-sm">
+                  tbPAM Vault Offline - Emergency Break-Glass Access Enabled
+                </div>
+            ) : null}
             <div className="flex w-full gap-4">
                 <HsmCards
                     title="Total Managed Credentials"
@@ -226,7 +214,7 @@ const HsmDashboard = () => {
                 />
             </div>
             <div className="mt-4 w-full">
-                <HsmActivitiesCard events={metrics} />
+                <HsmActivitiesCard />
             </div>
         </div>
     )

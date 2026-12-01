@@ -932,7 +932,7 @@ export const operationsSwaggerDocs = {
         tags: ['Vault HSM'],
         summary: 'Get all HSM dashboard KPI metrics',
         description:
-          'Returns total managed credentials, rotation today, escrow entries, and break-glass readiness in one response.',
+          'Returns total managed credentials, rotation today, escrow entries, and break-glass readiness in one response. When Vault is down, still returns HTTP 200 with `vault_unavailable: true` and zeroed KV counts; rotation and SoftHSM metrics continue from Postgres/HSM host.',
         security: tbpamTokenSecurity,
         responses: {
           200: openApiJsonResponse(

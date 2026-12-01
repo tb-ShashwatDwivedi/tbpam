@@ -60,6 +60,7 @@ import { createRouter as createVaultBrokerRouter } from "./src/vault/vaultBroker
 import { seedPermissionCatalogOnStartup } from "./src/services/permissionCatalogService.js"
 import { seedIamBootstrapOnStartup } from "./src/services/iamBootstrapSeedService.js"
 import { ensureCoreBootstrapAdminOnStartup } from "./src/services/coreBootstrapAdminService.js"
+import { startVaultSessionRotateWatcher } from "./src/services/vaultSessionRotateService.js"
 
 app.get("/v1/tbpam/health", (req, res) => {
   res.status(200).send("OK");
@@ -81,6 +82,7 @@ ensureCoreBootstrapAdminOnStartup({ trigger: 'backend-restart' });
 // backend restart. Non-fatal: a CyberSIO outage keeps the last good catalog.
 seedPermissionCatalogOnStartup({ trigger: 'backend-restart' });
 seedIamBootstrapOnStartup({ trigger: 'backend-restart' });
+startVaultSessionRotateWatcher();
 
 if (SERVER_TYPE === "https") {
   https.createServer({

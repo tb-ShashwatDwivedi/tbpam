@@ -1808,6 +1808,9 @@ export const queryCybersio = async (text, params = []) => {
     }
 };
 
+/** Reads that must see rows just written (notification_events / HSM dashboard). */
+export const queryReadPrimary = (text, params = []) => query(text, params, { isWrite: true });
+
 export const query = async (text, params = [], options = {}) => {
     const start = Date.now();
     const { isWrite = false } = options;

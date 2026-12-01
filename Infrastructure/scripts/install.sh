@@ -781,6 +781,10 @@ configure_vault() {
 
     # Create vault-broker policy
     log "Creating vault-broker policy..."
+    log "Enabling Transit (escrow ciphertext)..."
+    docker exec -e VAULT_TOKEN="$ROOT_TOKEN" tbpam-vault vault secrets enable transit > /dev/null 2>&1 || true
+    docker exec -e VAULT_TOKEN="$ROOT_TOKEN" tbpam-vault vault write -f transit/keys/EscrowKey > /dev/null 2>&1 || true
+
     docker exec -i -e VAULT_TOKEN="$ROOT_TOKEN" tbpam-vault vault policy write vault-broker - <<'EOF' > /dev/null 2>&1
 path "secret/data/linux/*" {
   capabilities = ["read", "update", "create", "delete"]
@@ -788,11 +792,23 @@ path "secret/data/linux/*" {
 path "secret/metadata/linux/*" {
   capabilities = ["list", "read"]
 }
+path "secret/data/escrow/*" {
+  capabilities = ["read", "update", "create", "delete"]
+}
+path "secret/metadata/escrow/*" {
+  capabilities = ["list", "read"]
+}
 path "secret/data/tbpam/*" {
   capabilities = ["read", "update", "create", "delete"]
 }
 path "secret/metadata/tbpam/*" {
   capabilities = ["list", "read"]
+}
+path "transit/encrypt/EscrowKey" {
+  capabilities = ["update"]
+}
+path "transit/decrypt/EscrowKey" {
+  capabilities = ["update"]
 }
 EOF
 
@@ -846,6 +862,22 @@ EOF
     sed -i "/^  tbpam-backend:/,/^  tbpam-core:/ s|^      SOFTHSM2_CONF:.*|      SOFTHSM2_CONF: /etc/softhsm/softhsm2.conf|g" "$DOCKER_COMPOSE_FILE"
     sed -i "/^  tbpam-backend:/,/^  tbpam-core:/ s|^      HSM_CONTAINER_NAME:.*|      HSM_CONTAINER_NAME: tbpam-hsm|g" "$DOCKER_COMPOSE_FILE"
     sed -i "/^  tbpam-backend:/,/^  tbpam-core:/ s|^      VAULT_BROKER_ENABLED:.*|      VAULT_BROKER_ENABLED: true|g" "$DOCKER_COMPOSE_FILE"
+
+    mkdir -p "${CURRENT_DIR}/Infra/tbpam-backend"
+    if [ -f /root/.ssh/vaultsvc_key ]; then
+        cp -f /root/.ssh/vaultsvc_key "${CURRENT_DIR}/Infra/tbpam-backend/vaultsvc_key"
+        chmod 600 "${CURRENT_DIR}/Infra/tbpam-backend/vaultsvc_key"
+        log "vaultsvc_key copied for tbpam-backend container mount"
+    else
+        warn "/root/.ssh/vaultsvc_key missing — vault linux-rotate will fail in Docker until added"
+    fi
+    if ! grep -q 'Infra/tbpam-backend/vaultsvc_key' "$DOCKER_COMPOSE_FILE" 2>/dev/null; then
+        sed -i '/tbpam-backend:/,/^  [a-z]/ {
+            /^      - \.\/certs\/key\.pem:/a\
+      - ./Infra/tbpam-backend/vaultsvc_key:/root/.ssh/vaultsvc_key:ro
+        }' "$DOCKER_COMPOSE_FILE"
+        log "docker-compose: added vaultsvc_key bind mount for tbpam-backend"
+    fi
 
     # Save credentials
     cat > "$CURRENT_DIR/vault-credentials.txt" <<EOF
