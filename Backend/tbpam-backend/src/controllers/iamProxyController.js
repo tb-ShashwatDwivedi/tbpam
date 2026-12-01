@@ -183,7 +183,20 @@ export const proxyIam = async (req, res) => {
         }
 
         if (status >= 200 && status < 300) {
-            triggerCoreSyncAfterIamWrite(req.method, iamRequestRemainder(req), req.body);
+            const createdRoleId =
+                String(req.method || '').toUpperCase() === 'POST'
+                && pathOnly(iamRequestRemainder(req)) === '/roles'
+                    ? response?.data?.data?.id
+                        ?? response?.data?.id
+                        ?? response?.data?.role?.id
+                    : '';
+            triggerCoreSyncAfterIamWrite(
+                req.method,
+                iamRequestRemainder(req),
+                req.body,
+                userBearerFromRequest(req),
+                createdRoleId ? String(createdRoleId) : '',
+            );
         }
 
         return res.status(status).json(response?.data ?? {});

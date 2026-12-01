@@ -153,13 +153,20 @@ export const syncGuacamoleSystemPermissions = async (
                 return { ok: true, core: core.url, desired, ops, keysSource };
             }
 
-            const patched = await axios.patch(`${core.url}${path}`, ops, {
-                headers: { 'Guacamole-Token': token, 'Content-Type': 'application/json' },
-                httpsAgent: agent,
-                validateStatus: () => true,
-                timeout: 20000,
-            });
-            const status = patched.status ?? 0;
+            let patched = null;
+            let status = 0;
+            for (let attempt = 0; attempt < 3; attempt++) {
+                patched = await axios.patch(`${core.url}${path}`, ops, {
+                    headers: { 'Guacamole-Token': token, 'Content-Type': 'application/json' },
+                    httpsAgent: agent,
+                    validateStatus: () => true,
+                    timeout: 20000,
+                });
+                status = patched.status ?? 0;
+                if (status === 200 || status === 204) break;
+                if (status < 500 || attempt === 2) break;
+                await new Promise((resolve) => setTimeout(resolve, 350 * (attempt + 1)));
+            }
             return {
                 ok: status === 200 || status === 204,
                 status,
@@ -331,7 +338,7 @@ const coreKeysFromUserProfiles = async (username, userBearer = '') => {
     const userId = userRecord ? idOf(userRecord) : '';
     const response = await profileListForRoleScan(userBearer);
     const status = response?.status ?? 0;
-    if (status < 200 || status >= 300) return [];
+    if (status < 200 || status >= 300) return null;
 
     const roleCache = new Map();
     const keys = new Set();
@@ -369,9 +376,9 @@ const resolveIamCoreKeys = async (username, userBearer = '', { fallbackKeys, map
         }
     }
 
-  const computed = await coreKeysFromUserProfiles(username, userBearer);
-  if (computed.length) {
-        return { keys: computed, source: 'profiles-roles' };
+    const computed = await coreKeysFromUserProfiles(username, userBearer);
+    if (computed !== null) {
+        return { keys: filterCoreSyncKeys(computed), source: 'profiles-roles' };
     }
     if (Array.isArray(fallbackKeys) && fallbackKeys.length) {
         return { keys: filterCoreSyncKeys(fallbackKeys), source: 'role-fallback' };
@@ -400,11 +407,56 @@ const usernamesForRoleId = async (roleId, userBearer = '') => {
     return [...names];
 };
 
+const permissionRowId = (row) => String(idOf(row) || row?.permissionId || '').trim();
+
+const coreKeysFromPermissionIds = async (permissionIds, userBearer = '') => {
+    const wanted = new Set((permissionIds || []).map(permissionRowId).filter(Boolean));
+    const keys = new Set();
+    for (const pid of wanted) {
+        const perm = await cybersioRecord(
+            `/v2/api/permissions/${encodeURIComponent(pid)}`,
+            userBearer,
+        );
+        if (perm) {
+            for (const key of coreKeysFromIamPermissions([perm])) keys.add(key);
+        }
+    }
+    let resolved = filterCoreSyncKeys([...keys]);
+    if (resolved.length) return resolved;
+
+    // IAM GET by id can 403 for delegated JWT — scan the tbpam permission list once.
+    const found = new Set();
+    for (const search of ['administer', '']) {
+        for (let page = 0; page < 6; page += 1) {
+            const params = new URLSearchParams({
+                page: String(page),
+                limit: '500',
+                product: 'tbpam',
+                productCode: 'tbpam',
+            });
+            if (search) params.set('search', search);
+            const response = await iamV2Get(`/v2/api/permissions?${params}`, userBearer);
+            const status = response?.status ?? 0;
+            if (status < 200 || status >= 300) break;
+            const items = asList(response?.data);
+            for (const row of items) {
+                if (!wanted.has(permissionRowId(row))) continue;
+                for (const key of coreKeysFromIamPermissions([row])) found.add(key);
+            }
+            if ([...found].length) return filterCoreSyncKeys([...found]);
+            if (items.length < 500) break;
+        }
+    }
+    return filterCoreSyncKeys([...found]);
+};
+
 const coreKeysForRoleId = async (roleId, userBearer = '') => {
     const record = await cybersioRecord(`/v2/api/roles/${encodeURIComponent(roleId)}`, userBearer);
     if (!record) return [];
     const embedded = listField(record, ['permissions']);
     if (embedded.length) return coreKeysFromIamPermissions(embedded);
+    const ids = listField(record, ['permissionIds']).map(idOf).filter(Boolean);
+    if (ids.length) return coreKeysFromPermissionIds(ids, userBearer);
     return [];
 };
 
@@ -415,6 +467,7 @@ export const syncIamUsersToCore = async ({
     usernames = [],
     userIds = [],
     roleId,
+    permissionIds: rolePermissionIds,
     keys,
     userBearer = '',
     mapFromRole = false,
@@ -429,22 +482,31 @@ export const syncIamUsersToCore = async ({
 
     let roleCoreKeys = [];
     if (roleId) {
-        roleCoreKeys = await coreKeysForRoleId(roleId, userBearer);
-        for (const name of await usernamesForRoleId(roleId, userBearer)) names.add(name);
+        const hintIds = Array.isArray(rolePermissionIds) ? rolePermissionIds : [];
+        if (hintIds.length) {
+            roleCoreKeys = await coreKeysFromPermissionIds(hintIds, userBearer);
+        }
+        if (!roleCoreKeys.length) {
+            roleCoreKeys = await coreKeysForRoleId(roleId, userBearer);
+        }
+        let roleUsers = await usernamesForRoleId(roleId, userBearer);
+        if (!roleUsers.length) {
+            await new Promise((resolve) => setTimeout(resolve, 800));
+            roleUsers = await usernamesForRoleId(roleId, userBearer);
+        }
+        for (const name of roleUsers) names.add(name);
     }
 
     const cores = getCoreUrls().map((core) => core.url);
     if (!names.size) {
         return {
-            ok: false,
+            ok: true,
+            skipped: true,
             count: 0,
             reason: roleId ? 'no-users-for-role' : 'no-users',
             roleId: roleId || undefined,
             roleCoreKeys,
             coreUrls: cores,
-            message: roleId
-                ? 'No users found on profiles that include this role (or IAM list call was unauthorized — send Authorization Bearer).'
-                : 'No usernames resolved.',
             results: [],
         };
     }
@@ -486,25 +548,51 @@ export const syncIamUsersToCore = async ({
  * After IAM proxy writes (roles/profiles/users), re-sync affected Guacamole users
  * from effective IAM permissions — covers user pages and any client not calling /core-permissions/sync.
  */
-export const triggerCoreSyncAfterIamWrite = (method, remainderPath, body = {}) => {
+const roleSyncFromBody = async (roleId, body, bearer) => {
+    const permissionIds = Array.isArray(body?.permissionIds)
+        ? body.permissionIds.map(idOf).filter(Boolean)
+        : [];
+    const keys = Array.isArray(body?.keys) ? filterCoreSyncKeys(body.keys) : undefined;
+    await syncIamUsersToCore({
+        roleId,
+        permissionIds,
+        keys: keys?.length ? keys : undefined,
+        userBearer: bearer,
+        mapFromRole: permissionIds.length > 0 || Boolean(keys?.length),
+    });
+};
+
+export const triggerCoreSyncAfterIamWrite = (
+    method,
+    remainderPath,
+    body = {},
+    userBearer = '',
+    createdResourceId = '',
+) => {
     const verb = String(method || '').toUpperCase();
     if (!['POST', 'PATCH', 'PUT', 'DELETE'].includes(verb)) return;
 
     const path = iamPathOnly(remainderPath);
+    const bearer = bearerHeader(userBearer);
     const run = async () => {
         // shortcut: IAM read-after-write can lag; brief pause before effective-permissions
         await new Promise((resolve) => setTimeout(resolve, 300));
 
+        if (path === '/roles' && verb === 'POST' && createdResourceId) {
+            await roleSyncFromBody(createdResourceId, body, bearer);
+            return;
+        }
+
         const roleMatch = path.match(/^\/roles\/([^/]+)$/);
         if (roleMatch && verb !== 'POST') {
-            await syncIamUsersToCore({ roleId: roleMatch[1] });
+            await roleSyncFromBody(roleMatch[1], body, bearer);
             return;
         }
 
         const profileMatch = path.match(/^\/profiles\/([^/]+)$/);
         if (profileMatch || (path === '/profiles' && verb === 'POST')) {
             const userIds = Array.isArray(body?.userIds) ? body.userIds.map(idOf).filter(Boolean) : [];
-            if (userIds.length) await syncIamUsersToCore({ userIds });
+            if (userIds.length) await syncIamUsersToCore({ userIds, userBearer: bearer });
             return;
         }
 
@@ -512,9 +600,9 @@ export const triggerCoreSyncAfterIamWrite = (method, remainderPath, body = {}) =
         if (userMatch) {
             const id = decodeURIComponent(userMatch[1]);
             if (IAM_UUID_RE.test(id)) {
-                await syncIamUsersToCore({ userIds: [id] });
+                await syncIamUsersToCore({ userIds: [id], userBearer: bearer });
             } else {
-                await syncIamUsersToCore({ usernames: [id] });
+                await syncIamUsersToCore({ usernames: [id], userBearer: bearer });
             }
         }
     };

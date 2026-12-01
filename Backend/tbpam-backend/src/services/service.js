@@ -8361,37 +8361,39 @@ const drawReportPdfBrandHeader = (document, { reportName, typeLabel }) => {
     document.rect(0, bannerTop - 8, pageWidth, bannerHeight + 8).fill();
     document.restore();
 
-    const logoY = bannerTop + 10;
+    const padTop = bannerTop + 8;
     if (techBridgeLogo) {
-        document.image(techBridgeLogo, marginLeft, logoY, { fit: [118, 44], align: "left", valign: "center" });
+        document.image(techBridgeLogo, marginLeft, padTop, { fit: [118, 44], align: "left", valign: "top" });
     } else {
         document.font("Helvetica-Bold").fontSize(11).fillColor("#ffffff")
-            .text("TechBridge", marginLeft, logoY + 14, { lineBreak: false });
+            .text("TechBridge", marginLeft, padTop, { lineBreak: false });
     }
 
     if (cyberSioLogo) {
         document.image(
             cyberSioLogo,
             pageWidth - marginRight - 118,
-            logoY + 4,
-            { fit: [118, 32], align: "right", valign: "center" },
+            padTop,
+            { fit: [118, 32], align: "right", valign: "top" },
         );
     } else {
         document.font("Helvetica-Bold").fontSize(11).fillColor("#ffffff")
-            .text("CyberSIO", pageWidth - marginRight - 72, logoY + 14, { lineBreak: false });
+            .text("CyberSIO", pageWidth - marginRight - 72, padTop, { lineBreak: false });
     }
 
     const centerX = marginLeft + contentWidth * 0.24;
     const centerW = contentWidth * 0.52;
     document.font("Helvetica-Bold").fontSize(14).fillColor("#ffffff")
-        .text(title, centerX, bannerTop + 16, {
+        .text(title, centerX, padTop, {
             width: centerW,
             align: "center",
+            lineBreak: false,
         });
     document.font("Helvetica").fontSize(9).fillColor("#ffffff")
-        .text(`Generated On: ${generatedOn}`, centerX, bannerTop + 38, {
+        .text(`Generated On: ${generatedOn}`, centerX, padTop + 20, {
             width: centerW,
             align: "center",
+            lineBreak: false,
         });
 
     document.y = bannerTop + bannerHeight + 12;
@@ -8443,9 +8445,8 @@ const buildPdfAttachmentBuffer = async ({ rows = [], reportName, typeLabel, date
             document.font("Helvetica-Bold").fontSize(9).fillColor(primaryColor);
             for (let i = 0; i < columns.length; i++) {
                 const width = columnWidths[i];
-                document.text(toHeaderLabel(columns[i]), xPointer + 6, yTop + 7, {
-                    width: width - 12,
-                    height: rowHeight - 8,
+                document.text(toHeaderLabel(columns[i]), xPointer + cellPadding, yTop + cellPadding, {
+                    width: width - (cellPadding * 2),
                     align: "left",
                     ellipsis: true,
                     lineBreak: false,
@@ -8707,6 +8708,7 @@ const runReportGeneration = async ({
     trigger = 'On-demand',
     scheduleId = null,
     requireDateRange = false,
+    sendEmail = false,
 }) => {
     try {
         const { resolvedTable, resolvedDateRange, error: requestParamError } = resolveReportRequestParams({
@@ -8744,7 +8746,9 @@ const runReportGeneration = async ({
             })
             : null;
 
-        if (recipients.length > 0) {
+        const shouldSendEmail =
+            recipients.length > 0 && (sendEmail || String(trigger).toLowerCase() !== 'on-demand');
+        if (shouldSendEmail) {
             const subject = `[tbPAM] ${typeLabel} — ${monthLabel}`;
             const body = buildReportEmailBody(typeLabel, format, resolvedDateRange, rowCount, generatedBy, monthLabel);
             const emailResult = await notificationService.sendEmail(recipients, subject, body, [attachment]);
@@ -8770,9 +8774,11 @@ const runReportGeneration = async ({
             status,
         }).catch(() => { });
 
+        const downloadOk = includeDownload && attachment?.buffer;
+        const success = status === 'completed' || (downloadOk && !shouldSendEmail);
         return {
-            status: status === 'completed' ? 201 : 500,
-            success: status === 'completed',
+            status: success ? 201 : 500,
+            success,
             data: historyRecord,
             message: emailError || undefined,
             file: includeDownload ? toReportFilePayload(attachment) : undefined,
@@ -8829,7 +8835,15 @@ export const startReportScheduler = () => {
     reportSchedulerIntervalHandle = setInterval(runReportSchedulerTick, REPORT_SCHEDULER_POLL_MS);
 };
 
-service.generateReport = async ({ type, format, dateRange, table, emailDistribution = [], generatedBy = 'system' }) => {
+service.generateReport = async ({
+    type,
+    format,
+    dateRange,
+    table,
+    emailDistribution = [],
+    generatedBy = 'system',
+    sendEmail = false,
+}) => {
     return runReportGeneration({
         type,
         format,
@@ -8840,6 +8854,7 @@ service.generateReport = async ({ type, format, dateRange, table, emailDistribut
         trigger: 'On-demand',
         scheduleId: null,
         requireDateRange: true,
+        sendEmail,
     });
 };
 

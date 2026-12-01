@@ -23,7 +23,7 @@ export const systemSwaggerDocs = {
     {
       name: 'System',
       description:
-        'Backend system health, streaming charts, and workbench assets. On startup the backend ensures Guacamole `TBPAM_CORE_API_ADMIN_USER` (default guacadmin) matches `TBPAM_CORE_API_ADMIN_PASSWORD` (default Admin@123456) unless `TBPAM_CORE_BOOTSTRAP_ADMIN=false`, seeds the tbPAM permission catalog, then (when `CYBERSIO_SERVICE_TOKEN` is set) ensures IAM role/profile `tbPAM Administrator` / `tbPAM Core Admin` with `tbpam.administer` for that user (`data/iam-bootstrap.json`, `TBPAM_IAM_BOOTSTRAP=false` to disable).',
+        'Backend system health, streaming charts, and workbench assets. On startup: Guacamole admin bootstrap, permission catalog seed, then IAM role seed via CyberSIO `POST /v2/api/roles/by-permission-keys` on `CYBERSIO_API_URL` (same host as permission seed; `productName` `tbpam`, `permissionKeys` `tbpam.administer.administer` in `data/iam-bootstrap.json`) (`TBPAM_IAM_BOOTSTRAP=false` to disable). Permission catalog seed runs first.',
     },
     {
       name: 'Users',
@@ -168,7 +168,7 @@ export const systemSwaggerDocs = {
         tags: ['Users'],
         summary: 'Sync IAM grants onto tbpam-core systemPermissions',
         description:
-          'Re-sync Guacamole systemPermissions for users on the profile or role (uses `TBPAM_CORE_URLS`). When `keys` is omitted, tbPAM reads CyberSIO effective-permissions, or on 5xx/unavailable unions roles from the user\'s IAM profiles. Profile list rows without embedded users/roles trigger a profile-by-id fetch before matching `roleId`.',
+          'Re-sync Guacamole systemPermissions for users on the profile or role (uses `TBPAM_CORE_URLS`). IAM changes are never rolled back when sync fails. Common `results[].reason` values: `user-not-on-core` (create user in PAM Users), `effective-permissions` (IAM API error — falls back to profile/role union), `admin-token` / `core` (check `TBPAM_CORE_URLS` and `TBPAM_CORE_API_ADMIN_*`).',
         security: tbpamTokenSecurity,
         requestBody: openApiRequestBody(
           {
@@ -183,10 +183,16 @@ export const systemSwaggerDocs = {
                 description:
                   'Optional override — only `tbpam.administer` and `tbpam.assets.create` are applied on core.',
               },
+              permissionIds: {
+                type: 'array',
+                items: { type: 'string' },
+                description:
+                  'Optional — permission UUIDs from the role save payload; used to resolve `tbpam.administer` before IAM read-after-write catches up.',
+              },
               mapFromRole: {
                 type: 'boolean',
                 description:
-                  'When true with `roleId`, apply core grants from the role\'s IAM permission list (not effective-permissions).',
+                  'When true with `roleId`, apply core grants from the role\'s IAM permission list (not effective-permissions). Auto-enabled when `permissionIds` is sent.',
               },
             },
           },

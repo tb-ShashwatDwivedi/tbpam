@@ -6,15 +6,21 @@ export const TBPAM_ADMINISTER_KEY = 'tbpam.administer';
 export const CORE_SYNC_PERMISSION_KEYS = new Set([
     TBPAM_ADMINISTER_KEY,
     'tbpam.administer.administer',
+    'tbpam.administer.administrator',
     'tbpam.assets.create',
     'tbpam.asset.create',
 ]);
 
-export const TBPAM_ADMINISTER_KEYS = [TBPAM_ADMINISTER_KEY, 'tbpam.administer.administer'];
+export const TBPAM_ADMINISTER_KEYS = [
+    TBPAM_ADMINISTER_KEY,
+    'tbpam.administer.administer',
+    'tbpam.administer.administrator',
+];
 
 const GUACAMOLE_SYSTEM_BY_KEY = {
     'tbpam.administer': 'ADMINISTER',
     'tbpam.administer.administer': 'ADMINISTER',
+    'tbpam.administer.administrator': 'ADMINISTER',
     'tbpam.assets.create': ['CREATE_CONNECTION', 'CREATE_CONNECTION_GROUP'],
     'tbpam.asset.create': ['CREATE_CONNECTION', 'CREATE_CONNECTION_GROUP'],
 };
@@ -41,6 +47,7 @@ export const iamPermissionKey = (permission) => {
         derived;
     if (
         key === 'tbpam.administer.administer' ||
+        key === 'tbpam.administer.administrator' ||
         (String(product).toLowerCase() === 'tbpam' && String(resource).toLowerCase() === 'administer')
     ) {
         return TBPAM_ADMINISTER_KEY;

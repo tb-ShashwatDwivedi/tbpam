@@ -9,39 +9,20 @@ import { iamGet, iamGetById, iamPatch, iamPost, normalizeList } from '../../util
 import { postApiData } from '../../utils/api_new';
 import { parseErrorMessage } from '../../utils/errorHandler';
 import {
-    pamProductUuid,
+    getProduct,
     getPermissionCode,
     getPermissionIds,
+    isIamProductUuid,
+    pamProductUuid,
     PAM_PRODUCT_CODE,
 } from '../../utils/iamFormat';
-import { ADMINISTER_KEY, isTbpamCoreCatalogKey } from '../../utils/corePermissionSync';
-
-/**
- * After role save — re-sync each affected user from IAM effective permissions
- * (not this role's permission list), so removing tbpam.administer revokes ADMINISTER on core.
- */
-const syncCoreForRole = async (roleId) => {
-    if (!roleId) return;
-    const result = await postApiData(PAM_BACKEND_API.SYNC_CORE_PERMISSIONS, { roleId });
-    const rows = Array.isArray(result?.results) ? result.results : [];
-    const missing = rows.filter((row) => row.reason === 'user-not-on-core');
-    const failed = rows.filter((row) => !row.ok && !row.skipped && row.reason !== 'user-not-on-core');
-    if (failed.length) {
-        toast(
-            'Role saved but Guacamole permission sync failed for some users — sign out and in, or retry.',
-            { icon: '⚠️' },
-        );
-    }
-    if (missing.length) {
-        const who = missing.map((row) => row.username).filter(Boolean).join(', ');
-        toast(
-            who
-                ? `Role saved. Core sync skipped for ${who} — create or sync them under PAM → Users first.`
-                : 'Role saved. Some users are not on the PAM core yet (PAM → Users).',
-            { icon: '⚠️' },
-        );
-    }
-};
+import {
+    ADMINISTER_KEY,
+    buildRoleCoreSyncPayload,
+    isTbpamCoreCatalogKey,
+    scheduleCorePermissionSync,
+} from '../../utils/corePermissionSync';
+import { unwrapData } from '../../utils/iamApi';
 
 const STATUS_OPTIONS = [
     { value: 'active', label: 'Active' },
@@ -105,7 +86,7 @@ const RoleModal = ({ isOpen, onClose, role, onSuccess }) => {
                 const match = permissionOptions.find((option) => String(option.value) === String(id));
                 return match ?? { value: id, label: String(id) };
             }),
-        [permissionIds, permissionOptions]
+        [permissionIds, permissionOptions],
     );
 
     /* Load the full role record so the edit form is filled from the API
@@ -142,8 +123,11 @@ const RoleModal = ({ isOpen, onClose, role, onSuccess }) => {
            the complete role. */
         if (isEdit && !detail.loaded) return;
 
-        const pamProductId = pamProductUuid(products);
         const source = isEdit ? (detail.record ?? role) : null;
+        const productFromRole = getProduct(source).id || source?.productId || source?.product_id || '';
+        const pamProductId =
+            pamProductUuid(products) ||
+            (isIamProductUuid(productFromRole) ? String(productFromRole).trim() : '');
 
         if (isEdit) {
             setFormValues({
@@ -216,7 +200,11 @@ const RoleModal = ({ isOpen, onClose, role, onSuccess }) => {
     const validate = () => {
         const nextErrors = {};
         if (!formValues.name.trim()) nextErrors.name = 'Role name is required';
-        if (!formValues.productId) nextErrors.productId = 'Product is required';
+        // Edit PATCH does not send productId; create needs the IAM product UUID (not the code "tbpam").
+        if (!isEdit && !formValues.productId) {
+            nextErrors.productId =
+                'tbPAM product id is not available — refresh the page or check IAM products meta.';
+        }
         setErrors(nextErrors);
         return Object.keys(nextErrors).length === 0;
     };
@@ -226,6 +214,7 @@ const RoleModal = ({ isOpen, onClose, role, onSuccess }) => {
 
         setProcessing(true);
         try {
+            let savedRoleId = isEdit ? role.id : '';
             if (isEdit) {
                 await iamPatch(PAM_BACKEND_API.IAM_ROLE(role.id), {
                     name: formValues.name.trim(),
@@ -233,17 +222,25 @@ const RoleModal = ({ isOpen, onClose, role, onSuccess }) => {
                     status: formValues.status,
                     permissionIds,
                 });
-                await syncCoreForRole(role.id);
                 toast.success('Role updated successfully');
             } else {
-                await iamPost(PAM_BACKEND_API.IAM_ROLES, {
+                const created = await iamPost(PAM_BACKEND_API.IAM_ROLES, {
                     productId: formValues.productId,
                     name: formValues.name.trim(),
                     description: formValues.description.trim(),
                     status: formValues.status,
                     permissionIds,
                 });
+                savedRoleId = unwrapData(created)?.id ?? '';
                 toast.success('Role created successfully');
+            }
+
+            if (savedRoleId) {
+                scheduleCorePermissionSync(
+                    postApiData,
+                    PAM_BACKEND_API.SYNC_CORE_PERMISSIONS,
+                    buildRoleCoreSyncPayload(savedRoleId, permissionIds, permissionOptions),
+                );
             }
 
             onSuccess?.();
@@ -290,8 +287,13 @@ const RoleModal = ({ isOpen, onClose, role, onSuccess }) => {
                     />
                 </div>
 
-                <FormInput label="Product" value={PAM_PRODUCT_CODE} disabled readOnly />
-                {errors.productId && <span className="text-sm text-red-500">{errors.productId}</span>}
+                <FormInput
+                    label="Product"
+                    value={PAM_PRODUCT_CODE}
+                    disabled
+                    readOnly
+                    error={!isEdit ? errors.productId : undefined}
+                />
 
                 <FormTextarea
                     label="Description"
@@ -337,11 +339,6 @@ const RoleModal = ({ isOpen, onClose, role, onSuccess }) => {
                         );
                     }}
                 />
-
-                <p className="text-xs text-gray-500 dark:text-gray-400">
-                    {ADMINISTER_KEY} is exclusive (no other permissions). Only {ADMINISTER_KEY} and
-                    tbpam.assets.create are synced to Guacamole.
-                </p>
 
                 {detail.error && (
                     <p className="rounded-lg bg-amber-500/10 px-4 py-2 text-sm text-amber-600 ring-1 ring-inset ring-amber-500/30 dark:text-amber-300">

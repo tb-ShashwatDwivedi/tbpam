@@ -23,6 +23,7 @@ describe('guacamole system permission sync', () => {
 
     test('iamPermissionKey normalizes administer', () => {
         expect(iamPermissionKey({ permissionKey: 'tbpam.administer.administer' })).toBe('tbpam.administer');
+        expect(iamPermissionKey({ permissionKey: 'tbpam.administer.administrator' })).toBe('tbpam.administer');
         expect(
             coreKeysFromIamPermissions([
                 { permissionKey: 'tbpam.administer' },

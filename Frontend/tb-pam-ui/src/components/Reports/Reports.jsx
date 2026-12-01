@@ -178,12 +178,7 @@ const Reports = () => {
       if (!downloaded) {
         throw new Error('Report generated but the file could not be downloaded');
       }
-      const count = requestPayload.emailDistribution?.length || 0;
-      toast.success(
-        count > 0
-          ? `${payload.format} downloaded and emailed to ${count} recipient${count === 1 ? '' : 's'}`
-          : `${payload.format} downloaded`
-      );
+      toast.success(`${payload.format} downloaded`);
     }
     fetchStats();
     setReload((prev) => !prev);

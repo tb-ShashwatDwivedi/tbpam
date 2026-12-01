@@ -243,7 +243,7 @@ const RoleDetailModal = ({ isOpen, onClose, role, onEdit, onDelete }) => {
                             No permissions assigned.
                         </p>
                     ) : (
-                        <div className="flex flex-col gap-2">
+                        <div className="flex max-h-64 flex-col gap-2 overflow-y-auto pr-1">
                             {rolePermissions.map((permission) => (
                                 <div
                                     key={permission?.id}

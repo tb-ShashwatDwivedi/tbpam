@@ -118,7 +118,10 @@ export const getPermissionCode = (permission) => {
 
     if (
         key === 'tbpam.administer.administer' ||
+        key === 'tbpam.administer.administrator' ||
         description === 'tbpam.administer' ||
+        description === 'tbpam.administer.administer' ||
+        description === 'tbpam.administer.administrator' ||
         (String(product).toLowerCase() === 'tbpam' &&
             String(resource).toLowerCase() === 'administer')
     ) {

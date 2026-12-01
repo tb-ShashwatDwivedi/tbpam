@@ -290,6 +290,66 @@ export const writeCatalogFile = (permissions = [], meta = {}) => {
 /**
  * Read the last good catalog from disk.
  */
+const permissionKeyAliases = (raw) => {
+    const norm = normalizePermission(raw);
+    return [
+        norm.permission_key,
+        norm.description,
+        `${norm.product_code}.${norm.resource_code}.${norm.action_code}`,
+    ]
+        .map((value) => String(value || '').trim().toLowerCase())
+        .filter(Boolean);
+};
+
+/** Local catalog row for a logical key (e.g. tbpam.administer). */
+export const findCatalogPermissionRow = (wantedKey) => {
+    const wanted = String(wantedKey || '').trim().toLowerCase();
+    if (!wanted) return null;
+    const file = readCatalogFile();
+    if (!file?.permissions?.length) return null;
+    return (
+        file.permissions.find((row) => permissionKeyAliases(row).includes(wanted))
+        || file.permissions.find(
+            (row) =>
+                String(row?.resource_code || '').toLowerCase() === 'administer'
+                && wanted.includes('administer'),
+        )
+        || null
+    );
+};
+
+/** Same shape as POST /v2/api/permissions/batch (Role UI assigns permissionIds from IAM after this exists). */
+export const toBatchCreatePermission = (catalogRow) => {
+    const row = normalizePermission(catalogRow);
+    const resourceCode = asCoreResource(row.resource_code);
+    return {
+        productCode: row.product_code,
+        resourceCode,
+        resource: resourceCode,
+        resourceName: asCoreResource(row.resource_name || resourceCode),
+        actionCode: row.action_code,
+        description: row.description || `${row.product_code}.${resourceCode}.${row.action_code}`,
+    };
+};
+
+export const pushPermissionsBatch = async (catalogRows) => {
+    if (!catalogRows?.length || !isCybersioPeerConfigured()) {
+        return { ok: false, status: 0 };
+    }
+    const body = { permissions: catalogRows.map((row) => toBatchCreatePermission(row)) };
+    const response = await cybersioV2Request({
+        method: 'POST',
+        path: PERMISSIONS_BATCH_PATH,
+        body,
+        includeServiceKey: true,
+    });
+    const status = response?.status ?? 0;
+    const errors = response?.data?.data?.errors ?? response?.data?.errors ?? [];
+    const conflicts = errors.filter((item) => item?.code === 'CONFLICT').length;
+    const ok = (status >= 200 && status < 300) || (status === 400 && conflicts === errors.length);
+    return { ok, status, data: response?.data };
+};
+
 export const readCatalogFile = () => {
     const target = catalogFilePath();
 

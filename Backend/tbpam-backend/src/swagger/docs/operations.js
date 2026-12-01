@@ -69,6 +69,15 @@ export const operationsSwaggerDocs = {
         emailDistribution: {
           type: 'array',
           items: { type: 'string', format: 'email' },
+          description: 'Recipients — email is sent only when `sendEmail` or `emailOnly` is true.',
+        },
+        sendEmail: {
+          type: 'boolean',
+          description: 'When true, emails the report to `emailDistribution`. Download-only runs omit this.',
+        },
+        emailOnly: {
+          type: 'boolean',
+          description: 'Alias for `sendEmail` (UI Send Email action).',
         },
         generated_by: { type: 'string', example: 'admin' },
       },
@@ -301,6 +310,8 @@ export const operationsSwaggerDocs = {
       post: {
         tags: ['Reports'],
         summary: 'Generate a report on demand',
+        description:
+          'Builds PDF/CSV for browser download. Calls the notification engine only when `sendEmail`/`emailOnly` is true; scheduled runs always email recipients.',
         security: tbpamTokenSecurity,
         requestBody: openApiRequestBody(
           '#/components/schemas/ReportGenerateRequest',

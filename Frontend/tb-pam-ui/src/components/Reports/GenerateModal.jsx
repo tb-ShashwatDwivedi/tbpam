@@ -49,11 +49,15 @@ const GenerateModal = ({ isOpen, onClose, reportType, onGenerate }) => {
     setError(null);
 
     const resolvedTable = table || getTableForReportType(reportType?.id);
-    const { valid, message, recipients: filled } = validateRecipients(recipients);
+    let emailDistribution = [];
 
-    if (!valid) {
-      setError(message);
-      return;
+    if (emailOnly) {
+      const { valid, message, recipients: filled } = validateRecipients(recipients);
+      if (!valid) {
+        setError(message);
+        return;
+      }
+      emailDistribution = filled;
     }
 
     setLoading(true);
@@ -63,8 +67,9 @@ const GenerateModal = ({ isOpen, onClose, reportType, onGenerate }) => {
       format,
       dateRange,
       table: resolvedTable,
-      emailDistribution: filled,
+      emailDistribution,
       emailOnly,
+      sendEmail: emailOnly,
     };
     try {
       if (onGenerate) await onGenerate(payload);
@@ -135,13 +140,13 @@ const GenerateModal = ({ isOpen, onClose, reportType, onGenerate }) => {
               <div className="flex items-center gap-2">
                 <Mail className="w-4 h-4 text-gray-500" />
                 <span className="text-sm font-medium text-gray-800 dark:text-white">Email Distribution</span>
-                <span className="text-xs font-medium text-red-500 dark:text-red-400">*</span>
+                <span className="text-xs font-medium text-gray-500 dark:text-gray-400">(Send Email only)</span>
               </div>
             </div>
 
             <div className="space-y-2 pt-1">
                 <p className="text-xs text-gray-500 dark:text-gray-400">
-                  Required — the report is emailed to these recipients when the run completes.
+                  Optional for download. Required when you click Send Email — not used for Download CSV/PDF.
                 </p>
                 <div>
                   <label className={labelCls}>Email Format</label>

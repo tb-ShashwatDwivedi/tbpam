@@ -7,6 +7,7 @@ import { PAM_BACKEND_API } from '../../constants/pam_backend_api';
 import { iamGet, iamGetById, iamPatch, iamPost, normalizeList } from '../../utils/iamApi';
 import { postApiData } from '../../utils/api_new';
 import { parseErrorMessage } from '../../utils/errorHandler';
+import { scheduleCorePermissionSync } from '../../utils/corePermissionSync';
 import {
     pamProductUuid,
     getEmbeddedRoles,
@@ -243,12 +244,7 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
                 : [];
             const usernames = [...new Set([...beforeUsernames, ...afterUsernames])];
             if (usernames.length) {
-                const sync = await postApiData(PAM_BACKEND_API.SYNC_CORE_PERMISSIONS, { usernames });
-                const rows = Array.isArray(sync?.results) ? sync.results : [];
-                const failed = rows.filter((row) => !row.ok && !row.skipped);
-                if (failed.length) {
-                    toast('Profile saved but Guacamole sync failed for some users.', { icon: '⚠️' });
-                }
+                scheduleCorePermissionSync(postApiData, PAM_BACKEND_API.SYNC_CORE_PERMISSIONS, { usernames });
             }
 
             onSuccess?.();

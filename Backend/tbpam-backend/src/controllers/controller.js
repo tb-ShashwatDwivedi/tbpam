@@ -355,16 +355,19 @@ controller.syncIamUsersToCore = async (req, res) => {
         if (!usernames.length && !userIds.length && !roleId) {
             return res.status(400).json({ message: 'usernames, userIds, or roleId is required' });
         }
+        const permissionIds = Array.isArray(req.body?.permissionIds)
+            ? req.body.permissionIds.filter((id) => id != null && String(id).trim())
+            : [];
         const result = await service.syncIamUsersToCore({
             usernames,
             userIds,
             roleId,
+            permissionIds,
             keys,
             userBearer: userBearerFromRequest(req),
-            mapFromRole,
+            mapFromRole: mapFromRole || (Boolean(roleId) && permissionIds.length > 0),
         });
-        const status = result?.count === 0 && result?.ok === false ? 404 : 200;
-        return res.status(status).json({ status, ...result });
+        return res.status(200).json({ status: 200, ...result });
     } catch (error) {
         return res.status(500).json({ message: error.message });
     }
@@ -2150,9 +2153,17 @@ controller.getAccountDiscoveryExecutionHistoryById = async (req, res) => {
 
 controller.generateReport = async (req, res) => {
     try {
-        const { type, format, dateRange, table, emailDistribution, generated_by } = req.body;
+        const { type, format, dateRange, table, emailDistribution, generated_by, sendEmail, emailOnly } = req.body;
         const generatedBy = generated_by || 'system';
-        const response = await service.generateReport({ type, format, dateRange, table, emailDistribution, generatedBy });
+        const response = await service.generateReport({
+            type,
+            format,
+            dateRange,
+            table,
+            emailDistribution,
+            generatedBy,
+            sendEmail: sendEmail === true || emailOnly === true,
+        });
         res.status(response.status || 200).json(response);
     } catch (error) {
         res.status(500).json({ message: error.message });

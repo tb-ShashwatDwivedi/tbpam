@@ -1,12 +1,11 @@
 {
   "product_code": "tbpam",
+  "product_name": "tbpam",
   "role": {
-    "name": "tbPAM Administrator",
-    "description": "Full tbPAM access (tbpam.administer)."
+    "name": "tbPAM Admin",
+    "legacy_names": ["tbPAM Administrator", "tbpam-admin"],
+    "description": "Platform administrator — IAM key tbpam.administer.administer (maps to Guacamole ADMINISTER)."
   },
-  "profile": {
-    "name": "tbPAM Core Admin",
-    "description": "Default profile for the Guacamole service admin (guacadmin)."
-  },
-  "permission_key": "tbpam.administer"
+  "permission_key": "tbpam.administer",
+  "permission_keys": ["tbpam.administer.administer"]
 }

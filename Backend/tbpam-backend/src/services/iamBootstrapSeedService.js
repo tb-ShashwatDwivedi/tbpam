@@ -1,6 +1,6 @@
 /**
- * Idempotent IAM bootstrap: tbPAM Administrator role + Core Admin profile +
- * guacadmin CyberSIO user with tbpam.administer (needs CYBERSIO_SERVICE_TOKEN).
+ * Idempotent IAM bootstrap on backend restart (after permission catalog seed):
+ * 1) Ensures tbPAM Admin role via POST /v2/api/roles/by-permission-keys (after permission catalog seed).
  */
 
 import fs from 'fs';
@@ -10,24 +10,19 @@ import {
     isCybersioPeerConfigured,
     isCybersioServiceKeyConfigured,
 } from './cybersioInternalClient.js';
-import { syncGuacamoleSystemPermissions } from './guacamoleRbacSync.js';
+import { TBPAM_ADMINISTER_KEYS } from '../helpers/guacamoleRbac.js';
+import {
+    findCatalogPermissionRow,
+    pushPermissionsBatch,
+    seedPermissionCatalog,
+} from './permissionCatalogService.js';
+
+const IAM_UUID_RE =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const BOOTSTRAP_FILE = path.join(process.cwd(), 'data', 'iam-bootstrap.json');
 
 const bootstrapEnabled = () => process.env.TBPAM_IAM_BOOTSTRAP !== 'false';
-
-const coreAdminUsername = () =>
-    String(process.env.TBPAM_CORE_API_ADMIN_USER || 'guacadmin').trim() || 'guacadmin';
-
-const coreAdminPassword = () =>
-    String(process.env.TBPAM_CORE_API_ADMIN_PASSWORD || 'Admin@123456');
-
-const bootstrapEmail = () => {
-    const fromEnv = String(process.env.TBPAM_IAM_BOOTSTRAP_EMAIL || '').trim();
-    if (fromEnv) return fromEnv;
-    const user = coreAdminUsername();
-    return `${user}@tbpam.local`;
-};
 
 const readBootstrapConfig = () => {
     try {
@@ -36,8 +31,11 @@ const readBootstrapConfig = () => {
     } catch {
         return {
             product_code: 'tbpam',
-            role: { name: 'tbPAM Administrator', description: 'Full tbPAM access (tbpam.administer).' },
-            profile: { name: 'tbPAM Core Admin', description: 'Default profile for the Guacamole service admin.' },
+            role: {
+                name: 'tbPAM Admin',
+                legacy_names: ['tbPAM Administrator', 'tbpam-admin'],
+                description: 'Platform administrator — tbpam.administer.',
+            },
             permission_key: 'tbpam.administer',
         };
     }
@@ -53,13 +51,65 @@ const listItems = (body) => {
 
 const recordId = (row) => row?.id ?? row?.roleId ?? row?.profileId ?? row?.userId;
 
-const permissionKeyOf = (row) =>
-    String(row?.permission_key ?? row?.permissionKey ?? row?.description ?? '').trim();
+/** POST /roles/by-permission-keys returns `data.created[{ tenantId, roleId }, …]`, not a single `id`. */
+const roleFromByPermissionKeysResponse = (body, roleName = '') => {
+    const data = body?.data ?? body;
+    if (!data || typeof data !== 'object') return null;
+
+    const created = Array.isArray(data.created) ? data.created : [];
+    const skipped = Array.isArray(data.skipped) ? data.skipped : [];
+    const pick = created.find((row) => recordId(row)) ?? skipped.find((row) => recordId(row));
+    const roleId = pick ? recordId(pick) : recordId(data);
+
+    return {
+        ...(roleId ? { id: roleId, roleId } : {}),
+        name: data.name ?? roleName,
+        tenantId: pick?.tenantId,
+        tenantCount: data.tenantCount,
+    };
+};
+
+const permissionKeyOf = (row) => {
+    const product = row?.productCode ?? row?.product_code ?? '';
+    const resource = row?.resourceCode ?? row?.resource_code ?? row?.resource ?? '';
+    const action = row?.actionCode ?? row?.action_code ?? '';
+    const derived = [product, resource, action].filter(Boolean).join('.');
+    let key =
+        row?.permission_key
+        ?? row?.permissionKey
+        ?? row?.code
+        ?? row?.description
+        ?? derived;
+    if (
+        key === 'tbpam.administer.administer'
+        || key === 'tbpam.administer.administrator'
+        || (String(resource).toLowerCase() === 'administer' && String(product).toLowerCase() === 'tbpam')
+    ) {
+        key = 'tbpam.administer.administer';
+    }
+    return String(key || derived).trim();
+};
+
+const permissionRowMatchesKey = (row, wantedKey) => {
+    const wanted = String(wantedKey || '').trim().toLowerCase();
+    const aliases = new Set(
+        [permissionKeyOf(row), row?.description, wantedKey]
+            .map((value) => String(value || '').trim().toLowerCase())
+            .filter(Boolean),
+    );
+    for (const key of TBPAM_ADMINISTER_KEYS) {
+        if (wanted === key.toLowerCase()) aliases.add(key.toLowerCase());
+    }
+    return aliases.has(wanted);
+};
+
+const hasIamBootstrapAuth = () =>
+    Boolean(String(process.env.CYBERSIO_SERVICE_TOKEN || '').trim())
+    || isCybersioServiceKeyConfigured();
 
 const v2Call = async ({ method, path: apiPath, body }) => {
-    const hasToken = Boolean(String(process.env.CYBERSIO_SERVICE_TOKEN || '').trim());
-    if (!hasToken) {
-        return { status: 503, data: { message: 'CYBERSIO_SERVICE_TOKEN is not configured' } };
+    if (!hasIamBootstrapAuth()) {
+        return { status: 503, data: { message: 'CYBERSIO_SERVICE_TOKEN or CYBERSIO_SERVICE_KEY required' } };
     }
     return cybersioV2Request({
         method,
@@ -68,6 +118,9 @@ const v2Call = async ({ method, path: apiPath, body }) => {
         includeServiceKey: isCybersioServiceKeyConfigured(),
     });
 };
+
+const namesMatch = (rowName, wanted) =>
+    String(rowName || '').trim().toLowerCase() === String(wanted || '').trim().toLowerCase();
 
 const findByName = async (collectionPath, name, productCode) => {
     const params = new URLSearchParams({
@@ -80,226 +133,220 @@ const findByName = async (collectionPath, name, productCode) => {
     const response = await v2Call({ method: 'GET', path: `/v2/api/${collectionPath}?${params}` });
     const status = response?.status ?? 0;
     if (status < 200 || status >= 300) return null;
-    return listItems(response?.data).find(
-        (row) => String(row?.name || '').trim().toLowerCase() === name.trim().toLowerCase(),
-    );
+    return listItems(response?.data).find((row) => namesMatch(row?.name, name));
 };
 
-const findUserByUsername = async (username) => {
-    const params = new URLSearchParams({ page: '0', limit: '50', search: username });
-    const response = await v2Call({ method: 'GET', path: `/v2/api/users?${params}` });
-    const status = response?.status ?? 0;
-    if (status < 200 || status >= 300) return null;
-    return listItems(response?.data).find(
-        (row) => String(row?.username || '').trim().toLowerCase() === username.trim().toLowerCase(),
-    );
+const findRoleByConfig = async (config, productCode) => {
+    const primary = config?.role?.name;
+    const legacy = Array.isArray(config?.role?.legacy_names) ? config.role.legacy_names : [];
+    for (const name of [primary, ...legacy].filter(Boolean)) {
+        const row = await findByName('roles', name, productCode);
+        if (row) return row;
+    }
+    return null;
 };
 
-const findAdministerPermissionId = async (productCode, permissionKey) => {
-    const params = new URLSearchParams({ page: '0', limit: '500', product: productCode, productCode });
-    const response = await v2Call({ method: 'GET', path: `/v2/api/permissions?${params}` });
-    const status = response?.status ?? 0;
-    if (status < 200 || status >= 300) return null;
-    const key = permissionKey.toLowerCase();
-    const row = listItems(response?.data).find(
-        (item) => permissionKeyOf(item).toLowerCase() === key,
-    );
-    return row ? recordId(row) : null;
+const findPermissionIdInIam = async (productCode, permissionKey) => {
+    for (const search of ['administer', 'administrator', '']) {
+        for (let page = 0; page < 5; page += 1) {
+            const params = new URLSearchParams({
+                page: String(page),
+                limit: '500',
+                product: productCode,
+                productCode,
+            });
+            if (search) params.set('search', search);
+            const response = await v2Call({ method: 'GET', path: `/v2/api/permissions?${params}` });
+            const status = response?.status ?? 0;
+            if (status < 200 || status >= 300) break;
+            const items = listItems(response?.data);
+            const row = items.find((item) => permissionRowMatchesKey(item, permissionKey));
+            if (row) return recordId(row);
+            if (items.length < 500) break;
+        }
+    }
+    return null;
 };
 
-const ensureRole = async (config, permissionId) => {
+const ensurePermissionIdsForKeys = async (config) => {
     const productCode = config.product_code || 'tbpam';
+    const keys = Array.isArray(config.permission_keys) && config.permission_keys.length
+        ? config.permission_keys
+        : [config.permission_key || 'tbpam.administer'];
+    const ids = [];
+
+    for (const key of keys) {
+        let id = await findPermissionIdInIam(productCode, key);
+        if (!id) {
+            const catalogRow = findCatalogPermissionRow(key);
+            if (catalogRow) {
+                const pushed = await pushPermissionsBatch([catalogRow]);
+                if (pushed.ok) {
+                    console.log(`[IamRoleSeed] pushed catalog permission for key=${key} status=${pushed.status}`);
+                }
+                id = await findPermissionIdInIam(productCode, key);
+            }
+        }
+        if (id) ids.push(id);
+    }
+    return [...new Set(ids.map(String))];
+};
+
+const seedPermissionKeys = (config) => {
+    const keys = Array.isArray(config.permission_keys) && config.permission_keys.length
+        ? config.permission_keys
+        : ['tbpam.administer.administer'];
+    return [...new Set(keys.map((key) => String(key || '').trim()).filter(Boolean))];
+};
+
+const seedProductName = (config) =>
+    String(config.product_name || config.productName || 'tbpam').trim() || 'tbpam';
+
+const iamErrorMessage = (body) =>
+    body?.message
+    ?? body?.data?.message
+    ?? body?.error?.message
+    ?? '';
+
+/** Optional batch push from local catalog only — does not alter permissions.json shape. */
+const ensurePermissionKeysForRoleSeed = async (config) => {
+    const keys = seedPermissionKeys(config);
+    const rows = keys.map((key) => findCatalogPermissionRow(key)).filter(Boolean);
+    if (!rows.length) return true;
+    const pushed = await pushPermissionsBatch(rows);
+    if (!pushed.ok) {
+        console.warn(`[IamRoleSeed] permission batch push status=${pushed.status} (CYBERSIO_API_URL)`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    return pushed.ok;
+};
+
+/** CyberSIO POST /v2/api/roles/by-permission-keys — same shape as automation curl. */
+const roleByPermissionKeysPayload = (config) => {
     const { name, description } = config.role;
-    let role = await findByName('roles', name, productCode);
-    if (!role) {
-        const response = await v2Call({
-            method: 'POST',
-            path: '/v2/api/roles',
-            body: {
-                name,
-                description,
-                status: 'active',
-                productCode,
-                permissionIds: [permissionId],
-            },
-        });
-        const status = response?.status ?? 0;
-        if (status < 200 || status >= 300) {
-            return { ok: false, step: 'create-role', status, body: response?.data };
-        }
-        role = response?.data?.data ?? response?.data ?? null;
-    } else {
-        const roleId = recordId(role);
-        const response = await v2Call({
-            method: 'PATCH',
-            path: `/v2/api/roles/${encodeURIComponent(roleId)}`,
-            body: { permissionIds: [permissionId], status: 'active' },
-        });
-        const status = response?.status ?? 0;
-        if (status < 200 || status >= 300) {
-            return { ok: false, step: 'patch-role', status, body: response?.data };
-        }
-    }
-    return { ok: true, roleId: recordId(role) };
-};
-
-const loadProfileDetail = async (profileId) => {
-    const response = await v2Call({
-        method: 'GET',
-        path: `/v2/api/profiles/${encodeURIComponent(profileId)}`,
-    });
-    if ((response?.status ?? 0) < 200 || (response?.status ?? 0) >= 300) return null;
-    return response?.data?.data ?? response?.data ?? null;
-};
-
-const ensureProfile = async (config, roleId, userId) => {
-    const productCode = config.product_code || 'tbpam';
-    const { name, description } = config.profile;
-    let profile = await findByName('profiles', name, productCode);
-    if (!profile) {
-        const response = await v2Call({
-            method: 'POST',
-            path: '/v2/api/profiles',
-            body: {
-                name,
-                description,
-                status: 'active',
-                productCode,
-                roleIds: [roleId],
-                userIds: [userId],
-            },
-        });
-        const status = response?.status ?? 0;
-        if (status < 200 || status >= 300) {
-            return { ok: false, step: 'create-profile', status, body: response?.data };
-        }
-        return { ok: true, profileId: recordId(response?.data?.data ?? response?.data) };
-    }
-
-    const profileId = recordId(profile);
-    const detail = (await loadProfileDetail(profileId)) || profile;
-    const roleIds = new Set(
-        (detail?.roleIds ||
-            (detail?.roles || []).map((role) => recordId(role))).filter(Boolean).map(String),
-    );
-    roleIds.add(String(roleId));
-    const userIds = new Set(
-        (detail?.userIds ||
-            (detail?.users || []).map((user) => recordId(user))).filter(Boolean).map(String),
-    );
-    userIds.add(String(userId));
-
-    const response = await v2Call({
-        method: 'PATCH',
-        path: `/v2/api/profiles/${encodeURIComponent(profileId)}`,
-        body: {
-            roleIds: [...roleIds],
-            userIds: [...userIds],
-            status: 'active',
-        },
-    });
-    const status = response?.status ?? 0;
-    if (status < 200 || status >= 300) {
-        return { ok: false, step: 'patch-profile', status, body: response?.data };
-    }
-    return { ok: true, profileId };
-};
-
-const ensureCyberSioUser = async (username) => {
-    let user = await findUserByUsername(username);
-    if (user) return { ok: true, userId: recordId(user), created: false };
-
-    const response = await v2Call({
-        method: 'POST',
-        path: '/v2/api/users',
-        body: {
-            username,
-            email: bootstrapEmail(),
-            password: coreAdminPassword(),
-            first_name: username,
-            last_name: 'admin',
-            status: 'active',
-        },
-    });
-    const status = response?.status ?? 0;
-    if (status === 409) {
-        user = await findUserByUsername(username);
-        if (user) return { ok: true, userId: recordId(user), created: false };
-    }
-    if (status < 200 || status >= 300) {
-        return { ok: false, step: 'create-user', status, body: response?.data };
-    }
-    const created = response?.data?.data ?? response?.data;
-    return { ok: true, userId: recordId(created), created: true };
-};
-
-export const seedIamBootstrap = async ({ trigger = 'backend-restart' } = {}) => {
-    if (!bootstrapEnabled()) {
-        console.log(`[IamBootstrap] skipped trigger=${trigger} reason=disabled`);
-        return { ok: false, skipped: true, reason: 'disabled' };
-    }
-    if (!isCybersioPeerConfigured()) {
-        console.log(`[IamBootstrap] skipped trigger=${trigger} reason=no_cybersio_peer`);
-        return { ok: false, skipped: true, reason: 'cybersio' };
-    }
-    if (!String(process.env.CYBERSIO_SERVICE_TOKEN || '').trim()) {
-        console.warn(
-            `[IamBootstrap] skipped trigger=${trigger} reason=missing_CYBERSIO_SERVICE_TOKEN (platform super-admin JWT required for role/profile seed)`,
-        );
-        return { ok: false, skipped: true, reason: 'service-token' };
-    }
-
-    const config = readBootstrapConfig();
-    const username = coreAdminUsername();
-    const permissionKey = config.permission_key || 'tbpam.administer';
-
-    const permissionId = await findAdministerPermissionId(config.product_code || 'tbpam', permissionKey);
-    if (!permissionId) {
-        console.warn(
-            `[IamBootstrap] deferred trigger=${trigger} reason=permission_not_found key=${permissionKey} (run permission catalog seed first)`,
-        );
-        return { ok: false, skipped: true, reason: 'permission-missing' };
-    }
-
-    const userStep = await ensureCyberSioUser(username);
-    if (!userStep.ok) {
-        console.error(`[IamBootstrap] failed trigger=${trigger} step=${userStep.step} status=${userStep.status}`);
-        return { ok: false, ...userStep };
-    }
-
-    const roleStep = await ensureRole(config, permissionId);
-    if (!roleStep.ok) {
-        console.error(`[IamBootstrap] failed trigger=${trigger} step=${roleStep.step} status=${roleStep.status}`);
-        return { ok: false, ...roleStep };
-    }
-
-    const profileStep = await ensureProfile(config, roleStep.roleId, userStep.userId);
-    if (!profileStep.ok) {
-        console.error(`[IamBootstrap] failed trigger=${trigger} step=${profileStep.step} status=${profileStep.status}`);
-        return { ok: false, ...profileStep };
-    }
-
-    await syncGuacamoleSystemPermissions(username, [permissionKey]);
-
-    console.log(
-        `[IamBootstrap] ok trigger=${trigger} user=${username} role=${config.role?.name} profile=${config.profile?.name} permission=${permissionKey}`,
-    );
     return {
-        ok: true,
-        username,
-        roleId: roleStep.roleId,
-        profileId: profileStep.profileId,
-        permissionId,
-        userCreated: userStep.created,
+        productName: seedProductName(config),
+        name,
+        description,
+        status: 'active',
+        permissionKeys: seedPermissionKeys(config),
     };
 };
 
-const BOOTSTRAP_DELAY_MS = 8000;
+/** POST/PATCH role with permissionIds payload — same idempotent pattern as permission catalog seed. */
+export const seedIamAdminRole = async ({ trigger = 'backend-restart', config: configIn } = {}) => {
+    if (!bootstrapEnabled()) {
+        console.log(`[IamRoleSeed] skipped trigger=${trigger} reason=disabled`);
+        return { ok: false, skipped: true, reason: 'disabled' };
+    }
+    if (!isCybersioPeerConfigured()) {
+        console.log(`[IamRoleSeed] skipped trigger=${trigger} reason=no_cybersio_peer`);
+        return { ok: false, skipped: true, reason: 'cybersio' };
+    }
+    if (!hasIamBootstrapAuth()) {
+        console.warn(
+            `[IamRoleSeed] skipped trigger=${trigger} reason=missing CYBERSIO_SERVICE_TOKEN or CYBERSIO_SERVICE_KEY`,
+        );
+        return { ok: false, skipped: true, reason: 'iam-auth' };
+    }
 
-/** Run after permission catalog seed so tbpam.administer exists in IAM. */
+    const config = configIn || readBootstrapConfig();
+    const productCode = config.product_code || 'tbpam';
+    const permissionKeys = seedPermissionKeys(config);
+    const { name, description } = config.role;
+    const byKeysBody = roleByPermissionKeysPayload(config);
+
+    await ensurePermissionKeysForRoleSeed(config);
+
+    let role = await findRoleByConfig(config, productCode);
+    if (!role) {
+        const response = await v2Call({
+            method: 'POST',
+            path: '/v2/api/roles/by-permission-keys',
+            body: byKeysBody,
+        });
+        const status = response?.status ?? 0;
+        if (status === 409) {
+            role = await findRoleByConfig(config, productCode);
+        } else if (status < 200 || status >= 300) {
+            const iamMsg = iamErrorMessage(response?.data);
+            console.error(
+                `[IamRoleSeed] failed trigger=${trigger} step=create-role-by-keys status=${status} productName=${byKeysBody.productName} keys=${permissionKeys.join(',')} iam="${iamMsg}"`,
+            );
+            return { ok: false, step: 'create-role-by-keys', status, body: response?.data };
+        } else {
+            role = roleFromByPermissionKeysResponse(response?.data, name);
+        }
+    }
+
+    if (!recordId(role)) {
+        role = (await findRoleByConfig(config, productCode)) || role;
+    }
+
+    if (role && recordId(role)) {
+        const roleId = recordId(role);
+        let patchStatus = 0;
+        const patchByKeys = await v2Call({
+            method: 'PATCH',
+            path: `/v2/api/roles/${encodeURIComponent(roleId)}`,
+            body: { name, description, status: 'active', permissionKeys },
+        });
+        patchStatus = patchByKeys?.status ?? 0;
+        if (patchStatus < 200 || patchStatus >= 300) {
+            const permissionIds = await ensurePermissionIdsForKeys(config);
+            if (permissionIds.length) {
+                const patchIds = await v2Call({
+                    method: 'PATCH',
+                    path: `/v2/api/roles/${encodeURIComponent(roleId)}`,
+                    body: { permissionIds, status: 'active', name, description },
+                });
+                patchStatus = patchIds?.status ?? 0;
+                if (patchStatus < 200 || patchStatus >= 300) {
+                    console.error(`[IamRoleSeed] failed trigger=${trigger} step=patch-role status=${patchStatus}`);
+                    return { ok: false, step: 'patch-role', status: patchStatus, body: patchIds?.data };
+                }
+            }
+        }
+    }
+
+    if (!role) {
+        console.warn(
+            `[IamRoleSeed] deferred trigger=${trigger} reason=role_create_failed keys=${permissionKeys.join(',')}`,
+        );
+        return { ok: false, skipped: true, reason: 'role-missing' };
+    }
+
+    const roleId = recordId(role);
+    const permissionIds = await ensurePermissionIdsForKeys(config);
+    const tenantNote = role?.tenantCount > 1
+        ? ` tenants=${role.tenantCount} (logged id from first created row)`
+        : '';
+    console.log(
+        `[IamRoleSeed] ok trigger=${trigger} role="${name}" roleId=${roleId || 'n/a'} permissionKeys=${permissionKeys.join(',')}${tenantNote}`,
+    );
+    return { ok: true, roleId: roleId || undefined, roleName: name, permissionKeys, permissionIds };
+};
+
+export const seedIamBootstrap = async ({ trigger = 'backend-restart' } = {}) => {
+    const roleStep = await seedIamAdminRole({ trigger });
+    if (!roleStep.ok && !roleStep.skipped) {
+        return { ok: false, ...roleStep };
+    }
+    if (roleStep.ok) {
+        console.log(`[IamBootstrap] ok trigger=${trigger} role=${roleStep.roleName || 'tbPAM Admin'}`);
+    }
+    return roleStep;
+};
+
+const BOOTSTRAP_DELAY_MS = 2000;
+
+/** Run after permission catalog seed so tbpam.administer exists in IAM with a real permissionId. */
 export const seedIamBootstrapOnStartup = ({ trigger = 'backend-restart' } = {}) => {
     setTimeout(() => {
-        seedIamBootstrap({ trigger }).catch((error) => {
+        (async () => {
+            await seedPermissionCatalog({ trigger: `${trigger}-pre-role` });
+            await seedIamBootstrap({ trigger });
+        })().catch((error) => {
             console.error(`[IamBootstrap] unexpected failure trigger=${trigger} error="${error?.message || error}"`);
         });
     }, BOOTSTRAP_DELAY_MS);
