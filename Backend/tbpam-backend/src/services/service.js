@@ -1576,14 +1576,14 @@ const applyGuacamoleProfileFallbacks = (userDetail) => {
     return { ...userDetail, attributes };
 };
 
-const enrichUserDetailFromAd = async (userDetail, username) => {
-    const adProfile = await fetchAdLdapProfileByUsername(username);
-    if (!adProfile || !Object.keys(adProfile).length) {
+const enrichUserDetailFromAd = async (userDetail, username, adProfile = undefined) => {
+    const profile = adProfile === undefined ? await fetchAdLdapProfileByUsername(username) : adProfile;
+    if (!profile || !Object.keys(profile).length) {
         return userDetail;
     }
     return mergeGuacamoleUserDetail(userDetail, {
         username,
-        attributes: adProfile,
+        attributes: profile,
     });
 };
 
@@ -1638,6 +1638,7 @@ service.getUser = async (id, token) => {
 
     let user_detail_data = user_detail_res?.data;
     let userIdentitySource = dataSource === 'ldap' ? 'ldap' : 'postgresql';
+    let adProfile;
 
     if (dataSource === 'ldap') {
         const ldapUsersData = await getHelperFunction({ url: BACKEND_API.GET_LDAP_USERS, token });
@@ -1653,8 +1654,25 @@ service.getUser = async (id, token) => {
         }
     }
 
+    /* A user created in the identity service has no Guacamole row until it
+       logs in for the first time. It is listed in the Users table all the
+       same, so the record has to be readable here as well - otherwise the
+       edit form opens empty. */
+    if (!user_detail_data) {
+        const ldapUser = await fetchLdapUserByUsername(id, token);
+        adProfile = await fetchAdLdapProfileByUsername(id);
+        const adRecord = adProfile && Object.keys(adProfile).length
+            ? { username: id, attributes: adProfile }
+            : null;
+        const fallback = mergeGuacamoleUserDetail(ldapUser, adRecord);
+        if (fallback) {
+            user_detail_data = fallback;
+            userIdentitySource = 'ldap';
+        }
+    }
+
     if (user_detail_data) {
-        user_detail_data = await enrichUserDetailFromAd(user_detail_data, id);
+        user_detail_data = await enrichUserDetailFromAd(user_detail_data, id, adProfile);
         user_detail_data = applyGuacamoleProfileFallbacks(user_detail_data);
     }
 
@@ -1743,19 +1761,42 @@ service.updateUser = async (id, data, token, currentUser, options = {}) => {
 
     const result = await putHelperFunction({ url: BACKEND_API.UPDATE_USER(id), data: transformedData, token });
 
-    if (result?.status === 200 || result?.status === 204) {
-        const after = result?.data ?? notificationService.mergeActivitySnapshot(before, transformedData);
+    /* A user created in the identity service has no Guacamole row until it
+       logs in for the first time - the edit form can be opened for it, so it
+       has to be savable as well. Create the account, then write the edit. */
+    let updateResult = result;
+    if (isGuacamoleUserNotFound(result, username)) {
+        const createResult = await service.createUser(
+            { username, attributes: {} },
+            token,
+            currentUser || { username: 'system' },
+            { skipCybersioSync: true },
+        );
+        const userReady =
+            createResult?.status === 200
+            || createResult?.status === 201
+            || createResult?.status === 409;
+
+        if (!userReady) {
+            return createResult;
+        }
+
+        updateResult = await putHelperFunction({ url: BACKEND_API.UPDATE_USER(id), data: transformedData, token });
+    }
+
+    if (updateResult?.status === 200 || updateResult?.status === 204) {
+        const after = updateResult?.data ?? notificationService.mergeActivitySnapshot(before, transformedData);
         logAdminActivity({
             action: options.auditAction || 'UPDATE_USER',
             target: options.auditTarget || `User ID: ${id}`,
             detail: options.auditDetail || `User updated: ID ${id}`,
             ...activityActor(currentUser)
         }, { before, after });
-        if (username && result && typeof result === 'object') {
-            result.guacamolePermissionSync = await syncGuacamoleSystemPermissions(username);
+        if (username && updateResult && typeof updateResult === 'object') {
+            updateResult.guacamolePermissionSync = await syncGuacamoleSystemPermissions(username);
         }
     }
-    return result;
+    return updateResult;
 }
 
 service.updateCybersioUserByUsername = async (payload = {}, currentUser = null) => {
@@ -1878,12 +1919,22 @@ service.updateUserWithAdminToken = async (id, data, currentUser, options = {}) =
 service.deleteUser = async (id, token, currentUser, options = {}) => {
     const beforeRes = await getHelperFunction({ url: BACKEND_API.USER_DETAIL(id), token }).catch(() => null);
     const before = beforeRes?.data ?? null;
+    const username = String(before?.username || '').trim()
+        || (/^\d+$/.test(String(id || '').trim()) ? '' : String(id || '').trim());
+
     const result = await deleteHelperFunction({ url: BACKEND_API.UPDATE_USER(id), token });
-    if (result?.status === 200 || result?.status === 204) {
+    const deleted = result?.status === 200 || result?.status === 204;
+    /* A user that lives only in the identity service has no Guacamole row -
+       there is nothing to delete on the PAM side, but the identity still has
+       to go. */
+    const missingOnPam = result?.status === 404;
+
+    let cybersio = null;
+    if (deleted || missingOnPam) {
         logAdminActivity({
             action: 'DELETE_USER',
-            target: `User ID: ${id}`,
-            detail: `User deleted: ID ${id}`,
+            target: username || `User ID: ${id}`,
+            detail: `User deleted: ${username || id}`,
             ...activityActor(currentUser)
         }, { before, after: null });
 
@@ -1893,9 +1944,7 @@ service.deleteUser = async (id, token, currentUser, options = {}) => {
            (the service-to-service path), otherwise the two services would
            call each other in a loop. */
         if (!options.skipCybersioDelete) {
-            const username = String(before?.username || '').trim()
-                || (/^\d+$/.test(String(id || '').trim()) ? '' : String(id || '').trim());
-            const cybersio = await deleteCybersioUserByUsername({
+            cybersio = await deleteCybersioUserByUsername({
                 username,
                 userBearer: options.userBearer || '',
             });
@@ -1904,10 +1953,21 @@ service.deleteUser = async (id, token, currentUser, options = {}) => {
                     `[Users] CyberSIO delete failed for "${username}": ${cybersio?.message || 'unknown error'}`,
                 );
             }
-            if (result && typeof result === 'object') {
-                result.cybersioDelete = cybersio;
-            }
         }
+    }
+
+    if (missingOnPam && !deleted) {
+        return {
+            status: 200,
+            success: true,
+            message: 'User deleted - no PAM account existed',
+            data: null,
+            cybersioDelete: cybersio,
+        };
+    }
+
+    if (result && typeof result === 'object' && cybersio) {
+        result.cybersioDelete = cybersio;
     }
     return result;
 }
