@@ -1,6 +1,7 @@
 import { query } from '../config/db.js';
 import { paginationHelper } from '../helpers/serviceHelper.js';
 import { getSystemAccessFlags } from '../helpers/guacamoleSystemPermission.js';
+import { READABLE_CONNECTION_SQL } from './connectionAccessService.js';
 
 /** Guacamole username placeholder when Asset Settings auth mode is vault */
 export const VAULT_GUAC_USERNAME_PLACEHOLDER = '${tbpam_username}';
@@ -16,6 +17,10 @@ export const mapConnectionRowToAsset = (row) => {
         identifier: assetId,
         name: assetName,
         protocol: row.protocol || '—',
+        // Owning connection group (null = top level). The legacy /tree listing
+        // dropped grouped connections entirely, so the UI could not tell a
+        // top-level asset from one an admin placed inside a group.
+        parentIdentifier: row.parent_id ?? null,
         auth_mode: row.auth_mode || null,
     };
 };
@@ -39,27 +44,12 @@ const CONNECTION_AUTH_CTE = `
             GROUP BY gcp.connection_id
         )`;
 
-const USER_READ_PERMISSION_EXISTS = (usernameParamRef) => `EXISTS (
-            SELECT 1
-            FROM guacamole_connection_permission gcp
-            WHERE gcp.connection_id = gc.connection_id
-              AND gcp.permission = 'READ'
-              AND gcp.entity_id IN (
-                  SELECT gu.entity_id
-                  FROM guacamole_user gu
-                  JOIN guacamole_entity ge ON ge.entity_id = gu.entity_id
-                  WHERE ge.name = ${usernameParamRef}
-                    AND ge.type = 'USER'
-                  UNION
-                  SELECT gug.entity_id
-                  FROM guacamole_user gu
-                  JOIN guacamole_entity ge ON ge.entity_id = gu.entity_id
-                  JOIN guacamole_user_group_member ugm ON ugm.member_entity_id = ge.entity_id
-                  JOIN guacamole_user_group gug ON gug.user_group_id = ugm.user_group_id
-                  WHERE ge.name = ${usernameParamRef}
-                    AND ge.type = 'USER'
-              )
-        )`;
+/**
+ * Readable assets of a user: a READ grant on the connection itself, or a READ
+ * grant on the connection group that holds it. Shared with the access check so
+ * "already have access" and "visible in the asset list" can never disagree.
+ */
+const USER_READ_PERMISSION_EXISTS = (usernameParamRef) => READABLE_CONNECTION_SQL(usernameParamRef);
 
 const fetchConnectionAssetRows = async ({
     protocol = '',
@@ -109,6 +99,7 @@ const fetchConnectionAssetRows = async ({
         SELECT
             gc.connection_id,
             gc.connection_name,
+            gc.parent_id,
             COALESCE(gc.protocol, '') AS protocol,
             COALESCE(ca.auth_mode, 'static') AS auth_mode
         FROM guacamole_connection gc
@@ -175,7 +166,10 @@ export const listConnectionAssets = async ({
         let applyUserScope = Boolean(userScoped && String(username || '').trim());
         if (applyUserScope) {
             const flags = await getSystemAccessFlags(username);
-            if (flags?.ADMINISTER) {
+            // getSystemAccessFlags reports ADMINISTER as isAdmin/bypass — the
+            // old flags.ADMINISTER check never matched, so administrators were
+            // silently narrowed to the assets they hold an explicit grant on.
+            if (flags?.isAdmin || flags?.bypass) {
                 applyUserScope = false;
             }
         }
