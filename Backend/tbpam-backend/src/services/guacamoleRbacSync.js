@@ -12,6 +12,7 @@ import {
 } from '../helpers/guacamoleRbac.js';
 import { cybersioV2Request, isCybersioPeerConfigured } from './cybersioInternalClient.js';
 import { invalidatePamEffectiveCache } from '../middlewares/pamPermission.js';
+import { clearSystemPermissionCache } from '../helpers/guacamoleSystemPermission.js';
 
 const agent = new https.Agent({ rejectUnauthorized: false });
 const recent = new Map();
@@ -166,6 +167,11 @@ export const syncGuacamoleSystemPermissions = async (
                 if (status === 200 || status === 204) break;
                 if (status < 500 || attempt === 2) break;
                 await new Promise((resolve) => setTimeout(resolve, 350 * (attempt + 1)));
+            }
+            if (status === 200 || status === 204) {
+                /* The permission just changed - the cached admin flag must not
+                   keep the old answer for the rest of its TTL. */
+                clearSystemPermissionCache(name);
             }
             return {
                 ok: status === 200 || status === 204,

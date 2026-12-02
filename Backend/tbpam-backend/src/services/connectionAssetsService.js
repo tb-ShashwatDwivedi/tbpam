@@ -161,6 +161,7 @@ export const listConnectionAssets = async ({
     eligibility = '',
     username = '',
     userScoped = false,
+    adminByRole = false,
 } = {}) => {
     try {
         let applyUserScope = Boolean(userScoped && String(username || '').trim());
@@ -169,7 +170,9 @@ export const listConnectionAssets = async ({
             // getSystemAccessFlags reports ADMINISTER as isAdmin/bypass — the
             // old flags.ADMINISTER check never matched, so administrators were
             // silently narrowed to the assets they hold an explicit grant on.
-            if (flags?.isAdmin || flags?.bypass) {
+            // adminByRole carries the tbpam.administer IAM role itself, which is
+            // the source of truth the Guacamole permission only mirrors.
+            if (flags?.isAdmin || flags?.bypass || adminByRole) {
                 applyUserScope = false;
             }
         }

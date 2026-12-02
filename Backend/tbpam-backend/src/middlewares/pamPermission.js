@@ -23,7 +23,7 @@ const tbpamKeys = (list) =>
 const extractEffectiveKeys = (body) =>
     tbpamKeys(body?.data?.effectivePermissions ?? body?.effectivePermissions);
 
-export const fetchPamEffectiveKeys = async (username, req) => {
+export const fetchPamEffectiveKeys = async (username, req, { timeoutMs = 30000 } = {}) => {
     const name = String(username || '').trim();
     if (!name || !isCybersioPeerConfigured()) return null;
 
@@ -39,6 +39,7 @@ export const fetchPamEffectiveKeys = async (username, req) => {
             path,
             userBearer: bearer,
             includeServiceKey,
+            timeout: timeoutMs,
         });
         const status = response?.status ?? 0;
         if (status >= 200 && status < 300) {

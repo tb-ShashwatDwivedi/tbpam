@@ -38,6 +38,14 @@ import { createSSHConnection, executeSSHCommand, addHostToInventory, addHostsToI
 import geoip from "geoip-lite";
 import { isArray } from "util";
 import { notificationService } from "./notificationService.js";
+import {
+    ensureConnectionGroupReadGrant,
+    ensureConnectionReadGrant,
+    expandConnectionPermissionOps,
+    pruneOrphanConnectionPermissions,
+    removeConnectionGroupPermissions,
+    removeConnectionPermissions,
+} from "./connectionAccessService.js";
 import { listConnectionAssets, getVaultSshConnectionsByIds } from "./connectionAssetsService.js";
 import { resolveCollectorCredentials } from "../directAccess/credentials/resolveCredentials.js";
 import PDFDocument from "pdfkit";
@@ -836,6 +844,7 @@ service.workbenchAssets = ({
     eligibility = '',
     username = '',
     userScoped = false,
+    adminByRole = false,
 }) => listConnectionAssets({
     page,
     limit,
@@ -845,6 +854,7 @@ service.workbenchAssets = ({
     eligibility,
     username,
     userScoped,
+    adminByRole,
 });
 
 // tree (legacy Guacamole proxy — prefer GET /workbench/assets)
@@ -1591,7 +1601,7 @@ service.getUser = async (id, token) => {
     const user_user_groups = await getHelperFunction({ url: BACKEND_API.USER_USER_GROUPS(id), token });
     // const user_effective_permissions = await getHelperFunction({ url: BACKEND_API.USER_EFFECTIVE_PERMISSIONS(id), token });
     const user_effective_connections_res = await query(
-        `SELECT
+        `SELECT DISTINCT
             ge.name AS username,
             gcp.connection_id,
             gc.connection_name
@@ -1600,7 +1610,10 @@ service.getUser = async (id, token) => {
             ON ge.entity_id = gcp.entity_id
          JOIN guacamole_connection gc
             ON gcp.connection_id = gc.connection_id
-         WHERE ge.name = $1`,
+         WHERE ge.name = $1
+           AND ge.type = 'USER'
+           AND gcp.permission = 'READ'
+         ORDER BY gcp.connection_id ASC`,
         [id],
     ).catch((error) => {
         console.error("Error fetching user effective connections:", error?.message || error);
@@ -2846,30 +2859,100 @@ service.assignConnectionToUser = async (userId, connectionData, token, currentUs
         return { status: 400, success: false, message: 'Username is required', data: null };
     }
 
-    const url = BACKEND_API.ASSIGN_CONNECTION_TO_USER(username);
-    let result = await pathcHelperFunction({ url, data: connectionData, token });
+    /* A revoke must clear every permission type of that pair (READ plus the
+       owner types), a grant must end up as a READ grant on the user. */
+    const patchOps = expandConnectionPermissionOps(connectionData);
 
-    if (!isGuacamoleUserNotFound(result, username)) {
+    const url = BACKEND_API.ASSIGN_CONNECTION_TO_USER(username);
+    let result = await pathcHelperFunction({ url, data: patchOps, token });
+
+    if (isGuacamoleUserNotFound(result, username)) {
+        const createResult = await service.createUser(
+            { username, attributes: {} },
+            token,
+            currentUser || { username: 'system' },
+            { skipCybersioSync: true },
+        );
+
+        const userReady =
+            createResult?.status === 200
+            || createResult?.status === 201
+            || createResult?.status === 409;
+
+        if (!userReady) {
+            return createResult;
+        }
+
+        result = await pathcHelperFunction({ url, data: patchOps, token });
+    }
+
+    if (result?.status !== 200 && result?.status !== 204) {
         return result;
     }
 
-    const createResult = await service.createUser(
-        { username, attributes: {} },
-        token,
-        currentUser || { username: 'system' },
-        { skipCybersioSync: true },
-    );
+    return await verifyConnectionPermissionState(username, patchOps);
+};
 
-    const userReady =
-        createResult?.status === 200
-        || createResult?.status === 201
-        || createResult?.status === 409;
+/**
+ * Confirm the requested permission state really landed on the user's entity.
+ *
+ * Guacamole answers 2xx even when the grant ends up on a different entity
+ * (duplicate identities) or when only part of the permission set is stored.
+ * The asset then stays invisible for the user while the admin UI claims it
+ * was assigned, so the rows are reconciled here.
+ */
+export const verifyConnectionPermissionState = async (username, patchOps) => {
+    const ops = Array.isArray(patchOps) ? patchOps : [];
+    const repaired = [];
+    const handled = new Set();
 
-    if (!userReady) {
-        return createResult;
+    for (const op of ops) {
+        const match = /^\/(connectionPermissions|connectionGroupPermissions)\/([^/]+)$/.exec(
+            String(op?.path || ''),
+        );
+        if (!match) continue;
+        const scope = match[1];
+        const identifier = match[2];
+        const isRevoke = String(op?.op || '').toLowerCase() === 'remove';
+        const key = `${scope}:${identifier}:${isRevoke ? 'revoke' : 'grant'}`;
+        if (handled.has(key)) continue;
+        handled.add(key);
+
+        if (isRevoke) {
+            const cleanup = scope === 'connectionPermissions'
+                ? await removeConnectionPermissions(username, identifier)
+                : await removeConnectionGroupPermissions(username, identifier);
+            if (cleanup?.removed) {
+                repaired.push({ scope, identifier, action: 'removed-leftovers', removed: cleanup.removed });
+            }
+            continue;
+        }
+
+        const grant = scope === 'connectionPermissions'
+            ? await ensureConnectionReadGrant(username, identifier)
+            : await ensureConnectionGroupReadGrant(username, identifier);
+        if (grant?.repaired) {
+            repaired.push({ scope, identifier, action: 'granted-read' });
+        }
     }
 
-    return pathcHelperFunction({ url, data: connectionData, token });
+    const pruned = await pruneOrphanConnectionPermissions(username);
+    if (pruned?.connections || pruned?.groups) {
+        repaired.push({
+            scope: 'user',
+            identifier: username,
+            action: 'pruned-orphans',
+            connections: pruned.connections,
+            groups: pruned.groups,
+        });
+    }
+
+    return {
+        status: 200,
+        success: true,
+        message: 'Permissions saved successfully',
+        data: { repaired },
+    };
 };
 
 service.assignGroupToUser = async (userId, groupData, token) => {
@@ -8333,31 +8416,106 @@ const REPORT_TYPE_DEFAULT_SOURCE = {
 const REPORT_SCHEDULER_POLL_MS = parseInt(process.env.REPORT_SCHEDULER_POLL_MS || '60000', 10);
 let reportSchedulerIntervalHandle = null;
 
-const computeNextRun = (frequency, runTime = '08:00', dayOfWeek, dayOfMonth) => {
-    const now = new Date();
-    const [hours, minutes] = (runTime || '08:00').split(':').map(Number);
-    if (frequency === 'Daily') {
-        const next = new Date(now);
-        next.setHours(hours, minutes, 0, 0);
-        if (next <= now) next.setDate(next.getDate() + 1);
-        return next;
+/** Calendar timezone the report schedules run in (same calendar as asset access). */
+const REPORT_SCHEDULE_TZ = process.env.PAM_ACCESS_TIMEZONE || 'Asia/Kolkata';
+
+/** Offset (ms) of `timeZone` at the given instant. */
+const zoneOffsetMs = (date, timeZone) => {
+    const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone,
+        hour12: false,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+    }).formatToParts(date);
+    const read = (type) => Number(parts.find((part) => part.type === type)?.value);
+    const asUtc = Date.UTC(
+        read('year'),
+        read('month') - 1,
+        read('day'),
+        read('hour') % 24,
+        read('minute'),
+        read('second'),
+    );
+    return asUtc - date.getTime();
+};
+
+/** Wall clock of `date` in `timeZone`, carried in the UTC fields. */
+const wallClockInZone = (date, timeZone) =>
+    new Date(date.getTime() + zoneOffsetMs(date, timeZone));
+
+/**
+ * Instant of a wall clock (year/month/day hours:minutes) in `timeZone`.
+ *
+ * The schedule is configured in wall-clock time ("12:02" means 12:02 in the
+ * schedule timezone), so the wall clock has to be resolved against that
+ * timezone — not against the timezone of the process that happens to run it.
+ */
+const wallClockToInstant = (year, month, day, hours, minutes, timeZone) => {
+    const asUtc = Date.UTC(year, month - 1, day, hours, minutes, 0, 0);
+    const firstOffset = zoneOffsetMs(new Date(asUtc), timeZone);
+    let instant = new Date(asUtc - firstOffset);
+    const secondOffset = zoneOffsetMs(instant, timeZone);
+    if (secondOffset !== firstOffset) {
+        instant = new Date(asUtc - secondOffset);
     }
+    return instant;
+};
+
+/**
+ * Next run of a schedule, as a true instant.
+ *
+ * `run_time` is a wall clock in the schedule timezone, so the result is the
+ * same no matter which timezone the backend container runs in.
+ */
+export const computeNextRun = (frequency, runTime = '08:00', dayOfWeek, dayOfMonth) => {
+    const timeZone = REPORT_SCHEDULE_TZ;
+    const now = new Date();
+    const [rawHours, rawMinutes] = String(runTime || '08:00').split(':').map(Number);
+    const hours = Number.isFinite(rawHours) ? rawHours : 8;
+    const minutes = Number.isFinite(rawMinutes) ? rawMinutes : 0;
+
+    // Current calendar day in the schedule timezone.
+    const local = wallClockInZone(now, timeZone);
+    const year = local.getUTCFullYear();
+    const month = local.getUTCMonth();
+    const day = local.getUTCDate();
+    const weekday = local.getUTCDay();
+
+    const instantFor = (y, m, d) =>
+        wallClockToInstant(y, m + 1, d, hours, minutes, timeZone);
+
     if (frequency === 'Weekly') {
         const dayMap = { Sunday: 0, Monday: 1, Tuesday: 2, Wednesday: 3, Thursday: 4, Friday: 5, Saturday: 6 };
         const targetDay = dayMap[dayOfWeek] ?? 1;
-        const next = new Date(now);
-        next.setHours(hours, minutes, 0, 0);
-        const diff = (targetDay - now.getDay() + 7) % 7 || 7;
-        next.setDate(next.getDate() + diff);
-        return next;
+        const diff = (targetDay - weekday + 7) % 7 || 7;
+        const target = new Date(Date.UTC(year, month, day + diff));
+        return instantFor(target.getUTCFullYear(), target.getUTCMonth(), target.getUTCDate());
     }
+
     if (frequency === 'Monthly') {
-        const day = parseInt(dayOfMonth, 10) || 1;
-        let next = new Date(now.getFullYear(), now.getMonth(), day, hours, minutes);
-        if (next <= now) next = new Date(now.getFullYear(), now.getMonth() + 1, day, hours, minutes);
-        return next;
+        const targetDay = parseInt(dayOfMonth, 10) || 1;
+        let candidate = instantFor(year, month, targetDay);
+        if (candidate <= now) {
+            candidate = instantFor(year, month + 1, targetDay);
+        }
+        return candidate;
     }
-    return new Date(now.getTime() + 24 * 60 * 60 * 1000);
+
+    // Daily
+    let candidate = instantFor(year, month, day);
+    if (candidate <= now) {
+        const tomorrow = new Date(Date.UTC(year, month, day + 1));
+        candidate = instantFor(
+            tomorrow.getUTCFullYear(),
+            tomorrow.getUTCMonth(),
+            tomorrow.getUTCDate(),
+        );
+    }
+    return candidate;
 };
 
 const buildReportEmailBody = (typeLabel, format, dateRange, rowCount, generatedBy, monthLabel) => {
@@ -8443,58 +8601,74 @@ const buildExcelAttachmentBuffer = (rows = []) => {
     return XLSX.write(workbook, { type: "buffer", bookType: "xlsx" });
 };
 
+
+
 const drawReportPdfBrandHeader = (document, { reportName, typeLabel }) => {
     const pageWidth = document.page.width;
     const marginLeft = document.page.margins.left;
     const marginRight = document.page.margins.right;
-    const contentWidth = pageWidth - marginLeft - marginRight;
-    const bannerTop = document.page.margins.top;
-    const bannerHeight = 92;
+
+    const BANNER_HEIGHT = 100;   // banner is drawn from y = 0, ignoring page margins
+    const LOGO_W = 120;
+    const LOGO_GAP = 16;
+
     const title = reportName || `${typeLabel || "tbPAM"} Report`;
     const generatedOn = formatReportGeneratedOn();
     const { techBridgeLogo, cyberSioLogo } = getReportBrandImageBuffers();
 
+    // 1) Full-bleed banner at the very top of the page
     document.save();
-    document.fillColor("#001F5B");
-    document.rect(0, bannerTop - 8, pageWidth, bannerHeight + 8).fill();
+    document.rect(0, 0, pageWidth, BANNER_HEIGHT).fill("#001F5B");
     document.restore();
 
-    const padTop = bannerTop + 8;
+    // 2) Logos, vertically centered inside the banner
+    const logoBoxY = 14;
+    const logoBoxH = BANNER_HEIGHT - 28;
+
     if (techBridgeLogo) {
-        document.image(techBridgeLogo, marginLeft, padTop, { fit: [118, 44], align: "left", valign: "top" });
+        document.image(techBridgeLogo, marginLeft, logoBoxY, {
+            fit: [LOGO_W, logoBoxH],
+            align: "left",
+            valign: "center",
+        });
     } else {
-        document.font("Helvetica-Bold").fontSize(11).fillColor("#ffffff")
-            .text("TechBridge", marginLeft, padTop, { lineBreak: false });
+        document.font("Helvetica-Bold").fontSize(12).fillColor("#ffffff")
+            .text("TechBridge", marginLeft, BANNER_HEIGHT / 2 - 6, { lineBreak: false });
     }
 
     if (cyberSioLogo) {
-        document.image(
-            cyberSioLogo,
-            pageWidth - marginRight - 118,
-            padTop,
-            { fit: [118, 32], align: "right", valign: "top" },
-        );
+        document.image(cyberSioLogo, pageWidth - marginRight - LOGO_W, logoBoxY, {
+            fit: [LOGO_W, logoBoxH],
+            align: "right",
+            valign: "center",
+        });
     } else {
-        document.font("Helvetica-Bold").fontSize(11).fillColor("#ffffff")
-            .text("CyberSIO", pageWidth - marginRight - 72, padTop, { lineBreak: false });
+        document.font("Helvetica-Bold").fontSize(12).fillColor("#ffffff")
+            .text("CyberSIO", pageWidth - marginRight - 70, BANNER_HEIGHT / 2 - 6, { lineBreak: false });
     }
 
-    const centerX = marginLeft + contentWidth * 0.24;
-    const centerW = contentWidth * 0.52;
-    document.font("Helvetica-Bold").fontSize(14).fillColor("#ffffff")
-        .text(title, centerX, padTop, {
-            width: centerW,
-            align: "center",
-            lineBreak: false,
-        });
-    document.font("Helvetica").fontSize(9).fillColor("#ffffff")
-        .text(`Generated On: ${generatedOn}`, centerX, padTop + 20, {
+    // 3) Title block, centered between the logos
+    const centerX = marginLeft + LOGO_W + LOGO_GAP;
+    const centerW = pageWidth - marginLeft - marginRight - 2 * (LOGO_W + LOGO_GAP);
+    const titleSize = 16;
+    const subSize = 9;
+    const blockH = titleSize + 6 + subSize;
+    const textTop = (BANNER_HEIGHT - blockH) / 2;
+
+    document.font("Helvetica-Bold").fontSize(titleSize).fillColor("#ffffff")
+        .text(title, centerX, textTop, { width: centerW, align: "center", lineBreak: false, ellipsis: true });
+
+    document.font("Helvetica").fontSize(subSize).fillColor("#D6E0F5")
+        .text(`Generated On: ${generatedOn}`, centerX, textTop + titleSize + 6, {
             width: centerW,
             align: "center",
             lineBreak: false,
         });
 
-    document.y = bannerTop + bannerHeight + 12;
+    // 4) Reset state so the body starts cleanly below the banner
+    document.fillColor("#000000");
+    document.x = marginLeft;
+    document.y = BANNER_HEIGHT + 20;
 };
 
 const buildPdfAttachmentBuffer = async ({ rows = [], reportName, typeLabel, dateRange, generatedBy }) => {

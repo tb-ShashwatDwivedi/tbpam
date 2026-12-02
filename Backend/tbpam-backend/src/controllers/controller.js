@@ -1,7 +1,8 @@
 import { getHelperFunction } from "../helpers/apiHelperFunction.js";
 import { BACKEND_API } from "../constants/backend_api.js";
 import { service } from "../services/service.js";
-import { filterCoreSyncKeys, trustedEffectiveKeys } from "../helpers/guacamoleRbac.js";
+import { filterCoreSyncKeys, trustedEffectiveKeys, TBPAM_ADMINISTER_KEY } from "../helpers/guacamoleRbac.js";
+import { fetchPamEffectiveKeys, hasPamPermission } from "../middlewares/pamPermission.js";
 import { userBearerFromRequest } from "../services/cybersioInternalClient.js";
 import { DASHBOARD_CHART_REFRESH_INTERVAL } from "../constants/constant.js";
 import { response } from "express";
@@ -205,6 +206,19 @@ controller.workbenchAssets = async (req, res) => {
         const userScoped =
             req.query.user_scoped === 'true' || req.query.user_scoped === '1';
         const username = req.pam_current_user?.username || '';
+        /* The tbpam.administer IAM role is the source of truth for "this user
+           administers the product"; the Guacamole ADMINISTER permission is only
+           its mirror and can lag behind a role change. A holder of the role
+           must see every asset, not just the ones they were granted. */
+        let adminByRole = false;
+        try {
+            /* Bounded: a slow identity service must not hold up the listing -
+               the Guacamole permission stays the fallback. */
+            const iamKeys = await fetchPamEffectiveKeys(username, req, { timeoutMs: 5000 });
+            adminByRole = hasPamPermission(iamKeys, TBPAM_ADMINISTER_KEY);
+        } catch {
+            adminByRole = false; // IAM unreachable - fall back to the Guacamole permission
+        }
         const response = await service.workbenchAssets({
             page,
             limit,
@@ -214,6 +228,7 @@ controller.workbenchAssets = async (req, res) => {
             eligibility,
             username,
             userScoped,
+            adminByRole,
         });
         res.status(response.status || 200).json(response);
     } catch (error) {

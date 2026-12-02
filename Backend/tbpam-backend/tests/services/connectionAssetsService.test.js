@@ -103,6 +103,31 @@ describe('ConnectionAssets - listConnectionAssets', () => {
     expect(result.data.childConnections).toHaveLength(2);
   });
 
+  it('keeps the full listing for a holder of the tbpam.administer IAM role', async () => {
+    /* The IAM role is the source of truth; the Guacamole ADMINISTER permission
+       is only its mirror and can lag behind a role change. */
+    mockGetSystemAccessFlags.mockResolvedValue({
+      isAdmin: false,
+      isAudit: false,
+      bypass: false,
+      entityIds: [8],
+    });
+
+    const result = await listConnectionAssets({
+      username: 'admin',
+      userScoped: true,
+      adminByRole: true,
+      page: 0,
+      limit: 10,
+    });
+
+    expect(result.status).toBe(200);
+    const [sql, values] = mockQuery.mock.calls[0];
+    expect(sql).not.toContain('guacamole_connection_permission');
+    expect(values).toEqual([]);
+    expect(result.data.childConnections).toHaveLength(2);
+  });
+
   it('lists every asset when the listing is not user scoped', async () => {
     const result = await listConnectionAssets({
       username: 'test.user',
