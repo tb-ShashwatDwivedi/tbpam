@@ -277,17 +277,13 @@ service.logout = async (token) => {
 }
 
 service.getDashboardKpi = async (token) => {
-    const usersData = await getHelperFunction({ url: BACKEND_API.GET_USERS, token });
+    const mergedUserData = await loadMergedUserRecords(token);
     const connectionsData = await getHelperFunction({ url: BACKEND_API.CONNECTIONS, token });
     const active_connections = await getHelperFunction({ url: BACKEND_API.ACTIVE_CONNECTIONS, token });
 
-    let total_users_count = 0;
-    if (usersData.status === 200) {
-        total_users_count = Array.isArray(usersData?.data)
-            ? usersData.data.length
-            : Object.keys(usersData?.data || {}).length;
-    }
-    //   console.log(("-------user dtaa, connectionsData------", usersData, connectionsData));
+    // Same merged user list the Users table shows - the two "Total Users"
+    // cards must not report different numbers.
+    const total_users_count = mergedUserData?.users?.length ?? 0;
     let total_connections_count = 0;
     if (connectionsData.status === 200) {
         total_connections_count = Array.isArray(connectionsData?.data)
@@ -333,11 +329,11 @@ service.getDashboardCards = async (token) => {
     try {
         // Fetch Guacamole-based data in parallel
         const [
-            usersData,
+            mergedUserData,
             connectionsData,
             activeConnectionsData,
         ] = await Promise.all([
-            getHelperFunction({ url: BACKEND_API.GET_USERS, token }),
+            loadMergedUserRecords(token),
             getHelperFunction({ url: BACKEND_API.CONNECTIONS, token }),
             getHelperFunction({ url: BACKEND_API.ACTIVE_CONNECTIONS, token }),
         ]);
@@ -348,10 +344,9 @@ service.getDashboardCards = async (token) => {
             return [];
         };
 
-        // Total users and top 5 (latest) users
-        const usersList = usersData?.status === 200
-            ? normalizeToArray(usersData.data)
-            : [];
+        // Total users and top 5 (latest) users - counted from the same merged
+        // user list the Users table shows, so both numbers always agree.
+        const usersList = mergedUserData?.users || [];
         const total_users = usersList.length;
         const parseDateSafe = (value) => {
             if (!value) return null;
@@ -1194,15 +1189,22 @@ const applyCanonicalEmailToUser = (user, canonicalEmail) => {
     };
 };
 
-const loadMergedUsers = async (token) => {
-    const usersData = await getHelperFunction({ url: BACKEND_API.GET_USERS, token });
-    if (usersData.status !== 200) {
-        return { ok: false, response: usersData };
-    }
+/**
+ * Users the session can see, across the Guacamole and the LDAP/AD datasource.
+ *
+ * One source of truth for "who exists for this session": the Users table and
+ * the dashboard's user count both use it, so the card can never show a
+ * different number than the table below it.
+ */
+const loadMergedUserRecords = async (token) => {
+    const [usersData, ldapUsersData] = await Promise.all([
+        getHelperFunction({ url: BACKEND_API.GET_USERS, token }),
+        getHelperFunction({ url: BACKEND_API.GET_LDAP_USERS, token }),
+    ]);
 
-    const postgresUsersArray = normalizeGuacamoleUsersList(usersData?.data);
-
-    const ldapUsersData = await getHelperFunction({ url: BACKEND_API.GET_LDAP_USERS, token });
+    const postgresUsersArray = usersData?.status === 200
+        ? normalizeGuacamoleUsersList(usersData?.data)
+        : [];
     const ldapUsersArray = ldapUsersData?.status === 200
         ? normalizeGuacamoleUsersList(ldapUsersData?.data)
         : [];
@@ -1210,9 +1212,23 @@ const loadMergedUsers = async (token) => {
     const mergedUsersMap = buildMergedUsersMap(postgresUsersArray, ldapUsersArray);
 
     return {
-        ok: true,
+        ok: usersData?.status === 200,
+        response: usersData,
         mergedUsersMap,
         users: Array.from(mergedUsersMap.values()),
+    };
+};
+
+const loadMergedUsers = async (token) => {
+    const { ok, response, mergedUsersMap, users } = await loadMergedUserRecords(token);
+    if (!ok) {
+        return { ok: false, response };
+    }
+
+    return {
+        ok: true,
+        mergedUsersMap,
+        users,
     };
 };
 
