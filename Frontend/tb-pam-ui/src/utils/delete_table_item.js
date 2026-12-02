@@ -32,10 +32,10 @@ export const handleDeleteRow = async (id, endpoint, options = {}) => {
   } = options;
 
   try {
-    await deleteApiData(`${endpoint}`);
+    const response = await deleteApiData(`${endpoint}`);
     toast.success(successMessage);
 
-    if (onSuccess) onSuccess();
+    if (onSuccess) onSuccess(response);
   } catch (error) {
     toast.error(errorMessage);
   }

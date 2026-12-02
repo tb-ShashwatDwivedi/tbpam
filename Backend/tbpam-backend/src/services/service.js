@@ -59,8 +59,8 @@ import {
     reconcileEmailsWithCybersio,
     isCybersioPeerConfigured,
     provisionCybersioUserStrict,
-    pushCybersioProfileStrict,
     deleteCybersioUserStrict,
+    deleteCybersioUserByUsername,
 } from "./cybersioSyncService.js";
 import { isPlaceholderEmail, resolveCanonicalEmail } from "./emailSync.js";
 import { getAdminToken } from "./itsmService.js";
@@ -1737,26 +1737,9 @@ service.updateUser = async (id, data, token, currentUser, options = {}) => {
         }
     }
 
-    if (!options.skipCybersioSync && isCybersioPeerConfigured()) {
-        const password = Object.prototype.hasOwnProperty.call(data, 'password') && data.password
-            ? data.password
-            : undefined;
-        const emailToPush = email && !isPlaceholderEmail(email, username) ? email : undefined;
-        if (password || emailToPush) {
-            const pushed = await pushCybersioProfileStrict({
-                username,
-                password,
-                email: emailToPush,
-            });
-            if (!pushed.ok) {
-                return {
-                    status: pushed.status || 502,
-                    success: false,
-                    message: pushed.message || 'Failed to sync user with CyberSIO',
-                };
-            }
-        }
-    }
+    /* PAM only: the update never writes back to the identity service. Name,
+       user name, email and password belong to CyberSIO - they are mirrored
+       into PAM and changed there, not the other way round. */
 
     const result = await putHelperFunction({ url: BACKEND_API.UPDATE_USER(id), data: transformedData, token });
 
@@ -1877,7 +1860,6 @@ service.updateCybersioUserByUsername = async (payload = {}, currentUser = null) 
      console.log("this is the token>>>>>>", token , currentUser , action , detail , username , updatePayload);
      const result = await service.updateUser(username, updatePayload, token, currentUser, {
         skipTimeOffset: true,
-        skipCybersioSync: true,
         auditAction: action,
         auditTarget: username,
         auditDetail: detail,
@@ -1893,7 +1875,7 @@ service.updateUserWithAdminToken = async (id, data, currentUser, options = {}) =
 }
 
 // deleteUser
-service.deleteUser = async (id, token, currentUser) => {
+service.deleteUser = async (id, token, currentUser, options = {}) => {
     const beforeRes = await getHelperFunction({ url: BACKEND_API.USER_DETAIL(id), token }).catch(() => null);
     const before = beforeRes?.data ?? null;
     const result = await deleteHelperFunction({ url: BACKEND_API.UPDATE_USER(id), token });
@@ -1904,6 +1886,28 @@ service.deleteUser = async (id, token, currentUser) => {
             detail: `User deleted: ID ${id}`,
             ...activityActor(currentUser)
         }, { before, after: null });
+
+        /* The identity in CyberSIO has to go as well - a PAM account that is
+           deleted while the identity service still holds the user can simply
+           log in again. Skipped when the delete itself came from CyberSIO
+           (the service-to-service path), otherwise the two services would
+           call each other in a loop. */
+        if (!options.skipCybersioDelete) {
+            const username = String(before?.username || '').trim()
+                || (/^\d+$/.test(String(id || '').trim()) ? '' : String(id || '').trim());
+            const cybersio = await deleteCybersioUserByUsername({
+                username,
+                userBearer: options.userBearer || '',
+            });
+            if (!cybersio?.ok) {
+                console.warn(
+                    `[Users] CyberSIO delete failed for "${username}": ${cybersio?.message || 'unknown error'}`,
+                );
+            }
+            if (result && typeof result === 'object') {
+                result.cybersioDelete = cybersio;
+            }
+        }
     }
     return result;
 }
@@ -1920,9 +1924,10 @@ service.deleteUserByUsername = async (payload = {}, currentUser = null) => {
     }
 
     const token = await getAdminToken();
-    
 
-    const result = await service.deleteUser(username, token, currentUser);
+    /* This is the CyberSIO -> PAM delete notification: the identity service
+       is the caller, so it must not be called back. */
+    const result = await service.deleteUser(username, token, currentUser, { skipCybersioDelete: true });
 
     if (result?.status === 200 || result?.status === 204) {
         logAdminActivity({

@@ -4,6 +4,7 @@ import { PAM_BACKEND_API } from '../../constants/pam_backend_api'
 import { UsersHeaderCells } from './UsersHeaderCells'
 import EditUser from './EditUser'
 import ConfirmDialog, { handleDeleteRow } from '../../utils/delete_table_item'
+import toast from 'react-hot-toast'
 
 const Users = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -36,7 +37,18 @@ const [pendingDelete, setPendingDelete] = useState("")
     handleDeleteRow(pendingDelete, PAM_BACKEND_API.DELETE_USER(pendingDelete), {
       successMessage: "User deleted successfully",
       errorMessage: "Could not delete user",
-      onSuccess: () => setReload && setReload((prev) => !prev),
+      onSuccess: (response) => {
+        /* The user also has to disappear from the identity service - when that
+           did not work out, say so instead of showing a plain success. */
+        const cybersio = response?.cybersioDelete;
+        if (cybersio && cybersio.ok === false) {
+          toast.error(
+            cybersio.message ||
+              "Deleted in tbPAM, but the user still exists in the identity service."
+          );
+        }
+        setReload && setReload((prev) => !prev);
+      },
     })
     setDeleteDialogOpen(false)
     setPendingDelete('')

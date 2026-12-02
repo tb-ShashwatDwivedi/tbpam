@@ -3,7 +3,7 @@ import {
     isPlaceholderEmail,
     resolveCanonicalEmail,
 } from './emailSync.js';
-import { cybersioInternalRequest, isCybersioPeerConfigured } from './cybersioInternalClient.js';
+import { cybersioInternalRequest, cybersioV2Request, isCybersioPeerConfigured } from './cybersioInternalClient.js';
 
 const extractErrorMessage = (errorOrBody) =>
     errorOrBody?.response?.data?.error?.message ||
@@ -97,6 +97,101 @@ export const pushCybersioProfileStrict = async ({ username, password, email } = 
         return toFail(response.status, extractErrorMessage(response));
     } catch (error) {
         return toFail(error.status || 503, extractErrorMessage(error));
+    }
+};
+
+const asList = (body) => {
+    if (Array.isArray(body)) return body;
+    if (Array.isArray(body?.data)) return body.data;
+    if (Array.isArray(body?.items)) return body.items;
+    if (Array.isArray(body?.data?.items)) return body.data.items;
+    if (Array.isArray(body?.data?.data)) return body.data.data;
+    return [];
+};
+
+const usernameOfRecord = (row) =>
+    String(row?.username || row?.userName || row?.preferredUsername || '').trim();
+
+const idOfRecord = (row) => row?.id ?? row?.userId ?? row?.user_id ?? '';
+
+/**
+ * Delete the user in the CyberSIO identity service through the public v2 API.
+ *
+ * The signed-in administrator's own access token is forwarded, so the delete
+ * runs on their behalf:
+ *   DELETE {cyberSIO api url}/v2/api/users/{userId}
+ *   Authorization: Bearer {access token}
+ *
+ * The PAM user id is not the CyberSIO user id - the CyberSIO account is
+ * resolved by the user name first.
+ */
+export const deleteCybersioUserByUsername = async ({ username, userBearer = '' } = {}) => {
+    const name = String(username || '').trim();
+    if (!name) {
+        return { ok: true, skipped: true, reason: 'username' };
+    }
+    if (!isCybersioPeerConfigured()) {
+        return { ok: true, skipped: true, reason: 'peer' };
+    }
+    if (!userBearer) {
+        return {
+            ok: false,
+            skipped: true,
+            reason: 'no-token',
+            message: 'No CyberSIO access token on the request - the identity service copy was not deleted',
+        };
+    }
+
+    try {
+        const listRes = await cybersioV2Request({
+            method: 'GET',
+            path: `/v2/api/users?search=${encodeURIComponent(name)}&page=0&limit=50`,
+            userBearer,
+            includeServiceKey: false,
+        });
+        const listStatus = listRes?.status ?? 0;
+        if (listStatus < 200 || listStatus >= 300) {
+            return {
+                ok: false,
+                status: listStatus,
+                message: extractErrorMessage(listRes) || 'Could not look the user up in CyberSIO',
+            };
+        }
+
+        const wanted = name.toLowerCase();
+        const match = asList(listRes?.data).find(
+            (row) => usernameOfRecord(row).toLowerCase() === wanted,
+        );
+        const userId = idOfRecord(match);
+        if (!userId) {
+            return { ok: true, skipped: true, reason: 'not-found' };
+        }
+
+        const deleteRes = await cybersioV2Request({
+            method: 'DELETE',
+            path: `/v2/api/users/${encodeURIComponent(userId)}`,
+            userBearer,
+            includeServiceKey: false,
+        });
+        const deleteStatus = deleteRes?.status ?? 0;
+        if (deleteStatus >= 200 && deleteStatus < 300) {
+            return { ok: true, deleted: true, userId: String(userId) };
+        }
+        if (deleteStatus === 404) {
+            return { ok: true, deleted: false, userId: String(userId), reason: 'not-found' };
+        }
+        return {
+            ok: false,
+            status: deleteStatus,
+            userId: String(userId),
+            message: extractErrorMessage(deleteRes) || 'CyberSIO refused the delete',
+        };
+    } catch (error) {
+        return {
+            ok: false,
+            status: error?.status || 503,
+            message: extractErrorMessage(error) || 'CyberSIO delete failed',
+        };
     }
 };
 

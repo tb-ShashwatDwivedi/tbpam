@@ -8,6 +8,7 @@ import {
 
 import { postApiData, putApiData } from "../../utils/api_new";
 import { PAM_BACKEND_API } from "../../constants/pam_backend_api";
+import { PAM_ACCESS_TIMEZONE } from "../../constants/constants";
 import { validateCreateUserForm } from "../../validations/createUserValidation";
 import { scrollToFirstError } from "../../utils/scroll_to_error";
 
@@ -175,7 +176,7 @@ const CreateUser = ({
     const attributes = {
       "guac-full-name": formValues.name,
       "guac-email-address": formValues.email,
-      timezone: "Indian/Antananarivo",
+      timezone: PAM_ACCESS_TIMEZONE,
       "guac-organization": formValues.organization,
       // "access-window-start": formatAccessWindowForBackend(
       //   loginRestrictions.accessWindowStart
@@ -204,9 +205,13 @@ const CreateUser = ({
     attributes["guac-restrict-hosts-allowed"] = allowedHosts.length > 0 ? allowedHosts.join(",") : "";
     attributes["guac-restrict-hosts-denied"] = deniedHosts.length > 0 ? deniedHosts.join(",") : "";
 
+    const currentUser = userDetails?.user_detail || userDetails || {};
+
     const submitData = {
       username: formValues.username.trim(),
-      disabled: false,
+      /* Keep the current account state - saving an edit must not re-enable a
+         user that was disabled in the identity service. */
+      disabled: editUser ? Boolean(currentUser.disabled) : false,
       lastActive: 1775469955563,
       attributes,
     };
@@ -273,6 +278,7 @@ const CreateUser = ({
             label="Name"
             value={formValues.name}
             required
+            disabled={editUser}
             onChange={(e) => {
               const name = sanitizeLeadingLetterOnly(e.target.value);
               setFormValues({ ...formValues, name });
@@ -294,6 +300,9 @@ const CreateUser = ({
           <span className="text-red-500 text-sm">
             {errors?.['attributes.guac-full-name']}
           </span>
+          {editUser && (
+            <span className="text-xs text-gray-500">Name is managed in CyberSIO and cannot be edited here.</span>
+          )}
 
           <FormInput
             label="Username"
@@ -316,13 +325,14 @@ const CreateUser = ({
             {errors?.['username']}
           </span>
           {editUser && (
-            <span className="text-xs text-gray-500">Username could not be editable!</span>
+            <span className="text-xs text-gray-500">Username is managed in CyberSIO and cannot be edited here.</span>
           )}
 
           <FormInput
             label="Email"
             value={formValues.email}
             required
+            disabled={editUser}
             onChange={(e) =>
               setFormValues({ ...formValues, email: e.target.value })
             }
@@ -330,12 +340,16 @@ const CreateUser = ({
           <span className="text-red-500 text-sm">
             {errors?.['attributes.guac-email-address']}
           </span>
+          {editUser && (
+            <span className="text-xs text-gray-500">Email is managed in CyberSIO and cannot be edited here.</span>
+          )}
 
           <FormInput
             label="Password"
             type="password"
             value={formValues.password}
             required={!editUser}
+            disabled={editUser}
             showPasswordToggle
             showPassword={showPassword}
             onTogglePassword={() =>
@@ -352,6 +366,9 @@ const CreateUser = ({
           <span className="text-red-500 text-sm">
             {errors?.password}
           </span>
+          {editUser && (
+            <span className="text-xs text-gray-500">Password is managed in CyberSIO and cannot be edited here.</span>
+          )}
 
           <FormInput
             label="Organization"

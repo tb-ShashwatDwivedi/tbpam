@@ -34,8 +34,14 @@ export const userValidationSchema = yup.object().shape({
 /** @deprecated Use userValidationSchema — kept for existing imports */
 export const createUserValidationSchema = userValidationSchema;
 
-/** @deprecated Use userValidationSchema — kept for existing imports */
-export const editUserValidationSchema = userValidationSchema;
+/**
+ * Edit mode: name and email are read-only there - they belong to the
+ * identity service - so an empty value must not block the save. PAM cannot
+ * fill in what it is not allowed to edit.
+ */
+export const editUserValidationSchema = yup.object().shape({
+  username: usernameField,
+});
 
 /**
  * Validate create/edit user form with the same rules for both modes.
@@ -46,7 +52,8 @@ export const validateCreateUserForm = async (data, isEdit = false) => {
   const errors = {};
 
   try {
-    await userValidationSchema.validate(data, { abortEarly: false });
+    const schema = isEdit ? editUserValidationSchema : userValidationSchema;
+    await schema.validate(data, { abortEarly: false });
   } catch (error) {
     if (error.inner) {
       error.inner.forEach((err) => {

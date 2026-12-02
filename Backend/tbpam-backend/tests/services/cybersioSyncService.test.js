@@ -1,15 +1,18 @@
 import { jest, describe, it, expect, beforeEach } from '@jest/globals';
 
 const internalRequest = jest.fn();
+const v2Request = jest.fn();
 jest.unstable_mockModule('../../src/services/cybersioInternalClient.js', () => ({
   isCybersioPeerConfigured: () => true,
   cybersioInternalRequest: internalRequest,
+  cybersioV2Request: v2Request,
 }));
 
 const {
   provisionCybersioUserStrict,
   pushCybersioProfileStrict,
   deleteCybersioUserStrict,
+  deleteCybersioUserByUsername,
   syncUserWithCybersio,
 } = await import('../../src/services/cybersioSyncService.js');
 
@@ -115,5 +118,53 @@ describe('cybersioSyncService strict peer calls', () => {
     expect(result.synced).toBe(false);
     expect(internalRequest).toHaveBeenCalledTimes(1);
     expect(internalRequest.mock.calls[0][0].method).toBe('GET');
+  });
+});
+
+describe('cybersioSyncService - delete through the public v2 API', () => {
+  beforeEach(() => {
+    v2Request.mockReset();
+  });
+
+  it('resolves the CyberSIO user id and deletes it with the caller token', async () => {
+    v2Request
+      .mockResolvedValueOnce({ status: 200, data: { data: [{ id: 'iam-7', username: 'alice' }] } })
+      .mockResolvedValueOnce({ status: 204, data: null });
+
+    const result = await deleteCybersioUserByUsername({ username: 'alice', userBearer: 'jwt' });
+
+    expect(result).toMatchObject({ ok: true, deleted: true, userId: 'iam-7' });
+    expect(v2Request.mock.calls[1][0].path).toBe('/v2/api/users/iam-7');
+    expect(v2Request.mock.calls[1][0].userBearer).toBe('jwt');
+    expect(v2Request.mock.calls[1][0].includeServiceKey).toBe(false);
+  });
+
+  it('treats an unknown user as already gone', async () => {
+    v2Request.mockResolvedValue({ status: 200, data: { data: [] } });
+
+    const result = await deleteCybersioUserByUsername({ username: 'alice', userBearer: 'jwt' });
+
+    expect(result.ok).toBe(true);
+    expect(result.reason).toBe('not-found');
+    expect(v2Request).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports the failure when CyberSIO refuses the delete', async () => {
+    v2Request
+      .mockResolvedValueOnce({ status: 200, data: { data: [{ id: 'iam-7', username: 'alice' }] } })
+      .mockResolvedValueOnce({ status: 403, data: { message: 'not allowed' } });
+
+    const result = await deleteCybersioUserByUsername({ username: 'alice', userBearer: 'jwt' });
+
+    expect(result.ok).toBe(false);
+    expect(result.status).toBe(403);
+  });
+
+  it('does not call CyberSIO without an access token', async () => {
+    const result = await deleteCybersioUserByUsername({ username: 'alice' });
+
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBe('no-token');
+    expect(v2Request).not.toHaveBeenCalled();
   });
 });

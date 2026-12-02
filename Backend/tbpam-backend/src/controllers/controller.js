@@ -549,7 +549,11 @@ controller.deleteUserByUsername = async (req, res) => {
 controller.deleteUser = async (req, res) => {
     try {
         const id = req.params.id;
-        const response = await service.deleteUser(id, req.pam_auth_token, req.pam_current_user);
+        /* The user's own CyberSIO access token is forwarded so the identity
+           service copy of the user is deleted as well. */
+        const response = await service.deleteUser(id, req.pam_auth_token, req.pam_current_user, {
+            userBearer: userBearerFromRequest(req),
+        });
         res.status(response.status || 200).json(response);
     } catch (error) {
         res.status(500).json({ message: error.message });
