@@ -14,12 +14,17 @@ await jest.unstable_mockModule('../../src/helpers/apiHelperFunction.js', () => (
   vaultPutHelperFunction: jest.fn(),
   vaultDeleteHelperFunction: jest.fn(),
   vaultPostJsonHelperFunction: jest.fn(),
+  getVaultHttpStatus: jest.fn(),
+  isVaultUnhealthy: jest.fn(),
+  resolvePamTokenInfo: jest.fn(),
   getAuthToken: jest.fn(),
   logLogout: jest.fn(),
 }));
 
 await jest.unstable_mockModule('../../src/config/db.js', () => ({
   query: mockQuery,
+  queryCybersio: jest.fn(),
+  queryReadPrimary: jest.fn(),
 }));
 
 await jest.unstable_mockModule('../../src/services/notificationService.js', () => ({

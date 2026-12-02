@@ -7,7 +7,7 @@ import { PAM_BACKEND_API } from '../../constants/pam_backend_api';
 import {
   buildRequestMapByAssetId,
   getBlockingRequestStatus,
-  VAULT_SSH_WORKBENCH_PARAMS,
+  REQUEST_ACCESS_ASSET_PARAMS,
 } from '../../utils/requestAccessUtils';
 import { AssetStatsCards } from './RequestStatsCards';
 import { RequestAccessHeaderCells } from './RequestAccessHeaderCells';
@@ -28,7 +28,7 @@ const RequestAccess = () => {
     try {
       const [mineRes, assetsRes] = await Promise.all([
         getApiData(PAM_BACKEND_API.ASSET_REQUESTS_MINE(0, 500, '', '', '')),
-        getApiData(PAM_BACKEND_API.WORKBENCH_ASSETS(0, 5000, '', VAULT_SSH_WORKBENCH_PARAMS)),
+        getApiData(PAM_BACKEND_API.WORKBENCH_ASSETS(0, 5000, '', REQUEST_ACCESS_ASSET_PARAMS)),
       ]);
       const requests = Array.isArray(mineRes?.data) ? mineRes.data : [];
       setRequestByAssetId(buildRequestMapByAssetId(requests));
@@ -86,7 +86,7 @@ const RequestAccess = () => {
 
   const useServerPagination = statusFilter === 'all';
 
-  const tableExtraParams = useMemo(() => VAULT_SSH_WORKBENCH_PARAMS, []);
+  const tableExtraParams = useMemo(() => REQUEST_ACCESS_ASSET_PARAMS, []);
 
   const handleRequestAccess = useCallback(async (asset) => {
     const accessStatus = getBlockingRequestStatus(requestByAssetId[String(asset?.identifier)]);

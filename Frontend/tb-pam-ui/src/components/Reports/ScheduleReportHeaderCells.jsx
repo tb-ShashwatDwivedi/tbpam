@@ -1,4 +1,5 @@
 import { Trash2, Edit } from "lucide-react";
+import { formatAccessDateTime } from "../../utils/format_date";
 
 export const ScheduleReportHeaderCells = (
   setReportId,
@@ -51,8 +52,8 @@ export const ScheduleReportHeaderCells = (
       header: "Next Run",
       flex: 1,
       renderCell: (row) => (
-        <span className="whitespace-normal">
-          {row?.row?.next_run || "-"}
+        <span className="whitespace-normal text-xs text-gray-600 dark:text-gray-300 font-mono">
+          {row?.row?.next_run ? formatAccessDateTime(row.row.next_run) : "-"}
         </span>
       ),
     },

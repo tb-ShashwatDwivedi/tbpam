@@ -1,11 +1,13 @@
 import { query } from '../config/db.js';
 import { getSystemAccessFlags } from '../helpers/guacamoleSystemPermission.js';
 import { listConnectionAssets } from './connectionAssetsService.js';
+import { listReadableConnectionIds, userCanReadConnection } from './connectionAccessService.js';
 import {
     getTodayCalendarDateKey,
     normalizeAccessDateRange,
     sqlAccessToday,
     toCalendarDateKey,
+    toCalendarDateString,
 } from '../helpers/assetRequestDateUtils.js';
 import { service } from './service.js';
 
@@ -14,15 +16,85 @@ const VALID_STATUSES = ['hold', 'pending', 'approved', 'rejected'];
 const USER_DELETABLE_STATUSES = ['pending', 'hold', 'rejected'];
 const ASSET_REQUEST_TYPE = 'Asset';
 
+/**
+ * Hand the access window to the UI as plain calendar days ("YYYY-MM-DD").
+ *
+ * The DB columns are DATE; serialising them as instants made the browser
+ * re-read the day in its own timezone and shift it.
+ */
+const withCalendarAccessDates = (row) => {
+    if (!row) return row;
+    return {
+        ...row,
+        start_date: toCalendarDateString(row.start_date),
+        end_date: toCalendarDateString(row.end_date),
+    };
+};
+
 const withEffectiveAssetRequestStatus = (row) => {
-    if (!row || row.status !== 'approved') {
-        return { ...row, effective_status: row?.status ?? null };
+    const dated = withCalendarAccessDates(row);
+    if (!dated || dated.status !== 'approved') {
+        return { ...dated, effective_status: dated?.status ?? null };
     }
-    const endKey = toCalendarDateKey(row.end_date);
+    const endKey = toCalendarDateKey(dated.end_date);
     const todayKey = getTodayCalendarDateKey();
-    const effective_status =
-        endKey && todayKey && endKey < todayKey ? 'expired' : 'approved';
-    return { ...row, effective_status };
+    if (endKey && todayKey && endKey < todayKey) {
+        return { ...dated, effective_status: 'expired' };
+    }
+    // Approved, still inside the window, but the asset permission was removed
+    // from the user afterwards — the grant no longer matches the request.
+    if (dated.permission_revoked === true) {
+        return { ...dated, effective_status: 'revoked' };
+    }
+    return { ...dated, effective_status: 'approved' };
+};
+
+/**
+ * Flag approved requests whose asset permission is no longer granted to the user.
+ *
+ * An administrator can revoke an asset permission directly, which leaves the
+ * request approved while the user has no access at all. Those rows are marked
+ * `permission_revoked` so the UI can show them apart from a live approval and
+ * the user can request the asset again.
+ *
+ * The readable connections are fetched once per user on the page — never once
+ * per request.
+ */
+const markRevokedApprovals = async (rows) => {
+    const list = (rows || []).filter(Boolean);
+    if (!list.length) return list;
+
+    const assetIdsByUser = new Map();
+    list.forEach((row) => {
+        if (row.status !== 'approved') return;
+        const username = String(row.username || '').trim();
+        const assetId = String(row.asset_id ?? '').trim();
+        if (!username || !assetId) return;
+        if (!assetIdsByUser.has(username)) assetIdsByUser.set(username, new Set());
+        assetIdsByUser.get(username).add(assetId);
+    });
+
+    if (!assetIdsByUser.size) return list;
+
+    const readableByUser = new Map();
+    for (const username of assetIdsByUser.keys()) {
+        // An administrator reaches every asset. A missing explicit grant is not
+        // a revoked permission for them.
+        const flags = await getSystemAccessFlags(username);
+        if (flags?.isAdmin || flags?.bypass) continue;
+
+        const readableIds = await listReadableConnectionIds(username);
+        readableByUser.set(username, new Set((readableIds || []).map((id) => String(id))));
+    }
+
+    return list.map((row) => {
+        if (row.status !== 'approved') return row;
+        const username = String(row.username || '').trim();
+        const readable = readableByUser.get(username);
+        if (!readable) return row;
+        if (readable.has(String(row.asset_id ?? '').trim())) return row;
+        return { ...row, permission_revoked: true };
+    });
 };
 
 /** User-facing errors: never show "Guacamole" / "guacadmin" in API responses. */
@@ -240,7 +312,7 @@ assetRequestService.createRequest = async (body, currentUser = {}) => {
         comments: 'Request created',
     });
 
-    return { status: 201, success: true, message: 'Asset request created successfully', data: request };
+    return { status: 201, success: true, message: 'Asset request created successfully', data: withCalendarAccessDates(request) };
 };
 
 assetRequestService.getRequests = async ({ username, status, priority, search = '', page = 0, limit = 10 }) => {
@@ -267,11 +339,13 @@ assetRequestService.getRequests = async ({ username, status, priority, search = 
     const totalRecords = parseInt(countRes.rows[0].count, 10);
     const totalPages = Math.ceil(totalRecords / lim) || 0;
 
+    const rows = await markRevokedApprovals(dataRes.rows);
+
     return {
         status: 200,
         success: true,
         message: 'Asset requests fetched successfully',
-        data: dataRes.rows.map(withEffectiveAssetRequestStatus),
+        data: rows.map(withEffectiveAssetRequestStatus),
         pagination: {
             totalRecords,
             totalPages,
@@ -336,7 +410,8 @@ assetRequestService.getRequestById = async (id) => {
     if (!result.rows.length) {
         return { status: 404, success: false, message: 'Asset request not found' };
     }
-    return { status: 200, success: true, data: result.rows[0] };
+    const [row] = await markRevokedApprovals(result.rows);
+    return { status: 200, success: true, data: withEffectiveAssetRequestStatus(row) };
 };
 
 assetRequestService.updateRequest = async (id, body, currentUser = {}, token) => {
@@ -505,7 +580,7 @@ assetRequestService.updateRequest = async (id, body, currentUser = {}, token) =>
         });
     }
 
-    return { status: 200, success: true, message: 'Asset request updated successfully', data: updated };
+    return { status: 200, success: true, message: 'Asset request updated successfully', data: withCalendarAccessDates(updated) };
 };
 
 assetRequestService.deleteRequest = async (id, currentUser = {}, token) => {
@@ -671,7 +746,7 @@ assetRequestService.changeRequestStatus = async (id, newStatus, currentUser = {}
             status: 200,
             success: true,
             message: `Request is already ${newStatus}`,
-            data: current,
+            data: withCalendarAccessDates(current),
         };
     }
 
@@ -759,7 +834,7 @@ assetRequestService.changeRequestStatus = async (id, newStatus, currentUser = {}
         status: 200,
         success: true,
         message: `Request ${newStatus} successfully`,
-        data: result.rows[0],
+        data: withCalendarAccessDates(result.rows[0]),
     };
 };
 
@@ -901,6 +976,30 @@ assetRequestService.checkAssetAccess = async ({ username, asset_id }) => {
 
     if (activeRequest.rows.length > 0) {
         const match = activeRequest.rows[0];
+
+        // The request is approved and inside its window, but the asset
+        // permission may have been revoked from the user afterwards. Without
+        // the grant the user has no access at all, so this must not report
+        // "allowed" — the user has to be able to request the asset again.
+        const stillGranted = await userCanReadConnection(username, assetId);
+        if (!stillGranted) {
+            return {
+                status: 200,
+                success: true,
+                message:
+                    'Approved request, but the asset permission was removed from this user',
+                data: {
+                    allowed: false,
+                    asset_id: assetId,
+                    source: 'asset_request_permission_missing',
+                    request_id: match.id,
+                    permission_revoked: true,
+                    start_date: toCalendarDateString(match.start_date),
+                    end_date: toCalendarDateString(match.end_date),
+                },
+            };
+        }
+
         return {
             status: 200,
             success: true,
@@ -910,8 +1009,8 @@ assetRequestService.checkAssetAccess = async ({ username, asset_id }) => {
                 asset_id: assetId,
                 source: 'asset_request',
                 request_id: match.id,
-                start_date: match.start_date,
-                end_date: match.end_date,
+                start_date: toCalendarDateString(match.start_date),
+                end_date: toCalendarDateString(match.end_date),
             },
         };
     }
@@ -941,8 +1040,8 @@ assetRequestService.checkAssetAccess = async ({ username, asset_id }) => {
                 asset_id: assetId,
                 source: null,
                 request_id: expired.id,
-                start_date: expired.start_date,
-                end_date: expired.end_date,
+                start_date: toCalendarDateString(expired.start_date),
+                end_date: toCalendarDateString(expired.end_date),
             },
         };
     }
@@ -971,38 +1070,20 @@ assetRequestService.checkAssetAccess = async ({ username, asset_id }) => {
                 asset_id: assetId,
                 source: null,
                 request_id: pending.id,
-                start_date: pending.start_date,
-                end_date: pending.end_date,
+                start_date: toCalendarDateString(pending.start_date),
+                end_date: toCalendarDateString(pending.end_date),
                 request_status: pending.status,
             },
         };
     }
 
-    // Native Guacamole assignment (not via asset-request workflow)
-    const guacResult = await query(
-        `WITH matched_entities AS (
-            SELECT ge.entity_id
-            FROM guacamole_entity ge
-            WHERE ge.name = $1
-              AND ge.type IN ('USER', 'USER_GROUP')
-            UNION
-            SELECT gug.entity_id
-            FROM guacamole_entity ge
-            JOIN guacamole_user gu ON gu.entity_id = ge.entity_id
-            JOIN guacamole_user_group_member ugm ON ugm.member_entity_id = ge.entity_id
-            JOIN guacamole_user_group gug ON gug.user_group_id = ugm.user_group_id
-            WHERE ge.name = $1
-              AND ge.type = 'USER'
-        )
-        SELECT gcp.connection_id::text AS connection_id
-        FROM guacamole_connection_permission gcp
-        WHERE gcp.entity_id IN (SELECT entity_id FROM matched_entities)
-          AND gcp.connection_id::text = $2
-        LIMIT 1`,
-        [username, assetId]
-    );
+    /* Native Guacamole assignment (not via asset-request workflow).
+       Uses the same READ rule as the asset listing, so an asset can never be
+       reported as accessible while it is missing from the user's asset list
+       (leftover owner rows without READ used to trigger exactly that). */
+    const canRead = await userCanReadConnection(username, assetId);
 
-    if (guacResult.rows.length > 0) {
+    if (canRead) {
         return {
             status: 200,
             success: true,

@@ -3,7 +3,7 @@ import {
   statusLabel,
   statusBadgeClass,
   getBlockingRequestStatus,
-  isApprovedAssetAccessExpired,
+  getRequestDisplayStatus,
 } from '../../utils/requestAccessUtils';
 
 export const RequestAccessHeaderCells = (requestByAssetId, onRequestAccess) => [
@@ -43,12 +43,15 @@ export const RequestAccessHeaderCells = (requestByAssetId, onRequestAccess) => [
     header: 'ACCESS STATUS',
     renderCell: ({ row: assetRow }) => {
       const req = requestByAssetId[String(assetRow?.identifier)];
-      const accessStatus = getBlockingRequestStatus(req);
-      const displayStatus =
-        req?.status === 'approved' && isApprovedAssetAccessExpired(req) ? 'expired' : accessStatus;
+      const displayStatus = getRequestDisplayStatus(req);
       return (
         <span
           className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${statusBadgeClass(displayStatus)}`}
+          title={
+            displayStatus === 'revoked'
+              ? 'The asset permission was removed from your account — request access again.'
+              : undefined
+          }
         >
           {statusLabel(displayStatus)}
         </span>
@@ -60,7 +63,8 @@ export const RequestAccessHeaderCells = (requestByAssetId, onRequestAccess) => [
     header: 'ACTION',
     renderCell: ({ row: assetRow }) => {
       if (!assetRow) return null;
-      const accessStatus = getBlockingRequestStatus(requestByAssetId[String(assetRow?.identifier)]);
+      const req = requestByAssetId[String(assetRow?.identifier)];
+      const accessStatus = getBlockingRequestStatus(req);
       const canRequest = !accessStatus;
       const requestLabel =
         accessStatus === 'approved'
@@ -72,6 +76,11 @@ export const RequestAccessHeaderCells = (requestByAssetId, onRequestAccess) => [
         <button
           type="button"
           disabled={!canRequest}
+          title={
+            req?.effective_status === 'revoked'
+              ? 'The asset permission was removed from your account — request access again.'
+              : undefined
+          }
           onClick={(e) => {
             e.stopPropagation();
             onRequestAccess({

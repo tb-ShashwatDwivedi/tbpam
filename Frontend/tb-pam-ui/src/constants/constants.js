@@ -28,6 +28,18 @@ export const DEFAULT_REDIRECT = {
     [ROLE.AUDITOR]: "/pam/activity/logs",
 }
 
+/**
+ * Calendar timezone used for every day-granularity window in TBPAM
+ * (asset access requests, user account validity).
+ *
+ * It must match the timezone the backend runs in (PAM_ACCESS_TIMEZONE, the
+ * Guacamole container and the Postgres session). Guacamole interprets
+ * "valid-from" / "valid-until" in the *user's* timezone, so a user whose
+ * timezone differs from the calendar timezone resolves those days one day
+ * early or late.
+ */
+export const PAM_ACCESS_TIMEZONE = "Asia/Kolkata"
+
 
 /** Bypass shared Sidebar CyberSIO role gate; nav is already filtered by Guacamole perms */
 export const SIDEBAR_USER_ROLE = [ROLE.SUPER_ADMIN];

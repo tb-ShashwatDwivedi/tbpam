@@ -3,6 +3,18 @@ import { WorkBenchAssetsHeaderCells } from "./WorkBenchAssetsHeaderCells";
 import { useState } from "react";
 import { PAM_BACKEND_API } from "../../constants/pam_backend_api";
 
+/**
+ * Asset Connections must list every asset the signed-in user is permitted to
+ * access — not just the ones sitting at the top level of the connection tree.
+ *
+ * The legacy /tree proxy only returned the root children of the Guacamole
+ * tree, so any asset an administrator had placed inside a connection group
+ * (or granted through a group) never reached this page. The DB-backed listing
+ * is flat and permission-aware: it matches assets with a Guacamole READ grant
+ * for the user directly or through one of their groups.
+ */
+const USER_SCOPED_ASSET_PARAMS = { user_scoped: true };
+
 const WorkBenchAssets = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const accessToken = localStorage.getItem("pam_token");
@@ -28,8 +40,9 @@ const WorkBenchAssets = () => {
         </div>
       </div>
       <Table
-        apiEndpoint={PAM_BACKEND_API.WORKBENCHASSET}
+        apiEndpoint={PAM_BACKEND_API.WORKBENCH}
         responseDataKey="childConnections"
+        extraParams={USER_SCOPED_ASSET_PARAMS}
         showColumnSelector={false}
         max={10}
         pagination={true}

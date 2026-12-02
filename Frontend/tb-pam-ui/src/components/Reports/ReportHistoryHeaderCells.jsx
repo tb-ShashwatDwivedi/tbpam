@@ -1,3 +1,5 @@
+import { formatAccessDateTime } from "../../utils/format_date";
+
 export const ReportHistoryHeaderCells = (onDownload) => {
     return [
         {
@@ -46,47 +48,47 @@ export const ReportHistoryHeaderCells = (onDownload) => {
             flex: 1,
             renderCell: (row) => {
                 const date = row?.row?.created_at;
-              
+
                 return (
-                  <span className="text-xs text-gray-500 dark:text-gray-400 font-mono whitespace-nowrap">
-                    {date
-                      ? new Date(date).toISOString()
-                      : "-"}
-                  </span>
+                    <span className="text-xs text-gray-500 dark:text-gray-400 font-mono whitespace-nowrap">
+                        {date
+                            ? formatAccessDateTime(date)
+                            : "-"}
+                    </span>
                 );
-              }
+            }
         },
-        
+
         {
             key: "sent_to",
             header: "Sent To",
             flex: 1,
             renderCell: (row) => {
-              let recipients = row?.row?.sent_to;
-          
-              console.log("RAW:", recipients);
-          
-              // Normalize data
-              if (typeof recipients === "string") {
-                recipients = [recipients];
-              }
-          
-              if (!Array.isArray(recipients)) {
-                recipients = [];
-              }
-          
-              return (
-                <span className="whitespace-normal">
-                  {recipients.length > 0
-                    ? recipients.slice(0, 2).join(", ") +
-                      (recipients.length > 2
-                        ? ` +${recipients.length - 2} more`
-                        : "")
-                    : "-"}
-                </span>
-              );
+                let recipients = row?.row?.sent_to;
+
+                console.log("RAW:", recipients);
+
+                // Normalize data
+                if (typeof recipients === "string") {
+                    recipients = [recipients];
+                }
+
+                if (!Array.isArray(recipients)) {
+                    recipients = [];
+                }
+
+                return (
+                    <span className="whitespace-normal">
+                        {recipients.length > 0
+                            ? recipients.slice(0, 2).join(", ") +
+                            (recipients.length > 2
+                                ? ` +${recipients.length - 2} more`
+                                : "")
+                            : "-"}
+                    </span>
+                );
             },
-          },
+        },
         // {
         //     key: "records",
         //     header: "Records",
@@ -106,10 +108,10 @@ export const ReportHistoryHeaderCells = (onDownload) => {
                 return (
                     <span
                         className={`text-xs font-medium px-2 py-0.5 rounded ${status === "success" || status === "completed"
-                                ? "bg-green-100 text-green-600"
-                                : status === "failed"
-                                    ? "bg-red-100 text-red-500"
-                                    : "bg-gray-100 text-gray-500"
+                            ? "bg-green-100 text-green-600"
+                            : status === "failed"
+                                ? "bg-red-100 text-red-500"
+                                : "bg-gray-100 text-gray-500"
                             }`}
                     >
                         {status || "-"}

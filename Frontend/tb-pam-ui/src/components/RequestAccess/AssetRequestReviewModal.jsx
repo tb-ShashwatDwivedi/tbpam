@@ -9,6 +9,7 @@ import {
   statusBadgeClass,
   formatRequestDate,
   formatRequestDateTime,
+  getRequestDisplayStatus,
 } from '../../utils/requestAccessUtils';
 
 const DetailRow = ({ label, value }) => (
@@ -95,11 +96,17 @@ const AssetRequestReviewModal = ({
     >
       <div className="space-y-5 -mt-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${statusBadgeClass(request.status)}`}>
-            {statusLabel(request.status)}
+          <span className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${statusBadgeClass(getRequestDisplayStatus(request))}`}>
+            {statusLabel(getRequestDisplayStatus(request))}
           </span>
           <span className="text-xs text-gray-500 dark:text-gray-400 capitalize">Priority: {request.priority}</span>
         </div>
+        {request?.effective_status === 'revoked' && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+            The asset permission was removed from {request.username}&apos;s account after this request
+            was approved — the user has no access to this asset any more and can request it again.
+          </div>
+        )}
         <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/40 p-4 space-y-3">
           <DetailRow label="Asset" value={`${request.asset_name} (ID: ${request.asset_id})`} />
           <DetailRow label="Requested by" value={request.username} />

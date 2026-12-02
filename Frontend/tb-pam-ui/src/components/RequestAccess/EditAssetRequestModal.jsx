@@ -8,8 +8,7 @@ import {
   getTodayDateInputMin,
   toDateInputValue,
   validateRequestAccessDates,
-  dateInputToStartISO,
-  dateInputToEndISO,
+  toApiCalendarDate,
 } from '../../utils/requestAccessUtils';
 
 const PRIORITY_OPTIONS = [
@@ -75,8 +74,8 @@ const EditAssetRequestModal = ({ isOpen, onClose, request, onSuccess }) => {
         asset_id: String(request.asset_id),
         asset_name: request.asset_name,
         description: formData.description.trim(),
-        start_date: dateInputToStartISO(formData.start_date),
-        end_date: dateInputToEndISO(formData.end_date),
+        start_date: toApiCalendarDate(formData.start_date),
+        end_date: toApiCalendarDate(formData.end_date),
         priority: formData.priority,
         status: nextStatus,
         type: request.type || 'Asset',

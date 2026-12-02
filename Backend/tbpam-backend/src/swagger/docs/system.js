@@ -390,9 +390,22 @@ export const systemSwaggerDocs = {
       get: {
         tags: ['System'],
         summary: 'List workbench assets',
-        description: 'Backend-backed asset listing used by the workbench UI.',
+        description:
+          'Backend-backed asset listing used by the workbench UI. With `user_scoped=true` the listing is limited to the connections the signed-in user may read (a Guacamole READ grant on the user or on one of their groups); holders of the ADMINISTER system permission keep the full listing.',
         security: tbpamTokenSecurity,
-        parameters: [pageQuery, limitQuery, searchQuery],
+        parameters: [
+          pageQuery,
+          limitQuery,
+          searchQuery,
+          openApiQueryParameter('protocol', 'Filter by connection protocol.'),
+          openApiQueryParameter('auth_mode', 'Filter by auth mode (static, domain, vault).'),
+          openApiQueryParameter('eligibility', 'Filter by eligibility such as `ssh_or_vault`.'),
+          openApiQueryParameter(
+            'user_scoped',
+            'When `true` or `1`, return only the assets the current user is permitted to access.',
+            { type: 'string', enum: ['true', '1'] },
+          ),
+        ],
         responses: {
           200: openApiJsonResponse(
             'Workbench assets fetched successfully',

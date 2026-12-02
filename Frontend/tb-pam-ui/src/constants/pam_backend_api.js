@@ -118,6 +118,10 @@ export const PAM_BACKEND_API = {
     WORKBENCHASSET: `/v1/tbpam/tree`,
     WORKBENCH: `/v1/tbpam/workbench/assets`,
     USER_PERMISSIONS: (user) => `/v1/tbpam/users/permission/${encodePathSegment(user)}`,
+    /* Connection-group grants travel through the same endpoint - the backend
+       forwards both patch shapes to Guacamole's /users/{user}/permissions. */
+    USER_CONNECTION_GROUP_PERMISSIONS: (user) =>
+        `/v1/tbpam/users/permission/${encodePathSegment(user)}`,
     USER_SYSTEM_PERMISSIONS: (user) =>
         `/v1/tbpam/users/${encodePathSegment(user)}/permissions`,
     USER_GROUPS: (user) => `/v1/tbpam/users/groups/${encodePathSegment(user)}`,

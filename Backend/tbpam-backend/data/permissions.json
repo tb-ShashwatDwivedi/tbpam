@@ -1630,16 +1630,6 @@
       "resource_code": "users",
       "resource": "users",
       "resource_name": "users",
-      "action_code": "create",
-      "description": "tbpam.users.create",
-      "is_enabled": true,
-      "product_name": "tbPAM"
-    },
-    {
-      "product_code": "tbpam",
-      "resource_code": "users",
-      "resource": "users",
-      "resource_name": "users",
       "action_code": "delete",
       "description": "tbpam.users.delete",
       "is_enabled": true,

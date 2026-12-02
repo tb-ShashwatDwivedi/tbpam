@@ -335,10 +335,10 @@ CREATE TABLE IF NOT EXISTS report_schedules (
     data_source   VARCHAR(100),                         -- the table/source queried
     date_range    VARCHAR(50),                          -- e.g. last_7_days
     status        VARCHAR(20)  NOT NULL DEFAULT 'active', -- active | paused
-    next_run      TIMESTAMP,
+    next_run      TIMESTAMPTZ,
     created_by    VARCHAR(100),
-    created_at    TIMESTAMP    NOT NULL DEFAULT NOW(),
-    updated_at    TIMESTAMP    NOT NULL DEFAULT NOW()
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 -- On-demand and scheduled report run history
@@ -355,7 +355,7 @@ CREATE TABLE IF NOT EXISTS report_history (
     row_count     INTEGER      NOT NULL DEFAULT 0,
     generated_by  VARCHAR(100),
     schedule_id   INTEGER REFERENCES report_schedules(id) ON DELETE SET NULL,
-    created_at    TIMESTAMP    NOT NULL DEFAULT NOW()
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );`
     ,
     `CREATE INDEX IF NOT EXISTS idx_report_schedules_status_next_run ON report_schedules(status, next_run);`,
@@ -1119,10 +1119,10 @@ const migrations = [
     data_source   VARCHAR(100),                         -- the table/source queried
     date_range    VARCHAR(50),                          -- e.g. last_7_days
     status        VARCHAR(20)  NOT NULL DEFAULT 'active', -- active | paused
-    next_run      TIMESTAMP,
+    next_run      TIMESTAMPTZ,
     created_by    VARCHAR(100),
-    created_at    TIMESTAMP    NOT NULL DEFAULT NOW(),
-    updated_at    TIMESTAMP    NOT NULL DEFAULT NOW()
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );`,
     `CREATE TABLE IF NOT EXISTS report_history (
     id            SERIAL PRIMARY KEY,
@@ -1137,7 +1137,7 @@ const migrations = [
     row_count     INTEGER      NOT NULL DEFAULT 0,
     generated_by  VARCHAR(100),
     schedule_id   INTEGER REFERENCES report_schedules(id) ON DELETE SET NULL,
-    created_at    TIMESTAMP    NOT NULL DEFAULT NOW()
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );`,
     `CREATE TABLE IF NOT EXISTS script_manager (
     id SERIAL PRIMARY KEY,
@@ -1364,11 +1364,43 @@ const migrations = [
        ALTER COLUMN end_date TYPE DATE
        USING (CASE WHEN end_date IS NULL THEN NULL ELSE (end_date AT TIME ZONE 'Asia/Kolkata')::date END);`,
 
+    // User account validity ("valid-from" / "valid-until") is a calendar-day
+    // window that Guacamole resolves in the *user's* timezone. Users created
+    // before the timezone fix carry Indian/Antananarivo (+03:00) while the
+    // calendar timezone is Asia/Kolkata (+05:30), which resolved those days one
+    // day early. Move them onto the calendar timezone.
+    `DO $$
+     BEGIN
+         IF to_regclass('public.guacamole_user') IS NOT NULL THEN
+             UPDATE guacamole_user
+                SET timezone = 'Asia/Kolkata'
+              WHERE timezone = 'Indian/Antananarivo';
+         END IF;
+     END $$;`,
+
     `ALTER TABLE script_execution
        ALTER COLUMN executed_at TYPE TIMESTAMPTZ
        USING executed_at AT TIME ZONE 'Asia/Kolkata'`,
     `ALTER TABLE script_execution
        ALTER COLUMN executed_at SET DEFAULT NOW()`,
+
+    // Report schedule/history timestamps were "timestamp without time zone".
+    // node-pg always writes the UTC wall clock into such a column, but reads it
+    // back as local time — so the same value meant two different moments and
+    // the "next run" shown to the user did not match the configured run time.
+    // The stored values are UTC wall clocks, so they become true instants as-is.
+    `ALTER TABLE report_schedules
+       ALTER COLUMN next_run TYPE TIMESTAMPTZ
+       USING (CASE WHEN next_run IS NULL THEN NULL ELSE (next_run AT TIME ZONE 'UTC') END);`,
+    `ALTER TABLE report_schedules
+       ALTER COLUMN created_at TYPE TIMESTAMPTZ
+       USING (CASE WHEN created_at IS NULL THEN NULL ELSE (created_at AT TIME ZONE 'UTC') END);`,
+    `ALTER TABLE report_schedules
+       ALTER COLUMN updated_at TYPE TIMESTAMPTZ
+       USING (CASE WHEN updated_at IS NULL THEN NULL ELSE (updated_at AT TIME ZONE 'UTC') END);`,
+    `ALTER TABLE report_history
+       ALTER COLUMN created_at TYPE TIMESTAMPTZ
+       USING (CASE WHEN created_at IS NULL THEN NULL ELSE (created_at AT TIME ZONE 'UTC') END);`,
 
     `ALTER TABLE script_manager
        ALTER COLUMN created_at TYPE TIMESTAMPTZ

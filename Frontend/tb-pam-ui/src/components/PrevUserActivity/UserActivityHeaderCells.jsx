@@ -14,6 +14,11 @@ const actionBadgeClass = (action = "") => {
   return "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300";
 };
 
+const cleanTarget = (target) => {
+  if (target === null || target === undefined) return "";
+  return String(target).replace(/^\s*user\s*id\s*:\s*/i, "").trim();
+};
+
 const formatActionLabel = (action) =>
   action ? String(action).replace(/_/g, " ") : "—";
 
@@ -46,11 +51,14 @@ export const UserActivityHeaderCells = (onView) => {
       key: "target",
       header: "Target",
       flex: 1.5,
-      renderCell: (params) => (
-        <span className="truncate block max-w-xs" title={params?.row?.context?.target}>
-          {params?.row?.context?.target || "—"}
-        </span>
-      ),
+      renderCell: (params) => {
+        const target = cleanTarget(params?.row?.context?.target);
+        return (
+          <span className="truncate block max-w-xs" title={target}>
+            {target || "—"}
+          </span>
+        );
+      },
     },
     {
       key: "created_at",
