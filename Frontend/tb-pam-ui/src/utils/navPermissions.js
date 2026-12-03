@@ -10,6 +10,18 @@ export const ADMINISTER_KEYS = [
   'tbpam.administer.administrator',
 ];
 
+/**
+ * Workbench request pages are end-user/requestor flows and must NOT be
+ * implicitly granted by tbpam.administer alone; they require their explicit
+ * tbpam.*.read permission.
+ */
+export const WORKBENCH_REQUEST_ROUTES = new Set([
+  '/pam/request-access',
+  '/pam/asset-requests/my-requests',
+  '/pam/command-request',
+  '/pam/command-asset-requests',
+]);
+
 /** Audit pages are also granted by the AUDIT system permission. */
 export const AUDIT_KEYS = ['tbpam.super.audit'];
 
@@ -126,11 +138,11 @@ const pamKeyVariants = (key) => {
   return keys;
 };
 
-export const hasRequiredPermission = (permissions, required) => {
+export const hasRequiredPermission = (permissions, required, { allowAdminister = true } = {}) => {
   if (required == null) return true;
   const have = permissionSet(permissions);
-  // administer is a superuser grant — it implies every page.
-  if (ADMINISTER_KEYS.some((key) => have.has(key))) return true;
+  // administer is a superuser grant â€” it implies every page except explicit-only workbench request routes.
+  if (allowAdminister && ADMINISTER_KEYS.some((key) => have.has(key))) return true;
   const needed = Array.isArray(required) ? required : [required];
   return needed.some((permission) => pamKeyVariants(permission).some((variant) => have.has(variant)));
 };
@@ -141,7 +153,9 @@ export const canAccessRoute = (path, permissions) => {
   const needed = AUDIT_ROUTE_PERMISSIONS.has(path)
     ? [required, ...AUDIT_KEYS]
     : required;
-  return hasRequiredPermission(permissions, needed);
+  return hasRequiredPermission(permissions, needed, {
+    allowAdminister: !WORKBENCH_REQUEST_ROUTES.has(path),
+  });
 };
 
 export const filterNavItems = (items, permissions) => {
@@ -232,7 +246,19 @@ export const assertNavPermissionFilter = () => {
     if (!canAccessRoute('/pam/profile', [key])) throw new Error(`${key} should grant profiles`);
     if (!canAccessRoute('/pam/audit/logs', [key])) throw new Error(`${key} should grant audit logs`);
   }
+  /* administer alone must NOT open or show the 4 workbench request modules. */
+  for (const reqRoute of WORKBENCH_REQUEST_ROUTES) {
+    if (canAccessRoute(reqRoute, [ADMINISTER_KEYS[0]])) {
+      throw new Error(`administer alone should not grant ${reqRoute}`);
+    }
+  }
+  if (!canAccessRoute('/pam/request-access', [ADMINISTER_KEYS[0], 'tbpam.request_access.read'])) {
+    throw new Error('explicit request_access.read with administer should grant /pam/request-access');
+  }
   const administered = filterNavigationTree([ADMINISTER_KEYS[0]], main, workbench);
+  if (administered.some((item) => item.name === 'Request Access')) {
+    throw new Error('administer alone should not see Request Access in navigation');
+  }
   const administeredNames = administered.map((item) => item.name);
   for (const item of main) {
     if (!administeredNames.includes(item.name)) {
