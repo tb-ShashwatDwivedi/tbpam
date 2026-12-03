@@ -1,0 +1,183 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied.  See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+/* ─── Transfer item ──────────────────────────────────────────────────────── */
+
+.sra-transfer-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    transition: background 0.12s ease;
+    cursor: default;
+}
+
+.sra-transfer-item:last-child {
+    border-bottom: none;
+}
+
+.sra-transfer-item:hover {
+    background: rgba(74, 144, 217, 0.06);
+}
+
+/* ─── File icon ──────────────────────────────────────────────────────────── */
+
+.sra-transfer-file-icon {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
+    background: rgba(74, 144, 217, 0.12);
+    color: #4a90d9;
+}
+
+.sra-transfer-item.sra-transfer-done .sra-transfer-file-icon {
+    background: rgba(46, 204, 113, 0.12);
+    color: #2ecc71;
+}
+
+.sra-transfer-item.sra-transfer-error .sra-transfer-file-icon {
+    background: rgba(231, 76, 60, 0.12);
+    color: #e74c3c;
+}
+
+/* ─── Transfer details ───────────────────────────────────────────────────── */
+
+.sra-transfer-details {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.sra-transfer-name {
+    font-size: 12px;
+    font-weight: 500;
+    color: #c8dff0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-bottom: 5px;
+    font-family: 'SF Mono', 'Fira Code', 'Courier New', monospace;
+}
+
+.sra-transfer-item.sra-transfer-done .sra-transfer-name {
+    color: #a0c8a0;
+}
+
+.sra-transfer-item.sra-transfer-error .sra-transfer-name {
+    color: #e89090;
+}
+
+/* ─── Progress bar ───────────────────────────────────────────────────────── */
+
+.sra-transfer-progress-track {
+    height: 3px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 2px;
+    overflow: hidden;
+    position: relative;
+}
+
+@keyframes sra-progress-shimmer {
+    0%   { background-position: -200px 0; }
+    100% { background-position: 200px 0; }
+}
+
+.sra-transfer-progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #2a7ac4 0%, #4a90d9 50%, #6aaee8 100%);
+    background-size: 400px 100%;
+    border-radius: 2px;
+    transition: width 0.3s ease;
+    min-width: 4px;
+    animation: sra-progress-shimmer 2s linear infinite;
+}
+
+.sra-transfer-item.sra-transfer-done .sra-transfer-progress-fill {
+    background: #2ecc71;
+    animation: none;
+}
+
+/* ─── Error message ──────────────────────────────────────────────────────── */
+
+.sra-transfer-error-msg {
+    font-size: 11px;
+    color: #e87070;
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ─── Meta column (size + badge) ─────────────────────────────────────────── */
+
+.sra-transfer-meta {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    min-width: 72px;
+}
+
+.sra-transfer-size {
+    font-size: 11px;
+    color: #5a7a9a;
+    white-space: nowrap;
+}
+
+/* ─── Status badges ──────────────────────────────────────────────────────── */
+
+.sra-transfer-status-badge {
+    display: inline-flex;
+    align-items: center;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    padding: 2px 7px;
+    border-radius: 10px;
+    white-space: nowrap;
+    cursor: default;
+}
+
+.sra-badge-active {
+    background: rgba(74, 144, 217, 0.15);
+    color: #6aaee8;
+    border: 1px solid rgba(74, 144, 217, 0.3);
+}
+
+.sra-badge-done {
+    background: rgba(46, 204, 113, 0.12);
+    color: #2ecc71;
+    border: 1px solid rgba(46, 204, 113, 0.3);
+    cursor: pointer;
+}
+
+.sra-badge-done:hover {
+    background: rgba(46, 204, 113, 0.22);
+}
+
+.sra-badge-error {
+    background: rgba(231, 76, 60, 0.12);
+    color: #e74c3c;
+    border: 1px solid rgba(231, 76, 60, 0.3);
+}

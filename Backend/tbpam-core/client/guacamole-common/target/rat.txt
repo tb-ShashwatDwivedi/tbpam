@@ -1,0 +1,90 @@
+
+*****************************************************
+Summary
+-------
+Generated at: 2026-11-27T12:13:20+05:30
+
+Notes: 0
+Binaries: 0
+Archives: 0
+Standards: 64
+
+Apache Licensed: 64
+Generated Documents: 0
+
+JavaDocs are generated, thus a license header is optional.
+Generated files do not require license headers.
+
+0 Unknown Licenses
+
+*****************************************************
+  Files with Apache License headers will be marked AL
+  Binary files (which do not require any license headers) will be marked B
+  Compressed archives will be marked A
+  Notices, licenses etc. will be marked N
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/test/java/org/apache/guacamole/io/ReaderGuacamoleReaderTest.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/test/java/org/apache/guacamole/protocol/FilteredGuacamoleReaderTest.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/test/java/org/apache/guacamole/protocol/GuacamoleProtocolVersionTest.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/test/java/org/apache/guacamole/protocol/GuacamoleStatusTest.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/test/java/org/apache/guacamole/protocol/GuacamoleParserTest.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/test/java/org/apache/guacamole/protocol/GuacamoleInstructionTest.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/test/java/org/apache/guacamole/protocol/FilteredGuacamoleWriterTest.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/GuacamoleUpstreamTimeoutException.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/GuacamoleServerException.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/io/package-info.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/io/ReaderGuacamoleReader.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/io/WriterGuacamoleWriter.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/io/GuacamoleWriter.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/io/GuacamoleReader.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/GuacamoleSessionConflictException.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/GuacamoleException.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/servlet/GuacamoleHTTPTunnelServlet.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/servlet/GuacamoleHTTPTunnelMap.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/servlet/package-info.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/servlet/GuacamoleHTTPTunnel.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/GuacamoleSecurityException.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/package-info.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/protocol/FilteredGuacamoleWriter.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/protocol/GuacamoleProtocolVersion.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/protocol/GuacamoleParser.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/protocol/GuacamoleStatus.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/protocol/FilteredGuacamoleReader.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/protocol/package-info.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/protocol/GuacamoleInstruction.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/protocol/GuacamoleFilter.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/protocol/FilteredGuacamoleSocket.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/protocol/GuacamoleProtocolCapability.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/protocol/ConfiguredGuacamoleSocket.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/protocol/GuacamoleConfiguration.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/protocol/FailoverGuacamoleSocket.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/protocol/GuacamoleClientInformation.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/GuacamoleResourceNotFoundException.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/GuacamoleClientException.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/GuacamoleUpstreamUnavailableException.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/net/AbstractGuacamoleTunnel.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/net/package-info.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/net/GuacamoleTunnel.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/net/SimpleGuacamoleTunnel.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/net/SSLGuacamoleSocket.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/net/DelegatingGuacamoleTunnel.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/net/GuacamoleSocket.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/net/InetGuacamoleSocket.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/net/DelegatingGuacamoleSocket.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/GuacamoleClientTooManyException.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/GuacamoleSessionClosedException.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/GuacamoleUpstreamNotFoundException.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/GuacamoleClientOverrunException.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/GuacamoleSessionTimeoutException.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/GuacamoleConnectionClosedException.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/GuacamoleUnsupportedException.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/GuacamoleUpstreamException.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/GuacamoleUnauthorizedException.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/GuacamoleResourceClosedException.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/GuacamoleClientTimeoutException.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/GuacamoleServerBusyException.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/websocket/GuacamoleWebSocketTunnelEndpoint.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/GuacamoleClientBadTypeException.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/main/java/org/apache/guacamole/GuacamoleResourceConflictException.java
+  AL    /Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/pom.xml
+ 
+*****************************************************

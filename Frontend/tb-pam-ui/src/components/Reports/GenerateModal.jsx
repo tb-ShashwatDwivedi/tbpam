@@ -67,7 +67,7 @@ const GenerateModal = ({ isOpen, onClose, reportType, onGenerate }) => {
       format,
       dateRange,
       table: resolvedTable,
-      emailDistribution,
+      emailDistribution: filled,
       emailOnly,
       sendEmail: emailOnly,
     };
