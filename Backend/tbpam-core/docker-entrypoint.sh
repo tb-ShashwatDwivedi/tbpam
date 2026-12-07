@@ -9,10 +9,7 @@ LOG_FILE="/var/log/tbpam-docker.log"
 mkdir -p "$(dirname "$LOG_FILE")"
 exec > >(tee -a "$LOG_FILE") 2>&1
 
-# ← NEW: Timezone — honor TZ from environment; default to IST.
-# The compose file sets TZ=Asia/Kolkata; this block makes the container
-# honor it even if that env var is ever unset, and syncs /etc/localtime
-# so the JVM and Tomcat (not just shell `date`) report IST.
+# Timezone — honor TZ from environment; default to IST.
 : "${TZ:=Asia/Kolkata}"
 export TZ
 if [ -e "/usr/share/zoneinfo/$TZ" ]; then
@@ -122,14 +119,9 @@ setup_jdbc_driver() {
     error_exit "No valid PostgreSQL JDBC driver (need regular file >= ${POSTGRESQL_JDBC_MIN_BYTES} bytes). Place postgresql.jar in config/guacamole/lib/ on the host or rebuild the image with network access."
 }
 
-# ← NEW: Load externally-provided, environment-specific guacamole.properties.
+# Load externally-provided, environment-specific guacamole.properties.
 # Source: single-file :ro bind mount at /opt/tbpam-config/guacamole.properties
 # Dest:   /etc/guacamole/guacamole.properties (normal overlay file — sed-safe)
-#
-# Why this exists: the previous design bind-mounted the file directly onto
-# /etc/guacamole/guacamole.properties. `sed -i` performs rename(2) over the
-# target, which the kernel refuses for a bind-mount point (EBUSY). Copying
-# from a staging path restores a normal file that sed can rewrite.
 load_guacamole_properties() {
     local stage="/opt/tbpam-config/guacamole.properties"
     local target="/etc/guacamole/guacamole.properties"
@@ -149,19 +141,19 @@ load_guacamole_properties() {
     fi
 }
 
-# Update ONLY database settings in guacamole.properties
+# Update ONLY database settings and vault-broker URLs in guacamole.properties.
+# NOTE: extension-priority is intentionally NOT touched — the host file is authoritative.
 update_guacamole_config() {
     info "Updating database settings in Guacamole configuration..."
     local config_file="/etc/guacamole/guacamole.properties"
 
-    # Check if config file exists
     if [ ! -f "$config_file" ]; then
         warn "Guacamole configuration file not found: $config_file"
         info "Creating default guacamole.properties..."
         cat > "$config_file" << 'EOF'
 guacd-hostname: localhost
 guacd-port: 4822
-extension-priority: postgresql
+extension-priority: *
 postgresql-hostname: localhost
 postgresql-port: 5432
 postgresql-database: tbpam
@@ -170,10 +162,8 @@ postgresql-password: Admin@123
 EOF
         ok "Created default guacamole.properties"
     else
-        # Backup the current config
         cp "$config_file" "${config_file}.bak.$(date +%s)"
 
-        # ONLY update PostgreSQL settings (preserve everything else)
         sed -i "s/^postgresql-hostname:.*/postgresql-hostname: $DB_HOST/" "$config_file"
         sed -i "s/^postgresql-port:.*/postgresql-port: $DB_PORT/" "$config_file"
         sed -i "s/^postgresql-database:.*/postgresql-database: $DB_NAME/" "$config_file"
@@ -190,17 +180,9 @@ EOF
             ok "Vault broker URLs → ${broker_base}"
         fi
 
-        # If extension-priority exists, update it, otherwise add it
-        #if grep -q "^extension-priority:" "$config_file"; then
-            #sed -i "s/^extension-priority:.*/extension-priority: postgresql/" "$config_file"
-        #else
-            #echo "extension-priority: postgresql" >> "$config_file"
-        #fi
-
-        #ok "Database settings updated in guacamole.properties"
+        ok "Database settings updated in guacamole.properties"
     fi
 
-    # Show what was updated (hide password)
     info "Current database configuration:"
     grep -E "^postgresql-hostname|^postgresql-port|^postgresql-database|^postgresql-username" "$config_file" | grep -v password || echo "No database settings found"
 }
@@ -229,7 +211,6 @@ init_database() {
         ok "Schema already exists"
     fi
 }
-
 
 # Trust vault-broker HTTPS certificate (self-signed / internal CA)
 setup_vault_broker_ssl() {
@@ -326,7 +307,6 @@ health_check() {
         warn "Tomcat is not running"
     fi
 
-    # Check HTTPS
     if curl -k -s -o /dev/null -w "%{http_code}" "https://localhost:$HTTPS_PORT/tbPAM" 2>/dev/null | grep -q "200\|302"; then
         ok "tbPAM application is accessible via HTTPS"
     elif curl -s -o /dev/null -w "%{http_code}" "http://localhost:$HTTP_PORT/tbPAM" | grep -q "200\|302"; then
@@ -362,7 +342,6 @@ show_summary() {
 main() {
     setup_jdbc_driver
 
-    # Wait for database
     info "Waiting for PostgreSQL at $DB_HOST:$DB_PORT..."
     local retries=30
     while [ $retries -gt 0 ]; do
@@ -377,7 +356,7 @@ main() {
         error_exit "Could not connect to PostgreSQL"
     fi
 
-    load_guacamole_properties          # ← NEW: stage → /etc/guacamole/ before sed
+    load_guacamole_properties
     update_guacamole_config
     setup_vault_broker_ssl
     init_database
