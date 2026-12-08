@@ -2177,14 +2177,36 @@ service.connections = async ({ token, page = 0, limit = 10, search = '' }) => {
         searchable: ['name', 'identifier', 'protocol']
     });
 
-    const connectionIds = paginatedConnections.data
-        .map((item) => Number(item?.identifier))
-        .filter(Number.isInteger);
-
     const ipByConnectionId = new Map();
 
-    if (connectionIds.length > 0) {
-        const connectionIpResult = await query(script.GET_CONNECTION_IPS_BY_IDS, [connectionIds]);
+    // Fetch connection parameters from Guacamole (same source as Edit Asset) so ip always matches parameters.hostname
+    await Promise.all(
+        paginatedConnections.data.map(async (item) => {
+            const id = String(item?.identifier || '').trim();
+            if (!id) return;
+            try {
+                const paramsRes = await getHelperFunction({
+                    url: BACKEND_API.CONNECTION_ID_PARAMETERS(id),
+                    token,
+                });
+                if (paramsRes?.status === 200) {
+                    const hostname = String(paramsRes?.data?.hostname || '').trim();
+                    if (hostname) ipByConnectionId.set(id, hostname);
+                }
+            } catch {
+                // Fall back to DB lookup below if Guacamole parameters call fails
+            }
+        })
+    );
+
+    const missingIds = paginatedConnections.data
+        .map((item) => String(item?.identifier || '').trim())
+        .filter((id) => id && !ipByConnectionId.has(id))
+        .map(Number)
+        .filter(Number.isInteger);
+
+    if (missingIds.length > 0) {
+        const connectionIpResult = await query(script.GET_CONNECTION_IPS_BY_IDS, [missingIds]);
         connectionIpResult.rows.forEach((row) => {
             ipByConnectionId.set(String(row.connection_id), row.hostname || null);
         });
@@ -2743,18 +2765,40 @@ service.getConnectionVault = async (id, protocol, token, currentUser) => {
         };
     }
 
-    let connection_ip = await query(script.GET_CONNECTION_IP, [connectionId]);
-    if (connection_ip?.rows?.length === 0) {
-      
-        return {
-            status: 404,
-            message: "Connection ip not found",
-            data: null,
-            success: false
+    const connectionParams = await getHelperFunction({
+        url: BACKEND_API.CONNECTION_ID_PARAMETERS(id),
+        token
+    }).catch(() => null);
+
+    if (connectionParams?.status === 200 && connectionParams?.data) {
+        const paramUser = String(connectionParams.data.username || '').trim();
+        const paramPass = String(connectionParams.data.password || '').trim();
+        const isVaultPlaceholder =
+            /^\$\{\s*tbpam_username\s*\}/i.test(paramUser) ||
+            /^\$\{\s*tbpam_password\s*\}/i.test(paramPass);
+        if (!isVaultPlaceholder) {
+            return {
+                status: 200,
+                success: true,
+                message: 'Non-vault connection ready',
+                data: null,
+            };
         }
     }
 
-    connection_ip = connection_ip.rows[0].parameter_value;
+    let connection_ip = String(connectionParams?.data?.hostname || '').trim();
+    if (!connection_ip) {
+        const connectionIpRow = await query(script.GET_CONNECTION_IP, [connectionId]);
+        if (connectionIpRow?.rows?.length === 0) {
+            return {
+                status: 404,
+                message: "Connection ip not found",
+                data: null,
+                success: false
+            };
+        }
+        connection_ip = connectionIpRow.rows[0].parameter_value;
+    }
   const vaultKeyHost = await resolveVaultTargetHost(connection_ip);
     if (!vaultKeyHost || net.isIP(vaultKeyHost) === 0) {
         return {
