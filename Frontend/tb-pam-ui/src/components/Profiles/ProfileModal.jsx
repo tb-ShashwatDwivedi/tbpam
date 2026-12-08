@@ -1,3 +1,4 @@
+
 import React, { useCallback, useEffect, useState } from 'react';
 import { Modal, FormInput, FormTextarea } from '@tb/cybersio-platform-shared';
 import { toast } from 'react-hot-toast';
@@ -13,16 +14,13 @@ import {
     getEmbeddedRoles,
     getEmbeddedUsers,
     getRoleIds,
-    getUserDisplayName,
+    getUserUsername,
     getUserIds,
     PAM_PRODUCT_CODE,
 } from '../../utils/iamFormat';
-
 const iamUsername = (user) =>
     String(user?.username || user?.userName || user?.preferredUsername || '').trim();
-
 const OPTION_LIMIT = 100;
-
 /**
  * Create / edit a profile.
  *
@@ -31,9 +29,7 @@ const OPTION_LIMIT = 100;
  */
 const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
     const isEdit = Boolean(profile?.id);
-
     const { products } = useIamMeta();
-
     const [formValues, setFormValues] = useState({
         name: '',
         productId: '',
@@ -46,10 +42,8 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
     const [optionsLoading, setOptionsLoading] = useState(false);
     const [errors, setErrors] = useState({});
     const [processing, setProcessing] = useState(false);
-
     /* Full profile record from `GET /v2/api/profiles/{id}` (edit mode only). */
     const [detail, setDetail] = useState({ record: null, loaded: false, error: null });
-
     /* Load the role + user pickers. */
     const loadRoleOptions = useCallback(async () => {
         setOptionsLoading(true);
@@ -67,7 +61,6 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
             setOptionsLoading(false);
         }
     }, []);
-
     const loadUserOptions = useCallback(async (search = '') => {
         setOptionsLoading(true);
         try {
@@ -76,7 +69,7 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
             setUserOptions(
                 items.map((user) => ({
                     value: user?.id,
-                    label: getUserDisplayName(user),
+                    label: getUserUsername(user),
                     username: iamUsername(user),
                 }))
             );
@@ -86,26 +79,21 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
             setOptionsLoading(false);
         }
     }, []);
-
     useEffect(() => {
         if (!isOpen) return;
         loadRoleOptions();
         loadUserOptions();
     }, [isOpen, loadRoleOptions, loadUserOptions]);
-
     /* Load the full profile record so the edit form is filled from the API
        instead of the trimmed list row. */
     useEffect(() => {
         if (!isOpen) return undefined;
-
         if (!isEdit || !profile?.id) {
             setDetail({ record: null, loaded: true, error: null });
             return undefined;
         }
-
         let cancelled = false;
         setDetail({ record: null, loaded: false, error: null });
-
         iamGetById(PAM_BACKEND_API.IAM_PROFILE, profile.id)
             .then((record) => {
                 if (!cancelled) setDetail({ record, loaded: true, error: null });
@@ -113,43 +101,36 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
             .catch((error) => {
                 if (!cancelled) setDetail({ record: null, loaded: true, error });
             });
-
         return () => {
             cancelled = true;
         };
     }, [isOpen, isEdit, profile?.id]);
-
     /* Seed the form (create / edit). */
     useEffect(() => {
         if (!isOpen) return;
-
         /* In edit mode wait for the by-id record, so the form is seeded with
            the complete profile. */
         if (isEdit && !detail.loaded) return;
-
         const pamProductId = pamProductUuid(products);
         const source = isEdit ? (detail.record ?? profile) : null;
-
         if (isEdit) {
             setFormValues({
                 name: source?.name ?? '',
                 productId: pamProductId,
                 description: source?.description ?? '',
             });
-
             const embeddedRoles = getEmbeddedRoles(source);
             setSelectedRoles(
                 embeddedRoles.length > 0
                     ? embeddedRoles.map((role) => ({ value: role?.id, label: role?.name }))
                     : getRoleIds(source).map((id) => ({ value: id, label: id }))
             );
-
             const embeddedUsers = getEmbeddedUsers(source);
             setSelectedUsers(
                 embeddedUsers.length > 0
                     ? embeddedUsers.map((user) => ({
                           value: user?.id,
-                          label: getUserDisplayName(user),
+                          label: getUserUsername(user),
                           username: iamUsername(user),
                       }))
                     : getUserIds(source).map((id) => ({ value: id, label: id }))
@@ -168,13 +149,11 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
            otherwise wipe whatever the user already typed. */
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isOpen, detail, profile, isEdit]);
-
     useEffect(() => {
         const pamProductId = pamProductUuid(products);
         if (!isOpen || !pamProductId) return;
         setFormValues((prev) => (prev.productId === pamProductId ? prev : { ...prev, productId: pamProductId }));
     }, [isOpen, products]);
-
     /* Keep the chip labels in sync with the loaded option lists. */
     useEffect(() => {
         if (roleOptions.length === 0) return;
@@ -187,7 +166,6 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
             }))
         );
     }, [roleOptions]);
-
     useEffect(() => {
         if (userOptions.length === 0) return;
         setSelectedUsers((prev) =>
@@ -203,22 +181,18 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
             })
         );
     }, [userOptions]);
-
     const validate = () => {
         const nextErrors = {};
         if (!formValues.name.trim()) nextErrors.name = 'Name is required';
         setErrors(nextErrors);
         return Object.keys(nextErrors).length === 0;
     };
-
     const handleSubmit = async () => {
         if (!validate()) return;
-
         setProcessing(true);
         try {
             const roleIds = selectedRoles.map((role) => role.value);
             const userIds = selectedUsers.map((user) => user.value);
-
             if (isEdit) {
                 await iamPatch(PAM_BACKEND_API.IAM_PROFILE(profile.id), {
                     name: formValues.name.trim(),
@@ -237,7 +211,6 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
                 });
                 toast.success('Profile created successfully');
             }
-
             const afterUsernames = selectedUsers.map((user) => user.username).filter(Boolean);
             const beforeUsernames = isEdit
                 ? getEmbeddedUsers(detail.record).map(iamUsername).filter(Boolean)
@@ -246,7 +219,6 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
             if (usernames.length) {
                 scheduleCorePermissionSync(postApiData, PAM_BACKEND_API.SYNC_CORE_PERMISSIONS, { usernames });
             }
-
             onSuccess?.();
             onClose?.();
         } catch (error) {
@@ -255,7 +227,6 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
             setProcessing(false);
         }
     };
-
     return (
         <Modal
             title={isEdit ? `Edit ${detail.record?.name ?? profile?.name ?? 'profile'}` : 'Create profile'}
@@ -283,7 +254,6 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
                     />
                     <FormInput label="Product" value={PAM_PRODUCT_CODE} disabled readOnly />
                 </div>
-
                 <FormTextarea
                     label="Description"
                     placeholder="Role bundle for CyberSIO IAM users"
@@ -293,7 +263,6 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
                         setFormValues((prev) => ({ ...prev, description: event.target.value }))
                     }
                 />
-
                 <MultiSelectField
                     label="Roles"
                     placeholder="Search roles to include..."
@@ -303,7 +272,6 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
                     loading={optionsLoading}
                     emptyText="No roles available"
                 />
-
                 <MultiSelectField
                     label="Users"
                     placeholder="Assign users now (optional)..."
@@ -314,7 +282,6 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
                     emptyText="No users available"
                     onSearch={(term) => loadUserOptions(term)}
                 />
-
                 {detail.error && (
                     <p className="rounded-lg bg-amber-500/10 px-4 py-2 text-sm text-amber-600 ring-1 ring-inset ring-amber-500/30 dark:text-amber-300">
                         Could not load the full profile record — editing the list data instead.
@@ -322,7 +289,6 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
                 )}
                     </>
                 )}
-
                 <div className="flex justify-end gap-2 border-t border-gray-200 pt-4 dark:border-gray-700">
                     <button className="btn btn-secondary" onClick={onClose} disabled={processing}>
                         Cancel
@@ -339,5 +305,4 @@ const ProfileModal = ({ isOpen, onClose, profile, onSuccess }) => {
         </Modal>
     );
 };
-
 export default ProfileModal;
