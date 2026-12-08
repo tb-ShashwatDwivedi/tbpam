@@ -153,7 +153,7 @@ router.delete("/groups/:id", controller.deleteGroup)
 router.get("/connections", controller.connections);
 router.post("/connections", requirePamPermission('tbpam.assets.create'), controller.createConnection);
 router.put("/connections/:id", requirePamPermission('tbpam.assets.update'), controller.updateConnection);
-router.get("/connections/:id", controller.getConnection);
+router.get("/connections/:id", requirePamPermission(['tbpam.assets.read', 'tbpam.assets.update']), controller.getConnection);
 router.delete("/connections/:id", requirePamPermission('tbpam.assets.delete'), controller.deleteConnection);
 router.post("/connnectionGroups", requirePamPermission('tbpam.assets.create'), controller.createConnectionGroup);
 

@@ -2262,10 +2262,11 @@ service.createConnectionGroup = async (data, token) => {
 
 // updateConnection
 service.updateConnection = async (id, data, token, currentUser) => {
+    const guacToken = await getAdminToken().catch(() => token);
     const transformedData = applyTimeOffsetToParams(data);
-    const beforeSnapshot = await service.getConnection(id, token).catch(() => null);
+    const beforeSnapshot = await service.getConnection(id, guacToken).catch(() => null);
     const before = beforeSnapshot?.data?.connection ?? beforeSnapshot?.data ?? null;
-    const result = await putHelperFunction({ url: BACKEND_API.CONNECTION_ID(id), data: transformedData, token });
+    const result = await putHelperFunction({ url: BACKEND_API.CONNECTION_ID(id), data: transformedData, token: guacToken });
     if (result?.status === 200 || result?.status === 204) {
         const after = result?.data ?? notificationService.mergeActivitySnapshot(before, transformedData);
         logAdminActivity({
@@ -2704,10 +2705,11 @@ service.getDiscoveredAccounts = async ({
 
 // getConnection
 service.getConnection = async (id, token) => {
+    const guacToken = await getAdminToken().catch(() => token);
 
-    const connection_res = await getHelperFunction({ url: BACKEND_API.CONNECTION_ID(id), token });
-    const parameters = await getHelperFunction({ url: BACKEND_API.CONNECTION_ID_PARAMETERS(id), token });
-    const history = await getHelperFunction({ url: BACKEND_API.CONNECTION_ID_HISTORY(id), token });
+    const connection_res = await getHelperFunction({ url: BACKEND_API.CONNECTION_ID(id), token: guacToken });
+    const parameters = await getHelperFunction({ url: BACKEND_API.CONNECTION_ID_PARAMETERS(id), token: guacToken });
+    const history = await getHelperFunction({ url: BACKEND_API.CONNECTION_ID_HISTORY(id), token: guacToken });
 
     let connection_data = connection_res?.data;
     if (connection_data) {
@@ -2726,9 +2728,10 @@ service.getConnection = async (id, token) => {
 
 // deleteConnection
 service.deleteConnection = async (id, token, currentUser) => {
-    const beforeSnapshot = await service.getConnection(id, token).catch(() => null);
+    const guacToken = await getAdminToken().catch(() => token);
+    const beforeSnapshot = await service.getConnection(id, guacToken).catch(() => null);
     const before = beforeSnapshot?.data?.connection ?? beforeSnapshot?.data ?? null;
-    const result = await deleteHelperFunction({ url: BACKEND_API.CONNECTION_ID(id), token });
+    const result = await deleteHelperFunction({ url: BACKEND_API.CONNECTION_ID(id), token: guacToken });
     if (result?.status === 200 || result?.status === 204) {
         await query(script.REMOVE_CONNECTION_FROM_ACL_POLICIES(id), [], { isWrite: true }).catch(err => {
             console.error(`Failed to remove connection ${id} from acl_policy:`, err);
