@@ -2777,12 +2777,19 @@ service.getConnectionVault = async (id, protocol, token, currentUser) => {
             /^\$\{\s*tbpam_username\s*\}/i.test(paramUser) ||
             /^\$\{\s*tbpam_password\s*\}/i.test(paramPass);
         if (!isVaultPlaceholder) {
-            return {
-                status: 200,
-                success: true,
-                message: 'Non-vault connection ready',
-                data: null,
-            };
+            const modeRes = await query(
+                "SELECT attribute_value FROM guacamole_connection_attribute WHERE connection_id = $1 AND attribute_name = 'tbpam-auth-mode' LIMIT 1",
+                [connectionId]
+            ).catch(() => null);
+            const persistedMode = String(modeRes?.rows?.[0]?.attribute_value || '').trim().toLowerCase();
+            if (persistedMode !== 'vault') {
+                return {
+                    status: 200,
+                    success: true,
+                    message: 'Non-vault connection ready',
+                    data: null,
+                };
+            }
         }
     }
 
@@ -2902,6 +2909,11 @@ service.getConnectionVault = async (id, protocol, token, currentUser) => {
 
         await query(script.SET_CONNECTION_VAULT_PASSWORD, [id, vault_data?.data?.password || ''], { isWrite: true });
         await query(script.SET_CONNECTION_VAULT_USERNAME, [id, vault_data?.data?.username || ''], { isWrite: true });
+        await query(
+            "INSERT INTO guacamole_connection_attribute (connection_id, attribute_name, attribute_value) VALUES ($1, 'tbpam-auth-mode', 'vault') ON CONFLICT (connection_id, attribute_name) DO UPDATE SET attribute_value = EXCLUDED.attribute_value",
+            [connectionId],
+            { isWrite: true }
+        ).catch(() => {});
         await writeHsmEscrowSnapshot(
             connection_ip,
             vault_data?.data?.username,
@@ -6524,6 +6536,14 @@ service.authModeSwitching = async (data) => {
             `;
             await query(insertMissing, [connection_id], { isWrite: true });
         };
+
+        if (Array.isArray(connection_id) && connection_id.length > 0 && ['vault', 'domain', 'static'].includes(auth_mode)) {
+            await query(
+                "INSERT INTO guacamole_connection_attribute (connection_id, attribute_name, attribute_value) SELECT unnest($1::int[]), 'tbpam-auth-mode', $2 ON CONFLICT (connection_id, attribute_name) DO UPDATE SET attribute_value = EXCLUDED.attribute_value",
+                [connection_id, auth_mode],
+                { isWrite: true }
+            ).catch(() => {});
+        }
 
         if (auth_mode === 'vault') {
             console.log("inside this")
