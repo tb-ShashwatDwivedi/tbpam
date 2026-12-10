@@ -51,6 +51,24 @@ read_valid_hostname() {
     done
 }
 
+read_valid_port() {
+    local prompt="$1" default_value="${2:-5432}" value port_num
+    while true; do
+        read -r -p "$prompt [$default_value]: " value
+        value="${value:-$default_value}"
+
+        if [[ "$value" =~ ^[0-9]+$ ]]; then
+            port_num=$((10#$value))
+            if (( port_num >= 1 && port_num <= 65535 )); then
+                echo "$port_num"
+                return
+            fi
+        fi
+
+        echo "Invalid port. Enter a number between 1 and 65535." >&2
+    done
+}
+
 read_secret() {
     local prompt="$1" value
     while true; do
@@ -384,7 +402,11 @@ collect_core_inputs() {
     echo ""
     TBPAM_CORE_USERNAME="guacadmin"
     TBPAM_CORE_PASSWORD="guacadmin"
+
+    PGPORT=$(read_valid_port "Enter TBPAM PostgreSQL port" "5432")
+
     log "Using default TBPAM Core credentials: guacadmin:guacadmin"
+    log "TBPAM PostgreSQL port set to: $PGPORT"
 }
 
 collect_cybersio_db_config() {
@@ -474,7 +496,7 @@ replace_compose_values() {
     log "Backup created: $backup_file"
 
     PGHOST="localhost"
-    PGPORT="5432"
+    PGPORT="${PGPORT:-5432}"
     PGUSER="tbpam"
     PGPASSWORD="Admin@123"
     PGDATABASE="tbpam"
@@ -1040,7 +1062,7 @@ show_summary() {
     echo " DEPLOYMENT SUMMARY"
     echo "======================================"
     echo "TBPAM Core URL: $TBPAM_CORE_URLS"
-    echo "PostgreSQL: localhost:5432 (database: $PGDATABASE)"
+    echo "PostgreSQL: localhost:${PGPORT} (database: $PGDATABASE)"
     echo "Vault: http://$TBPAM_VAULT_HOSTNAME:8200"
 
     if [[ -f "$CURRENT_DIR/vault-credentials.txt" ]]; then

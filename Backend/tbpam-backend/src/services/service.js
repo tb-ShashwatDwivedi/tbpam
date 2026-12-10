@@ -2190,14 +2190,36 @@ service.connections = async ({ token, page = 0, limit = 10, search = '' }) => {
         searchable: ['name', 'identifier', 'protocol']
     });
 
-    const connectionIds = paginatedConnections.data
-        .map((item) => Number(item?.identifier))
-        .filter(Number.isInteger);
-
     const ipByConnectionId = new Map();
 
-    if (connectionIds.length > 0) {
-        const connectionIpResult = await query(script.GET_CONNECTION_IPS_BY_IDS, [connectionIds]);
+    // Fetch connection parameters from Guacamole (same source as Edit Asset) so ip always matches parameters.hostname
+    await Promise.all(
+        paginatedConnections.data.map(async (item) => {
+            const id = String(item?.identifier || '').trim();
+            if (!id) return;
+            try {
+                const paramsRes = await getHelperFunction({
+                    url: BACKEND_API.CONNECTION_ID_PARAMETERS(id),
+                    token,
+                });
+                if (paramsRes?.status === 200) {
+                    const hostname = String(paramsRes?.data?.hostname || '').trim();
+                    if (hostname) ipByConnectionId.set(id, hostname);
+                }
+            } catch {
+                // Fall back to DB lookup below if Guacamole parameters call fails
+            }
+        })
+    );
+
+    const missingIds = paginatedConnections.data
+        .map((item) => String(item?.identifier || '').trim())
+        .filter((id) => id && !ipByConnectionId.has(id))
+        .map(Number)
+        .filter(Number.isInteger);
+
+    if (missingIds.length > 0) {
+        const connectionIpResult = await query(script.GET_CONNECTION_IPS_BY_IDS, [missingIds]);
         connectionIpResult.rows.forEach((row) => {
             ipByConnectionId.set(String(row.connection_id), row.hostname || null);
         });
@@ -2253,10 +2275,11 @@ service.createConnectionGroup = async (data, token) => {
 
 // updateConnection
 service.updateConnection = async (id, data, token, currentUser) => {
+    const guacToken = await getAdminToken().catch(() => token);
     const transformedData = applyTimeOffsetToParams(data);
-    const beforeSnapshot = await service.getConnection(id, token).catch(() => null);
+    const beforeSnapshot = await service.getConnection(id, guacToken).catch(() => null);
     const before = beforeSnapshot?.data?.connection ?? beforeSnapshot?.data ?? null;
-    const result = await putHelperFunction({ url: BACKEND_API.CONNECTION_ID(id), data: transformedData, token });
+    const result = await putHelperFunction({ url: BACKEND_API.CONNECTION_ID(id), data: transformedData, token: guacToken });
     if (result?.status === 200 || result?.status === 204) {
         const after = result?.data ?? notificationService.mergeActivitySnapshot(before, transformedData);
         logAdminActivity({
@@ -2695,10 +2718,11 @@ service.getDiscoveredAccounts = async ({
 
 // getConnection
 service.getConnection = async (id, token) => {
+    const guacToken = await getAdminToken().catch(() => token);
 
-    const connection_res = await getHelperFunction({ url: BACKEND_API.CONNECTION_ID(id), token });
-    const parameters = await getHelperFunction({ url: BACKEND_API.CONNECTION_ID_PARAMETERS(id), token });
-    const history = await getHelperFunction({ url: BACKEND_API.CONNECTION_ID_HISTORY(id), token });
+    const connection_res = await getHelperFunction({ url: BACKEND_API.CONNECTION_ID(id), token: guacToken });
+    const parameters = await getHelperFunction({ url: BACKEND_API.CONNECTION_ID_PARAMETERS(id), token: guacToken });
+    const history = await getHelperFunction({ url: BACKEND_API.CONNECTION_ID_HISTORY(id), token: guacToken });
 
     let connection_data = connection_res?.data;
     if (connection_data) {
@@ -2717,9 +2741,10 @@ service.getConnection = async (id, token) => {
 
 // deleteConnection
 service.deleteConnection = async (id, token, currentUser) => {
-    const beforeSnapshot = await service.getConnection(id, token).catch(() => null);
+    const guacToken = await getAdminToken().catch(() => token);
+    const beforeSnapshot = await service.getConnection(id, guacToken).catch(() => null);
     const before = beforeSnapshot?.data?.connection ?? beforeSnapshot?.data ?? null;
-    const result = await deleteHelperFunction({ url: BACKEND_API.CONNECTION_ID(id), token });
+    const result = await deleteHelperFunction({ url: BACKEND_API.CONNECTION_ID(id), token: guacToken });
     if (result?.status === 200 || result?.status === 204) {
         await query(script.REMOVE_CONNECTION_FROM_ACL_POLICIES(id), [], { isWrite: true }).catch(err => {
             console.error(`Failed to remove connection ${id} from acl_policy:`, err);
@@ -2756,18 +2781,47 @@ service.getConnectionVault = async (id, protocol, token, currentUser) => {
         };
     }
 
-    let connection_ip = await query(script.GET_CONNECTION_IP, [connectionId]);
-    if (connection_ip?.rows?.length === 0) {
-      
-        return {
-            status: 404,
-            message: "Connection ip not found",
-            data: null,
-            success: false
+    const connectionParams = await getHelperFunction({
+        url: BACKEND_API.CONNECTION_ID_PARAMETERS(id),
+        token
+    }).catch(() => null);
+
+    if (connectionParams?.status === 200 && connectionParams?.data) {
+        const paramUser = String(connectionParams.data.username || '').trim();
+        const paramPass = String(connectionParams.data.password || '').trim();
+        const isVaultPlaceholder =
+            /^\$\{\s*tbpam_username\s*\}/i.test(paramUser) ||
+            /^\$\{\s*tbpam_password\s*\}/i.test(paramPass);
+        if (!isVaultPlaceholder) {
+            const modeRes = await query(
+                "SELECT attribute_value FROM guacamole_connection_attribute WHERE connection_id = $1 AND attribute_name = 'tbpam-auth-mode' LIMIT 1",
+                [connectionId]
+            ).catch(() => null);
+            const persistedMode = String(modeRes?.rows?.[0]?.attribute_value || '').trim().toLowerCase();
+            if (persistedMode !== 'vault') {
+                return {
+                    status: 200,
+                    success: true,
+                    message: 'Non-vault connection ready',
+                    data: null,
+                };
+            }
         }
     }
 
-    connection_ip = connection_ip.rows[0].parameter_value;
+    let connection_ip = String(connectionParams?.data?.hostname || '').trim();
+    if (!connection_ip) {
+        const connectionIpRow = await query(script.GET_CONNECTION_IP, [connectionId]);
+        if (connectionIpRow?.rows?.length === 0) {
+            return {
+                status: 404,
+                message: "Connection ip not found",
+                data: null,
+                success: false
+            };
+        }
+        connection_ip = connectionIpRow.rows[0].parameter_value;
+    }
   const vaultKeyHost = await resolveVaultTargetHost(connection_ip);
     if (!vaultKeyHost || net.isIP(vaultKeyHost) === 0) {
         return {
@@ -2871,6 +2925,11 @@ service.getConnectionVault = async (id, protocol, token, currentUser) => {
 
         await query(script.SET_CONNECTION_VAULT_PASSWORD, [id, vault_data?.data?.password || ''], { isWrite: true });
         await query(script.SET_CONNECTION_VAULT_USERNAME, [id, vault_data?.data?.username || ''], { isWrite: true });
+        await query(
+            "INSERT INTO guacamole_connection_attribute (connection_id, attribute_name, attribute_value) VALUES ($1, 'tbpam-auth-mode', 'vault') ON CONFLICT (connection_id, attribute_name) DO UPDATE SET attribute_value = EXCLUDED.attribute_value",
+            [connectionId],
+            { isWrite: true }
+        ).catch(() => {});
         await writeHsmEscrowSnapshot(
             connection_ip,
             vault_data?.data?.username,
@@ -6493,6 +6552,14 @@ service.authModeSwitching = async (data) => {
             `;
             await query(insertMissing, [connection_id], { isWrite: true });
         };
+
+        if (Array.isArray(connection_id) && connection_id.length > 0 && ['vault', 'domain', 'static'].includes(auth_mode)) {
+            await query(
+                "INSERT INTO guacamole_connection_attribute (connection_id, attribute_name, attribute_value) SELECT unnest($1::int[]), 'tbpam-auth-mode', $2 ON CONFLICT (connection_id, attribute_name) DO UPDATE SET attribute_value = EXCLUDED.attribute_value",
+                [connection_id, auth_mode],
+                { isWrite: true }
+            ).catch(() => {});
+        }
 
         if (auth_mode === 'vault') {
             console.log("inside this")

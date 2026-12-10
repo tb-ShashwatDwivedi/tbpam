@@ -208,13 +208,36 @@ var pamSessionTerminate = (function() {
             managedClient.__pamTerminateHooks = true;
 
             var connectedAt = null;
+            var wasConnected = false;
             var seenInActiveList = false;
             var missingPolls = 0;
             var finishing = false;
 
+            var markConnected = function markConnected() {
+                wasConnected = true;
+                if (!connectedAt) connectedAt = Date.now();
+            };
+
+            if (managedClient.clientState &&
+                managedClient.clientState.connectionState === ManagedClientState.ConnectionState.CONNECTED) {
+                markConnected();
+            }
+
+            var stopStateWatch = $rootScope.$watch(
+                function() {
+                    return managedClient.clientState && managedClient.clientState.connectionState;
+                },
+                function(state) {
+                    if (state === ManagedClientState.ConnectionState.CONNECTED) {
+                        markConnected();
+                    }
+                }
+            );
+
             var finish = function finish() {
                 if (finishing) return;
                 finishing = true;
+                if (stopStateWatch) stopStateWatch();
                 var launch = storageGet($window, LAUNCH_KEY);
                 pamSessionTerminate.markTerminated($window, launch);
                 try {
@@ -231,7 +254,8 @@ var pamSessionTerminate = (function() {
             var priorTunnelError = managedClient.tunnel.onerror;
             managedClient.tunnel.onerror = function tunnelError(status) {
                 if (priorTunnelError) priorTunnelError(status);
-                if (pamModeService.isPamMode() && status && status.code === SESSION_CLOSED)
+                if (!pamModeService.isPamMode()) return;
+                if (wasConnected || (status && status.code === SESSION_CLOSED))
                     $rootScope.$evalAsync(finish);
             };
 
@@ -240,19 +264,20 @@ var pamSessionTerminate = (function() {
                 if (priorTunnelState) priorTunnelState(state);
                 if (!pamModeService.isPamMode()) return;
                 if (typeof Guacamole === 'undefined') return;
+                if (state === Guacamole.Tunnel.State.OPEN) {
+                    markConnected();
+                    return;
+                }
                 if (state !== Guacamole.Tunnel.State.CLOSED) return;
-                if (managedClient.clientState.connectionState
-                    !== ManagedClientState.ConnectionState.CONNECTED)
-                    return;
-                if (!connectedAt || (Date.now() - connectedAt) < CONNECT_GRACE_MS)
-                    return;
+                if (!wasConnected) return;
                 $rootScope.$evalAsync(finish);
             };
 
             var priorClientError = managedClient.client.onerror;
             managedClient.client.onerror = function clientError(status) {
                 if (priorClientError) priorClientError(status);
-                if (pamModeService.isPamMode() && status && status.code === SESSION_CLOSED)
+                if (!pamModeService.isPamMode()) return;
+                if (wasConnected || (status && status.code === SESSION_CLOSED))
                     $rootScope.$evalAsync(finish);
             };
 
