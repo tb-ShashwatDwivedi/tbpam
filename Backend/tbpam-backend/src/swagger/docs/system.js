@@ -284,6 +284,28 @@ export const systemSwaggerDocs = {
         },
       },
     },
+    '/sso-session': {
+      post: {
+        tags: ['Authentication'],
+        servers: [{ url: '/internal', description: 'Service-to-service mount' }],
+        summary: 'Mint a Guacamole session after CyberSIO SSO',
+        description:
+          'Gateway-only. Requires INTERNAL_SERVICE_SECRET HMAC headers (X-Internal-Timestamp, X-Internal-Signature) and X-Forwarded-For. Sets X-Auth-Request-User on the Guacamole token request and does not call CyberSIO login.',
+        requestBody: openApiRequestBody(
+          { type: 'object', required: ['username'], properties: { username: { type: 'string', example: 'jsmith' } } },
+          'Lowercased Guacamole username.',
+          true,
+          { username: 'jsmith' },
+        ),
+        responses: {
+          200: openApiJsonResponse('Guacamole auth token', { $ref: '#/components/schemas/FreeFormObject' }),
+          400: openApiJsonResponse('username is required'),
+          401: openApiJsonResponse('Missing or bad internal signature'),
+          403: openApiJsonResponse('Client IP missing or blocked'),
+          503: openApiJsonResponse('INTERNAL_SERVICE_SECRET is not set'),
+        },
+      },
+    },
     '/chart_data': {
       get: {
         tags: ['System'],

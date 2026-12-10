@@ -128,7 +128,7 @@ export const getCurrentUser = async (token) => {
     }
 };
 
-export const getAuthToken = async ({url, form_data, source_ip, raw_response=false}) =>{
+export const getAuthToken = async ({url, form_data, source_ip, raw_response=false, extra_headers}) =>{
     const clientIp = normalizeClientIp(source_ip);
     const existingToken = form_data?.token;
     const coresToTry = existingToken
@@ -147,7 +147,8 @@ export const getAuthToken = async ({url, form_data, source_ip, raw_response=fals
             const api_url = `${core.url}${url}`;
             const urlEncodedData = new URLSearchParams(form_data).toString();
             const headers = {
-                'X-Forwarded-For': clientIp
+                'X-Forwarded-For': clientIp,
+                ...(extra_headers || {}),
             };
 
             const agent = new https.Agent({

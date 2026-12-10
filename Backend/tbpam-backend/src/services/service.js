@@ -107,7 +107,7 @@ const activityActor = (currentUser) => ({
 
 
 // getAuthToken
-service.getAuthToken = async ({ url, form_data, source_ip }) => {
+service.getAuthToken = async ({ url, form_data, source_ip, extra_headers, skipCybersioSync }) => {
     source_ip = normalizeClientIp(source_ip);
     console.log("-------------source_ip--------------", source_ip);
 
@@ -140,7 +140,7 @@ service.getAuthToken = async ({ url, form_data, source_ip }) => {
         }
     }
 
-    const result = await getAuthToken({ url, form_data, source_ip });
+    const result = await getAuthToken({ url, form_data, source_ip, extra_headers });
     // Breach attempt: login failed (capture all auth failures, not only HTTP 401/403)
     const authFailed = !result?.authToken && result?.success === false;
     const authStatus = result?.status || result?.data?.status || null;
@@ -157,11 +157,8 @@ service.getAuthToken = async ({ url, form_data, source_ip }) => {
         // }).catch(() => { });
     }
 
-    // Secondary authentication/sync with Cybersio (non-fatal):
-    // - Run only after TBPAM auth succeeds
-    // - If user exists in Cybersio, login and return Cybersio token      
-    // - If user does not exist, register first and then login
-    if (result?.authToken) {
+    // SSO already has a CyberSIO session. Do not log into CyberSIO again with an empty password.
+    if (result?.authToken && !skipCybersioSync) {
         let cybersioSyncResult = { cybersioToken: null, cybersioUser: null, synced: false };
         try {
             const username = form_data?.username;
@@ -221,6 +218,22 @@ service.getAuthToken = async ({ url, form_data, source_ip }) => {
 
     return result;
 }
+
+
+// Header session for CyberSIO SSO. Guacamole reads X-Auth-Request-User; no user password.
+service.ssoSession = async ({ username, source_ip }) => {
+    const name = String(username || '').trim().toLowerCase();
+    if (!name) {
+        return { status: 400, success: false, message: 'username is required' };
+    }
+    return service.getAuthToken({
+        url: BACKEND_API.GET_TOKENS,
+        form_data: { username: name },
+        source_ip,
+        extra_headers: { 'X-Auth-Request-User': name },
+        skipCybersioSync: true,
+    });
+};
 
 /**
  * Resolve which Guacamole core issued a session token.

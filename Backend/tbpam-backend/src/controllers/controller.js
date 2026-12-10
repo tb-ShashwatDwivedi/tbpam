@@ -42,6 +42,18 @@ controller.getAuthToken = async (req, res) => {
     }
 }
 
+controller.ssoSession = async (req, res) => {
+    try {
+        const response = await service.ssoSession({
+            username: req.body?.username,
+            source_ip: req.headers['x-forwarded-for'],
+        });
+        res.status(response.status || 200).json(response);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+}
+
 controller.resolveCoreUrl = async (req, res) => {
     try {
         const token =
