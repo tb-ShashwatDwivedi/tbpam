@@ -1,0 +1,193 @@
+[     165ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/pam' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.19:8083/tb-pam-ui.js'. This content should also be served over HTTPS. @ https://192.168.0.23:9000/ha-resolve.js:55
+[     224ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8085/tb-ueba-ui.js:1
+[     226ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8085/tb-ueba-ui.js:1
+[     228ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8088/tb-va-ui.js:1
+[     231ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8088/tb-va-ui.js:1
+[     232ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8087/tb-iam-ui.js:1
+[     233ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8087/tb-iam-ui.js:1
+[     235ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8093/tb-iamuser-ui.js:1
+[     236ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8093/tb-iamuser-ui.js:1
+[     240ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8070/tb-patch-ui.js:1
+[     241ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8070/tb-patch-ui.js:1
+[     246ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8085/tb-ueba-ui.js:1
+[     246ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8085/tb-ueba-ui.js:1
+[     246ms] [WARNING] [TbHaResolve] All probes failed for TB_UEBA_UI_URL, using primary URL: https://192.168.0.23:8085/tb-ueba-ui.js @ https://192.168.0.23:9000/ha-resolve.js:116
+[     253ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8088/tb-va-ui.js:1
+[     254ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8088/tb-va-ui.js:1
+[     255ms] [WARNING] [TbHaResolve] All probes failed for TB_VA_UI_URL, using primary URL: https://192.168.0.23:8088/tb-va-ui.js @ https://192.168.0.23:9000/ha-resolve.js:116
+[     255ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8087/tb-iam-ui.js:1
+[     255ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8087/tb-iam-ui.js:1
+[     255ms] [WARNING] [TbHaResolve] All probes failed for TB_IAM_UI_URL, using primary URL: https://192.168.0.23:8087/tb-iam-ui.js @ https://192.168.0.23:9000/ha-resolve.js:116
+[     256ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8093/tb-iamuser-ui.js:1
+[     256ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8093/tb-iamuser-ui.js:1
+[     257ms] [WARNING] [TbHaResolve] All probes failed for TB_IAMUSER_UI_URL, using primary URL: https://192.168.0.23:8093/tb-iamuser-ui.js @ https://192.168.0.23:9000/ha-resolve.js:116
+[     257ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8070/tb-patch-ui.js:1
+[     258ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8070/tb-patch-ui.js:1
+[     258ms] [WARNING] [TbHaResolve] All probes failed for TB_PATCH_UI_URL, using primary URL: https://192.168.0.23:8070/tb-patch-ui.js @ https://192.168.0.23:9000/ha-resolve.js:116
+[    3250ms] [ERROR] Failed to load resource: net::ERR_ADDRESS_UNREACHABLE @ https://192.168.0.31:8092/tb-patchmanager-ui.js:1
+[    3250ms] [ERROR] Failed to load resource: net::ERR_ADDRESS_UNREACHABLE @ https://192.168.0.31:8092/tb-patchmanager-ui.js:1
+[    3250ms] [WARNING] [TbHaResolve] All probes failed for TB_PATCHMANAGER_UI_URL, using primary URL: https://192.168.0.31:8092/tb-patchmanager-ui.js @ https://192.168.0.23:9000/ha-resolve.js:116
+[    3319ms] [INFO] [webpack-dev-server] Server started: Hot Module Replacement enabled, Live Reloading enabled, Progress disabled, Overlay enabled. @ https://192.168.0.23:9000/tb-root-config.js:3093
+[    3320ms] [LOG] [HMR] Waiting for update signal from WDS... @ https://192.168.0.23:9000/tb-root-config.js:4668
+[    3330ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/pam' was loaded over HTTPS, but requested an insecure script 'http://192.168.0.19:8083/tb-pam-ui.js'. This content should also be served over HTTPS. @ https://192.168.0.23:9000/tb-root-config.js:4750
+[    4064ms] [INFO] [webpack-dev-server] Server started: Hot Module Replacement enabled, Live Reloading enabled, Progress disabled, Overlay enabled. @ https://192.168.0.23:8080/tb-shared.js:123866
+[    4064ms] [LOG] [HMR] Waiting for update signal from WDS... @ https://192.168.0.23:8080/tb-shared.js:125428
+[    4211ms] [INFO] [webpack-dev-server] Server started: Hot Module Replacement enabled, Live Reloading enabled, Progress disabled, Overlay enabled. @ http://192.168.0.19:8083/tb-pam-ui.js:31786
+[    4213ms] [LOG] [HMR] Waiting for update signal from WDS... @ http://192.168.0.19:8083/tb-pam-ui.js:33361
+[    4274ms] [ERROR] WebSocket connection to 'wss://192.168.0.23:8083/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://192.168.0.19:8083/tb-pam-ui.js:30913
+[    4275ms] [ERROR] [webpack-dev-server] Event @ http://192.168.0.19:8083/tb-pam-ui.js:31794
+[    4276ms] [INFO] [webpack-dev-server] Disconnected! @ http://192.168.0.19:8083/tb-pam-ui.js:31786
+[    4276ms] [INFO] [webpack-dev-server] Trying to reconnect... @ http://192.168.0.19:8083/tb-pam-ui.js:31786
+[    4421ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/pam' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.183:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[    4422ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/pam' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.184:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[    5341ms] [ERROR] WebSocket connection to 'wss://192.168.0.23:8083/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://192.168.0.19:8083/tb-pam-ui.js:30913
+[    5341ms] [ERROR] [webpack-dev-server] Event @ http://192.168.0.19:8083/tb-pam-ui.js:31794
+[    5342ms] [INFO] [webpack-dev-server] Trying to reconnect... @ http://192.168.0.19:8083/tb-pam-ui.js:31786
+[    6922ms] [WARNING] [resolveHaUrl] All PAM Luna probes failed, using primary URL: http://192.168.0.183:555 @ https://192.168.0.23:8080/tb-shared.js:143129
+[    6954ms] [LOG] res {USE_LEGACY_RBAC: false, BACKEND_URLS: Array(2), SSO_BACKEND_URLS: Array(2), TB_PAM_LUNA_URLS: Array(2), BACKEND_URL: https://192.168.0.20:5003} @ https://192.168.0.23:8080/tb-shared.js:131990
+[    7085ms] [LOG] user null @ https://192.168.0.23:8080/tb-shared.js:133171
+[    7086ms] [LOG] isPam false @ https://192.168.0.23:8080/tb-shared.js:133208
+[    7105ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/pam' was loaded over HTTPS, but requested an insecure script 'http://192.168.0.19:8083/vendors-node_modules_core-js_modules_web_url-search-params_js.tb-pam-ui.js'. This content should also be served over HTTPS. @ http://192.168.0.19:8083/tb-pam-ui.js:37318
+[    7107ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/pam' was loaded over HTTPS, but requested an insecure script 'http://192.168.0.19:8083/vendors-node_modules_yup_index_esm_js.tb-pam-ui.js'. This content should also be served over HTTPS. @ http://192.168.0.19:8083/tb-pam-ui.js:37318
+[    7109ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/pam' was loaded over HTTPS, but requested an insecure script 'http://192.168.0.19:8083/vendors-node_modules_lucide-react_dist_esm_icons_trending-up_js-node_modules_recharts_es6_car-f64f64.tb-pam-ui.js'. This content should also be served over HTTPS. @ http://192.168.0.19:8083/tb-pam-ui.js:37318
+[    7110ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/pam' was loaded over HTTPS, but requested an insecure script 'http://192.168.0.19:8083/vendors-node_modules_lucide-react_dist_esm_icons_arrow-down-right_js-node_modules_lucide-reac-9c95ee.tb-pam-ui.js'. This content should also be served over HTTPS. @ http://192.168.0.19:8083/tb-pam-ui.js:37318
+[    7110ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/pam' was loaded over HTTPS, but requested an insecure script 'http://192.168.0.19:8083/src_constants_pam_backend_api_js.tb-pam-ui.js'. This content should also be served over HTTPS. @ http://192.168.0.19:8083/tb-pam-ui.js:37318
+[    7113ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/pam' was loaded over HTTPS, but requested an insecure script 'http://192.168.0.19:8083/src_components_Dashboard_jsx.tb-pam-ui.js'. This content should also be served over HTTPS. @ http://192.168.0.19:8083/tb-pam-ui.js:37318
+[    7219ms] [LOG] user null @ https://192.168.0.23:8080/tb-shared.js:133171
+[    7220ms] [LOG] isPam false @ https://192.168.0.23:8080/tb-shared.js:133208
+[    7290ms] [LOG] user {id: af52be81-8c25-46e2-b0f2-1f9181670354, tenant_id: bc02f6ac-c592-4041-a654-39bf664d8bfa, username: admin, email: admin@cybersio.local, display_name: Platform Administrator} @ https://192.168.0.23:8080/tb-shared.js:133171
+[    7291ms] [LOG] isPam false @ https://192.168.0.23:8080/tb-shared.js:133208
+[    7303ms] [LOG] user {id: af52be81-8c25-46e2-b0f2-1f9181670354, tenant_id: bc02f6ac-c592-4041-a654-39bf664d8bfa, username: admin, email: admin@cybersio.local, display_name: Platform Administrator} @ https://192.168.0.23:8080/tb-shared.js:133171
+[    7303ms] [LOG] isPam false @ https://192.168.0.23:8080/tb-shared.js:133208
+[    7319ms] [LOG] user {id: af52be81-8c25-46e2-b0f2-1f9181670354, tenant_id: bc02f6ac-c592-4041-a654-39bf664d8bfa, username: admin, email: admin@cybersio.local, display_name: Platform Administrator} @ https://192.168.0.23:8080/tb-shared.js:133171
+[    7319ms] [LOG] isPam false @ https://192.168.0.23:8080/tb-shared.js:133208
+[    7475ms] [ERROR] WebSocket connection to 'wss://192.168.0.23:8083/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://192.168.0.19:8083/tb-pam-ui.js:30913
+[    7478ms] [ERROR] [webpack-dev-server] Event @ http://192.168.0.19:8083/tb-pam-ui.js:31794
+[    7478ms] [INFO] [webpack-dev-server] Trying to reconnect... @ http://192.168.0.19:8083/tb-pam-ui.js:31786
+[    7548ms] [LOG] user {id: af52be81-8c25-46e2-b0f2-1f9181670354, tenant_id: bc02f6ac-c592-4041-a654-39bf664d8bfa, username: admin, email: admin@cybersio.local, display_name: Platform Administrator} @ https://192.168.0.23:8080/tb-shared.js:133171
+[    7549ms] [LOG] isPam false @ https://192.168.0.23:8080/tb-shared.js:133208
+[    7566ms] [INFO] [webpack-dev-server] Server started: Hot Module Replacement enabled, Live Reloading enabled, Progress disabled, Overlay enabled. @ https://192.168.0.23:8091/tb-chatBot-ui.js:52764
+[    7567ms] [LOG] [HMR] Waiting for update signal from WDS... @ https://192.168.0.23:8091/tb-chatBot-ui.js:54354
+[    8709ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ https://192.168.0.20:5003/v1/tbpam/login-user-ranking:1
+[    8711ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[    8711ms] [LOG] Request failed after 1262ms: https://192.168.0.20:5003/v1/tbpam/login-user-ranking @ https://192.168.0.23:8080/tb-shared.js:144001
+[    8713ms] [ERROR] Error fetching dashboard data: AxiosError @ http://192.168.0.19:8083/src_components_Dashboard_jsx.tb-pam-ui.js:3772
+[    8713ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ https://192.168.0.20:5003/v1/tbpam/historical-sessions?page=0&limit=5:1
+[    8714ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[    8714ms] [LOG] Request failed after 1266ms: https://192.168.0.20:5003/v1/tbpam/historical-sessions @ https://192.168.0.23:8080/tb-shared.js:144001
+[    8917ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ https://192.168.0.20:5003/v1/tbpam/asset-type-proportion:1
+[    8918ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[    8918ms] [LOG] Request failed after 1470ms: https://192.168.0.20:5003/v1/tbpam/asset-type-proportion @ https://192.168.0.23:8080/tb-shared.js:144001
+[    9109ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ https://192.168.0.20:5003/v1/tbpam/execution-count?period=monthly:1
+[    9112ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[    9113ms] [LOG] Request failed after 1664ms: https://192.168.0.20:5003/v1/tbpam/execution-count @ https://192.168.0.23:8080/tb-shared.js:144001
+[    9132ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ https://192.168.0.20:5003/v1/tbpam/log-count?period=monthly:1
+[    9133ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[    9133ms] [LOG] Request failed after 1685ms: https://192.168.0.20:5003/v1/tbpam/log-count @ https://192.168.0.23:8080/tb-shared.js:144001
+[    9394ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ https://192.168.0.20:5003/v1/tbpam/users-file-transfer/:1
+[    9396ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[    9396ms] [LOG] Request failed after 1948ms: https://192.168.0.20:5003/v1/tbpam/users-file-transfer/ @ https://192.168.0.23:8080/tb-shared.js:144001
+[    9457ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ https://192.168.0.20:5003/v1/tbpam/command-count?period=monthly:1
+[    9458ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[    9459ms] [LOG] Request failed after 2010ms: https://192.168.0.20:5003/v1/tbpam/command-count @ https://192.168.0.23:8080/tb-shared.js:144001
+[    9492ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ https://192.168.0.20:5003/v1/tbpam/real-time-count:1
+[    9493ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[    9494ms] [LOG] Request failed after 2045ms: https://192.168.0.20:5003/v1/tbpam/real-time-count @ https://192.168.0.23:8080/tb-shared.js:144001
+[    9526ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ https://192.168.0.20:5003/v1/tbpam/users-asset-activity:1
+[    9528ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[    9528ms] [LOG] Request failed after 2080ms: https://192.168.0.20:5003/v1/tbpam/users-asset-activity @ https://192.168.0.23:8080/tb-shared.js:144001
+[    9547ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ https://192.168.0.20:5003/v1/tbpam/login-asset-ranking:1
+[    9548ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[    9548ms] [LOG] Request failed after 2100ms: https://192.168.0.20:5003/v1/tbpam/login-asset-ranking @ https://192.168.0.23:8080/tb-shared.js:144001
+[   11537ms] [ERROR] WebSocket connection to 'wss://192.168.0.23:8083/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://192.168.0.19:8083/tb-pam-ui.js:30913
+[   11537ms] [ERROR] [webpack-dev-server] Event @ http://192.168.0.19:8083/tb-pam-ui.js:31794
+[   11538ms] [INFO] [webpack-dev-server] Trying to reconnect... @ http://192.168.0.19:8083/tb-pam-ui.js:31786
+[   12350ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/users/total-count:1
+[   16045ms] [ERROR] Failed to load resource: net::ERR_INCOMPLETE_CHUNKED_ENCODING @ https://192.168.0.20:5003/v1/tbnac/dashboard_status?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZjUyYmU4MS04YzI1LTQ2ZTItYjBmMi0xZjkxODE2NzAzNTQiLCJ0ZW5hbnRJZCI6ImJjMDJmNmFjLWM1OTItNDA0MS1hNjU0LTM5YmY2NjRkOGJmYSIsInVzZXJuYW1lIjoiYWRtaW4iLCJieXBhc3MiOnRydWUsImlhdCI6MTc5Njk5MjMzNiwiZXhwIjoxNzk3MDgyMzM2LCJqdGkiOiI2YjM2MTIzOC02NWY4LTQ1ZjYtYTc4NC1jYWEwN2JkNjhlMzQifQ.5cfQNAcB8wJ6w9KF6XH-xlk50v2OdQjeflEWFG-IPf4:1
+[   19051ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.20:5003/v1/tbnac/dashboard_status?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZjUyYmU4MS04YzI1LTQ2ZTItYjBmMi0xZjkxODE2NzAzNTQiLCJ0ZW5hbnRJZCI6ImJjMDJmNmFjLWM1OTItNDA0MS1hNjU0LTM5YmY2NjRkOGJmYSIsInVzZXJuYW1lIjoiYWRtaW4iLCJieXBhc3MiOnRydWUsImlhdCI6MTc5Njk5MjMzNiwiZXhwIjoxNzk3MDgyMzM2LCJqdGkiOiI2YjM2MTIzOC02NWY4LTQ1ZjYtYTc4NC1jYWEwN2JkNjhlMzQifQ.5cfQNAcB8wJ6w9KF6XH-xlk50v2OdQjeflEWFG-IPf4:1
+[   19630ms] [ERROR] WebSocket connection to 'wss://192.168.0.23:8083/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://192.168.0.19:8083/tb-pam-ui.js:30913
+[   19631ms] [ERROR] [webpack-dev-server] Event @ http://192.168.0.19:8083/tb-pam-ui.js:31794
+[   19632ms] [INFO] [webpack-dev-server] Trying to reconnect... @ http://192.168.0.19:8083/tb-pam-ui.js:31786
+[   21471ms] [LOG] user {id: af52be81-8c25-46e2-b0f2-1f9181670354, tenant_id: bc02f6ac-c592-4041-a654-39bf664d8bfa, username: admin, email: admin@cybersio.local, display_name: Platform Administrator} @ https://192.168.0.23:8080/tb-shared.js:133171
+[   21472ms] [LOG] isPam false @ https://192.168.0.23:8080/tb-shared.js:133208
+[   21475ms] [LOG] user {id: af52be81-8c25-46e2-b0f2-1f9181670354, tenant_id: bc02f6ac-c592-4041-a654-39bf664d8bfa, username: admin, email: admin@cybersio.local, display_name: Platform Administrator} @ https://192.168.0.23:8080/tb-shared.js:133171
+[   21475ms] [LOG] isPam false @ https://192.168.0.23:8080/tb-shared.js:133208
+[   21550ms] [LOG] user {id: af52be81-8c25-46e2-b0f2-1f9181670354, tenant_id: bc02f6ac-c592-4041-a654-39bf664d8bfa, username: admin, email: admin@cybersio.local, display_name: Platform Administrator} @ https://192.168.0.23:8080/tb-shared.js:133171
+[   21551ms] [LOG] isPam false @ https://192.168.0.23:8080/tb-shared.js:133208
+[   21569ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/pam/assets' was loaded over HTTPS, but requested an insecure script 'http://192.168.0.19:8083/vendors-node_modules_core-js_modules_web_url_js-node_modules_core-js_modules_web_url_to-json_js.tb-pam-ui.js'. This content should also be served over HTTPS. @ http://192.168.0.19:8083/tb-pam-ui.js:37318
+[   21571ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/pam/assets' was loaded over HTTPS, but requested an insecure script 'http://192.168.0.19:8083/vendors-node_modules_lucide-react_dist_esm_icons_square-pen_js-node_modules_lucide-react_dist-0e5fe4.tb-pam-ui.js'. This content should also be served over HTTPS. @ http://192.168.0.19:8083/tb-pam-ui.js:37318
+[   21573ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/pam/assets' was loaded over HTTPS, but requested an insecure script 'http://192.168.0.19:8083/src_components_Users_AdditionalLogRestriction_jsx-src_utils_delete_table_item_js.tb-pam-ui.js'. This content should also be served over HTTPS. @ http://192.168.0.19:8083/tb-pam-ui.js:37318
+[   21574ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/pam/assets' was loaded over HTTPS, but requested an insecure script 'http://192.168.0.19:8083/src_components_Assets_Assets_jsx.tb-pam-ui.js'. This content should also be served over HTTPS. @ http://192.168.0.19:8083/tb-pam-ui.js:37318
+[   21709ms] [LOG] user {id: af52be81-8c25-46e2-b0f2-1f9181670354, tenant_id: bc02f6ac-c592-4041-a654-39bf664d8bfa, username: admin, email: admin@cybersio.local, display_name: Platform Administrator} @ https://192.168.0.23:8080/tb-shared.js:133171
+[   21710ms] [LOG] isPam false @ https://192.168.0.23:8080/tb-shared.js:133208
+[   24166ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ https://192.168.0.20:5003/v1/tbpam/nodes:1
+[   24167ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[   24168ms] [LOG] Request failed after 2414ms: https://192.168.0.20:5003/v1/tbpam/nodes @ https://192.168.0.23:8080/tb-shared.js:144001
+[   24169ms] [LOG] ------------ERROR WHILE GETTING NODES LIST------------ AxiosError @ http://192.168.0.19:8083/src_components_Assets_Assets_jsx.tb-pam-ui.js:236
+[   35729ms] [ERROR] WebSocket connection to 'wss://192.168.0.23:8083/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://192.168.0.19:8083/tb-pam-ui.js:30913
+[   35729ms] [ERROR] [webpack-dev-server] Event @ http://192.168.0.19:8083/tb-pam-ui.js:31794
+[   35730ms] [INFO] [webpack-dev-server] Trying to reconnect... @ http://192.168.0.19:8083/tb-pam-ui.js:31786
+[   67804ms] [ERROR] WebSocket connection to 'wss://192.168.0.23:8083/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://192.168.0.19:8083/tb-pam-ui.js:30913
+[   67804ms] [ERROR] [webpack-dev-server] Event @ http://192.168.0.19:8083/tb-pam-ui.js:31794
+[   67805ms] [INFO] [webpack-dev-server] Trying to reconnect... @ http://192.168.0.19:8083/tb-pam-ui.js:31786
+[  131897ms] [ERROR] WebSocket connection to 'wss://192.168.0.23:8083/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://192.168.0.19:8083/tb-pam-ui.js:30913
+[  131898ms] [ERROR] [webpack-dev-server] Event @ http://192.168.0.19:8083/tb-pam-ui.js:31794
+[  131899ms] [INFO] [webpack-dev-server] Trying to reconnect... @ http://192.168.0.19:8083/tb-pam-ui.js:31786
+[  191165ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/users/total-count:1
+[  259943ms] [ERROR] WebSocket connection to 'wss://192.168.0.23:8083/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://192.168.0.19:8083/tb-pam-ui.js:30913
+[  259943ms] [ERROR] [webpack-dev-server] Event @ http://192.168.0.19:8083/tb-pam-ui.js:31794
+[  259944ms] [INFO] [webpack-dev-server] Trying to reconnect... @ http://192.168.0.19:8083/tb-pam-ui.js:31786
+[  370834ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/users/total-count:1
+[  515960ms] [ERROR] WebSocket connection to 'wss://192.168.0.23:8083/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://192.168.0.19:8083/tb-pam-ui.js:30913
+[  515961ms] [ERROR] [webpack-dev-server] Event @ http://192.168.0.19:8083/tb-pam-ui.js:31794
+[  515962ms] [INFO] [webpack-dev-server] Trying to reconnect... @ http://192.168.0.19:8083/tb-pam-ui.js:31786
+[  548510ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/users/total-count:1
+[  651689ms] [ERROR] Failed to load resource: net::ERR_INCOMPLETE_CHUNKED_ENCODING @ https://192.168.0.20:5003/v1/tbnac/dashboard_status?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZjUyYmU4MS04YzI1LTQ2ZTItYjBmMi0xZjkxODE2NzAzNTQiLCJ0ZW5hbnRJZCI6ImJjMDJmNmFjLWM1OTItNDA0MS1hNjU0LTM5YmY2NjRkOGJmYSIsInVzZXJuYW1lIjoiYWRtaW4iLCJieXBhc3MiOnRydWUsImlhdCI6MTc5Njk5MjMzNiwiZXhwIjoxNzk3MDgyMzM2LCJqdGkiOiI2YjM2MTIzOC02NWY4LTQ1ZjYtYTc4NC1jYWEwN2JkNjhlMzQifQ.5cfQNAcB8wJ6w9KF6XH-xlk50v2OdQjeflEWFG-IPf4:1
+[  654697ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.20:5003/v1/tbnac/dashboard_status?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZjUyYmU4MS04YzI1LTQ2ZTItYjBmMi0xZjkxODE2NzAzNTQiLCJ0ZW5hbnRJZCI6ImJjMDJmNmFjLWM1OTItNDA0MS1hNjU0LTM5YmY2NjRkOGJmYSIsInVzZXJuYW1lIjoiYWRtaW4iLCJieXBhc3MiOnRydWUsImlhdCI6MTc5Njk5MjMzNiwiZXhwIjoxNzk3MDgyMzM2LCJqdGkiOiI2YjM2MTIzOC02NWY4LTQ1ZjYtYTc4NC1jYWEwN2JkNjhlMzQifQ.5cfQNAcB8wJ6w9KF6XH-xlk50v2OdQjeflEWFG-IPf4:1
+[  661798ms] [ERROR] Failed to load resource: net::ERR_INCOMPLETE_CHUNKED_ENCODING @ https://192.168.0.20:5003/v1/tbnac/dashboard_status?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZjUyYmU4MS04YzI1LTQ2ZTItYjBmMi0xZjkxODE2NzAzNTQiLCJ0ZW5hbnRJZCI6ImJjMDJmNmFjLWM1OTItNDA0MS1hNjU0LTM5YmY2NjRkOGJmYSIsInVzZXJuYW1lIjoiYWRtaW4iLCJieXBhc3MiOnRydWUsImlhdCI6MTc5Njk5MjMzNiwiZXhwIjoxNzk3MDgyMzM2LCJqdGkiOiI2YjM2MTIzOC02NWY4LTQ1ZjYtYTc4NC1jYWEwN2JkNjhlMzQifQ.5cfQNAcB8wJ6w9KF6XH-xlk50v2OdQjeflEWFG-IPf4:1
+[  664803ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.20:5003/v1/tbnac/dashboard_status?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZjUyYmU4MS04YzI1LTQ2ZTItYjBmMi0xZjkxODE2NzAzNTQiLCJ0ZW5hbnRJZCI6ImJjMDJmNmFjLWM1OTItNDA0MS1hNjU0LTM5YmY2NjRkOGJmYSIsInVzZXJuYW1lIjoiYWRtaW4iLCJieXBhc3MiOnRydWUsImlhdCI6MTc5Njk5MjMzNiwiZXhwIjoxNzk3MDgyMzM2LCJqdGkiOiI2YjM2MTIzOC02NWY4LTQ1ZjYtYTc4NC1jYWEwN2JkNjhlMzQifQ.5cfQNAcB8wJ6w9KF6XH-xlk50v2OdQjeflEWFG-IPf4:1
+[  675733ms] [ERROR] Failed to load resource: net::ERR_INCOMPLETE_CHUNKED_ENCODING @ https://192.168.0.20:5003/v1/tbnac/dashboard_status?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZjUyYmU4MS04YzI1LTQ2ZTItYjBmMi0xZjkxODE2NzAzNTQiLCJ0ZW5hbnRJZCI6ImJjMDJmNmFjLWM1OTItNDA0MS1hNjU0LTM5YmY2NjRkOGJmYSIsInVzZXJuYW1lIjoiYWRtaW4iLCJieXBhc3MiOnRydWUsImlhdCI6MTc5Njk5MjMzNiwiZXhwIjoxNzk3MDgyMzM2LCJqdGkiOiI2YjM2MTIzOC02NWY4LTQ1ZjYtYTc4NC1jYWEwN2JkNjhlMzQifQ.5cfQNAcB8wJ6w9KF6XH-xlk50v2OdQjeflEWFG-IPf4:1
+[  678738ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.20:5003/v1/tbnac/dashboard_status?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZjUyYmU4MS04YzI1LTQ2ZTItYjBmMi0xZjkxODE2NzAzNTQiLCJ0ZW5hbnRJZCI6ImJjMDJmNmFjLWM1OTItNDA0MS1hNjU0LTM5YmY2NjRkOGJmYSIsInVzZXJuYW1lIjoiYWRtaW4iLCJieXBhc3MiOnRydWUsImlhdCI6MTc5Njk5MjMzNiwiZXhwIjoxNzk3MDgyMzM2LCJqdGkiOiI2YjM2MTIzOC02NWY4LTQ1ZjYtYTc4NC1jYWEwN2JkNjhlMzQifQ.5cfQNAcB8wJ6w9KF6XH-xlk50v2OdQjeflEWFG-IPf4:1
+[  682447ms] [ERROR] Failed to load resource: net::ERR_INCOMPLETE_CHUNKED_ENCODING @ https://192.168.0.20:5003/v1/tbnac/dashboard_status?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZjUyYmU4MS04YzI1LTQ2ZTItYjBmMi0xZjkxODE2NzAzNTQiLCJ0ZW5hbnRJZCI6ImJjMDJmNmFjLWM1OTItNDA0MS1hNjU0LTM5YmY2NjRkOGJmYSIsInVzZXJuYW1lIjoiYWRtaW4iLCJieXBhc3MiOnRydWUsImlhdCI6MTc5Njk5MjMzNiwiZXhwIjoxNzk3MDgyMzM2LCJqdGkiOiI2YjM2MTIzOC02NWY4LTQ1ZjYtYTc4NC1jYWEwN2JkNjhlMzQifQ.5cfQNAcB8wJ6w9KF6XH-xlk50v2OdQjeflEWFG-IPf4:1
+[  685452ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.20:5003/v1/tbnac/dashboard_status?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZjUyYmU4MS04YzI1LTQ2ZTItYjBmMi0xZjkxODE2NzAzNTQiLCJ0ZW5hbnRJZCI6ImJjMDJmNmFjLWM1OTItNDA0MS1hNjU0LTM5YmY2NjRkOGJmYSIsInVzZXJuYW1lIjoiYWRtaW4iLCJieXBhc3MiOnRydWUsImlhdCI6MTc5Njk5MjMzNiwiZXhwIjoxNzk3MDgyMzM2LCJqdGkiOiI2YjM2MTIzOC02NWY4LTQ1ZjYtYTc4NC1jYWEwN2JkNjhlMzQifQ.5cfQNAcB8wJ6w9KF6XH-xlk50v2OdQjeflEWFG-IPf4:1
+[  690263ms] [ERROR] Failed to load resource: net::ERR_INCOMPLETE_CHUNKED_ENCODING @ https://192.168.0.20:5003/v1/tbnac/dashboard_status?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZjUyYmU4MS04YzI1LTQ2ZTItYjBmMi0xZjkxODE2NzAzNTQiLCJ0ZW5hbnRJZCI6ImJjMDJmNmFjLWM1OTItNDA0MS1hNjU0LTM5YmY2NjRkOGJmYSIsInVzZXJuYW1lIjoiYWRtaW4iLCJieXBhc3MiOnRydWUsImlhdCI6MTc5Njk5MjMzNiwiZXhwIjoxNzk3MDgyMzM2LCJqdGkiOiI2YjM2MTIzOC02NWY4LTQ1ZjYtYTc4NC1jYWEwN2JkNjhlMzQifQ.5cfQNAcB8wJ6w9KF6XH-xlk50v2OdQjeflEWFG-IPf4:1
+[  693268ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.20:5003/v1/tbnac/dashboard_status?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZjUyYmU4MS04YzI1LTQ2ZTItYjBmMi0xZjkxODE2NzAzNTQiLCJ0ZW5hbnRJZCI6ImJjMDJmNmFjLWM1OTItNDA0MS1hNjU0LTM5YmY2NjRkOGJmYSIsInVzZXJuYW1lIjoiYWRtaW4iLCJieXBhc3MiOnRydWUsImlhdCI6MTc5Njk5MjMzNiwiZXhwIjoxNzk3MDgyMzM2LCJqdGkiOiI2YjM2MTIzOC02NWY4LTQ1ZjYtYTc4NC1jYWEwN2JkNjhlMzQifQ.5cfQNAcB8wJ6w9KF6XH-xlk50v2OdQjeflEWFG-IPf4:1
+[  698957ms] [ERROR] Failed to load resource: net::ERR_INCOMPLETE_CHUNKED_ENCODING @ https://192.168.0.20:5003/v1/tbnac/dashboard_status?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZjUyYmU4MS04YzI1LTQ2ZTItYjBmMi0xZjkxODE2NzAzNTQiLCJ0ZW5hbnRJZCI6ImJjMDJmNmFjLWM1OTItNDA0MS1hNjU0LTM5YmY2NjRkOGJmYSIsInVzZXJuYW1lIjoiYWRtaW4iLCJieXBhc3MiOnRydWUsImlhdCI6MTc5Njk5MjMzNiwiZXhwIjoxNzk3MDgyMzM2LCJqdGkiOiI2YjM2MTIzOC02NWY4LTQ1ZjYtYTc4NC1jYWEwN2JkNjhlMzQifQ.5cfQNAcB8wJ6w9KF6XH-xlk50v2OdQjeflEWFG-IPf4:1
+[  701962ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.20:5003/v1/tbnac/dashboard_status?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZjUyYmU4MS04YzI1LTQ2ZTItYjBmMi0xZjkxODE2NzAzNTQiLCJ0ZW5hbnRJZCI6ImJjMDJmNmFjLWM1OTItNDA0MS1hNjU0LTM5YmY2NjRkOGJmYSIsInVzZXJuYW1lIjoiYWRtaW4iLCJieXBhc3MiOnRydWUsImlhdCI6MTc5Njk5MjMzNiwiZXhwIjoxNzk3MDgyMzM2LCJqdGkiOiI2YjM2MTIzOC02NWY4LTQ1ZjYtYTc4NC1jYWEwN2JkNjhlMzQifQ.5cfQNAcB8wJ6w9KF6XH-xlk50v2OdQjeflEWFG-IPf4:1
+[  705284ms] [ERROR] Failed to load resource: net::ERR_INCOMPLETE_CHUNKED_ENCODING @ https://192.168.0.20:5003/v1/tbnac/dashboard_status?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZjUyYmU4MS04YzI1LTQ2ZTItYjBmMi0xZjkxODE2NzAzNTQiLCJ0ZW5hbnRJZCI6ImJjMDJmNmFjLWM1OTItNDA0MS1hNjU0LTM5YmY2NjRkOGJmYSIsInVzZXJuYW1lIjoiYWRtaW4iLCJieXBhc3MiOnRydWUsImlhdCI6MTc5Njk5MjMzNiwiZXhwIjoxNzk3MDgyMzM2LCJqdGkiOiI2YjM2MTIzOC02NWY4LTQ1ZjYtYTc4NC1jYWEwN2JkNjhlMzQifQ.5cfQNAcB8wJ6w9KF6XH-xlk50v2OdQjeflEWFG-IPf4:1
+[  708288ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.20:5003/v1/tbnac/dashboard_status?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZjUyYmU4MS04YzI1LTQ2ZTItYjBmMi0xZjkxODE2NzAzNTQiLCJ0ZW5hbnRJZCI6ImJjMDJmNmFjLWM1OTItNDA0MS1hNjU0LTM5YmY2NjRkOGJmYSIsInVzZXJuYW1lIjoiYWRtaW4iLCJieXBhc3MiOnRydWUsImlhdCI6MTc5Njk5MjMzNiwiZXhwIjoxNzk3MDgyMzM2LCJqdGkiOiI2YjM2MTIzOC02NWY4LTQ1ZjYtYTc4NC1jYWEwN2JkNjhlMzQifQ.5cfQNAcB8wJ6w9KF6XH-xlk50v2OdQjeflEWFG-IPf4:1
+[  730494ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/users/total-count:1
+[  908085ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbpam/current_Assets:1
+[  908512ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/users/total-count:1
+[ 1028028ms] [ERROR] WebSocket connection to 'wss://192.168.0.23:8083/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://192.168.0.19:8083/tb-pam-ui.js:30913
+[ 1028029ms] [ERROR] [webpack-dev-server] Event @ http://192.168.0.19:8083/tb-pam-ui.js:31794
+[ 1088074ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbpam/current_Assets:1
+[ 1091130ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/users/total-count:1
+[ 1267949ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbpam/current_Assets:1
+[ 1270923ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/users/total-count:1
+[ 1448129ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbpam/current_Assets:1
+[ 1451291ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/users/total-count:1
+[ 1628092ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbpam/current_Assets:1
+[ 1631149ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/users/total-count:1
+[ 1807998ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbpam/current_Assets:1
+[ 1811134ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/users/total-count:1
+[ 1987851ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbpam/current_Assets:1
+[ 1991135ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/users/total-count:1
+[ 2167935ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbpam/current_Assets:1
+[ 2171055ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/users/total-count:1
+[ 2348175ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbpam/current_Assets:1
+[ 2351341ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/users/total-count:1
+[ 2528118ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbpam/current_Assets:1
+[ 2531029ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/users/total-count:1
+[ 2707708ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbpam/current_Assets:1
+[ 2710833ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/users/total-count:1
+[ 2888215ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbpam/current_Assets:1
+[ 2890875ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/users/total-count:1
+[ 3068315ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbpam/current_Assets:1
+[ 3071193ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/users/total-count:1
+[ 3248102ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbpam/current_Assets:1
+[ 3251081ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/users/total-count:1
+[ 3428059ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbpam/current_Assets:1
+[ 3430978ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/users/total-count:1
+[ 3608083ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbpam/current_Assets:1
+[ 3611060ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/users/total-count:1

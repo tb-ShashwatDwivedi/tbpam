@@ -1,3 +1,4 @@
+import { SFTP_SCAN_GATE_ENABLED } from './featureFlags.js';
 import {
   User,
   Users,
@@ -423,10 +424,14 @@ export const pamNavigationRoutes = [
   { path: "/pam/anomalies/configuration", element: <AnomalyConfiguration />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/scanner/scanners", element: <ScannerIntegration />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/scanner/file-review", element: <FileReviewQueue />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
-  { path: "/pam/scanner/file-activity", element: <FileActivityLog />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
-  { path: "/pam/scanner-integration", element: <Navigate to="/pam/scanner/scanners" replace />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
-  { path: "/pam/direct-access/linux", element: <DirectAccessEvents />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
-  { path: "/pam/direct-access/windows", element: <DirectAccessWindowsActivity />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+  ...(SFTP_SCAN_GATE_ENABLED
+    ? [
+      { path: "/pam/scanner/scanners", element: <ScannerIntegration />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+      { path: "/pam/scanner/file-review", element: <FileReviewQueue />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+      { path: "/pam/scanner/file-activity", element: <FileActivityLog />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+      { path: "/pam/scanner-integration", element: <Navigate to="/pam/scanner/scanners" replace />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
+    ]
+    : []),
   { path: "/pam/direct-access/events", element: <Navigate to="/pam/direct-access/linux" replace />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
   { path: "/pam/direct-access/targets", element: <Navigate to="/pam/direct-access/linux" replace />, roles: ADMIN_ROLES, permissionType: PERMISSION_TYPES.ADMINISTER },
 ]

@@ -49,6 +49,7 @@ services:
 
       CYBERSIO_API_URL: https://cybersio.tech-bridge.biz:9007
       CYBERSIO_IP: 192.168.0.168
+      PAM_SESSION_GATEWAY_ENABLED: "true"
 
       TBPAM_CORE_URLS: https://192.168.0.236:4003/tbPAM
       NET_BASE_URL: http://tbpam-core.tech-bridge.biz:19999

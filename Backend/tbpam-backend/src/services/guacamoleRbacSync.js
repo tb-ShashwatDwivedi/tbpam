@@ -67,6 +67,9 @@ export const syncGuacamoleSystemPermissions = async (
     token,
     { userBearer = '', fallbackKeys, mapFromRole = false } = {},
 ) => {
+    if (!isGuacamoleRbacSyncEnabled()) {
+        return { ok: true, skipped: true, reason: 'disabled' };
+    }
     const name = String(username || '').trim();
     if (!shouldSyncUsername(name)) return { ok: false, skipped: true, reason: 'username' };
 
@@ -478,6 +481,9 @@ export const syncIamUsersToCore = async ({
     userBearer = '',
     mapFromRole = false,
 } = {}) => {
+    if (!isGuacamoleRbacSyncEnabled()) {
+        return { ok: true, skipped: true, reason: 'disabled', count: 0, results: [] };
+    }
     const names = new Set(
         (usernames || []).map((name) => String(name || '').trim()).filter(Boolean),
     );
@@ -619,6 +625,9 @@ export const triggerCoreSyncAfterIamWrite = (
 };
 
 export const syncCorePermissionsSoon = (username) => {
+    if (!isGuacamoleRbacSyncEnabled()) {
+        return Promise.resolve({ ok: true, skipped: true, reason: 'disabled' });
+    }
     const name = String(username || '').trim();
     if (!shouldSyncUsername(name)) return Promise.resolve({ ok: false, skipped: true, reason: 'username' });
     const now = Date.now();

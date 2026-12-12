@@ -1,0 +1,1 @@
+- generic [active] [ref=e1]: "{\"error\":{\"message\":\"Route not found\",\"code\":\"ROUTE_NOT_FOUND\",\"timestamp\":\"2026-12-11T12:30:12.225Z\",\"path\":\"/login\",\"method\":\"GET\",\"availableRoutes\":\"/api/docs\"}}"

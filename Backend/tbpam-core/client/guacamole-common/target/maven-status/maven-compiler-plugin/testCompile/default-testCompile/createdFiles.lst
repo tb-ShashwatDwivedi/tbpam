@@ -1,7 +1,7 @@
 org/apache/guacamole/protocol/FilteredGuacamoleWriterTest$TestFilter.class
 org/apache/guacamole/io/ReaderGuacamoleReaderTest.class
-org/apache/guacamole/protocol/GuacamoleInstructionTest$TestCase.class
 org/apache/guacamole/protocol/FilteredGuacamoleReaderTest$1.class
+org/apache/guacamole/protocol/GuacamoleInstructionTest$TestCase.class
 org/apache/guacamole/protocol/GuacamoleProtocolVersionTest.class
 org/apache/guacamole/protocol/FilteredGuacamoleWriterTest$1.class
 org/apache/guacamole/protocol/GuacamoleParserTest.class

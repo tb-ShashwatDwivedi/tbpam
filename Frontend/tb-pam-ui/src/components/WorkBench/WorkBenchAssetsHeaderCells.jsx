@@ -1,7 +1,9 @@
 import { ArrowUpRight } from "lucide-react";
 import { resolveCoreUrl } from "../../utils/resolveCoreUrl";
-import { getApiData } from "../../utils/api_new";
+import { getApiData, postApiData, identityAccessToken } from "../../utils/api_new";
 import { PAM_BACKEND_API } from "../../constants/pam_backend_api";
+import { PAM_SESSION_GATEWAY_ENABLED } from "../../constants/featureFlags";
+import { storePamLaunchContext } from "../../utils/pamLaunch";
 import toast from "react-hot-toast";
 
 const encodeGuacamoleIdentifierCompatible = (connectionId, type, authProvider) => {
@@ -22,7 +24,18 @@ export const WorkBenchAssetsHeaderCells = (authToken) => {
     const toastId = toast.loading("Preparing secure connection...", { id: "workbench-connect" });
 
     try {
-      if (!authToken) {
+      const protocol = String(row?.protocol || "").trim().toLowerCase();
+      const useGateway = PAM_SESSION_GATEWAY_ENABLED && protocol === "ssh";
+
+      if (useGateway) {
+        if (!identityAccessToken()) {
+          toast.dismiss(toastId);
+          toast.error("CyberSIO session required. Sign in again.", {
+            id: "workbench-connect",
+          });
+          return;
+        }
+      } else if (!authToken) {
         toast.dismiss(toastId);
         toast.error("Authentication token not available. Sign in again.", {
           id: "workbench-connect",
@@ -41,6 +54,41 @@ export const WorkBenchAssetsHeaderCells = (authToken) => {
             "You are not allowed to use this asset. Please request access first.",
           { id: "workbench-connect" }
         );
+        return;
+      }
+
+      if (useGateway) {
+        const sessionRes = await postApiData(PAM_BACKEND_API.PAM_SESSIONS, {
+          connectionId: row.identifier,
+          protocol: "ssh",
+        });
+
+        if (!sessionRes?.success) {
+          toast.dismiss(toastId);
+          toast.error(sessionRes?.message || "Unable to start secure session", {
+            id: "workbench-connect",
+          });
+          return;
+        }
+
+        const { launchGrant, pamSessionId, clientLaunchUrl } = sessionRes.data || {};
+        if (!launchGrant || !clientLaunchUrl) {
+          toast.dismiss(toastId);
+          toast.error("Launch grant missing from server response", {
+            id: "workbench-connect",
+          });
+          return;
+        }
+
+        storePamLaunchContext({
+          launchGrant,
+          connectionId: row.identifier,
+          pamSessionId,
+        });
+
+        toast.dismiss(toastId);
+        toast.success("Opening secure session…");
+        window.open(clientLaunchUrl, "_blank");
         return;
       }
 

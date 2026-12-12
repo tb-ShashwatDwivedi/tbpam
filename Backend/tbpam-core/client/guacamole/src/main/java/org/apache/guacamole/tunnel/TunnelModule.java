@@ -20,6 +20,9 @@
 package org.apache.guacamole.tunnel;
 
 import org.apache.guacamole.tunnel.http.RestrictedGuacamoleHTTPTunnelServlet;
+import com.tbpam.pam.PamLaunchConnectionLoader;
+import com.tbpam.pam.PamLaunchGrantDao;
+import com.tbpam.pam.PamLaunchTunnelServlet;
 import com.google.inject.servlet.ServletModule;
 import java.lang.reflect.InvocationTargetException;
 import org.slf4j.Logger;
@@ -89,9 +92,12 @@ public class TunnelModule extends ServletModule {
     protected void configureServlets() {
 
         bind(TunnelRequestService.class);
+        bind(PamLaunchGrantDao.class);
+        bind(PamLaunchConnectionLoader.class);
 
         // Set up HTTP tunnel
         serve("/tunnel").with(RestrictedGuacamoleHTTPTunnelServlet.class);
+        serve("/pam-tunnel").with(PamLaunchTunnelServlet.class);
 
         // Try to load each WebSocket tunnel in sequence
         for (String classname : WEBSOCKET_MODULES) {

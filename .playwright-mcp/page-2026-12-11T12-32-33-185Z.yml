@@ -1,0 +1,224 @@
+- generic [active] [ref=f3e5]:
+  - main [ref=f3e6]:
+    - generic [ref=f3e72]:
+      - generic [ref=f3e73]:
+        - button "Logo CyberSIO" [ref=f3e76] [cursor=pointer]:
+          - img "Logo" [ref=f3e80]
+          - generic [ref=f3e81]: CyberSIO
+        - navigation [ref=f3e83]:
+          - button "Dashboard" [ref=f3e84] [cursor=pointer]
+          - button "AI SOC Dashboard" [ref=f3e91] [cursor=pointer]
+          - button "Audit Logs" [ref=f3e101] [cursor=pointer]
+          - button "Generate Report" [ref=f3e104] [cursor=pointer]
+          - button "Scheduled Reports" [ref=f3e109] [cursor=pointer]
+          - button "Report History" [ref=f3e115] [cursor=pointer]
+          - button "Assets" [ref=f3e122] [cursor=pointer]
+          - button "Notifications" [ref=f3e126] [cursor=pointer]
+        - generic [ref=f3e131]: Version v2.2.11
+      - generic [ref=f3e133]:
+        - generic [ref=f3e135]:
+          - generic [ref=f3e136]:
+            - button "Threat Management" [ref=f3e140] [cursor=pointer]
+            - generic [ref=f3e141]:
+              - button "tbSIEM" [ref=f3e142] [cursor=pointer]
+              - button "tbSOAR" [ref=f3e145] [cursor=pointer]
+          - generic [ref=f3e148]:
+            - button "Switch to light mode" [ref=f3e149] [cursor=pointer]
+            - button "Search... K" [ref=f3e156] [cursor=pointer]:
+              - generic [ref=f3e160]: Search...
+              - generic [ref=f3e161]: K
+            - generic [ref=f3e166]:
+              - button [ref=f3e167] [cursor=pointer]
+              - button "Open tbwiki" [ref=f3e171] [cursor=pointer]
+              - button "License information" [ref=f3e175] [cursor=pointer]
+            - generic [ref=f3e181]:
+              - generic [ref=f3e182]:
+                - generic "User menu" [ref=f3e183] [cursor=pointer]
+                - generic "Active" [ref=f3e187]
+              - generic [ref=f3e188]:
+                - generic [ref=f3e189]: admin
+                - generic [ref=f3e190]: Active
+        - main [ref=f3e191]:
+          - generic [ref=f3e193]:
+            - generic [ref=f3e194]:
+              - generic [ref=f3e195]:
+                - heading "CyberSio" [level=1] [ref=f3e196]
+                - paragraph [ref=f3e197]: SOC platform — unified visibility by security domain
+              - generic [ref=f3e198]:
+                - generic [ref=f3e199]: Time frame
+                - combobox "Time frame" [ref=f3e200]:
+                  - option "Last 24 hours" [selected]
+                  - option "Last 7 days"
+                  - option "Last 30 days"
+            - generic [ref=f3e201]:
+              - heading "Threat Management" [level=2] [ref=f3e202]
+              - generic [ref=f3e203]:
+                - generic [ref=f3e205]:
+                  - generic [ref=f3e206]:
+                    - generic [ref=f3e207]: Peak 32
+                    - generic [ref=f3e208]: Live
+                  - generic [ref=f3e209]:
+                    - generic [ref=f3e211]:
+                      - paragraph [ref=f3e212]: EPS
+                      - paragraph [ref=f3e213]: "0"
+                    - generic [ref=f3e215]:
+                      - paragraph [ref=f3e216]: Total events
+                      - paragraph [ref=f3e217]: "505"
+                    - generic [ref=f3e219]:
+                      - paragraph [ref=f3e220]: Level 12+ alerts
+                      - paragraph [ref=f3e221]: "0"
+                    - generic [ref=f3e223]:
+                      - paragraph [ref=f3e224]: Auth failures
+                      - paragraph [ref=f3e225]: "2"
+                    - generic [ref=f3e227]:
+                      - paragraph [ref=f3e228]: Auth success
+                      - paragraph [ref=f3e229]: "18"
+                  - generic [ref=f3e230]:
+                    - generic [ref=f3e231]:
+                      - generic [ref=f3e232]:
+                        - heading "Top 10 alert level evolution" [level=3] [ref=f3e233]
+                        - generic [ref=f3e237]:
+                          - list [ref=f3e239]:
+                            - listitem [ref=f3e240]:
+                              - img "Level 10 legend icon" [ref=f3e241]
+                              - text: Level 10
+                            - listitem [ref=f3e243]:
+                              - img "Level 3 legend icon" [ref=f3e244]
+                              - text: Level 3
+                            - listitem [ref=f3e246]:
+                              - img "Level 5 legend icon" [ref=f3e247]
+                              - text: Level 5
+                            - listitem [ref=f3e249]:
+                              - img "Level 7 legend icon" [ref=f3e250]
+                              - text: Level 7
+                          - application [ref=f3e252]:
+                            - generic [ref=f3e281]:
+                              - generic [ref=f3e282]:
+                                - generic [ref=f3e283]: 12-10
+                                - generic [ref=f3e285]: 12-10
+                                - generic [ref=f3e287]: 12-11
+                                - generic [ref=f3e289]: 12-11
+                                - generic [ref=f3e291]: 12-11
+                                - generic [ref=f3e293]: 12-11
+                                - generic [ref=f3e295]: 12-11
+                                - generic [ref=f3e297]: 12-11
+                                - generic [ref=f3e299]: 12-11
+                                - generic [ref=f3e301]: 12-11
+                              - generic [ref=f3e303]:
+                                - generic [ref=f3e304]: "0"
+                                - generic [ref=f3e306]: "60"
+                                - generic [ref=f3e308]: "120"
+                                - generic [ref=f3e310]: "180"
+                                - generic [ref=f3e312]: "228"
+                      - generic [ref=f3e314]:
+                        - heading "FIM events by action" [level=3] [ref=f3e315]
+                        - generic [ref=f3e319]:
+                          - generic [ref=f3e321]:
+                            - generic [ref=f3e322]: added
+                            - generic [ref=f3e325]: deleted
+                            - generic [ref=f3e328]: modified
+                          - application [ref=f3e331]
+                    - generic [ref=f3e341]:
+                      - heading "Source health monitoring" [level=3] [ref=f3e342]
+                      - generic [ref=f3e346]:
+                        - generic [ref=f3e348]:
+                          - generic [ref=f3e349]: Active
+                          - generic [ref=f3e352]: Disconnected
+                          - generic [ref=f3e355]: Never connected
+                        - application [ref=f3e358]
+                - generic [ref=f3e369]:
+                  - generic [ref=f3e370]:
+                    - generic [ref=f3e372]:
+                      - paragraph [ref=f3e373]: MTTR (min)
+                      - paragraph [ref=f3e374]: —
+                    - generic [ref=f3e376]:
+                      - paragraph [ref=f3e377]: Resolution rate %
+                      - paragraph [ref=f3e378]: —
+                    - generic [ref=f3e380]:
+                      - paragraph [ref=f3e381]: Playbook success %
+                      - paragraph [ref=f3e382]: —
+                    - generic [ref=f3e384]:
+                      - paragraph [ref=f3e385]: Automation rate %
+                      - paragraph [ref=f3e386]: —
+                  - generic [ref=f3e387]:
+                    - generic [ref=f3e388]:
+                      - generic [ref=f3e389]:
+                        - heading "Incident trend" [level=3] [ref=f3e390]
+                        - application [ref=f3e395]
+                      - generic [ref=f3e401]:
+                        - heading "Playbook execution success vs failure" [level=3] [ref=f3e402]
+                        - generic [ref=f3e406]:
+                          - generic [ref=f3e407]: No data
+                          - application [ref=f3e412]
+                    - generic [ref=f3e418]:
+                      - generic [ref=f3e419]:
+                        - heading "Case overview" [level=3] [ref=f3e420]
+                        - generic [ref=f3e424]:
+                          - generic [ref=f3e425]: No cases
+                          - application [ref=f3e430]
+                      - generic [ref=f3e436]:
+                        - heading "Incidents by severity" [level=3] [ref=f3e437]
+                        - application [ref=f3e442]:
+                          - generic [ref=f3e454]:
+                            - generic [ref=f3e455]:
+                              - generic [ref=f3e456]: Critical
+                              - generic [ref=f3e458]: High
+                              - generic [ref=f3e460]: Medium
+                              - generic [ref=f3e462]: Low
+                            - generic [ref=f3e464]:
+                              - generic [ref=f3e465]: "0"
+                              - generic [ref=f3e467]: "1"
+                              - generic [ref=f3e469]: "2"
+                              - generic [ref=f3e471]: "3"
+                              - generic [ref=f3e473]: "4"
+            - generic [ref=f3e475]:
+              - heading "Identity Management" [level=2] [ref=f3e476]
+              - generic [ref=f3e477]:
+                - generic [ref=f3e479]:
+                  - generic [ref=f3e480]:
+                    - generic [ref=f3e482]:
+                      - paragraph [ref=f3e483]: Total nodes
+                      - paragraph [ref=f3e484]: "16"
+                    - generic [ref=f3e486]:
+                      - paragraph [ref=f3e487]: Quarantined nodes
+                      - paragraph [ref=f3e488]: "3"
+                    - generic [ref=f3e490]:
+                      - paragraph [ref=f3e491]: Total switches
+                      - paragraph [ref=f3e492]: "6"
+                  - generic [ref=f3e494]:
+                    - heading "Nodes by category" [level=3] [ref=f3e495]
+                    - generic [ref=f3e499]:
+                      - generic [ref=f3e501]:
+                        - generic [ref=f3e502]: Healthy
+                        - generic [ref=f3e505]: Quarantine
+                        - generic [ref=f3e508]: Unassigned
+                      - application [ref=f3e511]
+                - generic [ref=f3e522]:
+                  - generic [ref=f3e523]:
+                    - generic [ref=f3e525]:
+                      - paragraph [ref=f3e526]: Privileged accounts
+                      - paragraph [ref=f3e527]: "1"
+                    - generic [ref=f3e529]:
+                      - paragraph [ref=f3e530]: Approved requests
+                      - paragraph [ref=f3e531]: "0"
+                    - generic [ref=f3e533]:
+                      - paragraph [ref=f3e534]: Denied requests
+                      - paragraph [ref=f3e535]: "0"
+                    - generic [ref=f3e537]:
+                      - paragraph [ref=f3e538]: Session recording %
+                      - paragraph [ref=f3e539]: "0.00"
+                    - generic [ref=f3e541]:
+                      - paragraph [ref=f3e542]: Dormant privileged
+                      - paragraph [ref=f3e543]: "0"
+                  - generic [ref=f3e544]:
+                    - generic [ref=f3e545]:
+                      - heading "Privileged session activity" [level=3] [ref=f3e546]
+                      - application [ref=f3e551]
+                    - generic [ref=f3e557]:
+                      - heading "Access governance" [level=3] [ref=f3e558]
+                      - generic [ref=f3e562]:
+                        - generic [ref=f3e563]: No data
+                        - application [ref=f3e568]
+      - button "Open chat" [ref=f3e574]
+  - main
+  - generic [aria-hidden] [ref=f3e577]: "60"

@@ -105,7 +105,7 @@ const HistoryConnection = () => {
         showColumnSelector={false}
         max={10}
         pagination={true}
-        columns={HistoryConnectionHeaderCells(accessToken)}
+        columns={HistoryConnectionHeaderCells()}
         searchQuery={searchQuery}
         emptyMessage="No history connections found"
       />

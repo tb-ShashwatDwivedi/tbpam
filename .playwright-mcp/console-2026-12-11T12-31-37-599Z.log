@@ -1,0 +1,191 @@
+[     272ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.19:8083/tb-pam-ui.js'. This content should also be served over HTTPS. @ https://192.168.0.23:9000/ha-resolve.js:55
+[     273ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.19:8083/tb-pam-ui.js'. This content should also be served over HTTPS. @ https://192.168.0.23:9000/ha-resolve.js:55
+[     300ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8085/tb-ueba-ui.js:1
+[     305ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8085/tb-ueba-ui.js:1
+[     306ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8088/tb-va-ui.js:1
+[     307ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8088/tb-va-ui.js:1
+[     309ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8087/tb-iam-ui.js:1
+[     310ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8087/tb-iam-ui.js:1
+[     311ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8093/tb-iamuser-ui.js:1
+[     314ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8093/tb-iamuser-ui.js:1
+[     316ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.191:1001/tb-nac-ui.js:1
+[     318ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8070/tb-patch-ui.js:1
+[     319ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8070/tb-patch-ui.js:1
+[     344ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8085/tb-ueba-ui.js:1
+[     345ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8085/tb-ueba-ui.js:1
+[     346ms] [WARNING] [TbHaResolve] All probes failed for TB_UEBA_UI_URL, using primary URL: https://192.168.0.23:8085/tb-ueba-ui.js @ https://192.168.0.23:9000/ha-resolve.js:116
+[     346ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8088/tb-va-ui.js:1
+[     347ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8088/tb-va-ui.js:1
+[     347ms] [WARNING] [TbHaResolve] All probes failed for TB_VA_UI_URL, using primary URL: https://192.168.0.23:8088/tb-va-ui.js @ https://192.168.0.23:9000/ha-resolve.js:116
+[     348ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8087/tb-iam-ui.js:1
+[     349ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8087/tb-iam-ui.js:1
+[     349ms] [WARNING] [TbHaResolve] All probes failed for TB_IAM_UI_URL, using primary URL: https://192.168.0.23:8087/tb-iam-ui.js @ https://192.168.0.23:9000/ha-resolve.js:116
+[     349ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8093/tb-iamuser-ui.js:1
+[     349ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8093/tb-iamuser-ui.js:1
+[     350ms] [WARNING] [TbHaResolve] All probes failed for TB_IAMUSER_UI_URL, using primary URL: https://192.168.0.23:8093/tb-iamuser-ui.js @ https://192.168.0.23:9000/ha-resolve.js:116
+[     350ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.191:1001/tb-nac-ui.js:1
+[     350ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8070/tb-patch-ui.js:1
+[     351ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ https://192.168.0.23:8070/tb-patch-ui.js:1
+[     351ms] [WARNING] [TbHaResolve] All probes failed for TB_PATCH_UI_URL, using primary URL: https://192.168.0.23:8070/tb-patch-ui.js @ https://192.168.0.23:9000/ha-resolve.js:116
+[    5291ms] [WARNING] [TbHaResolve] All probes failed for TB_PATCHMANAGER_UI_URL, using primary URL: https://192.168.0.31:8092/tb-patchmanager-ui.js @ https://192.168.0.23:9000/ha-resolve.js:116
+[    5381ms] [INFO] [webpack-dev-server] Server started: Hot Module Replacement enabled, Live Reloading enabled, Progress disabled, Overlay enabled. @ https://192.168.0.23:9000/tb-root-config.js:3093
+[    5459ms] [LOG] [HMR] Waiting for update signal from WDS... @ https://192.168.0.23:9000/tb-root-config.js:4668
+[    6656ms] [INFO] [webpack-dev-server] Server started: Hot Module Replacement enabled, Live Reloading enabled, Progress disabled, Overlay enabled. @ https://192.168.0.23:8080/tb-shared.js:123866
+[    6660ms] [LOG] [HMR] Waiting for update signal from WDS... @ https://192.168.0.23:8080/tb-shared.js:125428
+[    6986ms] [INFO] [webpack-dev-server] Server started: Hot Module Replacement enabled, Live Reloading enabled, Progress disabled, Overlay enabled. @ https://192.168.0.23:8081/tb-root-container-cybersio.js:32527
+[    6988ms] [LOG] [HMR] Waiting for update signal from WDS... @ https://192.168.0.23:8081/tb-root-container-cybersio.js:34102
+[    7201ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.183:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[    7202ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.184:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[    9702ms] [WARNING] [resolveHaUrl] All PAM Luna probes failed, using primary URL: http://192.168.0.183:555 @ https://192.168.0.23:8080/tb-shared.js:143129
+[    9794ms] [LOG] res {USE_LEGACY_RBAC: false, BACKEND_URLS: Array(2), SSO_BACKEND_URLS: Array(2), TB_PAM_LUNA_URLS: Array(2), BACKEND_URL: https://192.168.0.20:5003} @ https://192.168.0.23:8080/tb-shared.js:131990
+[   16932ms] [WARNING] ⚠️ Could not get media stream, trying without: Requested device not found @ https://192.168.0.23:8081/tb-root-container-cybersio.js:35084
+[   17812ms] [LOG] ICE Candidate: candidate:3208376350 1 udp 2113937151 b552e27b-22bb-46d6-b18c-e3ccdc082a17.local 44500 typ host generation 0 ufrag 3Y/n network-cost 999 @ https://192.168.0.23:8081/tb-root-container-cybersio.js:35109
+[   17825ms] [LOG] ICE Candidate: candidate:3087460776 1 udp 1677729535 49.205.177.186 44500 typ srflx raddr 0.0.0.0 rport 0 generation 0 ufrag 3Y/n network-cost 999 @ https://192.168.0.23:8081/tb-root-container-cybersio.js:35109
+[   22800ms] [LOG] Error: No private IP found
+    at https://192.168.0.23:8081/tb-root-container-cybersio.js:35169:28 @ https://192.168.0.23:8081/tb-root-container-cybersio.js:35209
+[   41864ms] [INFO] [webpack-dev-server] Server started: Hot Module Replacement enabled, Live Reloading enabled, Progress disabled, Overlay enabled. @ https://192.168.0.23:8090/tb-cybersio-ui.js:30957
+[   41869ms] [LOG] [HMR] Waiting for update signal from WDS... @ https://192.168.0.23:8090/tb-cybersio-ui.js:32547
+[   42038ms] [LOG] res {USE_LEGACY_RBAC: false, BACKEND_URLS: Array(2), SSO_BACKEND_URLS: Array(2), TB_PAM_LUNA_URLS: Array(2), BACKEND_URL: https://192.168.0.20:5003} @ https://192.168.0.23:8080/tb-shared.js:131990
+[   42120ms] [LOG] res {USE_LEGACY_RBAC: false, BACKEND_URLS: Array(2), SSO_BACKEND_URLS: Array(2), TB_PAM_LUNA_URLS: Array(2), BACKEND_URL: https://192.168.0.20:5003} @ https://192.168.0.23:8080/tb-shared.js:131990
+[   42218ms] [LOG] res {USE_LEGACY_RBAC: false, BACKEND_URLS: Array(2), SSO_BACKEND_URLS: Array(2), TB_PAM_LUNA_URLS: Array(2), BACKEND_URL: https://192.168.0.20:5003} @ https://192.168.0.23:8080/tb-shared.js:131990
+[   42331ms] [LOG] user null @ https://192.168.0.23:8080/tb-shared.js:133171
+[   42332ms] [LOG] isPam false @ https://192.168.0.23:8080/tb-shared.js:133208
+[   42379ms] [LOG] res {USE_LEGACY_RBAC: false, BACKEND_URLS: Array(2), SSO_BACKEND_URLS: Array(2), TB_PAM_LUNA_URLS: Array(2), BACKEND_URL: https://192.168.0.20:5003} @ https://192.168.0.23:8080/tb-shared.js:131990
+[   42394ms] [LOG] user null @ https://192.168.0.23:8080/tb-shared.js:133171
+[   42395ms] [LOG] isPam false @ https://192.168.0.23:8080/tb-shared.js:133208
+[   42408ms] [LOG] user null @ https://192.168.0.23:8080/tb-shared.js:133171
+[   42409ms] [LOG] isPam false @ https://192.168.0.23:8080/tb-shared.js:133208
+[   42766ms] [INFO] [webpack-dev-server] Server started: Hot Module Replacement enabled, Live Reloading enabled, Progress disabled, Overlay enabled. @ https://192.168.0.23:8091/tb-chatBot-ui.js:52764
+[   42770ms] [LOG] [HMR] Waiting for update signal from WDS... @ https://192.168.0.23:8091/tb-chatBot-ui.js:54354
+[   42953ms] [LOG] user {id: af52be81-8c25-46e2-b0f2-1f9181670354, tenant_id: bc02f6ac-c592-4041-a654-39bf664d8bfa, username: admin, email: admin@cybersio.local, display_name: Platform Administrator} @ https://192.168.0.23:8080/tb-shared.js:133171
+[   42953ms] [LOG] isPam false @ https://192.168.0.23:8080/tb-shared.js:133208
+[   42993ms] [LOG] user {id: af52be81-8c25-46e2-b0f2-1f9181670354, tenant_id: bc02f6ac-c592-4041-a654-39bf664d8bfa, username: admin, email: admin@cybersio.local, display_name: Platform Administrator} @ https://192.168.0.23:8080/tb-shared.js:133171
+[   42994ms] [LOG] isPam false @ https://192.168.0.23:8080/tb-shared.js:133208
+[   43104ms] [LOG] user {id: af52be81-8c25-46e2-b0f2-1f9181670354, tenant_id: bc02f6ac-c592-4041-a654-39bf664d8bfa, username: admin, email: admin@cybersio.local, display_name: Platform Administrator} @ https://192.168.0.23:8080/tb-shared.js:133171
+[   43105ms] [LOG] isPam false @ https://192.168.0.23:8080/tb-shared.js:133208
+[   43455ms] [LOG] user {id: af52be81-8c25-46e2-b0f2-1f9181670354, tenant_id: bc02f6ac-c592-4041-a654-39bf664d8bfa, username: admin, email: admin@cybersio.local, display_name: Platform Administrator} @ https://192.168.0.23:8080/tb-shared.js:133171
+[   43456ms] [LOG] isPam false @ https://192.168.0.23:8080/tb-shared.js:133208
+[   43651ms] [LOG] user {id: af52be81-8c25-46e2-b0f2-1f9181670354, tenant_id: bc02f6ac-c592-4041-a654-39bf664d8bfa, username: admin, email: admin@cybersio.local, display_name: Platform Administrator} @ https://192.168.0.23:8080/tb-shared.js:133171
+[   43651ms] [LOG] isPam false @ https://192.168.0.23:8080/tb-shared.js:133208
+[   44190ms] [LOG] user {id: af52be81-8c25-46e2-b0f2-1f9181670354, tenant_id: bc02f6ac-c592-4041-a654-39bf664d8bfa, username: admin, email: admin@cybersio.local, display_name: Platform Administrator} @ https://192.168.0.23:8080/tb-shared.js:133171
+[   44190ms] [LOG] isPam false @ https://192.168.0.23:8080/tb-shared.js:133208
+[   44848ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/tbsoar/v1/dashboard/mttr?startDate=2026-12-10&endDate=2026-12-11:1
+[   44850ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[   44850ms] [LOG] Request failed after 1251ms: https://192.168.0.20:5003/tbsoar/v1/dashboard/mttr @ https://192.168.0.23:8080/tb-shared.js:144001
+[   44933ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/tbsoar/v1/im/incidents/stats?period=24h:1
+[   44937ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[   44937ms] [LOG] Request failed after 1337ms: https://192.168.0.20:5003/tbsoar/v1/im/incidents/stats?period=24h @ https://192.168.0.23:8080/tb-shared.js:144001
+[   44954ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.183:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   44955ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.184:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   44977ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ https://192.168.0.20:5003/tbueba/baselineAnomalyCategoryDistribution?date_from=2026-12-10T12:32:21.180Z&date_to=2026-12-11T12:32:21.180Z:1
+[   44978ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[   44980ms] [LOG] Request failed after 1381ms: https://192.168.0.20:5003/tbueba/baselineAnomalyCategoryDistribution @ https://192.168.0.23:8080/tb-shared.js:144001
+[   45064ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.183:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   45065ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.184:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   45078ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/tbsoar/v1/dashboard/playbookExecutionOverview?startDate=2026-12-10&endDate=2026-12-11:1
+[   45079ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[   45080ms] [LOG] Request failed after 1480ms: https://192.168.0.20:5003/tbsoar/v1/dashboard/playbookExecutionOverview @ https://192.168.0.23:8080/tb-shared.js:144001
+[   45099ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/tbsoar/v1/dashboard/resolutionRate?startDate=2026-12-10&endDate=2026-12-11:1
+[   45100ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[   45100ms] [LOG] Request failed after 1500ms: https://192.168.0.20:5003/tbsoar/v1/dashboard/resolutionRate @ https://192.168.0.23:8080/tb-shared.js:144001
+[   45139ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/tbsoar/v1/dashboard/caseOverview?startDate=2026-12-10&endDate=2026-12-11:1
+[   45140ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[   45140ms] [LOG] Request failed after 1541ms: https://192.168.0.20:5003/tbsoar/v1/dashboard/caseOverview @ https://192.168.0.23:8080/tb-shared.js:144001
+[   45161ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.183:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   45162ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.184:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   45170ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.183:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   45171ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.184:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   45215ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/tbsoar/v1/dashboard/executionModeOverview?startDate=2026-12-10&endDate=2026-12-11:1
+[   45217ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[   45218ms] [LOG] Request failed after 1618ms: https://192.168.0.20:5003/tbsoar/v1/dashboard/executionModeOverview @ https://192.168.0.23:8080/tb-shared.js:144001
+[   45252ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/tbsoar/v1/im/incidents/trend?period=24h:1
+[   45253ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[   45253ms] [LOG] Request failed after 1654ms: https://192.168.0.20:5003/tbsoar/v1/im/incidents/trend?period=24h @ https://192.168.0.23:8080/tb-shared.js:144001
+[   45267ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.183:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   45267ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.184:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   45280ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ https://192.168.0.20:5003/tbueba/highRiskUsersCount?date_from=2026-12-10T12:32:21.180Z&date_to=2026-12-11T12:32:21.180Z:1
+[   45281ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[   45281ms] [LOG] Request failed after 1682ms: https://192.168.0.20:5003/tbueba/highRiskUsersCount @ https://192.168.0.23:8080/tb-shared.js:144001
+[   45317ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.183:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   45318ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.184:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   45364ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.183:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   45365ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.184:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   47183ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/dashboard/failed-logins-by-period?realm=master&period=24h:1
+[   47184ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[   47185ms] [LOG] Request failed after 3585ms: https://192.168.0.20:5003/v1/tbiam/dashboard/failed-logins-by-period @ https://192.168.0.23:8080/tb-shared.js:144001
+[   47187ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/users/total-count:1
+[   47187ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/realm-users/count:1
+[   47188ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[   47188ms] [LOG] Request failed after 3589ms: https://192.168.0.20:5003/v1/tbiam/realm-users/count @ https://192.168.0.23:8080/tb-shared.js:144001
+[   47244ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.183:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   47245ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.184:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   47268ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.183:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   47269ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.184:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   47457ms] [WARNING] [resolveHaUrl] All PAM Luna probes failed, using primary URL: http://192.168.0.183:555 @ https://192.168.0.23:8080/tb-shared.js:143129
+[   47475ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.183:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   47475ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.184:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   47565ms] [WARNING] [resolveHaUrl] All PAM Luna probes failed, using primary URL: http://192.168.0.183:555 @ https://192.168.0.23:8080/tb-shared.js:143129
+[   47580ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.183:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   47581ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.184:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   47662ms] [WARNING] [resolveHaUrl] All PAM Luna probes failed, using primary URL: http://192.168.0.183:555 @ https://192.168.0.23:8080/tb-shared.js:143129
+[   47679ms] [WARNING] [resolveHaUrl] All PAM Luna probes failed, using primary URL: http://192.168.0.183:555 @ https://192.168.0.23:8080/tb-shared.js:143129
+[   47695ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.183:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   47696ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.184:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   47709ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.183:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   47710ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.184:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   47776ms] [WARNING] [resolveHaUrl] All PAM Luna probes failed, using primary URL: http://192.168.0.183:555 @ https://192.168.0.23:8080/tb-shared.js:143129
+[   47807ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.183:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   47808ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.184:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   47862ms] [WARNING] [resolveHaUrl] All PAM Luna probes failed, using primary URL: http://192.168.0.183:555 @ https://192.168.0.23:8080/tb-shared.js:143129
+[   47865ms] [WARNING] [resolveHaUrl] All PAM Luna probes failed, using primary URL: http://192.168.0.183:555 @ https://192.168.0.23:8080/tb-shared.js:143129
+[   47881ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.183:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   47882ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.184:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   47882ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.183:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   47883ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.184:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   48040ms] [ERROR] Failed to load resource: net::ERR_ADDRESS_UNREACHABLE @ http://192.168.0.184:555/:1
+[   48041ms] [ERROR] Failed to load resource: net::ERR_ADDRESS_UNREACHABLE @ http://192.168.0.184:555/:1
+[   48042ms] [ERROR] Failed to load resource: net::ERR_ADDRESS_UNREACHABLE @ http://192.168.0.184:555/:1
+[   48043ms] [ERROR] Failed to load resource: net::ERR_ADDRESS_UNREACHABLE @ http://192.168.0.184:555/:1
+[   48043ms] [ERROR] Failed to load resource: net::ERR_ADDRESS_UNREACHABLE @ http://192.168.0.184:555/:1
+[   48043ms] [ERROR] Failed to load resource: net::ERR_ADDRESS_UNREACHABLE @ http://192.168.0.184:555/:1
+[   48043ms] [ERROR] Failed to load resource: net::ERR_ADDRESS_UNREACHABLE @ http://192.168.0.183:555/:1
+[   48044ms] [WARNING] [resolveHaUrl] All PAM Luna probes failed, using primary URL: http://192.168.0.183:555 @ https://192.168.0.23:8080/tb-shared.js:143129
+[   48045ms] [ERROR] Failed to load resource: net::ERR_ADDRESS_UNREACHABLE @ http://192.168.0.183:555/:1
+[   48045ms] [WARNING] [resolveHaUrl] All PAM Luna probes failed, using primary URL: http://192.168.0.183:555 @ https://192.168.0.23:8080/tb-shared.js:143129
+[   48045ms] [ERROR] Failed to load resource: net::ERR_ADDRESS_UNREACHABLE @ http://192.168.0.183:555/:1
+[   48046ms] [WARNING] [resolveHaUrl] All PAM Luna probes failed, using primary URL: http://192.168.0.183:555 @ https://192.168.0.23:8080/tb-shared.js:143129
+[   48046ms] [ERROR] Failed to load resource: net::ERR_ADDRESS_UNREACHABLE @ http://192.168.0.183:555/:1
+[   48046ms] [WARNING] [resolveHaUrl] All PAM Luna probes failed, using primary URL: http://192.168.0.183:555 @ https://192.168.0.23:8080/tb-shared.js:143129
+[   48047ms] [ERROR] Failed to load resource: net::ERR_ADDRESS_UNREACHABLE @ http://192.168.0.183:555/:1
+[   48047ms] [WARNING] [resolveHaUrl] All PAM Luna probes failed, using primary URL: http://192.168.0.183:555 @ https://192.168.0.23:8080/tb-shared.js:143129
+[   48048ms] [ERROR] Failed to load resource: net::ERR_ADDRESS_UNREACHABLE @ http://192.168.0.183:555/:1
+[   48048ms] [WARNING] [resolveHaUrl] All PAM Luna probes failed, using primary URL: http://192.168.0.183:555 @ https://192.168.0.23:8080/tb-shared.js:143129
+[   48062ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.183:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   48062ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.184:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   48063ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.183:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   48063ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.184:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   48087ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/tbsoar/v1/dashboard/resolutionRate?startDate=2026-12-10&endDate=2026-12-11:1
+[   48089ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[   48089ms] [LOG] Request failed after 41ms: https://192.168.0.20:5003/tbsoar/v1/dashboard/resolutionRate @ https://192.168.0.23:8080/tb-shared.js:144001
+[   50222ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/dashboard/admin-users?realm=master&limit=500:1
+[   50223ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[   50224ms] [LOG] Request failed after 6624ms: https://192.168.0.20:5003/v1/tbiam/dashboard/admin-users @ https://192.168.0.23:8080/tb-shared.js:144001
+[   50264ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.183:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   50265ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.184:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   50308ms] [WARNING] [resolveHaUrl] All PAM Luna probes failed, using primary URL: http://192.168.0.183:555 @ https://192.168.0.23:8080/tb-shared.js:143129
+[   50382ms] [WARNING] [resolveHaUrl] All PAM Luna probes failed, using primary URL: http://192.168.0.183:555 @ https://192.168.0.23:8080/tb-shared.js:143129
+[   50392ms] [WARNING] [resolveHaUrl] All PAM Luna probes failed, using primary URL: http://192.168.0.183:555 @ https://192.168.0.23:8080/tb-shared.js:143129
+[   50431ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/tbsoar/v1/dashboard/executionModeOverview?startDate=2026-12-10&endDate=2026-12-11:1
+[   50432ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[   50432ms] [LOG] Request failed after 49ms: https://192.168.0.20:5003/tbsoar/v1/dashboard/executionModeOverview @ https://192.168.0.23:8080/tb-shared.js:144001
+[   50563ms] [WARNING] [resolveHaUrl] All PAM Luna probes failed, using primary URL: http://192.168.0.183:555 @ https://192.168.0.23:8080/tb-shared.js:143129
+[   50566ms] [WARNING] [resolveHaUrl] All PAM Luna probes failed, using primary URL: http://192.168.0.183:555 @ https://192.168.0.23:8080/tb-shared.js:143129
+[   51111ms] [ERROR] Failed to load resource: net::ERR_ADDRESS_UNREACHABLE @ http://192.168.0.183:555/:1
+[   51112ms] [ERROR] Failed to load resource: net::ERR_ADDRESS_UNREACHABLE @ http://192.168.0.184:555/:1
+[   51113ms] [WARNING] [resolveHaUrl] All PAM Luna probes failed, using primary URL: http://192.168.0.183:555 @ https://192.168.0.23:8080/tb-shared.js:143129
+[   51128ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.183:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   51129ms] [WARNING] Mixed Content: The page at 'https://192.168.0.23:9000/cybersio' was loaded over HTTPS, but requested an insecure resource 'http://192.168.0.184:555/'. This content should also be served over HTTPS. @ https://192.168.0.23:8080/tb-shared.js:142950
+[   53610ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ https://192.168.0.20:5003/v1/tbiam/realm-users/count:1
+[   53611ms] [LOG] error AxiosError @ https://192.168.0.23:8080/tb-shared.js:143997
+[   53612ms] [LOG] Request failed after 3048ms: https://192.168.0.20:5003/v1/tbiam/realm-users/count @ https://192.168.0.23:8080/tb-shared.js:144001
+[   53629ms] [WARNING] [resolveHaUrl] All PAM Luna probes failed, using primary URL: http://192.168.0.183:555 @ https://192.168.0.23:8080/tb-shared.js:143129

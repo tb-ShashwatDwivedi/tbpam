@@ -1,0 +1,1 @@
+- generic [active] [ref=f1e1]: "{\"service\":\"cybersio-api-gateway\",\"version\":\"1.0.0\",\"description\":\"API Gateway for Cybersio Microservices Architecture\",\"status\":\"running\",\"timestamp\":\"2026-12-11T12:30:15.424Z\",\"documentation\":{\"ui\":\"/api/docs/ui\",\"json\":\"/api/docs/json\"},\"health\":\"/health\"}"

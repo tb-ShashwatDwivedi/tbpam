@@ -84,7 +84,6 @@ export const authenticate = async (req, res, next) => {
     }
 };
 
-
 // import { TBPAM_TOKEN } from "../constants/constant.js";
 // import { getCurrentUser } from "../helpers/apiHelperFunction.js";
 

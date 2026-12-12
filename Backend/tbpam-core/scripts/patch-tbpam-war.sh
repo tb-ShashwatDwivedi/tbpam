@@ -5,6 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WAR="${ROOT}/client/tbPAM.war"
 PATCH_JS="${ROOT}/frontend-patches/pam-session-terminate.js"
+PATCH_LAUNCH="${ROOT}/frontend-patches/pam-launch.html"
 MARKER='pam-session-terminate.js'
 TMP="$(mktemp -d)"
 CACHE_BUST="$(date +%Y%m%d%H%M)"
@@ -19,6 +20,7 @@ fi
 
 unzip -q "$WAR" -d "$TMP"
 cp "$PATCH_JS" "$TMP/pam-session-terminate.js"
+cp "$PATCH_LAUNCH" "$TMP/pam-launch.html"
 
 INDEX="$TMP/index.html"
 python3 - "$INDEX" "$MARKER" "$CACHE_BUST" <<'PY'

@@ -1,4 +1,5 @@
 const path = require("path");
+const webpack = require("webpack");
 const { mergeWithRules } = require("webpack-merge");
 const singleSpaDefaults = require("webpack-config-single-spa-react");
 
@@ -119,6 +120,14 @@ module.exports = (webpackConfigEnv = {}, argv) => {
         },
       ],
     },
+
+    plugins: [
+      new webpack.DefinePlugin({
+        "process.env.PAM_SESSION_GATEWAY_ENABLED": JSON.stringify(
+          process.env.PAM_SESSION_GATEWAY_ENABLED ?? "true",
+        ),
+      }),
+    ],
 
     resolve: {
       alias: {

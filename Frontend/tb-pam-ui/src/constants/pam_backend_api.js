@@ -117,6 +117,7 @@ export const PAM_BACKEND_API = {
     EDIT_COMMAND_GROUP: (command_group_id) => `/v1/tbpam/command-groups/${command_group_id}`,
     WORKBENCHASSET: `/v1/tbpam/tree`,
     WORKBENCH: `/v1/tbpam/workbench/assets`,
+    PAM_SESSIONS: `/v1/tbpam/pam/sessions`,
     USER_PERMISSIONS: (user) => `/v1/tbpam/users/permission/${encodePathSegment(user)}`,
     /* Connection-group grants travel through the same endpoint - the backend
        forwards both patch shapes to Guacamole's /users/{user}/permissions. */

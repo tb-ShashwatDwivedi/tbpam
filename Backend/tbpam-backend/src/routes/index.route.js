@@ -2,7 +2,9 @@ import express from "express";
 const router = express.Router();
 import { controller } from "../controllers/controller.js";
 import { authenticate } from "../middlewares/authenticate.js";
+import { authenticateIam } from "../middlewares/authenticateIam.js";
 import { requirePamPermission } from "../middlewares/pamPermission.js";
+import { rejectIfSftpScanGateDisabled } from "../middlewares/sftpScanGateFeature.js";
 import { apiKeyAuth } from "../middlewares/apiKeyAuth.js";
 import { notificationController } from "../controllers/notificationController.js";
 import { itsmController } from "../controllers/itsmController.js";
@@ -84,6 +86,14 @@ router.get(
 
 // Linux vault broker (API-key auth, same handlers as origin /linux-creds)
 router.use(createVaultBrokerRouter());
+
+// PAM Session Gateway (CyberSIO IAM JWT — no Guacamole pam_token)
+router.post(
+    '/pam/sessions',
+    authenticateIam,
+    requirePamPermission('tbpam.workbench_assets.read'),
+    controller.createPamLaunchSession,
+);
 
 // Service-to-service: create user uses TBPAM_CORE_API_ADMIN_* env token internally
 

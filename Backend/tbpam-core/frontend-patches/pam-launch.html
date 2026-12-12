@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>tbPAM Session Launch</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; color: #1f2937; }
+    .error { color: #b91c1c; }
+  </style>
+</head>
+<body>
+  <p id="status">Starting secure session…</p>
+  <div id="display"></div>
+  <script type="text/javascript" src="Blob.js"></script>
+  <script type="text/javascript" src="datalist-polyfill.min.js"></script>
+  <script type="text/javascript" src="guacamole-common-js/all.min.js"></script>
+  <script>
+    (function () {
+      var statusEl = document.getElementById('status');
+      var display = document.getElementById('display');
+
+      function fail(message) {
+        statusEl.textContent = message;
+        statusEl.className = 'error';
+      }
+
+      var grant = sessionStorage.getItem('PAM_LAUNCH_GRANT');
+      var connectionId = sessionStorage.getItem('PAM_LAUNCH_CONNECTION_ID');
+      if (!grant || !connectionId) {
+        fail('Missing launch context. Start the session from tbPAM Workbench.');
+        return;
+      }
+
+      try {
+        sessionStorage.removeItem('PAM_LAUNCH_GRANT');
+      } catch (e) { /* ignore */ }
+
+      var connectString = [
+        'pam_launch_grant=' + encodeURIComponent(grant),
+        'GUAC_TYPE=c',
+        'GUAC_ID=' + encodeURIComponent(connectionId),
+        'GUAC_DATA_SOURCE=postgresql',
+        'GUAC_WIDTH=' + Math.floor(window.innerWidth),
+        'GUAC_HEIGHT=' + Math.floor(window.innerHeight),
+        'GUAC_DPI=96'
+      ].join('&');
+      var tunnel = new Guacamole.HTTPTunnel('pam-tunnel');
+
+      var client = new Guacamole.Client(tunnel);
+      var element = client.getDisplay().getElement();
+      display.appendChild(element);
+
+      client.onerror = function (error) {
+        fail(error && error.message ? error.message : 'Session failed');
+      };
+
+      client.connect(connectString);
+      window.addEventListener('unload', function () { client.disconnect(); });
+      statusEl.textContent = '';
+    })();
+  </script>
+</body>
+</html>

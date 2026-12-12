@@ -1,0 +1,113 @@
+- generic [ref=f4e5]:
+  - main [ref=f4e6]:
+    - generic [ref=f4e8]:
+      - generic [ref=f4e9]:
+        - generic [ref=f4e11]:
+          - button "Back to CyberSio" [ref=f4e12] [cursor=pointer]
+          - button "Logo tbPAM" [ref=f4e15] [cursor=pointer]:
+            - img "Logo" [ref=f4e19]
+            - generic [ref=f4e20]: tbPAM
+        - navigation [ref=f4e22]:
+          - button "Dashboard" [ref=f4e23] [cursor=pointer]
+          - button "User Management" [ref=f4e29] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f4e36]: ›
+          - generic [ref=f4e37]:
+            - button "Discovery" [ref=f4e38] [cursor=pointer]:
+              - generic [aria-hidden] [ref=f4e43]: ›
+            - generic [ref=f4e550]:
+              - button "Assets" [active] [ref=f4e551] [cursor=pointer]
+              - button "Asset Permissions" [ref=f4e557] [cursor=pointer]
+              - button "Asset Settings" [ref=f4e562] [cursor=pointer]
+              - button "Assets Connections" [ref=f4e567] [cursor=pointer]
+              - button "Workflow Policies" [ref=f4e572] [cursor=pointer]
+              - button "All Asset Requests" [ref=f4e577] [cursor=pointer]
+              - button "Accounts" [ref=f4e582] [cursor=pointer]
+          - button "Vault Credentials" [ref=f4e45] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f4e50]: ›
+          - button "Access Control" [ref=f4e52] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f4e56]: ›
+          - button "Session" [ref=f4e58] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f4e63]: ›
+          - button "Threat Analysis" [ref=f4e65] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f4e76]: ›
+          - button "Audit Logs" [ref=f4e78] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f4e83]: ›
+          - button "Script Manager" [ref=f4e84] [cursor=pointer]
+          - button "Reports" [ref=f4e88] [cursor=pointer]
+          - button "Scanner" [ref=f4e94] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f4e101]: ›
+          - button "DirectAccess" [ref=f4e103] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f4e108]: ›
+          - button "Integration" [ref=f4e110] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f4e116]: ›
+          - button "Anomalies" [ref=f4e118] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f4e122]: ›
+          - button "Request Access" [ref=f4e123] [cursor=pointer]
+          - button "My Asset Requests" [ref=f4e129] [cursor=pointer]
+          - button "Command Request" [ref=f4e134] [cursor=pointer]
+          - button "Command Asset Requests" [ref=f4e141] [cursor=pointer]
+      - generic [ref=f4e147]:
+        - generic [ref=f4e149]:
+          - generic [ref=f4e150]:
+            - button "Identity Management" [ref=f4e154] [cursor=pointer]
+            - generic [ref=f4e155]:
+              - button "tbNAC" [ref=f4e156] [cursor=pointer]
+              - button "tbPAM" [ref=f4e159] [cursor=pointer]
+          - generic [ref=f4e162]:
+            - button "Switch to light mode" [ref=f4e163] [cursor=pointer]
+            - button "Search... K" [ref=f4e170] [cursor=pointer]:
+              - generic [ref=f4e174]: Search...
+              - generic [ref=f4e175]: K
+            - generic [ref=f4e180]:
+              - button [ref=f4e181] [cursor=pointer]
+              - button "Open tbwiki" [ref=f4e185] [cursor=pointer]
+              - button "License information" [ref=f4e189] [cursor=pointer]
+            - generic [ref=f4e195]:
+              - generic [ref=f4e196]:
+                - generic "User menu" [ref=f4e197] [cursor=pointer]
+                - generic "Active" [ref=f4e201]
+              - generic [ref=f4e202]:
+                - generic [ref=f4e203]: admin
+                - generic [ref=f4e204]: Active
+        - main [ref=f4e205]:
+          - generic [ref=f4e587]:
+            - button "Assets" [ref=f4e589] [cursor=pointer]
+            - generic [ref=f4e590]:
+              - generic [ref=f4e591]:
+                - generic [ref=f4e592]:
+                  - heading "Assets" [level=1] [ref=f4e593]
+                  - paragraph [ref=f4e594]: Manage assets
+                - generic [ref=f4e595]:
+                  - textbox "Assets Name..." [ref=f4e599]
+                  - button "Bulk Upload (CSV)" [ref=f4e604] [cursor=pointer]
+                  - button "Create" [ref=f4e605] [cursor=pointer]
+              - generic [ref=f4e606]:
+                - table [ref=f4e608]:
+                  - rowgroup [ref=f4e609]:
+                    - row [ref=f4e610]:
+                      - columnheader "Username" [ref=f4e611]:
+                        - generic "Username" [ref=f4e613]
+                      - columnheader "Protocol" [ref=f4e616]:
+                        - generic "Protocol" [ref=f4e618]
+                      - columnheader "ip" [ref=f4e621]:
+                        - generic "ip" [ref=f4e623]
+                      - columnheader "Actions" [ref=f4e626]:
+                        - generic "Actions" [ref=f4e628]
+                  - rowgroup [ref=f4e631]:
+                    - row [ref=f4e632] [cursor=pointer]:
+                      - cell "gta1" [ref=f4e633]
+                      - cell "vnc" [ref=f4e635]
+                      - cell "192.168.0.19" [ref=f4e637]
+                      - cell [ref=f4e639]:
+                        - generic [ref=f4e641]:
+                          - button "Edit asset" [ref=f4e642]
+                          - button "Delete asset" [ref=f4e646]
+                - generic [ref=f4e651]:
+                  - generic [ref=f4e652]: Showing 1 to 1 of 1 results
+                  - generic [ref=f4e653]:
+                    - button "Previous page" [disabled] [ref=f4e654]
+                    - button "1" [ref=f4e658] [cursor=pointer]
+                    - button "Next page" [disabled] [ref=f4e659]
+      - button "Open chat" [ref=f4e546]
+  - main
+  - generic [aria-hidden] [ref=f4e549]: 00:00

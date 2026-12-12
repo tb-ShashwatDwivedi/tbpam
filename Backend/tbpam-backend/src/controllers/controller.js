@@ -7,6 +7,7 @@ import { userBearerFromRequest } from "../services/cybersioInternalClient.js";
 import { DASHBOARD_CHART_REFRESH_INTERVAL } from "../constants/constant.js";
 import { response } from "express";
 import { runDiscoverAccountPlaybookStreaming, runDiscoverAccountPlaybook } from "../helpers/helpers.js";
+import { createPamLaunchSession } from "../services/pamSessionService.js";
 
 const parseTimeParam = (val) => {
     if (val == null || val === '') return null;
@@ -76,7 +77,28 @@ controller.listCores = async (req, res) => {
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
-}
+};
+
+controller.createPamLaunchSession = async (req, res) => {
+    try {
+        const { connectionId, protocol } = req.body ?? {};
+        const user = req.pam_current_user ?? {};
+        const result = await createPamLaunchSession({
+            connectionId,
+            protocol,
+            username: user.username,
+            tenantId: user.tenantId ?? null,
+            userId: user.userId ?? null,
+            sourceIp: user.source_ip ?? 'unknown',
+        });
+        return res.status(result.status || (result.success ? 200 : 500)).json(result);
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: error?.message || 'Failed to create PAM launch session',
+        });
+    }
+};
 
 controller.logout = async (req, res) => {
     try {

@@ -3,6 +3,10 @@ import { paginationHelper } from '../helpers/serviceHelper.js';
 import { getSystemAccessFlags } from '../helpers/guacamoleSystemPermission.js';
 import { READABLE_CONNECTION_SQL } from './connectionAccessService.js';
 
+/** PAM-owned asset catalog (Phase 3+). Disabled until schema and sync are implemented. */
+export const usePamAssetCatalog = () =>
+    String(process.env.PAM_ASSET_CATALOG || '').trim().toLowerCase() === 'true';
+
 /** Guacamole username placeholder when Asset Settings auth mode is vault */
 export const VAULT_GUAC_USERNAME_PLACEHOLDER = '${tbpam_username}';
 
@@ -114,6 +118,9 @@ const fetchConnectionAssetRows = async ({
 export const getVaultSshConnectionsByIds = async (connectionIds = []) => {
     const ids = [...new Set(connectionIds.map((id) => Number(id)).filter(Number.isFinite))];
     if (!ids.length) return [];
+    if (usePamAssetCatalog()) {
+        return getVaultSshPamAssetsByIds(ids);
+    }
 
     const sql = `
         ${CONNECTION_AUTH_CTE}
@@ -152,17 +159,18 @@ export const getVaultSshConnectionsByIds = async (connectionIds = []) => {
  * Maps connection_id → assetId/identifier, connection_name → assetName/name, protocol from DB.
  * Optional filters: protocol (e.g. ssh), authMode (vault).
  */
-export const listConnectionAssets = async ({
-    page = 0,
-    limit = 10,
-    search = '',
-    protocol = '',
-    authMode = '',
-    eligibility = '',
-    username = '',
-    userScoped = false,
-    adminByRole = false,
-} = {}) => {
+export const listConnectionAssets = async (params = {}) => {
+    const {
+        page = 0,
+        limit = 10,
+        search = '',
+        protocol = '',
+        authMode = '',
+        eligibility = '',
+        username = '',
+        userScoped = false,
+        adminByRole = false,
+    } = params;
     try {
         let applyUserScope = Boolean(userScoped && String(username || '').trim());
         if (applyUserScope) {

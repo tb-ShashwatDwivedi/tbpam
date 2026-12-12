@@ -43,13 +43,13 @@
 
     // Verify that index.html came from the same build as this JavaScript file,
     // forcing a reload if out-of-date
-    if (!buildMeta || buildMeta.content !== '20261127064253') {
+    if (!buildMeta || buildMeta.content !== '20261212085341') {
 
         if (sessionStorage) {
 
             // Bail out if we have already tried to automatically refresh the
             // cache but were unsuccessful
-            if (sessionStorage.getItem('reloadedFor') === '20261127064253') {
+            if (sessionStorage.getItem('reloadedFor') === '20261212085341') {
                 console.warn('The version of Guacamole cached by your '
                     + 'browser does not match the version of Guacamole on the '
                     + 'server. To avoid unexpected errors, please clear your '
@@ -57,7 +57,7 @@
                 return;
             }
 
-            sessionStorage.setItem('reloadedFor', '20261127064253');
+            sessionStorage.setItem('reloadedFor', '20261212085341');
 
         }
 

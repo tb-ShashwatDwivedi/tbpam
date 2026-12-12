@@ -1,7 +1,7 @@
-/Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/test/java/org/apache/guacamole/protocol/GuacamoleStatusTest.java
-/Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/test/java/org/apache/guacamole/protocol/GuacamoleProtocolVersionTest.java
-/Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/test/java/org/apache/guacamole/protocol/GuacamoleInstructionTest.java
-/Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/test/java/org/apache/guacamole/protocol/FilteredGuacamoleReaderTest.java
-/Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/test/java/org/apache/guacamole/io/ReaderGuacamoleReaderTest.java
-/Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/test/java/org/apache/guacamole/protocol/FilteredGuacamoleWriterTest.java
-/Documents/tb-PAM/Backend/tbpam-core/client/guacamole-common/src/test/java/org/apache/guacamole/protocol/GuacamoleParserTest.java
+/root/tbpam/Backend/tbpam-core/client/guacamole-common/src/test/java/org/apache/guacamole/protocol/FilteredGuacamoleWriterTest.java
+/root/tbpam/Backend/tbpam-core/client/guacamole-common/src/test/java/org/apache/guacamole/io/ReaderGuacamoleReaderTest.java
+/root/tbpam/Backend/tbpam-core/client/guacamole-common/src/test/java/org/apache/guacamole/protocol/FilteredGuacamoleReaderTest.java
+/root/tbpam/Backend/tbpam-core/client/guacamole-common/src/test/java/org/apache/guacamole/protocol/GuacamoleStatusTest.java
+/root/tbpam/Backend/tbpam-core/client/guacamole-common/src/test/java/org/apache/guacamole/protocol/GuacamoleInstructionTest.java
+/root/tbpam/Backend/tbpam-core/client/guacamole-common/src/test/java/org/apache/guacamole/protocol/GuacamoleProtocolVersionTest.java
+/root/tbpam/Backend/tbpam-core/client/guacamole-common/src/test/java/org/apache/guacamole/protocol/GuacamoleParserTest.java

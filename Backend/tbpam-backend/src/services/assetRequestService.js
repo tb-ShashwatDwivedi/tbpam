@@ -1,7 +1,6 @@
 import { query } from '../config/db.js';
 import { getSystemAccessFlags } from '../helpers/guacamoleSystemPermission.js';
 import { listConnectionAssets } from './connectionAssetsService.js';
-import { listReadableConnectionIds, userCanReadConnection } from './connectionAccessService.js';
 import {
     getTodayCalendarDateKey,
     normalizeAccessDateRange,
